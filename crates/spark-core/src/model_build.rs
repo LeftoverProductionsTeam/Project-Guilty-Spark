@@ -146,21 +146,25 @@ pub(crate) fn read_source_text(asset: &Asset) -> Result<String> {
     {
         return invalid("Native custom scenery accepts preserved OBJ source only");
     }
-    crate::reject_links(&asset.path)?;
-    let meta = fs::metadata(&asset.path)?;
+    pinned_obj(&asset.path,&asset.sha256,&asset.name)
+}
+
+fn pinned_obj(path:&Path, digest:&str, name:&str)->Result<String>{
+    crate::reject_links(path)?;
+    let meta = fs::metadata(path)?;
     if !meta.is_file() || meta.len() > 64 * 1024 * 1024 {
         return invalid("Imported OBJ exceeds 64 MiB");
     }
     // Read once with a hard limit. Hash and parse the exact same bytes.
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(
-        &mut std::io::Read::take(fs::File::open(&asset.path)?, 64 * 1024 * 1024 + 1),
+        &mut std::io::Read::take(fs::File::open(path)?, 64 * 1024 * 1024 + 1),
         &mut bytes,
     )?;
-    if bytes.len() > 64 * 1024 * 1024 || crate::hex_bytes(Sha256::digest(&bytes)) != asset.sha256 {
+    if bytes.len() > 64 * 1024 * 1024 || crate::hex_bytes(Sha256::digest(&bytes)) != digest {
         return invalid(format!(
             "Imported OBJ '{}' changed; restore or re-import it before building",
-            asset.name
+            name
         ));
     }
     String::from_utf8(bytes).map_err(|_| fail("OBJ source must be UTF-8"))
@@ -672,7 +676,8 @@ impl Model {
     }
 
     pub(crate) fn staged_source_bytes(&self) -> u64 {
-        self.staged_sources().iter().map(|(_, _, data, _)| data.len() as u64).sum()
+        self.staged_sources().iter().map(|(_, _, data, _)| data.len() as u64).sum::<u64>()
+            + if self.shader_paths.iter().any(|p|p.starts_with(ART_ROOT)) {16*1024*1024+4096} else {0}
     }
 
     fn invader_render_args(&self, workspace: &Path) -> Result<Vec<String>> {
@@ -704,7 +709,22 @@ impl Model {
     }
 }
 
+const ART_ROOT:&str="scenery/spark_art/";
 impl<T: ModelPlacements> Plan<T> {
+    fn private_art(&self)->Result<BTreeMap<String,&Model>> {
+        let mut result=BTreeMap::new();
+        for model in &self.models {
+            for path in &model.shader_paths {
+                if !T::CE || !path.to_ascii_lowercase().starts_with(ART_ROOT) {continue}
+                let digest=model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Copy this model with its texture or choose an existing shader"))?;
+                if digest.len()!=64 || !digest.bytes().all(|b|b.is_ascii_hexdigit()) || path!=&format!("{ART_ROOT}gs_{}_art",&digest[..32]){
+                    return invalid("Choose this model's saved texture again before building");
+                }
+                result.insert(path.clone(),model);
+            }
+        }
+        Ok(result)
+    }
     // Invader normalizes each axis using the peak absolute coordinate after
     // the JMS V flip, then stores both factors on the generated GBX model.
     fn invader_render(model: &Model) -> bool {
@@ -728,11 +748,16 @@ impl<T: ModelPlacements> Plan<T> {
                 inventory.entry(tag.rsplit('/').next().unwrap().into()).or_default().insert(file);
             }
         }
+        let private=self.private_art()?;
         let paths = self.models.iter().flat_map(|model| &model.shader_paths).collect::<BTreeSet<_>>();
         let mut dependencies = Vec::new();
         for path in paths {
             let normalized = path.to_ascii_lowercase();
             let basename = normalized.rsplit('/').next().unwrap();
+            if private.contains_key(path) {
+                if inventory.contains_key(basename){return invalid("Saved texture conflicts with an existing shader. Choose a different material")}
+                continue;
+            }
             let candidates = inventory.get(basename).ok_or_else(|| fail(format!("Missing model shader '{path}'; select its native tag source before compiling")))?;
             if candidates.len() != 1 { return invalid(format!("Model shader '{path}' has {} JMS basename matches; select a uniquely named native shader", candidates.len())); }
             let file = candidates.first().unwrap();
@@ -784,6 +809,28 @@ impl<T: ModelPlacements> Plan<T> {
         runner: &Runner<'_>,
     ) -> Result<()> {
         let stage = workspace.join("tags");
+        for (path,model) in self.private_art()? {
+            use base64::{engine::general_purpose::STANDARD,Engine};
+            let text=pinned_obj(&model.source,&model.source_sha256,&model.tag)?;
+            let (_,encoded,_)=assets::linked_artwork(&text)?.ok_or_else(||fail("Missing saved model texture"))?;
+            let bytes=STANDARD.decode(encoded).map_err(|_|fail("Invalid saved texture"))?;
+            let bitmap=crate::native_operations::lightmap_page::scenery_bitmap(&bytes)?;
+            let target=stage.join(safe_relative(&format!("{path}.bitmap"))?);
+            let shader=stage.join(safe_relative(&format!("{path}.shader_model"))?);
+            for file in [&target,&shader] {
+                crate::reject_links(file)?;
+                if file.try_exists()? {return invalid("Generated scenery artwork would overwrite an existing tag")}
+            }
+            fs::create_dir_all(target.parent().unwrap())?;
+            let mut file=fs::File::options().write(true).create_new(true).open(&target)?;
+            std::io::Write::write_all(&mut file,&bitmap)?;
+            drop(file);
+            let tag=path.replace('/',"\\");
+            runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),"-S".into(),
+                "base_map".into(),format!("{tag}.bitmap"),format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
+            crate::reject_links(&shader)?;
+            if !shader.is_file(){return invalid("Invader did not create the saved texture shader")}
+        }
         let render_tool = if self.needs_invader_model() {
             let path = invader_model.ok_or_else(|| fail("CE scenery with repeating textures or distance detail requires invader-model in the selected Invader suite"))?;
             crate::reject_links(path)?;
@@ -883,6 +930,17 @@ impl<T: ModelPlacements> Plan<T> {
         let (_, bytes, hash) = maps::read_cache_snapshot(output)?;
         if hash != inspection.sha256 {
             return invalid("Compiled content changed during custom model verification");
+        }
+        for (path,model) in self.private_art()? {
+            let find=|class:&str| inspection.tags.iter().find(|t| !t.external && t.class==class && t.path.replace('\\',"/").eq_ignore_ascii_case(&path));
+            let bitmap=find("bitm").ok_or_else(||fail("Compiled scenery is missing its saved texture"))?;
+            crate::bitmap_preview::validate_scenery_art(&bytes,&inspection.header,
+                bitmap.data_offset.ok_or_else(||fail("Missing scenery bitmap data"))?,
+                model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Missing scenery texture identity"))?)?;
+            let shader=find("soso").ok_or_else(||fail("Compiled scenery is missing its model shader"))?;
+            if !shader.fields.iter().any(|f|f.key=="shader-base-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id))) {
+                return invalid("The compiled scenery shader does not use its saved texture");
+            }
         }
         let mut evidence = Vec::new();
         for model in &self.models {

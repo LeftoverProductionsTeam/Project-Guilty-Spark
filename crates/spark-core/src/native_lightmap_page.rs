@@ -8,6 +8,69 @@ struct Page {
     pixels: Range<usize>,
 }
 
+// Spark's own writer for a single flat, already-compressed texture. Format
+// reference: SnowyMouse/invader src/tag/hek/definition/bitmap.json,
+// Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110.
+pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
+    if dds.len() <= 128 || dds.len() > 16 * 1024 * 1024 {
+        return invalid("Copy the model again with its original DDS texture");
+    }
+    let word = |i:usize| u32::from_le_bytes(dds[i..i+4].try_into().unwrap());
+    let (w,h) = (word(16),word(12));
+    if !w.is_power_of_two() || !h.is_power_of_two() || w > 4096 || h > 4096 {
+        return invalid("CE scenery needs power-of-two texture dimensions up to 4096");
+    }
+    let (format,kind,stride) = match &dds[84..88] {
+        b"DXT1" => ("DXT1",0,8),
+        b"DXT3" => ("DXT3",1,16),
+        b"DXT5" => ("DXT5",2,16),
+        _ => return invalid("Choose a DXT1, DXT3 or DXT5 texture for CE scenery"),
+    };
+    let levels = word(28).max(1) as usize;
+    let pixels = &dds[128..];
+    let span = |level| crate::bitmap_preview::flat_mip_span(w as u16,h as u16,true,stride,levels,level,pixels.len(),false);
+    let top = span(0)?;
+    let last = span(levels-1)?;
+    if last.offset + last.size != pixels.len() {
+        return invalid("Unexpected data after the final scenery mip");
+    }
+    let mut header = crate::bitmap_preview::dds_top_mip(w as u16,h as u16,format,&pixels[..top.size])?;
+    if levels > 1 {
+        header[10] |= 2;
+        header[28..32].copy_from_slice(&(levels as u32).to_le_bytes());
+        header[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
+    }
+    if header[..128] != dds[..128] {
+        return invalid("The DDS header differs from Spark's saved flat texture");
+    }
+    let table = 172 + pixels.len();
+    let mut tag = vec![0u8; table+112];
+    tag[36..40].copy_from_slice(b"bitm");
+    tag[47]=64;
+    tag[57]=7;
+    tag[58]=0;
+    tag[59]=255;
+    tag[60..64].copy_from_slice(b"blam");
+    tag[67]=kind;
+    tag[69]=1;
+    tag[112..116].copy_from_slice(&(pixels.len() as u32).to_be_bytes());
+    tag[151]=1;
+    tag[163]=1;
+    tag[172..table].copy_from_slice(pixels);
+    tag[table+35]=1;
+    let entry=&mut tag[table+64..];
+    entry[..4].copy_from_slice(b"bitm");
+    entry[4..6].copy_from_slice(&(w as u16).to_be_bytes());
+    entry[6..8].copy_from_slice(&(h as u16).to_be_bytes());
+    entry[9]=1;
+    entry[13]=14+kind;
+    entry[15]=3;
+    entry[20..22].copy_from_slice(&((levels-1) as u16).to_be_bytes());
+    let crc=checksum(&tag);
+    tag[40..44].copy_from_slice(&crc);
+    Ok(tag)
+}
+
 fn checksum(tag: &[u8]) -> [u8; 4] {
     let mut crc = flate2::Crc::new();
     crc.update(&tag[64..]);
@@ -273,6 +336,26 @@ mod tests {
     fn seal(data: &mut [u8]) {
         let crc = checksum(data);
         data[40..44].copy_from_slice(&crc);
+    }
+
+    #[test]
+    fn scenery_keeps_exact_compressed_mips() -> Result<()> {
+        for (format,size) in [("DXT1",8),("DXT3",16),("DXT5",16)] {
+            let mut dds=crate::bitmap_preview::dds_top_mip(8,4,format,&vec![7;2*size])?;
+            dds[10]|=2;
+            dds[28]=2;
+            dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
+            dds.extend(vec![9;size]);
+            let tag=scenery_bitmap(&dds)?;
+            assert_eq!(&tag[172..tag.len()-112],&dds[128..]);
+            assert_eq!(tag[40..44],checksum(&tag));
+            dds.push(0);
+            assert!(scenery_bitmap(&dds).is_err());
+            dds.pop();
+            dds.pop();
+            assert!(scenery_bitmap(&dds).is_err());
+        }
+        Ok(())
     }
 
     #[test]

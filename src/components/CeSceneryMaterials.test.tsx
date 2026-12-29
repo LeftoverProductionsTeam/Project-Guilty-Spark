@@ -54,6 +54,12 @@ it('keeps saved artwork available without reading or applying it during selectio
   const read=vi.fn();
   const panel=renderToStaticMarkup(<CeSceneryMaterials {...props} readArtwork={read}/>);
   expect(panel).toContain('Copy saved model texture');
+  expect(panel).not.toContain('Use saved texture in CE build');
+  const eligible=renderToStaticMarkup(<CeSceneryMaterials {...props} readArtwork={read} artworkDigest={'a'.repeat(64)}/>);
+  expect(eligible).toContain('Use saved texture in CE build');
+  const assigned=renderToStaticMarkup(<CeSceneryMaterials {...props} artworkDigest={'a'.repeat(64)}
+    paths={Object.fromEntries(props.asset.materials.map(name=>[name,'scenery/spark_art/gs_'+'a'.repeat(32)+'_art']))}/>);
+  expect(assigned).toContain('Using saved texture');
   expect(read).not.toHaveBeenCalled();
   expect(renderToStaticMarkup(<CeSceneryMaterials {...props}/>)).not.toContain('Copy saved model texture');
 });

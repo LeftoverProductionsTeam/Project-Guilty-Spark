@@ -211,7 +211,8 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork }: {
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork, artworkDigest }: {
+  artworkDigest?:string;
   readArtwork?:()=>Promise<string>;
   nativeReview?:{project:Project;tags:Tag[];dirty:boolean;epoch:number};
   localPreview?:(shader:Tag)=>LocalBitmapPreview|undefined;
@@ -223,6 +224,8 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
 }) {
   const choices = useMemo(() => ceShaderChoices(shaders), [shaders]);
   const binding = (material: string) => paths && Object.hasOwn(paths, material) ? paths[material] : '';
+  const privatePath = artworkDigest && /^[a-f0-9]{64}$/.test(artworkDigest)
+    ? 'scenery/spark_art/gs_'+artworkDigest.slice(0,32)+'_art' : undefined;
   const count = asset.materials.filter(binding).length;
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
@@ -246,7 +249,8 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
     {asset.materials.map(name => {
       const path = binding(name);
       const tag = shaders.get(path);
-      const preview = tag === null ? 'Multiple shaders share this path. Choose a unique shader.'
+      const preview = path === privatePath ? 'Saved texture selected for the next CE build.'
+        : tag === null ? 'Multiple shaders share this path. Choose a unique shader.'
         : !tag ? 'Source tags only. No preview in this map.'
         : !asset.hasUvs ? 'Add UVs to preview this material.'
         : !textured ? 'Switch to Textured to preview.'
@@ -256,6 +260,9 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
       return <div key={JSON.stringify([asset.id,name,path])} style={{minWidth:0}}>
         <ShaderField material={name} value={path} choices={choices} assign={value => assign(name,value)}
           shaderId={tag?.id} preview={preview} onOpenShader={onOpenShader} artwork={artwork}/>
+        {privatePath && <button type="button" disabled={path===privatePath}
+          title="Build a separate CE material with the saved DXT texture. Shared artwork stays unchanged."
+          onClick={()=>assign(name,privatePath)}>{path===privatePath?'Using saved texture':'Use saved texture in CE build'}</button>}
         {nativeReview&&artwork?.file&&(bitmap?<div style={{display:'grid',minWidth:0}}>
           <small style={{overflowWrap:'anywhere'}}>Shared bitmap · {bitmap.path}</small>
           <ArtworkReview key={JSON.stringify([nativeReview.project.id,nativeReview.project.source?.sha256,

@@ -474,6 +474,20 @@ pub(crate) fn validate_baked_page(bytes: &[u8], header: &MapHeader, tag_data: us
     Ok(())
 }
 
+pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,expected:&str)->Result<()> {
+    use sha2::{Digest,Sha256};
+    let meta=read_top_mip_metadata(bytes,header,tag_data,0)?;
+    if meta.external || meta.raw_offset<2048 || !matches!(meta.format,"DXT1"|"DXT3"|"DXT5") {
+        return invalid("The compiled scenery needs an embedded DXT texture");
+    }
+    let (_,last)=select_mip(&meta,usize::from(meta.mipmaps))?;
+    let pixels=Reader(bytes).bytes(meta.raw_offset,last.offset+last.size)?;
+    if crate::hex_bytes(Sha256::digest(pixels))!=expected {
+        return invalid("The compiled scenery texture or its mip levels changed. The map was rejected.");
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_shader_bitmap(bytes: &[u8], header: &MapHeader, tag_data: usize) -> Result<()> {
     read_image_metadata(bytes, header, tag_data, 0, false).map(|_| ())
 }
