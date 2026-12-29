@@ -836,6 +836,29 @@ async function nextPage(before){let page;await expect.poll(()=>{page=pages().fin
   await expect.poll(async()=>(await invoke(page,'workspace_window_inventory')).some(window=>window.label===label)).toBe(true);
   return page;}
 async function state(page,id){const status=await invoke(page,'read_workspace_history',{projectId:id});return {...status,project:status.history?.snapshots.find(s=>s.key===status.history.head.current)?.project};}
+async function checkSignGroupShaders(zip,shaderFile){
+  const info=JSON.parse(Buffer.from(zip['source.json']).toString('utf8'));
+  expect(info.impactMaterial).toBeNull();
+  expect(info.collisionImpacts).toEqual(['stone','ice']);
+  expect(info.physicsTags).toHaveLength(2);
+  expect(info.pending).not.toContain('physics material assignment');
+  const jms=Buffer.from(zip['physics/base superhigh.jms']).toString().split(/\r?\n/);
+  expect(Number(jms[8])).toBe(2);
+  const shaderPath=path.join(root,shaderFile);
+  for(const [index,impact] of ['stone','ice'].entries()){
+    const material=jms[9+index*2];
+    expect(material).toBe(info.collisionMaterialNames[index]);
+    const tag='tags/shaders/'+material+'.shader_model';
+    expect(info.physicsTags[index]).toBe(tag);
+    await fs.writeFile(shaderPath,zip[tag],{flag:'wx'});
+    try{
+      const fields=await runOwned(path.resolve('tools/invader/invader-edit.exe'),
+        ['-t',root,'-V','-G','base_map','-G','material_type',shaderFile],{windowsHide:true,timeout:15000});
+      expect(fields.stdout.trim().replaceAll('\\','/').split(/\r?\n/)).toEqual(['matched',info.bitmapTag.slice(5),impact]);
+    }finally{await fs.unlink(shaderPath);}
+  }
+}
+
 async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   const timeout=30000;
   const placed=retain&&!textureOnly;
@@ -943,6 +966,16 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
     await panel.getByLabel('Impact for group 2',{exact:true}).selectOption('ice');
     await action('Show all groups').click();
     await expect(panel).toContainText('24 triangles',{timeout});
+    await panel.getByLabel('CE impact material').selectOption('');
+    await panel.getByLabel('Fill unassigned groups').selectOption('stone');
+    const first=panel.getByLabel('Impact for group 1',{exact:true});
+    await expect(first).toHaveValue('stone');
+    await expect(panel.getByLabel('Impact for group 2',{exact:true})).toHaveValue('ice');
+    const grouped=unzipSync(await readExportPayload(main,action('Export Halo CE source ZIP'),zipName,true));
+    await checkSignGroupShaders(grouped,shaderFile);
+    // Restore the existing metal/ice fixture before the placement and revision checks.
+    await first.selectOption('');
+    await panel.getByLabel('CE impact material').selectOption('metal_thin');
   }
   let modelZip,modelObj;
   if(placed){
