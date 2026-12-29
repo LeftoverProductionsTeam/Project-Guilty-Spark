@@ -1,3 +1,4 @@
+import { copyTexture } from './haloDds.ts';
 import type { AssetResult, Project, SceneObject, Vec3 } from './types';
 
 // Native registration owns the file only. Placement belongs to document history.
@@ -26,7 +27,10 @@ export function subscribeModelCopy(listener:()=>void){
   listeners.add(listener);
   return ()=>{listeners.delete(listener);};
 }
-export function setModelCopy(source:CopiedModel|null){
+export function setModelCopy(source:CopiedModel|null, texture?:File){
+  // Validate the artwork before replacing a previous model. Keep the File
+  // outside the native OBJ request and available after successful placement.
+  if(texture)copyTexture(texture);
   selection=source;
   for(const listener of listeners)listener();
 }

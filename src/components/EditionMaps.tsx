@@ -127,7 +127,10 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }catch(error){setProblem(String(error));}
   }
   const modelCopy=useSyncExternalStore(subscribeModelCopy,currentModelCopy);
-  async function copyModel(withCollision:boolean){
+  function artwork(bytes:Uint8Array<ArrayBuffer>){
+    return new File([bytes],'h2_'+label+'_'+(image+1)+'.dds',{type:'image/vnd-ms.dds'});
+  }
+  async function copyModel(withCollision:boolean,withTexture=false){
     if(!result?.asset)return;
     try{
       const {mesh,datum,shader}=result.asset;
@@ -143,7 +146,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         '# Render model '+datum.toString(16)+' shader '+shader.toString(16),
         '# Bitmap '+result.datum.toString(16)+' image '+image+' payload SHA-256 '+result.hash,
         obj.text+physics,
-      ].join('\n')});
+      ].join('\n')},withTexture?artwork(result.bytes):undefined);
       setProblem('');
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
@@ -171,6 +174,11 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       {collision!==undefined&&<button type="button" aria-pressed={!!overlay} disabled={busy} onClick={toggleCollision}>
         {overlay?'Hide collision':'Show collision'}</button>}
       {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
+      {result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy}
+        title="Place the model from the Asset Library, then review the copied texture in Shared tag before replacing artwork."
+        onClick={()=>copyModel(collision!==undefined,true)}>
+        {collision!==undefined?'Copy model, collision & texture for CE':'Copy visible model & texture for CE'}
+      </button>}
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
       <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
       {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. Assign a CE material in Details. {modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}
@@ -185,7 +193,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       </>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
-      copyTexture(new File([result.bytes],'h2_'+label+'_'+(image+1)+'.dds',{type:'image/vnd-ms.dds'}));
+      copyTexture(artwork(result.bytes));
     }}>Copy texture for CE</button>}
     {copied&&<small role="status">Copied {copied.name}. Open a CE material in Shared tag and choose Preview copied texture.
       <button type="button" onClick={()=>copyTexture(null)}>Clear copy</button></small>}

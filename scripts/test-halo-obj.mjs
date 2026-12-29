@@ -107,7 +107,12 @@ if(process.argv.includes('--zanzibar-section')){
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
       const file=new File([bytes],'sign_'+image+'.dds',{type:'image/vnd-ms.dds'});
-      copyTexture(file);
+      const combined={...placement,obj:result.text+(section.collision?mccCollisionSource(section.collision):'')};
+      setModelCopy(combined,file);
+      assert.equal(currentModelCopy(),combined);
+      assert.throws(()=>setModelCopy(placement,new File([],'bad.dds')),/DDS/);
+      assert.equal(currentModelCopy(),combined);
+      setModelCopy(null);
       assert.equal(currentTexture(),file);
       assert.deepEqual(new Uint8Array(await currentTexture().arrayBuffer()),bytes);
       assert.throws(()=>copyTexture(new File([],'bad.dds')),/DDS/);
