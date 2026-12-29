@@ -36,6 +36,8 @@ Independent read-only Zanzibar probe used Spark’s existing base64 and DDS prev
 
 The original sign has its front top edge near V = 0.004 in the DDS. Convert V once to bottom-left OBJ coordinates. In-memory Three.js OBJLoader ray samples confirmed top, bottom and horizontal orientation on the sign. Independent ZIP readback matched material references and retained all five selected DDS payloads byte for byte across five separate bundles. The preview shares Spark’s imported mesh renderer and draws on demand. Installed WebGL appearance, native collision, CE compilation and gameplay remain unverified.
 
+C-001 collision update. Export ZIP with collision follows the unique parent model to a local single-node collision tree. The separate collision.obj preserves local positions and material groups. The Zanzibar no_swimming fixture (coll e2e200cc) passed in-memory face reconstruction and ZIP readback with 16 vertices and 24 triangles. Invalid planes, edges, surfaces and vertices were rejected. This supersedes the collision exclusion only for that optional export. Native reader execution, desktop use, CE physics and gameplay remain unverified.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

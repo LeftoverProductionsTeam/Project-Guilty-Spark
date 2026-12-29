@@ -1078,6 +1078,53 @@ fn mcc_asset_source(source: Source, expected: &str) -> Result<(Layout, Vec<u8>)>
     Ok((layout, decoded))
 }
 
+#[derive(Serialize)]
+pub struct RigidCollision {
+    datum: u32,
+    materials: Vec<u32>,
+    planes: Vec<u8>,
+    surfaces: Vec<u8>,
+    edges: Vec<u8>,
+    vertices: Vec<u8>,
+}
+
+pub fn rigid_collision(source: Source, expected: &str, index: usize) -> Result<RigidCollision> {
+    let (layout, decoded) = mcc_asset_source(source, expected)?;
+    let record = layout.records.get(index).ok_or_else(bad)?;
+    if record.class != "coll" || record.start == 0 || record.address == 0 {
+        return invalid("Choose collision data stored inside the open map.");
+    }
+    let tag = Reader(decoded.get(record.start..record.end).ok_or_else(bad)?);
+    let block = |at: usize, stride: usize, max: usize| -> Result<(usize, usize)> {
+        let count = tag.u32(at)? as usize;
+        let offset = tag.u32(at + 4)?.checked_sub(record.address).ok_or_else(bad)? as usize;
+        if count == 0 || count > max || offset < 52 {
+            return invalid("Choose a rigid collision model with one region, one variant and one hull tree.");
+        }
+        tag.bytes(offset, count * stride)?;
+        Ok((offset, count))
+    };
+    let (ids, count) = block(20, 4, 65535)?;
+    let (region, _) = block(28, 12, 1)?;
+    let (variant, _) = block(region + 4, 20, 1)?;
+    let (tree, _) = block(variant + 4, 68, 1)?;
+    if tag.u32(44)? != 1 || tag.u16(tree)? != 0 {
+        return invalid("Only single-node collision can be exported with a rigid model.");
+    }
+    let rows = |slot: usize, stride: usize| -> Result<Vec<u8>> {
+        let (start, len) = block(tree + 4 + slot * 8, stride, if slot == 1 { 32768 } else { 65535 })?;
+        Ok(tag.bytes(start, len * stride)?.to_vec())
+    };
+    Ok(RigidCollision {
+        datum: record.datum,
+        materials: (0..count).map(|i| tag.u32(ids + i * 4)).collect::<Result<Vec<_>>>()?,
+        planes: rows(1, 16)?,
+        surfaces: rows(5, 8)?,
+        edges: rows(6, 12)?,
+        vertices: rows(7, 16)?,
+    })
+}
+
 pub fn rigid_section(source: Source, expected: &str, index: usize) -> Result<RigidSection> {
     let (layout, decoded) = mcc_asset_source(source, expected)?;
     let model = layout.records.get(index).ok_or_else(bad)?;
@@ -1515,6 +1562,11 @@ mod tests {
                 let model = follow(0xe2dc00c6, "Model");
                 assert_eq!(model, 0xe2dd00c7);
                 assert_eq!(follow(model, "Collision"), 0xe2e200cc);
+                let collision = doc.records.iter().position(|r| r.datum == 0xe2e200cc).unwrap();
+                let hull = rigid_collision(source.clone(), &doc.sha, collision).unwrap();
+                assert_eq!(hull.materials.len(), 2);
+                assert_eq!((hull.planes.len(), hull.surfaces.len(), hull.edges.len(), hull.vertices.len()),
+                    (9 * 16, 12 * 8, 24 * 12, 16 * 16));
                 let render = follow(model, "Render model");
                 assert_eq!(render, 0xe2de00c8);
                 let slot = doc.records.iter().position(|r| r.datum == render).unwrap();

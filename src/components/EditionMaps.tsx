@@ -5,7 +5,7 @@ import { call } from '../api';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { exportMeshObj, mccRigidMesh, mccTexturedObj, type MccRigidSection } from '../haloObj';
+import { exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
@@ -38,10 +38,13 @@ function ModelImage({map,index}:{map:Layout;index:number}) {
   const shader=linked(index,'Shader');
   const bitmap=shader===null?null:linked(shader,'Bitmap');
   if(bitmap===null||map.external.includes(bitmap))return <small>No single local base bitmap is linked to this model.</small>;
-  return <EditionImage map={map} index={bitmap} model={index}/>;
+  const owners=Object.keys(map.links??{}).map(Number).filter(slot=>linked(slot,'Render model')===index);
+  const collision=owners.length===1?linked(owners[0],'Collision'):null;
+  return <EditionImage map={map} index={bitmap} model={index}
+    collision={collision!==null&&!map.external.includes(collision)?collision:undefined}/>;
 }
 
-function EditionImage({map,index,model}:{map:Layout;index:number;model?:number}) {
+function EditionImage({map,index,model,collision}:{map:Layout;index:number;model?:number;collision?:number}) {
   const [image,setImage]=useState(0);
   const [result,setResult]=useState<{
     bytes:Uint8Array<ArrayBuffer>;levels:number;images:number;hash:string;datum:number;
@@ -86,15 +89,19 @@ function EditionImage({map,index,model}:{map:Layout;index:number;model?:number})
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
-  function exportBundle(){
+  async function exportBundle(includeCollision=false){
     if(!result?.asset)return;
     try{
+      setBusy(true);
+      const hull=includeCollision&&collision!==undefined?
+        await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision}):undefined;
       const {mesh,datum,shader}=result.asset;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash});
-      downloadLocalBlob('h2_'+label+'_'+(image+1)+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
+        bitmap:result.datum,image,payloadSha:result.hash},hull);
+      downloadLocalBlob('h2_'+label+'_'+(image+1)+(hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
+    finally{setBusy(false);}
   }
   return <section className="edition-image" aria-label={model===undefined?'Bitmap preview':'Model preview'}>
     {!result&&<button type="button" disabled={busy} onClick={()=>read(0)}>
@@ -107,15 +114,17 @@ function EditionImage({map,index,model}:{map:Layout;index:number;model?:number})
       </div>}
       <small title={'Source pixels SHA-256 '+result.hash}>Image {image+1} of {result.images} · {result.decoded.format} · {result.levels} mip levels</small>
     </>}
-    {busy&&<small role="status">Reading image…</small>}
+    {busy&&<small role="status">Reading map…</small>}
     {problem&&<small role="alert">{problem}</small>}
     <canvas ref={canvas} hidden={!result||!!result.asset} aria-label={'Image '+(image+1)+' of '+label}/>
     {result?.asset&&<>
       <Suspense fallback={<small>Loading model…</small>}>
         <RigidPreview data={result.asset.mesh} image={result.decoded}/>
       </Suspense>
-      <small>Drag to rotate · Scroll to zoom. Base color only. The ZIP includes the model, material and selected DDS. Collision and game effects are excluded.</small>
-      <button type="button" disabled={busy} onClick={exportBundle}>Export textured OBJ ZIP</button>
+      <small>Drag to rotate · Scroll to zoom. Base color only. The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
+      <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
+      {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
+        title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
     </>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
       'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}

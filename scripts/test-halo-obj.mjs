@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
+import { mccCollisionMesh, exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
 const mesh={positions:[0,0,0,1,0,0,0,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],indices:[0,1,2],label:'x',source:'halo-render-untextured',materialRanges:[{indexStart:0,indexCount:3,shaderTagId:0x1234,bspIndex:0,lightmapIndex:1}]};
 let obj=exportMeshObj(mesh,'bloodgulch BSP');
 assert.equal(obj.triangles,1);assert.equal(obj.vertices,3);assert.equal(obj.groups,1);
@@ -26,6 +26,17 @@ if(process.argv.includes('--zanzibar-section')){
   const section=JSON.parse(readFileSync(0,'utf8'));
   assert.equal(digest(Buffer.from(section.buffer)),'d6db5c04d3bce7cb3817e71efe431697bd87952941c9be5d8d3400218197620e');
   const model=mccRigidMesh(section,'no_swimming');
+  if(section.collision){
+    const collision=exportMeshObj(mccCollisionMesh(section.collision));
+    assert.equal(collision.vertices,16);
+    assert.equal(collision.triangles,24);
+    for(const key of ['planes','edges','surfaces','vertices']){
+      const bad=structuredClone(section.collision);
+      bad[key].fill(255);
+      assert.throws(()=>mccCollisionMesh(bad),/Collision/);
+    }
+    console.log('Collision passed');
+  }
   const result=exportMeshObj(model,'no_swimming');
   assert.equal(result.vertices,40);
   assert.equal(result.triangles,24);
@@ -55,6 +66,11 @@ if(process.argv.includes('--zanzibar-section')){
       const bytes=Uint8Array.from(Buffer.from(encoded,'base64'));
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
+      if(section.collision&&image===0){
+        const bundle=unzipSync(mccTexturedObj(model,bytes,source,section.collision));
+        assert.equal(JSON.parse(Buffer.from(bundle['source.json']).toString()).collision.datum,0xe2e200cc);
+        assert.equal(Buffer.from(bundle['collision.obj']).toString(),exportMeshObj(mccCollisionMesh(section.collision),'collision').text);
+      }
       const zip=unzipSync(mccTexturedObj(model,bytes,source));
       const text=name=>Buffer.from(zip[name]).toString('utf8');
       const obj=text(Object.keys(zip).find(key=>key.endsWith('.obj')));

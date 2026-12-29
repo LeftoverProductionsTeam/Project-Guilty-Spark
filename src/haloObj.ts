@@ -116,11 +116,60 @@ export function mccRigidMesh(section:MccRigidSection,label:string):MeshData {
     parts:[{name:'shader_'+shader.toString(16),indexStart:0,indexCount:indices.length}]};
 }
 
+export type MccCollision={datum:number;materials:number[];planes:number[];surfaces:number[];edges:number[];vertices:number[]};
+export function mccCollisionMesh(data:MccCollision):MeshData {
+  const view=(bytes:number[])=>new DataView(Uint8Array.from(bytes).buffer);
+  const p=view(data.planes),s=view(data.surfaces),e=view(data.edges),v=view(data.vertices);
+  const fail=():never=>{throw Error('Collision needs intact, closed convex faces. Export the visible model alone instead.');};
+  if(!s.byteLength||s.byteLength%8||p.byteLength%16||v.byteLength%16||e.byteLength%12)return fail();
+  const positions:number[]=[],indices:number[]=[],parts:NonNullable<MeshData['parts']>=[];
+  for(let i=0;i<v.byteLength;i+=16)for(const k of [0,4,8]){
+    const n=v.getFloat32(i+k,true);
+    if(!Number.isFinite(n))return fail();
+    positions.push(n);
+  }
+  const visited=new Set<number>();
+  for(let i=0;i<s.byteLength;i+=8){
+    const plane=s.getUint16(i,true),base=(plane&32767)*16,material=s.getUint16(i+6,true);
+    if(base>=p.byteLength||material>=data.materials.length)return fail();
+    const [x,y,z,d]=[0,4,8,12].map(k=>p.getFloat32(base+k,true));
+    if(!Number.isFinite(d)||!(Math.abs(Math.hypot(x,y,z)-1)<0.001))return fail();
+    const first=s.getUint16(i+2,true),ring:number[]=[],seen=new Set<number>();
+    let edge=first,end=-1;
+    do{
+      const j=edge*12;
+      if(j>=e.byteLength)return fail();
+      const left=e.getUint16(j+8,true)===i/8,right=e.getUint16(j+10,true)===i/8;
+      const side=edge*2+Number(right);
+      if(left===right||visited.has(side))return fail();
+      visited.add(side);
+      const a=e.getUint16(j+(left?0:2),true);
+      if(a*16>=v.byteLength||seen.has(a)||(ring.length&&a!==end))return fail();
+      if(Math.abs(x*positions[a*3]+y*positions[a*3+1]+z*positions[a*3+2]-d)>0.0001)return fail();
+      seen.add(a);ring.push(a);
+      end=e.getUint16(j+(left?2:0),true);
+      edge=e.getUint16(j+(left?4:6),true);
+    }while(edge!==first);
+    if(end!==ring[0]||ring.length<3)return fail();
+    const start=indices.length;
+    for(let k=2;k<ring.length;k++){
+      const [a,b,c]=[ring[0],ring[k-1],ring[k]];
+      const [u,w,t]=[0,1,2].map(n=>positions[b*3+n]-positions[a*3+n]);
+      const [r,h,l]=[0,1,2].map(n=>positions[c*3+n]-positions[a*3+n]);
+      if(!(((w*l-t*h)*x+(t*r-u*l)*y+(u*h-w*r)*z)*(plane&32768?-1:1)>0))return fail();
+      indices.push(a,b,c);
+    }
+    parts.push({name:'collision_material_'+material,indexStart:start,indexCount:indices.length-start});
+  }
+  if(visited.size!==e.byteLength/6)return fail();
+  return {label:'Collision',source:'halo2-mcc-collision',positions,indices,parts};
+}
+
 /** Keep the chosen local image attached through a standard OBJ material library.
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
-}) {
+},collision?:MccCollision) {
   const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
   const groups=objSurfaceGroups(mesh);
   if(mesh.source!=='halo2-mcc-rigid'||groups.length!==1||
@@ -131,14 +180,16 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   const obj=exportMeshObj(mesh,stem);
   if(!obj.includesUvs||!obj.includesNormals)throw Error('The model needs UVs and normals for material export.');
   const material=groups[0].material;
-  const info={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
+  const hull=collision?exportMeshObj(mccCollisionMesh(collision),'collision'):null;
+  const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj'}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
     coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
     preserved:['positions','normals','UVs','selected DDS mip chain'],
-    approximate:['base color'],excluded:['shader effects','other images','collision','placement']};
+    approximate:['base color'],excluded:['shader effects','other images',...(collision?['physics behavior']:['collision']),'placement']};
   return sourceZip([
     {name:stem+'.obj',contents:'mtllib '+stem+'.mtl\n'+obj.text},
     {name:stem+'.mtl',contents:'newmtl '+material+'\nKd 1 1 1\nmap_Kd '+stem+'.dds\n'},
     {name:stem+'.dds',contents:dds},
+    ...(hull?[{name:'collision.obj',contents:hull.text}]:[]),
     {name:'source.json',contents:JSON.stringify(info,null,2)},
   ]);
 }
