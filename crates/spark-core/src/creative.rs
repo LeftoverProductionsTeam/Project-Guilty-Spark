@@ -517,7 +517,11 @@ pub fn native_mission_binding(project:&crate::project::Project,doc:&crate::quick
                 let mut parts=beat.encounter_name.split('/');
                 let name=parts.next().unwrap_or("");
                 let squad=parts.next();
-                let group=doc.campaign_encounters.iter().find(|entry|entry.name==name);
+                let mut matches=doc.campaign_encounters.iter().filter(|entry|entry.name.eq_ignore_ascii_case(name));
+                let group=matches.next().filter(|entry|entry.name==name);
+                if matches.next().is_some() {
+                    return invalid(format!("Multiple groups use '{}'. Give each group a unique name before building.",name));
+                }
                 if parts.next().is_some() || squad.is_some_and(|name|name!="source_squad") || group.is_none() {
                     return invalid(format!("Mission '{}' references missing campaign encounter/squad '{}'",beat.title,beat.encounter_name));
                 }
@@ -534,7 +538,17 @@ pub fn native_mission_binding(project:&crate::project::Project,doc:&crate::quick
                         return invalid("Survivor encounter needs one mission spawn owner; another beat cannot respawn the same survivors");
                     }
                 }
-                if group.unwrap().start_active {
+                let group = group.unwrap();
+                let rescue = beat.trigger == "escort";
+                if let Some(rule) = doc.logic.as_ref().and_then(|logic|
+                    crate::native_logic::competing_mission_spawn(logic, name, rescue)) {
+                    return invalid(format!("Logic / Events rule '{}' also spawns '{}'. Choose a separate group or disable that rule.", rule.name, name));
+                }
+                let (normal, insane) = group.difficulty_counts();
+                if !rescue && group.count.min(normal).min(insane) == 0 {
+                    return invalid(format!("Mission '{}' waits for '{}'. Set at least one actor for every difficulty.", beat.title, name));
+                }
+                if group.start_active || group.spawner.as_ref().is_some_and(|s| s.scripted()) {
                     return invalid(format!("Mission '{}' owns ai_place for '{}'; disable initial actor creation before building this mission",beat.title,name));
                 }
             },
@@ -1467,6 +1481,21 @@ mod tests {
         let mut impossible=project.clone();impossible.studio.as_mut().unwrap().missions[0].minimum_survivors=Some(3);assert!(check(&impossible).unwrap_err().to_string().contains("difficulty population"));
         let mut absent=project.clone();absent.studio.as_mut().unwrap().missions[0].trigger_ref=Some("missing_rally".into());assert!(check(&absent).unwrap_err().to_string().contains("destination volume"));
         let mut duplicate=project.clone();let mut second=binding.missions[0].clone();second.id="duplicate".into();duplicate.studio.as_mut().unwrap().missions.push(second);assert!(check(&duplicate).unwrap_err().to_string().contains("spawn owner"));
+        let mut empty=project.clone();
+        let beat=&mut empty.studio.as_mut().unwrap().missions[0];
+        beat.trigger="encounterCleared".into();
+        beat.trigger_ref=None;
+        beat.minimum_survivors=None;
+        empty.quick_forge.as_mut().unwrap().campaign_encounters[0].difficulty.as_mut().unwrap().insane=0;
+        assert!(check(&empty).unwrap_err().to_string().contains("every difficulty"));
+        let mut competing=project.clone();
+        let rule=serde_json::json!({"id":"ambush","name":"Ambush","enabled":true,"once":true,
+            "event":{"kind":"timer","seconds":5},"actions":[{"kind":"timedEncounter","encounterName":"guards",
+            "additionalGroups":["survivors"],"seconds":30}]});
+        competing.quick_forge.as_mut().unwrap().logic.as_mut().unwrap().rules.push(serde_json::from_value(rule).unwrap());
+        assert!(check(&competing).unwrap_err().to_string().contains("Ambush"));
+        competing.quick_forge.as_mut().unwrap().logic.as_mut().unwrap().rules[0].enabled=false;
+        check(&competing).unwrap();
         let mut active=project;active.quick_forge.as_mut().unwrap().campaign_encounters[0].start_active=true;assert!(check(&active).unwrap_err().to_string().contains("disable initial actor creation"));
     }
 

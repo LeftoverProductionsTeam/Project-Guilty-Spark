@@ -890,6 +890,15 @@ fn variable_condition(name: &str, threshold: i16, comparison: Option<Comparison>
     format!("({operator} {variable} {threshold})")
 }
 
+pub(crate) fn competing_mission_spawn<'a>(logic: &'a Document, name: &str, rescue: bool) -> Option<&'a Rule> {
+    logic.rules.iter().find(|rule| rule.enabled && rule.actions.iter().any(|action| match action {
+        Action::TimedEncounter { encounter_name, additional_groups, .. } =>
+            encounter_name == name || additional_groups.iter().any(|group| group == name),
+        Action::AiPlace { encounter_name } => rescue && encounter_name == name,
+        _ => false,
+    }))
+}
+
 fn scripted_ai(doc:&QuickForgeDocument)->bool {
     doc.game_mode=="campaign" && doc.campaign_encounters.iter().any(|e|e.spawner.as_ref().is_some_and(|s|s.scripted()))
 }

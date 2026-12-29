@@ -2,6 +2,7 @@
  * read-only imported cache. Neither proves native compilation or gameplay.
  * Imported camera/trigger indexes are separate from an explicitly read native-source inventory.
  */
+import { competingMissionSpawn } from './nativeLogic.ts';
 import { cameraPointIssue } from './creatorStudio.ts';
 import type { NativeCameraPoint, NativeEscortRoute, NativeTagContext } from './nativeOperations';
 import type { MissionBeat } from './creatorStudio';
@@ -292,7 +293,18 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       const found=(source.campaignEncounters??[]).filter(entry=>referenceMatches(entry.name,name));
       const present=extra.length===0&&found.length===1&&found[0].name===name&&(squad===undefined||squad==='source_squad');
       if(found.length>1)return {dependency,status:'absentInAuthoringSource',detail:'Multiple groups use this name. Rename one group. Changing only capital letters won’t resolve the conflict.'};
-      if(present&&missionPlacesGroup(missions,name)&&(found[0].startActive||found[0].spawner?.minimum!=null||found[0].spawner?.respawnSeconds!=null))
+      const placed=present&&missionPlacesGroup(missions,name);
+      if(placed){
+        const rescue=missions.some(beat=>beat.trigger==='escort'&&beat.encounterName.split('/')[0]===name);
+        const other=competingMissionSpawn(source.logic?.rules??[],name,rescue);
+        if(other)return {dependency,status:'absentInAuthoringSource',detail:
+          '“'+other.name+'” in Logic / Events also spawns '+name+'. Choose a separate group or disable that rule.'};
+        const group=found[0];
+        if(!rescue&&Math.min(group.count??1,group.difficulty?.normal??1,group.difficulty?.insane??1)<1)
+          return {dependency,status:'absentInAuthoringSource',detail:
+            'The mission waits for '+name+' to appear. In Campaign AI encounters, set at least one actor for every difficulty.'};
+      }
+      if(placed&&(found[0].startActive||found[0].spawner?.minimum!=null||found[0].spawner?.respawnSeconds!=null))
         return {dependency,status:'absentInAuthoringSource',detail:'The mission handles initial actor creation for '+name+'. Turn off automatic creation in Campaign AI encounters. Select the group and choose “Let the mission spawn this group”.'};
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?(found[0].startActive?'Authored group starts active; a mission ai_place call needs explicit ownership review. Native/game validation remains required.':

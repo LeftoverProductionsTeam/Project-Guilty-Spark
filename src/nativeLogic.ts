@@ -188,6 +188,13 @@ export function combatSteps(plan:CampaignFight) {
   return 1+(plan.rewards?.flat().length??0)+2*(plan.travel?.filter(Boolean).length??0)+(plan.destinationId?2:0)+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
 }
 
+// A timed fight needs exclusive ownership. Rescues must also keep the same
+// survivors, while ordinary untimed fights can deliberately reuse a group.
+export function competingMissionSpawn(rules:readonly LogicRule[],name:string,rescue:boolean){
+  return rules.find(rule=>rule.enabled&&rule.actions.some(action=>
+    (action.kind==='timedEncounter'||(rescue&&action.kind==='aiPlace'))&&actionGroups(action).includes(name)));
+}
+
 function actionGroups(action:LogicAction){
   return 'encounterName' in action?[action.encounterName,...(action.kind==='timedEncounter'?action.additionalGroups??[]:[])]:[];
 }
