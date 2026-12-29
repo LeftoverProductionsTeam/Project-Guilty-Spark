@@ -285,12 +285,14 @@ if(process.argv.includes('--zanzibar-section')){
         const readMain=files=>Buffer.from(files[main]).toString();
         assert(readMain(bundle).endsWith(mccCollisionSource(section.collision)));
         const overrides={1:'ice'};
-        const packedObj=mccTexturedObj(model,bytes,source,section.collision,undefined,undefined,'metal_thin',overrides);
+        const cePlacement={rotation:[-1.36534,0,0],...(image%2?{position:[-13.63075,29.583698,-3.061773]}:{})};
+        const packedObj=mccTexturedObj(model,bytes,{...source,cePlacement},section.collision,undefined,undefined,'metal_thin',overrides);
         const mixedObj=unzipSync(packedObj);
         const reopened=await readModelPackage(new Blob([packedObj]));
         const directName=copiedModelName(model.label,source.model);
         const direct=withModelArtwork({name:directName,obj:transferOrigin+'# CE impact metal_thin\n'+
           exportMeshObj(model,directName).text+mccCollisionSource(section.collision,overrides)},encoded,source.payloadSha);
+        assert.deepEqual(reopened.placement,cePlacement);
         assert.equal(reopened.name,direct.name);
         assert.equal(digest(Buffer.from(reopened.obj)),digest(Buffer.from(direct.obj)));
         assert(reopened.obj.endsWith(mccCollisionSource(section.collision,overrides)));
@@ -307,6 +309,7 @@ if(process.argv.includes('--zanzibar-section')){
       }
       const basic=mccTexturedObj(model,bytes,source);
       const plain=await readModelPackage(new Blob([basic]));
+      assert.equal(plain.placement,undefined);
       assert(!plain.obj.includes('spark-collision-v1'));
       assert.deepEqual(Buffer.from(plain.obj.split('\n').filter(x=>x.startsWith('#:')).map(x=>x.slice(2)).join(''),'base64'),Buffer.from(bytes));
       const zip=unzipSync(basic);

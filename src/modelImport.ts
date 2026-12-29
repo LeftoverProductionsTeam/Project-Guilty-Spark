@@ -46,6 +46,16 @@ export function copiedPlacement(pose:readonly number[]|undefined,mode:'local'|'r
   if(mode==='exact')placement.position=[x,y,z];
   return placement;
 }
+export function packagePlacement(value:unknown):CopiedModel['placement']{
+  if(value===undefined)return;
+  const triple=(v:unknown):v is Vec3=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+  if(!value||typeof value!=='object'||!('rotation' in value)||!triple(value.rotation))
+    throw Error('Invalid rotation in the model ZIP. Export the model again.');
+  if(!('position' in value))return {rotation:[...value.rotation]};
+  if(!triple(value.position))throw Error('Invalid position in the model ZIP. Export the model again.');
+  return {rotation:[...value.rotation],position:[...value.position]};
+}
+
 export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:string):CopiedModel{
   if(!/^[a-f0-9]{64}$/.test(payloadHash)||encoded.length>Math.ceil(16*1024*1024/3)*4)
     throw Error('Choose a texture up to 16 MiB.');
@@ -111,7 +121,7 @@ export async function readModelPackage(file:Blob):Promise<CopiedModel>{
   // Match the direct-copy object header so both routes reuse the same native source.
   const copyName=copiedModelName(info.modelLabel,info.model);
   const body=obj.slice(obj.indexOf('\n')+1).replace(/^o [^\n]+$/m,'o '+copyName.slice(0,60));
-  return withModelArtwork({name:copyName,obj:[...origin,body].join('\n')},btoa(chunks.join('')),payload);
+  return withModelArtwork({name:copyName,placement:packagePlacement(info.cePlacement),obj:[...origin,body].join('\n')},btoa(chunks.join('')),payload);
 }
 
 let selection:CopiedModel|null=null;

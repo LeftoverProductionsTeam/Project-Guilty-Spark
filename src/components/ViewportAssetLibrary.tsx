@@ -108,6 +108,7 @@ export default function ViewportAssetLibrary({
 }) {
   const packagePicker=useRef<HTMLInputElement>(null);
   const [readingPackage,setReadingPackage]=useState(false);
+  const [pendingPackage,setPendingPackage]=useState<CopiedModel|null>(null);
   const [packageError,setPackageError]=useState('');
   const modelCopy=useSyncExternalStore(subscribeModelCopy,currentModelCopy);
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
@@ -116,7 +117,7 @@ export default function ViewportAssetLibrary({
   const [repairStatus,setRepairStatus]=useState('');
   const imports=repairProject?.nativeAssetImports;
   const selectedImport=imports?.find(b=>b.id===repairId);
-  useEffect(()=>{setRepairId(null);setRepairStatus('');setPackageError('');},[projectId]);
+  useEffect(()=>{setRepairId(null);setRepairStatus('');setPackageError('');setPendingPackage(null);},[projectId]);
   async function repair(){
     if(!repairProject||!selectedImport||!active||unavailable||loading.current)return;
     const release=beginProjectMutation(projectId);
@@ -483,11 +484,11 @@ export default function ViewportAssetLibrary({
                   const copy=await readModelPackage(file);
                   if(input!==packagePicker.current)return;
                   if(input.disabled)throw Error('Return to the active map and retry when the Asset Library is ready.');
-                  importModel(copy);
+                  if(copy.placement)setPendingPackage(copy);else importModel(copy);
                 }catch(error){if(input===packagePicker.current)setPackageError(error instanceof Error?error.message:String(error));}
                 finally{setReadingPackage(false);}
               }}/>
-            <button type="button" disabled={unavailable||readingPackage} onClick={()=>packagePicker.current?.click()}
+            <button type="button" disabled={unavailable||readingPackage||!!pendingPackage} onClick={()=>packagePicker.current?.click()}
               title="Place a Spark Halo 2 OBJ ZIP with its texture and any linked collision at the view center">
               <Package size={15}/><span>{readingPackage?'Reading…':'Import model ZIP'}</span></button>
           </>}
@@ -533,6 +534,15 @@ export default function ViewportAssetLibrary({
         <button onClick={()=>updateBookmarks(b,true)}>Remove from collection</button>
       </div>)}
       {sourceBusy && <small role="status">Reading source assets…</small>}
+      {pendingPackage?.placement&&importModel&&<div className="button-row" role="group" aria-label="Place model from ZIP">
+        <small>{pendingPackage.name} · Choose where to place this model</small>
+        <button disabled={unavailable} onClick={()=>{importModel({...pendingPackage,placement:undefined});setPendingPackage(null);}}>View center</button>
+        <button disabled={unavailable} onClick={()=>{importModel({...pendingPackage,placement:{rotation:pendingPackage.placement!.rotation}});setPendingPackage(null);}}>View center with saved rotation</button>
+        {pendingPackage.placement.position&&<button disabled={unavailable||pendingPackage.placement.position.some(n=>Math.abs(n)>2048)}
+          title="For aligned maps only. CE positions must be within ±2,048 world units."
+          onClick={()=>{importModel(pendingPackage);setPendingPackage(null);}}>Saved position and rotation ({pendingPackage.placement.position.map(n=>n.toFixed(2)).join(', ')})</button>}
+        <button onClick={()=>setPendingPackage(null)}>Cancel</button>
+      </div>}
       {packageError&&<small role="alert">{packageError}</small>}
       {sourceError && <small role="alert">{sourceError}</small>}
       {activeSource==='all'&&tooLong&&searchableMaps.length>0&&<small role="status">Searching loaded maps only. Shorten the path to 240 UTF-8 bytes to include unopened maps.</small>}

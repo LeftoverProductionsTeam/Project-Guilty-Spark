@@ -304,6 +304,7 @@ function ceBaseShader(material:string,impact=0) {
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
+  cePlacement?:import('./modelImport').CopiedModel['placement'];
 },collision?:MccCollision,ceSource?:RgbaSource,ceBitmap?:Uint8Array,impact='',collisionOverrides:Readonly<Record<number,string>>={}) {
   const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
   const groups=objSurfaceGroups(mesh);
@@ -396,9 +397,9 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   if(linked&&new TextEncoder().encode(main).length>64*1024*1024)
     throw Error('The linked OBJ exceeds 64 MiB. Export the visible model separately or simplify the model.');
   const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj',linkedInObj:!!linked,groupOverrides:collisionOverrides}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
-    coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
+    coordinates:'model local',...(source.cePlacement?{placementUnits:'world units and radians'}:{}),textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
     preserved:['positions','normals','UVs','selected DDS mip chain'],
-    approximate:['base color'],excluded:['shader effects','other images',...(collision?['physics behavior']:['collision']),'placement']};
+    approximate:['base color'],excluded:['shader effects','other images',...(collision?['physics behavior']:['collision']),...(source.cePlacement?.position?[]:['position']),...(source.cePlacement?[]:['rotation'])]};
   return sourceZip([
     {name:stem+'.obj',contents:main},
     {name:stem+'.mtl',contents:'newmtl '+material+'\nKd 1 1 1\nmap_Kd '+stem+'.dds\n'},

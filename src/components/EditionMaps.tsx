@@ -148,7 +148,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,(!ceSource||tag)?impact:'',hull&&(!ceSource||tag&&impact)?collisionOverrides:{});
+        bitmap:result.datum,image,payloadSha:result.hash,cePlacement:ceSource?undefined:copiedPlacement(pose,placementMode)},hull,ceSource?result.decoded:undefined,tag,(!ceSource||tag)?impact:'',hull&&(!ceSource||tag&&impact)?collisionOverrides:{});
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -252,7 +252,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
           {Object.keys(collisionOverrides).length>0&&<button type="button" disabled={busy} onClick={()=>setCollisionOverrides({})}>Reset groups</button>}
         </details>}
       {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
-      {pose&&<label>Placement in CE
+      {pose&&<label>Placement for copy and OBJ ZIP
         <select disabled={busy} value={placementMode} onChange={e=>setPlacementMode(e.target.value as typeof placementMode)}>
           <option value="local">Place at view center</option>
           <option value="rotation">View center with source rotation</option>

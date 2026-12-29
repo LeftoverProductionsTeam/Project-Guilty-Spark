@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { importedPlacement, matchingModelCopy } from './modelImport';
+import { importedPlacement, matchingModelCopy,packagePlacement } from './modelImport';
 import { artworkRevisionSlots, reviewedGeometryRevision,reviseSceneryArtwork } from './ceSceneryRevision';
 import { assignNearModel } from './ceSceneryLods';
 import { historyReducer, initialHistory } from './editor';
@@ -66,6 +66,16 @@ it('replaces a selected slot or all users of one saved DDS without changing othe
   expect(replaced.ceSceneryMaterials?.new).toEqual({Trim:path+'_6',Stone:path+'_9',Removed:'props/wood'});
   expect(replaced.ceSceneryMaterials?.old).toEqual(linked.ceSceneryMaterials.old);
   expect(()=>reviseSceneryArtwork(original,'one',old,{...revised,asset},['Trim'])).toThrow(/matched/);
+});
+
+it('keeps package placement separate from source identity and rejects malformed coordinates',()=>{
+  const pose={position:[1,2,3],rotation:[0.5,0,0]};
+  const placement=packagePlacement(pose);
+  pose.position[0]=8;
+  expect(placement?.position).toEqual([1,2,3]);
+  expect(packagePlacement({rotation:pose.rotation})).toEqual({rotation:pose.rotation});
+  for(const invalid of [null,{}, {rotation:[1,2]}, {...pose,position:[1,NaN,2]}, {...pose,rotation:[1,'2',3]}])
+    expect(()=>packagePlacement(invalid)).toThrow(/model ZIP/);
 });
 
 it('registers a model once and records only its requested position in Undo and Redo',()=>{
