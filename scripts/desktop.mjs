@@ -79,6 +79,23 @@ async function validateAndPromote(context, releaseDir, verification) {
       throw Error('Candidate did not verify Workshop Save, restart and Undo/Redo against the saved project');
     console.log(JSON.stringify({ candidate: exported.sourceCommit, app: result.appSha256, workshopSave: saved }));
   }
+  if (context.env.SPARK_QA_ROUND_ZIP === '1') {
+    const directory = path.join(context.directory, 'playtest-round-zip');
+    const kit = path.resolve(context.env.SPARK_DIRECT_PLAY_HEK || 'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+    await context.beginRendering('editor');
+    const env = { ...context.env, SPARK_NATIVE_MODE_CREATOR:'1', SPARK_NATIVE_FIREFIGHT_FACING:'1',
+      SPARK_NATIVE_WAVE_ZONES:'1', SPARK_NATIVE_MOVE_ROUND:'1', SPARK_NATIVE_EXPORT_ROUND:'1' };
+    await runDevelopmentCommand(process.execPath, [
+      'scripts/test-firefight-native.mjs', executable, directory, kit, path.join(kit, 'HCEEK.7z'), path.join(root, 'tools/invader'),
+    ], context, {env});
+    const result = JSON.parse(await fs.readFile(path.join(directory, 'acceptance.json'), 'utf8'));
+    const zip = result.scriptExports;
+    if (!result.complete || result.appSha256 !== exported.files[0].sha256 || !zip?.zipCompiled ||
+        zip.copy !== result.independentReadback.cacheSha256 || zip.copy !== result.modeExport.mapSha256 ||
+        zip.parent !== result.nativeBuild.build.sha256 || zip.parent === zip.copy || !result.staleConfig.previousGoodMapUnchanged)
+      throw Error('Exported Firefight scripts did not produce an independently verified working revision');
+    console.log(JSON.stringify({ candidate: exported.sourceCommit, app: result.appSha256, roundZip: zip }));
+  }
   if (context.env.SPARK_QA_CAMERA_RANGE === '1') {
     const map = path.resolve(root, 'Runtimes/Halo Custom Edition/maps/bloodgulch.map');
     const directory = path.join(context.directory, 'playtest-camera-range');

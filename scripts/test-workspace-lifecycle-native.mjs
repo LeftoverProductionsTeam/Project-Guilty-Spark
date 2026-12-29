@@ -1299,6 +1299,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(late)env.SPARK_NATIVE_LATE_JOIN='1';
   if(recovery||carry)env.SPARK_NATIVE_ROOM_SURFACE=carry?'carry':'1';
   if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
+  if(move&&env.SPARK_QA_ROUND_ZIP==='1')env.SPARK_NATIVE_EXPORT_ROUND='1';
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
   if(timeout)env.SPARK_NATIVE_SURVIVAL_TIMEOUT='1';
   if(revise)env.SPARK_NATIVE_REVISE_LIMIT='1';
@@ -1318,6 +1319,10 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   assertion(await hash(app)).toBe(sha);
   const {nativeCounts,cacheSha256,nativePositions,nativeFacings}=report.independentReadback;
   const {mode,receiptSha256}=report.modeExport;
+  if(env.SPARK_NATIVE_EXPORT_ROUND==='1'){
+    assertion(report.scriptExports).toMatchObject({zipCompiled:true,parent:report.nativeBuild.build.sha256,copy:cacheSha256});
+    console.log('Compiled ZIP',JSON.stringify(report.scriptExports));
+  }
   if(workingStart){
     assertion(report.workingStart).toMatchObject({initial:[-1,3,0.1],revised:[-2.5,3,0.1],compiledStart:[-2.5,3,0.1],
       parent:report.nativeBuild.build.sha256,copy:cacheSha256});

@@ -189,7 +189,7 @@ async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
 }
 
 // Reuse the reopened Relay Sweep project and inspect the real downloads in memory.
-async function verifyReopenedRoundExports(page,prepared,rules){
+async function verifyReopenedRoundExports(page,prepared,rules,modules){
  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
  const action=name=>page.getByRole('button',{name,exact:true});
  const download=async(name,filename)=>unzipSync(await readExportPayload(page,action(name),filename,true));
@@ -227,7 +227,12 @@ async function verifyReopenedRoundExports(page,prepared,rules){
   expect(startups).toEqual(mode==='none'?[]:['(script startup gs_ff_bootstrap']);
   if(mode==='firefight'){
    const startup=unpack(files,path+'gs_bootstrap.hsc');
-   expect(prepared.endsWith(startup)).toBe(true);expect(startup.match(/\((?:set|wake) [^)]*\)/g)).toEqual([manifest.activation]);
+   expect(prepared.endsWith(startup)).toBe(true);
+   if(modules){
+    expect([...info.sourceFiles].sort()).toEqual(['gs_bootstrap.hsc','gs_firefight.hsc']);
+    for(const name of info.sourceFiles)modules.set(name,files[path+name]);
+   }
+   expect(startup.match(/\((?:set|wake) [^)]*\)/g)).toEqual([manifest.activation]);
   }else expect(files[path+'gs_bootstrap.hsc']).toBeUndefined();
  }
  await selection.selectOption('none');
@@ -2021,11 +2026,13 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     console.log('Workshop room and both assigned zones restored',report.roomSourceSha256);
    }
    report.savedRestart=true;report.savedProjectReopenedThroughLibrary=true;
+   const modules=process.env.SPARK_NATIVE_EXPORT_ROUND==='1'?new Map():null;
+   if(modules&&(!zoneReview||!creatorModeReview||zombieModeReview))throw Error('Exported scripts require Relay Sweep');
    if(creatorModeReview){
     await chooseTool(page,'Creator Studio');
     if(!zombieModeReview&&!enhancedZombieReview){
      const beforeExport=await source();
-     report.scriptExports=await verifyReopenedRoundExports(page,beforeExport,(await state(id)).project.firefight);
+     report.scriptExports=await verifyReopenedRoundExports(page,beforeExport,(await state(id)).project.firefight,modules);
      expect(await source()).toBe(beforeExport);
     }
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
@@ -2048,8 +2055,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    report.nativeBuild=compiled;
    const parent=compiled.build;
    let revision=parent;
-   if(process.env.SPARK_NATIVE_WORKING_START==='1'){
-    if(!creatorModeReview||!wavePickup||!zombieModeReview||sets||timeoutReview||originalZombie)
+   if(modules||process.env.SPARK_NATIVE_WORKING_START==='1'){
+    if(!modules&&(!creatorModeReview||!wavePickup||!zombieModeReview||sets||timeoutReview||originalZombie))
       throw Error('Use the private two-wave Survival supply case for the working player start.');
     // Only edit the freshly compiled job's private replica, never the SDK or a saved project.
     const jobs=await fs.realpath(path.join(library,'jobs'));
@@ -2064,20 +2071,33 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const key='player_starting_locations[0].position';
     const readStart=async()=>(await run(editor,['-t',tagRoot,'-G',key,relative])).stdout.trim().split(',').map(Number);
     const initial=await readStart();
-    expect(initial).toEqual([-1,3,0.1]);
+    if(!modules)expect(initial).toEqual([-1,3,0.1]);
     const revised=[-2.5,3,0.1];
     await page.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
     const changes=page.getByRole('region',{name:'Saved tool tag changes',exact:true});
     await expect(changes).toContainText(/Watching [\d,]+ tag files/,{timeout:45000});
-    await run(editor,['-t',tagRoot,'-S',key,revised.join(','),relative]);
+    if(modules){
+     expect(modules.size).toBe(2);
+     const data=await fs.mkdtemp(path.join(output,'zip-data-'));
+     const scripts=path.join(data,path.dirname(relative),'scripts');
+     if(!scripts.startsWith(data+path.sep))throw Error('Unexpected scenario folder');
+     await fs.mkdir(scripts,{recursive:true});
+     for(const [name,bytes] of modules)await fs.writeFile(path.join(scripts,name),bytes,{flag:'wx'});
+     const compiler=path.join(invader,'invader-script.exe');
+     await run(compiler,['-t',tagRoot,'-d',data,'-E','-g','mcc-cea',compiled.sources.scenarioPath]);
+     const names=(await run(editor,['-t',tagRoot,'-G','source_files[*].name',relative])).stdout.trim().split(/\r?\n/);
+     expect(names.map(n=>n.replace(/\.hsc$/i,'')).sort()).toEqual(['gs_bootstrap','gs_firefight']);
+     report.scriptExports.modules=names;
+     report.scriptExports.compiler=await hash(compiler);
+    }else await run(editor,['-t',tagRoot,'-S',key,revised.join(','),relative]);
     const saved=await hash(scenarioFile);
-    expect(saved).not.toBe(before);expect(await readStart()).toEqual(revised);
+    expect(saved).not.toBe(before);expect(await readStart()).toEqual(modules?initial:revised);
     await expect(changes).toContainText('1 changed tag file',{timeout:30000});
     const review=changes.locator('details').filter({hasText:'Review 1 changed file'});
     if(!await review.evaluate(el=>el.open))await review.locator('summary').click();
     await expect(review).toContainText(relative);
     const rebuild=page.getByRole('button',{name:'Build working tag edits',exact:true});
-    console.log('Working scenario edit detected',JSON.stringify({initial,revised,relative,before,saved}));
+    console.log('Working scenario edit detected',JSON.stringify({relative,before,saved}));
     const started=performance.now();
     await rebuild.click({timeout:30000});
     await expect.poll(async()=>{
@@ -2094,8 +2114,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(await hash(parent.output)).toBe(parent.sha256);
     expect(await hash(scenarioFile)).toBe(saved);
     expect((await call('open_project',{id})).project.quickForge.spawns[0].position).toEqual(initial);
-    report.workingStart={initial,revised,before,saved,editor:await hash(editor),durationMs,parent:parent.sha256,copy:revision.sha256};
-    console.log('Rebuilt saved start',JSON.stringify(report.workingStart));
+    const evidence={before,saved,editor:await hash(editor),durationMs,parent:parent.sha256,copy:revision.sha256};
+    if(modules)Object.assign(report.scriptExports,evidence,{zipCompiled:true});
+    else report.workingStart={initial,revised,...evidence};
+    console.log('Rebuilt working scenario',JSON.stringify(report.workingStart??report.scriptExports));
    }
    const map=revision.output;expect(await hash(map)).toBe(revision.sha256);
    if(zoneReview){
