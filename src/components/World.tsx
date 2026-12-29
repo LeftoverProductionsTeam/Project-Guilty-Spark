@@ -1639,6 +1639,10 @@ export default function World({
   };
   const [framedReview, setFramedReview] = useState<{point: BspReviewPoint; frame: number}|null>(null);
   const lastFramedReview = useRef<BspReviewPoint|null>(null);
+  useEffect(()=>{
+    if(visibleReviewPoint?.draftSignature&&routeFailure&&visibleReviewPoint.position.every((v,i)=>v===routeFailure[i]))
+      setMovingRoute(null);
+  },[visibleReviewPoint,routeFailure]);
   const reviewBounds = useMemo(() => {
     if (!framedReview || framedReview.point !== visibleReviewPoint || framedReview.frame !== frame) return null;
     return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...framedReview.point.position), new THREE.Vector3(5,5,3));

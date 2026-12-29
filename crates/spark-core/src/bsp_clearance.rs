@@ -969,7 +969,7 @@ impl RouteChecker {
             let z=index.floor(p,&mut scratch).ok_or_else(||SparkError::Invalid(format!("Tunnel floor is not continuous in segment {} near {:.2}, {:.2}, {:.2}; adjust its floor points ({})",segment + 1,p[0],p[1],p[2],index.floor_diagnostic(p))))?;
             // A nearby lower road cannot stand in for a canyon-top route.
             if strict_floor && (z-p[2]).abs() > 0.12 {
-                return invalid(format!("The canyon-top floor is {:.2} units below its authored route near {:.2}, {:.2}; align the ridge with real supported terrain, not the lower passage",p[2]-z,p[0],p[1]));
+                return invalid(format!("The canyon-top floor is {:.2} units below its authored route near {:.2}, {:.2}, {:.2}; align the ridge with real supported terrain, not the lower passage",p[2]-z,p[0],p[1],p[2]));
             }
             if let Some(sides) = &lane_sides {
                 let lateral = add(sides[segment], mul(sub(sides[segment + 1], sides[segment]), t));

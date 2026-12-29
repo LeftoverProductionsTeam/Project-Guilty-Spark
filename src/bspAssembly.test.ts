@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -26,6 +26,23 @@ const plan: BspAssembly = {
   tunnelHeight: 1.6,
   tunnelShaderPath: 'fixture/stone',
 };
+describe('Repair a route after clearance review',()=>{
+  it('frames floor gaps, ridge failures and the midpoint of a step in either direction',()=>{
+    const point=assemblyRouteIssuePoint;
+    expect(point('Shared passage has no floor in this BSP at -2.000, 3.000, 1.250')).toEqual([-2,3,1.25]);
+    expect(point('The canyon-top floor is 4.00 units below its authored route near 1.00, 2.00, 5.00; align')).toEqual([1,2,5]);
+    expect(point('Ramp between (9, 0, 0) and (11, 0, 1).')).toEqual([10,0,.5]);
+    expect(point('Ramp between (11, 0, 1) and (9, 0, 0).')).toEqual([10,0,.5]);
+    expect(point('Ramp between (-3000, 0, 0) and (3000, 0, 0).')).toBeNull();
+    expect(point('near 2, 1, 1e9')).toBeNull();
+    expect(point('near 2, 1')).toBeNull();
+  });
+  it('selects a nearby point without exposing locked switch anchors',()=>{
+    expect(closestEditableRoutePoint(plan.tunnelPoints,[9,0,0],false)).toBe(1);
+    expect(closestEditableRoutePoint(plan.tunnelPoints,[9,0,0],true)).toBe(-1);
+    expect(closestEditableRoutePoint([[0,0,0],[1,0,0],[4,0,0],[5,0,0],[6,0,0]],[1,0,0],true)).toBe(2);
+  });
+});
 describe('Crossing playtest starts', () => {
   it('offers parking only at an end with enough straight road and room for the driver', () => {
     const road = { ...plan, tunnelWidth:6, tunnelHeight:4, tunnelPoints:[[0,0,0],[3,0,0],[3,6,0]] as BspAssembly['tunnelPoints'] };

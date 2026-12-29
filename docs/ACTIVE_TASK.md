@@ -3,7 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 CE shared DDS revision: 45 tests + types, IDs, impacts, history. Installed save/build pending.
-CE readiness 6d7c9159 isolated types. Rust matcher const checks: 512 graphs + 128 overlap, chain and missing row. Native pending.
+BSP issue framing/point selection: 34 tests + types, Rust parse. Desktop pending.
+CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement groups: 36 Zanzibar poses restored in memory. Installed save pending.
 Mission ZIP split matches + shot selection: 114 tests, types, reload. CE/MCC local + ZIP cameras, retained radio, landing/evac, revised_caller, 6 scripts/5 globals. Installed pending.
 AI groups 411a8a17: 17 tests, Old Mombasa 376 starts restored in memory. Installed mcc-h2-loadout pending.

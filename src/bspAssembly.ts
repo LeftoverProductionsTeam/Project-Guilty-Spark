@@ -321,10 +321,23 @@ export function assemblyVehicleGrade(plan: BspAssembly | null): boolean {
 }
 
 export function assemblyRouteIssuePoint(error: string): Vec3 | null {
-  const coordinate = /\bnear\s*\(?\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i.exec(error);
-  if (!coordinate) return null;
-  const point = coordinate.slice(1,4).map(Number);
-  return point.every(value => Number.isFinite(value) && Math.abs(value) <= 2048) ? point as Vec3 : null;
+  const xyz = String.raw`(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?![\deE]|\.\d)`;
+  const step = new RegExp('Ramp between \\('+xyz+'\\) and \\('+xyz+'\\)','i').exec(error);
+  const match = step ?? new RegExp('(?:\\bnear|Shared passage has no floor in this BSP at)\\s*\\(?\\s*'+xyz,'i').exec(error);
+  if (!match) return null;
+  const values = match.slice(1).map(Number);
+  if (!values.every(value => Number.isFinite(value) && Math.abs(value) <= 2048)) return null;
+  return step ? values.slice(0,3).map((v,i)=>(v+values[i+3])/2) as Vec3 : values as Vec3;
+}
+
+export function closestEditableRoutePoint(points:Vec3[], issue:Vec3, fixedEnds:boolean) {
+  let best=-1, distance=Infinity;
+  points.forEach(([x,y,z],i)=>{
+    if(fixedEnds && retainedConnectorAnchor(points.length,i))return;
+    const d=Math.hypot(x-issue[0],y-issue[1],z-issue[2]);
+    if(d<distance){best=i;distance=d;}
+  });
+  return best;
 }
 
 export function assemblyRoutePoints(plan: BspAssembly, route: AssemblyRouteKey): Vec3[] | undefined {
