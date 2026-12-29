@@ -7,7 +7,7 @@
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
 import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
-import { inspectScenarioBindings } from './scenarioBindings.ts';
+import { inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
@@ -773,6 +773,29 @@ export async function addCampaignArrival(project:Project,triggerId:string,finish
     return attachNativeCampaignMission({...project,quickForge,studio:next},binding.activation);
   }
   return attachNativeCampaignMission({...project,quickForge,studio:next},activation,intro);
+}
+
+/** Apply placement ownership and its generated script as one history entry. */
+export async function assignCampaignGroup(project:Project,id:string,name:string,squad=false){
+  const {studio,quickForge}=project;
+  if(!studio||!quickForge)throw Error('Open an editable campaign first.');
+  const assigned=replaceClearGroup(quickForge,studio.missions,id,name);
+  const missions=assigned.missions.map(row=>squad&&row.id===id
+    ?{...row,encounterName:row.encounterName+'/source_squad'}:row);
+  const next={...project,quickForge:assigned.quickForge,studio:{...studio,missions}};
+  const issues=validateCreatorStudio(next.studio);
+  if(issues.length)throw Error(issues.join(' '));
+  if(!quickForge.logic?.handwrittenSources?.some(source=>
+    source.filename.toLowerCase()==='gs_mission.hsc'||source.content.startsWith(nativeMissionBinding)))
+    return {project:next,warning:''};
+  try{
+    const {binding}=await reviewNativeCampaignMission(project);
+    return {project:await attachNativeCampaignMission(next,binding.activation,binding.cinematicIntro),warning:''};
+  }catch(problem){
+    // Incomplete objectives still need to be editable. Keep the original source intact.
+    return {project:next,warning:'Group changed in the draft only. Prepare the mission before building. '+
+      (problem instanceof Error?problem.message:String(problem))};
+  }
 }
 
 /** Reorder in one history edit. A previously prepared map must never retain

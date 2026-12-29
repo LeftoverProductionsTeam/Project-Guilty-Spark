@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {assignCampaignGroup,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -349,6 +349,29 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(added.missions.at(-1)?.completeMission).toBe(true);
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
+});
+it('undoes and redoes a squad transfer together with its prepared source',async()=>{
+ const draft=campaignDraft();draft.history=[];
+ draft.quickForge!.campaignEncounters=['guards','tower'].map(name=>({name,actorPath:'characters/guard',startActive:true,position:[1,2,3],count:2}));
+ const first=addClearObjective(draft.quickForge!,[],'guards','clear');
+ const prepared=await attachNativeCampaignMission({...draft,quickForge:first.quickForge,studio:{...draft.studio!,missions:first.missions}},'manual');
+ const edit=await assignCampaignGroup(prepared,'clear','tower',true);
+ expect(edit.warning).toBe('');
+ const history=historyReducer({...initialHistory,current:prepared},{type:'edit',project:edit.project,description:'Change group'});
+ const back=historyReducer(history,{type:'undo'});
+ expect(back.current).toEqual(prepared);
+ const reopened=JSON.parse(JSON.stringify(historyReducer(back,{type:'redo'}).current));
+ const {binding,module}=await reviewNativeCampaignMission(reopened);
+ expect(binding.activation).toBe('manual');
+ expect(binding.missions).toEqual(reopened.studio.missions);
+ expect(module.content).toContain('(ai_place tower/source_squad)');
+ expect(module.content).not.toContain('(ai_place guards)');
+ expect(reopened.quickForge.campaignEncounters[1].startActive).toBe(false);
+ const source=reopened.quickForge.logic.handwrittenSources.find((row:{filename:string})=>row.filename==='gs_mission.hsc');
+ source.content+='\n; custom change';
+ const preserved=await assignCampaignGroup(reopened,'clear','guards');
+ expect(preserved.warning).toContain('draft only');
+ expect(preserved.project.quickForge?.logic?.handwrittenSources).toEqual(reopened.quickForge.logic.handwrittenSources);
 });
 it('reopens a revised encounter without moving the mission behind its callers or losing custom scripts',async()=>{
  const project=campaignDraft(),doc=project.quickForge!;

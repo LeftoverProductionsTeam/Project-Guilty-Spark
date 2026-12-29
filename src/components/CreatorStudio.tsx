@@ -20,7 +20,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup} from './LogicEvents';
@@ -29,7 +29,7 @@ import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import { hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
-import { addClearObjective, replaceClearGroup, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
+import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests, newManualTest, editManualTest} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
@@ -241,14 +241,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       revealObjective(id);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
   }
-  function replaceGroup(id:string,name:string){
+  async function replaceGroup(id:string,name:string,squad=false){
     if(!project.quickForge||!name)return;
     try{
-      const {missions,quickForge}=replaceClearGroup(project.quickForge,studio.missions,id,name);
-      const next={...studio,missions};
-      const issues=validateCreatorStudio(next);
-      if(issues.length)throw Error(issues.join('; '));
-      if(edit({...project,studio:next,quickForge},'Change objective group to '+name)!==false)setError('');
+      const result=await assignCampaignGroup(project,id,name,squad);
+      if(activeProject.current!==project.id)return;
+      if(latestProject.current!==project)throw Error('The mission changed. Choose the group again.');
+      if(edit(result.project,'Change objective group to '+name)!==false)setError(result.warning);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
   }
   function changeTrigger(beat:MissionBeat,trigger:MissionBeat['trigger']){
@@ -776,7 +775,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             </label>
             {project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName||group.name+'/source_squad'===beat.encounterName)&&
               <label><input type="checkbox" checked={beat.encounterName.endsWith('/source_squad')}
-                onChange={event=>updateBeat(beat.id,{encounterName:beat.encounterName.split('/')[0]+(event.target.checked?'/source_squad':'')})}/>Only the starting squad</label>}
+                onChange={event=>replaceGroup(beat.id,beat.encounterName.split('/')[0],event.target.checked)}/>Only the starting squad</label>}
             {releasedCampaignGroup(project.quickForge,studio.missions,beat.id)&&<small>Switching groups leaves the previous group inactive.</small>}
             {project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName&&group.startActive)&&
               <button type="button" onClick={()=>replaceGroup(beat.id,beat.encounterName)}>Spawn at this step instead of map start</button>}
