@@ -263,7 +263,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   function openGroup(row:NativeEncounterAppend){
     const first=campaignEncounterStarts(row)[0];
     setSelected(row.name);setStartId(first.id);
-    onSelectStart?.(campaignStartId(row.name,first.id),false);
+    if(onPlaceStart)onSelectStart?.(campaignStartId(row.name,first.id),false);
   }
   const [copyTurn,setCopyTurn]=useState('0');
   const [origin,setOrigin]=useState<Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>>();
@@ -405,8 +405,8 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
       const group=row.spawner?.group??crypto.randomUUID();
       const base={...row,spawner:{...row.spawner,group}};
       if(addType){
-        const enemy=stockEnemies.find(([,path])=>!entries.some(e=>e.spawner?.group===group&&e.actorPath===path))??stockEnemies[0];
-        const squad={...newEncounter(entries,enemy[1],starts[0].position,{direct:true,active:true}).entry,starts,team:row.team,spawner:{group}};
+        const enemy=stockEnemies.find(([,path])=>!entries.some(e=>(e===row||e.spawner?.group===group)&&e.actorPath===path))??stockEnemies[0];
+        const squad={...newEncounter(entries,enemy[1],starts[0].position,{direct:true,active:row.startActive}).entry,starts,team:row.team,spawner:{group}};
         if(commit([...entries.map(e=>e===row?base:e),squad],'Add enemy type to AI spawner'))openGroup(squad);
       }else{
         const squad={...base,starts,count:target,grid:undefined};
@@ -432,21 +432,21 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         commit(entries.map(row=>row===entry?missionSpawnGroup(row):row),'Let the mission spawn '+entry.name);
       }}>Let the mission spawn this group</button>
     </div>;
-  const spawner=entry&&onPlaceStart&&<section className="forge-spawner" aria-label="AI spawner settings" key={entry.name}>
+  const spawner=entry&&<section className="forge-spawner" aria-label="AI spawner settings" key={entry.name}>
     <strong>AI spawner · {members.reduce((n,e)=>n+(e.count??1),0)} starts</strong>
     {members.length>1&&<label>Squad group<select aria-label="Squad group" value={entry.name} onChange={e=>openGroup(members.find(m=>m.name===e.target.value)!)}>
       {members.map((m,i)=><option key={m.name} value={m.name}>{i+1} · {m.count??1} × {nameOf(m.actorPath)}</option>)}
     </select></label>}
     {kitTarget&&<div><button type="button" onClick={loadRoster} disabled={kit?.message==='Reading tags…'}>{kit?'Refresh kit':'Load kit enemies & weapons'}</button> <small role="status">{kit?.message}</small></div>}
-    <label><input type="checkbox" disabled={scripted} checked={entry.startActive}
+    {onPlaceStart&&<><label><input type="checkbox" disabled={scripted} checked={entry.startActive}
       onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>
     {scripted?<small>Turn off random amount and respawn to control the start.</small>
-      :!entry.startActive&&<small>Start this group in Properties → Logic / Events or Mission Director.</small>}
+      :!entry.startActive&&<small>Start this group in Properties → Logic / Events or Mission Director.</small>}</>}
     <label>Enemy type<select aria-label="Enemy type" value={entry.actorPath} onChange={e=>update({actorPath:e.target.value})}>
       {[...new Set([...stockEnemies.map(([,path])=>path),...actors])].map(path=><option key={path} value={path} title={path}>{nameOf(path)}</option>)}
     </select></label>
     <div className="studio-fields">
-      <label>{spawn?.minimum?'Maximum':'Amount'}<NumberField label="Squad amount" min={Math.max(1,spawn?.minimum??1,entry.difficulty?.normal??1,entry.difficulty?.insane??1)} max={Math.min(32,128-total+points.length)} step={1} value={points.length} onCommit={n=>resizeGroup(entry,n)}/></label>
+      {(onPlaceStart||entry.starts)&&<label>{spawn?.minimum?'Maximum':'Amount'}<NumberField label="Squad amount" min={Math.max(1,spawn?.minimum??1,entry.difficulty?.normal??1,entry.difficulty?.insane??1)} max={Math.min(32,128-total+points.length)} step={1} value={points.length} onCommit={n=>resizeGroup(entry,n)}/></label>}
       {spawn?.minimum&&<label>Minimum<NumberField label="Minimum enemies" min={1} max={points.length} value={spawn.minimum} step={1} onCommit={n=>changeSpawn({minimum:Math.round(n)})}/></label>}
       <label><input type="checkbox" checked={!!spawn?.minimum} disabled={!entry.startActive||!!entry.difficulty} onChange={e=>changeSpawn({minimum:e.target.checked?1:undefined})}/>Random amount</label>
     </div>
@@ -471,7 +471,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     {(!entry.startActive||entry.difficulty)&&<p className="studio-hint">Enable map start and clear difficulty overrides to use random amounts or respawning.</p>}
     {spawn?.respawnSeconds&&<small>The timer starts when this group is defeated.</small>}
     <button type="button" disabled={placing||entries.length>=16||total>=128} onClick={()=>resizeGroup(entry,1,true)}>Add enemy type to squad</button>
-    <details>
+    {onPlaceStart&&<details>
       <summary>Copy squad to another location</summary>
       <small>Click the floor for the selected type’s first start. Other starts, patrols and firing positions move with it. Mission events stay with the original.</small>
       <label>Turn copy (degrees)<input type="number" min={-360} max={360} value={copyTurn} disabled={placing}
@@ -480,9 +480,9 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         <button type="button" disabled={placing||importing} onClick={()=>placeSpawnerCopy(true)}>Place squad copy</button>
         {members.length>1&&<button type="button" disabled={placing||importing} onClick={()=>placeSpawnerCopy(false)}>Copy selected type only</button>}
       </div>
-    </details>
+    </details>}
     <small>Each type has its own starts. Move markers to open floor. Use a weapon the enemy can carry.</small>
-    {error&&<Notice>{error}</Notice>}
+    {onPlaceStart&&error&&<Notice>{error}</Notice>}
   </section>;
   const contents=<>
     {onPlaceStart&&<strong>AI encounters · {entries.length} squads · {total} starts</strong>}
@@ -490,7 +490,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
       In Level Editor → Map properties, choose Campaign / scripted solo. Recovered scenario encounters
       keep their separate AI &amp; scenario native review workflow.
     </p>:<>
-      {spawner}
+      {onPlaceStart&&spawner}
       {onPlaceStart&&missionTransfer}
       {!onPlaceStart&&<p className="studio-hint">Import an actor or enter its tag path without the extension. These groups do not start waves or sync across players.</p>}
       {onPlaceStart&&<details onToggle={e=>setChoosing(e.currentTarget.open)}>
@@ -665,7 +665,13 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         </select></label>
         {onPlaceStart&&<button type="button" disabled={placing||points.length>=32||total>=128}
           onClick={()=>{setError('');onPlaceStart(placeAnotherStart);}}>Place another start</button>}
-        {!onPlaceStart&&<small>Use this name in objectives. Removing a group leaves its references for review.</small>}
+        {!onPlaceStart&&<>
+          <small>Use this name in objectives. Removing a group leaves its references for review.</small>
+          <details>
+            <summary>Squad &amp; spawning · {nameOf(entry.actorPath)} · {points.length} starts</summary>
+            {spawner}
+          </details>
+        </>}
         <label>Actor tag<input aria-label="Campaign encounter actor tag" key={entry.name+':'+entry.actorPath}
           list={choices} defaultValue={entry.actorPath} maxLength={240} onBlur={event=>{
             if(event.target.value===entry.actorPath)return;
@@ -673,10 +679,12 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             update({actorPath:event.target.value});
           }}/></label>
         <div className="studio-fields" hidden={!!onPlaceStart&&!!entry.starts}>
-          <label>Starting positions<NumberField label="Campaign starting position count" value={entry.count??1} min={Math.max(1,entry.difficulty?.normal??1,entry.difficulty?.insane??1)} max={32} step={1}
-            disabled={!!entry.starts} onCommit={value=>update({count:Math.round(value)})}/></label>
-          <label>Spacing<NumberField label="Campaign actor spacing" value={entry.spacing??.75} min={.25} max={16} step={.25}
-            disabled={!!entry.starts} onCommit={value=>update({spacing:value})}/></label>
+          {!entry.starts&&<>
+            {!onPlaceStart&&<label>{spawn?.minimum?'Maximum enemies':'Starting positions'}<NumberField label="Campaign starting position count" value={entry.count??1} min={Math.max(1,spawn?.minimum??1,entry.difficulty?.normal??1,entry.difficulty?.insane??1)} max={Math.min(32,128-total+points.length)} step={1}
+              onCommit={value=>update({count:Math.round(value)})}/></label>}
+            <label>Spacing<NumberField label="Campaign actor spacing" value={entry.spacing??.75} min={.25} max={16} step={.25}
+              onCommit={value=>update({spacing:value})}/></label>
+          </>}
           {(['X','Y','Z'] as const).map((axis,index)=><label key={axis}>Center {axis}<NumberField
             label={'Campaign encounter '+axis} disabled={[...points,...patrol,...firing].some(point=>point.locked)} value={entry.position[index]} min={-2000} max={2000} step={.25}
             onCommit={value=>{const position=[...entry.position] as [number,number,number];const delta=value-position[index];position[index]=value;update({position,...(entry.starts?{starts:entry.starts.map(point=>({...point,position:point.position.map((v,i)=>v+(i===index?delta:0)) as [number,number,number]}))}:{}),...(entry.patrol?{patrol:{points:patrol.map(p=>({...p,position:p.position.map((v,i)=>v+(i===index?delta:0)) as [number,number,number]}))}}:{}),...(entry.combat?{combat:{...entry.combat,points:firing.map(p=>({...p,position:p.position.map((v,i)=>v+(i===index?delta:0)) as [number,number,number]}))}}:{})});}}/></label>)}
@@ -765,7 +773,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
       <p className="studio-hint">Save preserves source intent. A native build stages dependencies, reviews changes against
         the actual scenario, and checks compiled actors and positions. This is not combat or peer acceptance.</p>
     </>}
-    {error&&<Notice>{error}</Notice>}
+    {(!onPlaceStart||!entry)&&error&&<Notice>{error}</Notice>}
   </>;
   return onPlaceStart?<section className="forge-ai-encounters" aria-label="AI encounters">{contents}</section>
     :<details className="studio-handoff"><summary>Campaign AI encounters · {entries.length} groups · {total} starts</summary>{contents}</details>;

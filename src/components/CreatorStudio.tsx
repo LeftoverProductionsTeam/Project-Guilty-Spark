@@ -547,7 +547,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <p className="studio-hint">{recoveredSource?'Save the recovered draft, review native references and objective HUD messages, then attach/compile through the source editor. Existing startup code remains active until explicitly revised.':'Save before Build & playtest. The build checks the saved mission binding, module hash, encounter/volume names, HUD messages and compiled script identities.'} Actual HUD display, checkpoint restoration and native level progression require separate game acceptance.</p>
         <MissionSourceReview project={project} edit={edit} onActivation={value=>setMissionActivation(recoveredSource?value:'source')} onCinematic={()=>setNextCinematic('source')} exportLocal={report}/>
       </details>
-      <CampaignEncounters project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
+      <CampaignEncounters kitTarget={project.quickForge?.native?null:kitTarget} project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
       <datalist id={encounterChoices}>{[...new Set([
         ...(project.quickForge?.gameMode==='campaign'?project.quickForge.campaignEncounters??[]:[]).map(entry=>entry.name),
         ...(nativeAreas?.missionSource?.encounters??sourceInspection?.encounters??[]).map(entry=>entry.name),

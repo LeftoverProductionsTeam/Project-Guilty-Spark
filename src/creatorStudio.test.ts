@@ -1,3 +1,5 @@
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import type {NativeTagContext} from './nativeOperations';
 import {inspectScenarioBindings} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
@@ -6,6 +8,21 @@ import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,att
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
+
+it('offers squad settings in Mission Director without duplicating placement controls',async()=>{
+  const {default:CampaignEncounters}=await import('./components/CampaignEncounters');
+  const encounter={name:'guard',actorPath:'characters/guard',startActive:true,count:2,position:[0,0,0],
+    spawner:{group:'team',health:80,minimum:1,respawnSeconds:30}};
+  const project={id:'mission',quickForge:{gameMode:'campaign',placements:[],campaignEncounters:[encounter]}} as unknown as Project;
+  const html=renderToStaticMarkup(createElement(CampaignEncounters,{project,kitTarget:'tags',edit:()=>true}));
+  for(const field of ['Enemy type','Spawn weapon','Squad faction','Spawn health','Respawn time','Minimum enemies','Campaign starting position count'])
+    expect(html.split('aria-label="'+field+'"')).toHaveLength(2);
+  expect(html.split('Create actors when the map starts')).toHaveLength(2);
+  expect(html).toContain('Load kit enemies &amp; weapons');
+  expect(html).toContain('Add enemy type to squad');
+  expect(html).not.toContain('Place squad copy');
+  expect(html).not.toContain('Place another start');
+});
 import { validCampaignLevel, type MissionBeat } from './creatorStudio';
 
 it('keeps CE resource filenames out of linked missions without changing MCC names',()=>{
