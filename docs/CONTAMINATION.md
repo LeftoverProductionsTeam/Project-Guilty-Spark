@@ -1,0 +1,31 @@
+# Project Contamination
+
+Supplementary experiment register and shared contract v1. Excluded from the master completion count. Spark owns source decoding, conversion, provenance and target compilation. Forerunner owns simulation and runtime checks. Use existing native maps and --spark-check-map for handoff. No new runtime format, implicit capability or distribution permission.
+
+## Asset record v1
+
+Keep the source game, edition, source file SHA-256, tag class, full datum, path, raw tag digest, resource dependencies and native placement together. Retain the original local source by hash. Resolve each reference by class and full identity in the matching cache or identified companion. Never substitute a matching filename alone. Unsupported data stays linked to its source, with its native type and a reason. Record target game, output identity, exact build hashes, and per-property results (preserved, approximate, missing dependency, unsupported, extension required, lost, unverified). Reject silent loss. Only exchange derived native map hashes and acceptance receipts between projects. No proprietary bytes in this register.
+
+## C-001 · Halo 2 MCC to Halo CE static scenery
+
+Read-only probe using the edition_maps.rs MCC chunk, placement and tag directory layout. Zanzibar SHA-256 563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7. Placement 25 of 36 (zero-based), palette 21, scenarios\objects\human\residential\no_swimming\no_swimming. Native position (-13.630750, 29.583698, -3.061773), rotation (-1.365340, 0, 0). Typed reference candidates checked against the class and full datum in the local index. These are decoded tag record hashes, not geometry or image hashes.
+
+| Record | Datum | SHA-256 or dependency |
+| --- | --- | --- |
+| Scenery | e2dc00c6 | 40b43e2f2221efa0624a6dd88ee3db354fd3902eaa6ce206a54fb637ecd1e3ed |
+| Model | e2dd00c7 | cf8ba116210dc68f5aa7281c14999af1e7e58006c0d59ba5f2a9675b302966db |
+| Render model | e2de00c8 | 89c8373279aca837772c94abf3f9ebaeb554b4f5ec6f1e01e61df5fb92e72bc6 |
+| Collision | e2e200cc | 4ea9fc3f2a0b66955adaaad1ef7da4d36ac5c8b580dc5e212077fd8918241529 |
+| Shader | e2df00c9 | dfaa182762a47909fc73ff1dfef6fbaf5289b50aac3d557c7d01f5f62d4962a8 |
+| Bitmap | e2e000ca | 9b23b183f707b2384e64f50162d0af6d4bbc1c15edd50dafa6167070160c03c2 |
+| Template | e1ab429e | external shaders\shader_templates\opaque\tex_bump, unresolved |
+
+Source parsing partial. Mesh buffers, bitmap payload, material mapping and collision shape unverified. Conversion, visualization, native compilation, rendering, physical interaction, gameplay, host/guest sync and save/reopen all pending. Use disposable CE copies only. Compare matched cameras and distinguish local clients from independent machines.
+
+## Remaining experiments
+
+All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.
+
+## Reference review
+
+[Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
