@@ -1740,10 +1740,56 @@ pub fn verify_native_round(plan:&NativeRoundPlan,map:&crate::maps::MapInspection
         // Invader intentionally emits NULL cluster/surface cache fields here.
         // Position readback does not prove native navigation or collision.
     }
-    for name in ["gs_firefight","gs_ff_reset","gs_ff_bootstrap"] {
-        if map.scripts.iter().filter(|script| script.name == name).count() != 1 {
+    verify_round_scripts(&plan.encounter_names, &map.scripts)
+}
+
+fn verify_round_scripts(encounters: &[String], scripts: &[crate::maps::Script]) -> Result<()> {
+    let require = |name: &str, kind: u16, label: &str| -> Result<()> {
+        let mut matches = scripts.iter().filter(|s| s.name.eq_ignore_ascii_case(name));
+        let Some(script) = matches.next().filter(|_| matches.next().is_none()) else {
             return invalid(format!("Compiled Firefight script is missing or ambiguous: {name}"));
+        };
+        if script.script_type != kind {
+            return invalid(format!("Expected {name} to be a {label} script. Prepare the Firefight round again and rebuild."));
+        }
+        Ok(())
+    };
+    require("gs_firefight", 2, "continuous")?;
+    require("gs_ff_reset", 3, "static")?;
+    require("gs_ff_bootstrap", 0, "startup")?;
+
+    // Several encounter groups can share one generated wave controller.
+    let mut seen = std::collections::BTreeSet::new();
+    for encounter in encounters {
+        let Some((wave, _)) = encounter.strip_prefix("gs_w").and_then(|s| s.split_once("_g")) else {
+            return invalid(format!("Unknown Firefight encounter: {encounter}"));
+        };
+        if seen.insert(wave) {
+            require(&format!("gs_wave_{wave}"), 3, "static")?;
         }
     }
     Ok(())
+}
+
+#[test]
+fn compiled_round_requires_all_waves_and_correct_activation() {
+    let encounters = ["gs_w01_g01", "gs_w01_g02", "gs_w02_g01"].map(String::from);
+    let script = |name: &str, script_type| crate::maps::Script {
+        name: name.into(), script_type, return_type: 4,
+    };
+    let mut scripts = vec![
+        script("gs_ff_bootstrap", 0), script("gs_wave_01", 3),
+        script("gs_ff_reset", 3), script("gs_firefight", 2), script("other", 0),
+    ];
+    assert!(verify_round_scripts(&encounters, &scripts).is_err());
+    scripts.push(script("GS_WAVE_02", 3));
+    verify_round_scripts(&encounters, &scripts).unwrap();
+    for i in [0, 1, 2, 3, 5] {
+        let kind = scripts[i].script_type;
+        scripts[i].script_type = 1;
+        assert!(verify_round_scripts(&encounters, &scripts).is_err());
+        scripts[i].script_type = kind;
+    }
+    scripts.push(script("gs_wave_02", 3));
+    assert!(verify_round_scripts(&encounters, &scripts).is_err());
 }
