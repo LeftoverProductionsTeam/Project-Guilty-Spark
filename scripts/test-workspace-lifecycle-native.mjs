@@ -838,11 +838,11 @@ async function nextPage(before){let page;await expect.poll(()=>{page=pages().fin
 async function state(page,id){const status=await invoke(page,'read_workspace_history',{projectId:id});return {...status,project:status.history?.snapshots.find(s=>s.key===status.history.head.current)?.project};}
 async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   const timeout=30000;
-  await dialog.getByRole('button',{name:/^Tags /}).click({timeout});
-  const type=dialog.getByLabel('Tag type');
-  await type.selectOption('rigid-models',{timeout});
+  const placed=retain&&!textureOnly;
+  await dialog.getByRole('button',{name:placed?/^Placements /:/^Tags /}).click({timeout});
+  if(!placed)await dialog.getByLabel('Tag type').selectOption('rigid-models',{timeout});
   await dialog.getByLabel('Search this map').fill('no_swimming');
-  const sign=dialog.locator('.edition-list button').filter({hasText:/\\no_swimming\\no_swimming$/i});
+  const sign=dialog.locator('.edition-list button').filter({hasText:placed?/Scenery 26 · no_swimming$/i:/\\no_swimming\\no_swimming$/i});
   await expect(sign).toHaveCount(1);
   await sign.click();
   const panel=dialog.getByRole('region',{name:'Model preview'});

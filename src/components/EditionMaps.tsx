@@ -27,21 +27,23 @@ type Layout = {
   definitions: Record<number, { label: string; value: number; limit: number; reference: string | null }[]>;
   external: number[];
   rigid_models?: number[];
+  scenery_tags?: Record<number,number>;
   links?: Record<number, { role: string; target: number | null }[]>;
 };
 const RigidPreview=lazy(()=>import('./ImportedMesh').then(module=>({default:module.RigidPreview})));
 type BitmapReply = { datum:number; images:number; levels:number; payload_sha:string; dds:string };
 type RigidAsset = { mesh:ReturnType<typeof mccRigidMesh>; datum:number; shader:number };
 
-function ModelImage({map,index}:{map:Layout;index:number}) {
-  const linked=(slot:number,role:string)=>{
-    const matches=map.links?.[slot]?.filter(link=>link.role===role);
-    return matches?.length===1?matches[0].target:null;
-  };
+function linkedTag(map:Layout,slot:number,role:string){
+  const matches=map.links?.[slot]?.filter(link=>link.role===role);
+  return matches?.length===1?matches[0].target:null;
+}
+function ModelImage({map,index,owner}:{map:Layout;index:number;owner?:number}) {
+  const linked=(slot:number,role:string)=>linkedTag(map,slot,role);
   const shader=linked(index,'Shader');
   const bitmap=shader===null?null:linked(shader,'Bitmap');
   if(bitmap===null||map.external.includes(bitmap))return <small>No single local base bitmap is linked to this model.</small>;
-  const owners=Object.keys(map.links??{}).map(Number).filter(slot=>linked(slot,'Render model')===index);
+  const owners=owner===undefined?Object.keys(map.links??{}).map(Number).filter(slot=>linked(slot,'Render model')===index):[owner];
   const collision=owners.length===1?linked(owners[0],'Collision'):null;
   return <EditionImage map={map} index={bitmap} model={index}
     collision={collision!==null&&!map.external.includes(collision)?collision:undefined}/>;
@@ -415,6 +417,9 @@ export default function EditionMaps() {
   }, [map, history, step]);
   const item = map?.objects[index],
     pose = edits.get(index) ?? item?.pose;
+  const scenery=item?.kind==='Scenery'&&pose?.length===7?map?.scenery_tags?.[pose[6]]:undefined;
+  const owner=map&&scenery!==undefined?linkedTag(map,scenery,'Model'):null;
+  const renderModel=map&&owner!==null?linkedTag(map,owner,'Render model'):null;
   const fields = map?.definitions[tagIndex];
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
   const [category, setCategory] = useState('');
@@ -1085,6 +1090,8 @@ export default function EditionMaps() {
                               </select>
                             </label>
                           )}
+                          {owner!==null&&renderModel!==null&&rigidModels.has(renderModel)&&
+                            <ModelImage key={map.sha+':'+owner+':'+renderModel} map={map} index={renderModel} owner={owner}/>}
                           {pose.slice(0, item?.ai?.axes ?? 6).map((value, i) => {
                             const shown = i >= 3 ? (value * 180) / Math.PI : value;
                             return (

@@ -41,6 +41,8 @@ pub struct Layout {
     #[serde(skip)]
     records: Vec<Record>,
     pub objects: Vec<Placement>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub scenery_tags: std::collections::BTreeMap<u16, usize>,
     pub palettes: std::collections::BTreeMap<String, Vec<(u16, String)>>,
 }
 #[derive(Serialize, Debug)]
@@ -72,7 +74,7 @@ struct AiChoice {
 impl Layout {
     pub(crate) fn fixed(source: Source, game:String, scenario:String, sha:String, objects:Vec<Placement>) -> Self {
         Self { source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
-            rigid_models:vec![], links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
+            rigid_models:vec![], scenery_tags:Default::default(), links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
     }
 }
 impl Placement {
@@ -126,11 +128,7 @@ pub struct TagLink {
 
 // Read-only MCC links observed on Zanzibar (docs/CONTAMINATION.md).
 // Never resolve a stale datum by just its low index bits.
-fn scenery_links(bytes: &[u8], records: &[Record]) -> std::collections::BTreeMap<usize, Vec<TagLink>> {
-    let mut ids = std::collections::HashMap::new();
-    for (i, t) in records.iter().enumerate() {
-        ids.entry(t.datum).and_modify(|v| *v = None).or_insert(Some(i));
-    }
+fn scenery_links(bytes: &[u8], records: &[Record], ids: &std::collections::HashMap<u32, Option<usize>>) -> std::collections::BTreeMap<usize, Vec<TagLink>> {
     let mut links = std::collections::BTreeMap::new();
     let mut remaining = bytes.len() / 32;
     for (i, t) in records.iter().enumerate() {
@@ -589,6 +587,13 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             ("Pickup", 288, 144, 64, 6),
         ]
     };
+    let mut ids = std::collections::HashMap::new();
+    if mcc {
+        for (i, t) in records.iter().enumerate() {
+            ids.entry(t.datum).and_modify(|v| *v = None).or_insert(Some(i));
+        }
+    }
+    let mut scenery_tags = std::collections::BTreeMap::new();
     let mut spans = vec![];
     for &(kind, field, stride, skip, width) in groups {
         let count = u(base + field)?;
@@ -635,6 +640,11 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                         identities.get(&r.u32(p + if stubbs { 12 } else { 4 })?)
                     {
                         if class == expected && r.fourcc(p)? == expected {
+                            if mcc && kind == "Scenery" {
+                                if let Some(Some(slot)) = ids.get(&r.u32(p + 4)?) {
+                                    scenery_tags.insert(i as u16, *slot);
+                                }
+                            }
                             choices.push((i as u16, path.clone()));
                         }
                     }
@@ -827,7 +837,8 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 (model.class == "mode" && rigid_metadata(bytes, model).is_ok()).then_some(i)
             }).collect()
         } else { vec![] },
-        links: if mcc { scenery_links(bytes, &records) } else { Default::default() },
+        scenery_tags,
+        links: if mcc { scenery_links(bytes, &records, &ids) } else { Default::default() },
         definitions: properties(bytes, &records, stubbs),
         records,
         external,
@@ -1577,6 +1588,9 @@ mod tests {
                     let link = doc.links[&i].iter().find(|l| l.role == role).unwrap();
                     doc.records[link.target.unwrap()].datum
                 };
+                let sign = doc.objects.iter().filter(|row| row.kind == "Scenery").nth(25).unwrap();
+                assert_eq!(sign.pose[6], 21.0);
+                assert_eq!(doc.records[doc.scenery_tags[&21]].datum, 0xe2dc00c6);
                 let model = follow(0xe2dc00c6, "Model");
                 assert_eq!(model, 0xe2dd00c7);
                 assert_eq!(follow(model, "Collision"), 0xe2e200cc);
