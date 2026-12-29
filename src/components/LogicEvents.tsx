@@ -90,6 +90,20 @@ function CrewSeats({projectId,vehicle,group,rules,editing,value,change,label,are
 }
 
 /** Instance-bound authoring inside the existing Inspector/history/compiler. */
+export function CampaignScriptComparison({review}:{review:ReturnType<typeof import('../hceekSourcePack').reviewCampaignScriptImport>}){
+  return <>
+    {review.skipped.length>0&&<p>Already present · {review.skipped.join(', ')}</p>}
+    {review.replacements.map(row=><details key={row.filename}>
+      <summary>Compare changes · {row.filename}</summary>
+      <strong>Current script</strong><pre style={{maxHeight:'10rem',overflow:'auto'}}>{row.before}</pre>
+      <strong>From ZIP</strong><pre style={{maxHeight:'10rem',overflow:'auto'}}>{row.after}</pre>
+    </details>)}
+    {review.added.map(name=><details key={name}><summary>{name}</summary>
+      <pre style={{maxHeight:'12rem',overflow:'auto'}}>{review.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
+    </details>)}
+  </>;
+}
+
 export default function LogicEvents({
   projectId,document: doc,
   waves,rounds,
@@ -668,15 +682,7 @@ export default function LogicEvents({
           </label>
           {scriptReview?.original===doc&&<section aria-label="Review custom scripts">
             <p>Review the custom scripts before importing. Startup scripts can run when the map loads.</p>
-            {scriptReview.skipped.length>0&&<p>Already present · {scriptReview.skipped.join(', ')}</p>}
-            {scriptReview.replacements.map(row=><details key={row.filename}>
-              <summary>Compare changes · {row.filename}</summary>
-              <strong>Current script</strong><pre style={{maxHeight:'10rem',overflow:'auto'}}>{row.before}</pre>
-              <strong>From ZIP</strong><pre style={{maxHeight:'10rem',overflow:'auto'}}>{row.after}</pre>
-            </details>)}
-            {scriptReview.added.map(name=><details key={name}><summary>{name}</summary>
-              <pre style={{maxHeight:'12rem',overflow:'auto'}}>{scriptReview.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
-            </details>)}
+            <CampaignScriptComparison review={scriptReview}/>
             <div className="button-row">
               {(!!scriptReview.added.length||!!scriptReview.replacements.length)&&<button type="button" onClick={()=>{
                 if(latestDocument.current!==scriptReview.original){setError('The map changed. Select the ZIP again.');return}

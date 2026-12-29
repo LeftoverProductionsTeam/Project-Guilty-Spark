@@ -24,7 +24,7 @@ import { Notice, NumberField, PageTitle, Pill } from './ui';
 import { detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
-import {CampaignFightSetup} from './LogicEvents';
+import {CampaignFightSetup,CampaignScriptComparison} from './LogicEvents';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
@@ -1277,18 +1277,18 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
         </fieldset>}
         {incoming.scriptIssue&&<p role="alert">Custom files excluded. {incoming.scriptIssue}</p>}
         {incoming.scripts&&<details>
-          <summary>Custom scripts · {incoming.scripts.added.length} new · {incoming.scripts.skipped.length} already present</summary>
-          {incoming.scripts.added.map(name=><details key={name}><summary>{name}</summary>
-            <pre style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.scripts?.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
-          </details>)}
-          {!!incoming.scripts.added.length&&<label><input type="checkbox" checked={incoming.includeScripts}
-            onChange={event=>setIncoming({...incoming,includeScripts:event.target.checked})}/>Include reviewed scripts. They can run at startup and keep their original map references.</label>}
+          <summary>Custom scripts · {incoming.scripts.added.length} new · {incoming.scripts.replacements.length} changed · {incoming.scripts.skipped.length} unchanged</summary>
+          <CampaignScriptComparison review={incoming.scripts}/>
+          {(!!incoming.scripts.added.length||!!incoming.scripts.replacements.length)&&<label><input type="checkbox" checked={incoming.includeScripts}
+            onChange={event=>setIncoming({...incoming,includeScripts:event.target.checked})}/>
+            {incoming.scripts.replacements.length?'Replace changed scripts and include new ones from the ZIP.':'Include reviewed scripts.'} They can run at startup and keep their original map references.</label>}
         </details>}
         </fieldset>
       </div>
     </div>
     <div className="analysis-actions" aria-label="Mission import actions">
-      <span role="status">{busy?'Preparing mission…':missing?missing+' still to match':''}</span>
+      <span role="status">{busy?'Preparing mission…':missing?missing+' still to match':incoming.scripts?.replacements.length?
+        incoming.includeScripts?'Replacing changed scripts':'Keeping local scripts · expand Custom scripts to compare':''}</span>
       <button type="button" className="primary" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={prepare}>Import and prepare</button>
       <button type="button" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={draft}>Import draft</button>
       <button type="button" disabled={busy} onClick={()=>setIncoming(undefined)}>Cancel</button>

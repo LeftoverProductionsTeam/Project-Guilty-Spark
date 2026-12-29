@@ -2,7 +2,7 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-Matching mission ZIP revision: 114 tests, types, JSON reload retained areas, group, pickup, radio. Invader CE/MCC 5 scripts + 5 globals. Installed pending.
+Matching mission ZIP + optional script changes in one edit: 114 tests, types, Undo/Redo, JSON reload retained areas, group, pickup, radio. Invader CE/MCC 13s + revised_caller, 5 scripts + 5 globals. Installed pending.
 Director reorder/remap + empty mission detach: 114 tests, types, history + JSON reload. Invader CE/MCC 2+3 → 1+2; detach retained startup and relay. Installed pending.
 H2 Spark OBJ ffcae454: five Zanzibar variants × three poses matched Copy after rename; SHA-256 rejected truncation, DDS, impact and pose changes. Types, 45 tests and 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed pending.
 Area rules all/leave + hold/holdAll and ZIP pickup remap: Rust parse, build/co-op pending. Logic & Events ZIP compare/replace: 114 tests, types, history, JSON reload, duplicate skipped. Invader CE/MCC revised_caller, 5 scripts + 5 globals. Installed pending.

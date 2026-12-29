@@ -419,7 +419,7 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   }]:[]);
   let scripts:ReturnType<typeof reviewCampaignFiles>|undefined,scriptIssue='';
   if(manifest.customSources?.length){
-    try{scripts=reviewCampaignFiles(project.quickForge!,files)}
+    try{scripts=reviewCampaignFiles(project.quickForge!,files,revision)}
     catch(error){scriptIssue=error instanceof Error?error.message:String(error)}
   }
   const matches=missionMatches(project.quickForge!,missions);
