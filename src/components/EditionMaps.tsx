@@ -1,11 +1,11 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
-import { decodeHaloDds } from '../haloDds';
+import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
 import './editionMaps.css';
@@ -114,6 +114,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       setProblem('');
     }catch(error){setProblem(String(error));}
   }
+  const copied=useSyncExternalStore(subscribeTexture,currentTexture);
   const tiffSupported=result&&result.decoded.width<=4096&&result.decoded.height<=4096;
   return <section className="edition-image" aria-label={model===undefined?'Bitmap preview':'Model preview'}>
     {!result&&<button type="button" disabled={busy} onClick={()=>read(0)}>
@@ -142,6 +143,11 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} Build the bitmap tag and assign CE materials before compiling.</small>
       </>}
     </>}
+    {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
+      copyTexture(new File([result.bytes],'h2_'+label+'_'+(image+1)+'.dds',{type:'image/vnd-ms.dds'}));
+    }}>Copy texture for CE</button>}
+    {copied&&<small role="status">Copied {copied.name}. Open a CE material in Shared tag and choose Preview copied texture.
+      <button type="button" onClick={()=>copyTexture(null)}>Clear copy</button></small>}
     {tiffSupported&&<button type="button" disabled={busy} onClick={exportTexture}>Export TIFF</button>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
       'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}

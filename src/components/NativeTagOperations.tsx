@@ -1,4 +1,4 @@
-import { decodeHaloDds } from '../haloDds';
+import { currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import NativeParticles from './NativeParticles';
 import NativeVehicleFlight from './NativeVehicleFlight';
 import NativeModelMarkers, { type VrPointPreview } from './NativeModelMarkers';
@@ -14,7 +14,7 @@ import type {NativeDeviceView} from '../nativeDevicePlacement';
 import NativeTriggerVolumes from './NativeTriggerVolumes';
 import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { call, native } from '../api';
 import type { Project, OpenProject, NativeAssetImport, Vec3 } from '../types';
 import type { HudDuplicateSource } from '../nativeHud';
@@ -604,6 +604,7 @@ export default function NativeTagOperations({
   const artworkReader=useRef<(read:()=>Promise<ArrayBuffer>)=>void>(()=>{});
   const indexedPage=gpuArtwork&&(gpuArtwork.indexed||context?.lightmapPages)?gpuArtwork.page:undefined;
   const artworkDimensions=indexedPage===undefined?context?.bitmapArtworkDimensions:context?.lightmapPages?.[indexedPage];
+  const copied=useSyncExternalStore(subscribeTexture,currentTexture);
   const canReplaceArtwork=!!artworkDimensions&&!!context?.tagSha256&&!busy&&!dirty;
   artworkReader.current=read=>{
     if(!canReplaceArtwork||!context?.tagSha256||!artworkDimensions)return;
@@ -832,6 +833,10 @@ export default function NativeTagOperations({
               if(event.dataTransfer.files.length===1&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
               else {invalidateProposal();setError('Choose one image up to 16 MiB.');}
             }}>
+            {copied&&copied!==previewArtwork&&indexedPage===undefined&&<button type="button" disabled={!canReplaceArtwork}
+              onClick={()=>artworkReader.current(()=>copied.arrayBuffer())}>
+              Review copied texture · {copied.name}
+            </button>}
             {previewArtwork&&<button type="button" disabled={!canReplaceArtwork}
               onClick={()=>artworkReader.current(()=>previewArtwork.arrayBuffer())}>
               Review viewport image · {previewArtwork.name}

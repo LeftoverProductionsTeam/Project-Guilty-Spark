@@ -60,12 +60,28 @@ if(process.argv.includes('--zanzibar-section')){
   assert(sample(.06,.44).x>sample(-.06,.44).x);
   if(section.images){
     const {unzipSync}=await import('three/addons/libs/fflate.module.js');
-    const {decodeHaloDds}=await import('../src/haloDds.ts');
+    const {decodeHaloDds,copyTexture,currentTexture,subscribeTexture}=await import('../src/haloDds.ts');
+    const updates=[];
+    const unsubscribe=subscribeTexture(()=>updates.push(currentTexture()?.name));
     assert.equal(section.images.length,5);
     for(const [image,encoded] of section.images.entries()){
       const bytes=Uint8Array.from(Buffer.from(encoded,'base64'));
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
+      const file=new File([bytes],'sign_'+image+'.dds',{type:'image/vnd-ms.dds'});
+      copyTexture(file);
+      assert.equal(currentTexture(),file);
+      assert.deepEqual(new Uint8Array(await currentTexture().arrayBuffer()),bytes);
+      assert.throws(()=>copyTexture(new File([],'bad.dds')),/DDS/);
+      assert.equal(currentTexture(),file);
+      if(image===section.images.length-1){
+        copyTexture(null);
+        assert.equal(currentTexture(),null);
+        unsubscribe();
+        copyTexture(null);
+        assert.deepEqual(updates,[...section.images.map((_,i)=>'sign_'+i+'.dds'),undefined]);
+        console.log('DDS copy, replace, rejection and release passed');
+      }
       if(section.collision){
         const decoded=decodeHaloDds(bytes.buffer);
         const ce=unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded));

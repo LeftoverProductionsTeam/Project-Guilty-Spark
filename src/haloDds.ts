@@ -7,6 +7,22 @@ export interface DdsImage { width: number; height: number; format: DdsFormat; pi
 const LIMIT = 4096;
 const MAX_BYTES = 96 * 1024 * 1024;
 const fourcc = (v: DataView, p: number) => String.fromCharCode(v.getUint8(p), v.getUint8(p+1), v.getUint8(p+2), v.getUint8(p+3));
+// One explicit copy per editor window. Keep original DDS levels, never decoded
+// surfaces or a map handle. Preview and native review own their selected File.
+let copiedTexture:File|null=null;
+const textureListeners=new Set<()=>void>();
+export const currentTexture=()=>copiedTexture;
+export function subscribeTexture(listener:()=>void){
+  textureListeners.add(listener);
+  return ()=>{textureListeners.delete(listener);};
+}
+export function copyTexture(file:File|null){
+  if(file&&(!file.name.toLowerCase().endsWith('.dds')||file.size<128||file.size>16*1024*1024))
+    throw Error('Copy a DDS up to 16 MiB for native artwork review.');
+  copiedTexture=file;
+  for(const listener of textureListeners)listener();
+}
+
 // Reuse one table per image. A 1024 px texture contains 65,536 blocks.
 function rgb565(out: Uint8Array, at: number, c: number) {
   out[at] = Math.round((c >> 11) * 255 / 31);

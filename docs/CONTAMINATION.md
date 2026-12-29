@@ -42,6 +42,8 @@ C-001 CE source handoff. Export Halo CE source ZIP uses Spark’s JMS 8200 write
 
 C-001 texture source. The CE archive now includes a material-named TIFF in bitmaps when it fits the existing entry limit. Larger supported images can be exported separately. All five Zanzibar sign images passed TIFF dimension, orientation, straight alpha and pixel readback against the existing DDS decoder. The original DDS mip chains remain byte-identical. CE bitmap tag generation and shader assignment are still pending.
 
+C-001 existing CE bitmap replacement. Copy texture for CE holds one original DDS per window. Shared tag can preview the copy, and native artwork review can propose replacing a compatible working bitmap. This replaces shared artwork, not a new shader or tag. The existing artwork path fits the top image to the target, then Invader rebuilds levels. Original mip bytes are retained in the copy only. All five sign DDS files passed byte comparison across copy and replacement. Clearing and invalid input handling passed. Installed material preview and candidate build remain open.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

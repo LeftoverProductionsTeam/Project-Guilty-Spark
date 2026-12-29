@@ -1,5 +1,6 @@
 import NativeTagOperations from './NativeTagOperations';
-import { useEffect, memo, useRef, useState } from 'react';
+import { copyTexture, currentTexture, subscribeTexture } from '../haloDds';
+import { useEffect, memo, useRef, useState, useSyncExternalStore } from 'react';
 import { RotateCcw, Upload } from 'lucide-react';
 import { call, native } from '../api';
 import { fieldValue, lookupTag, setTagValue } from '../editor';
@@ -44,6 +45,7 @@ export default function MaterialBitmapSwap({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const latest = useRef(0), imageDrop=useRef<HTMLDivElement>(null);
+  const copied=useSyncExternalStore(subscribeTexture,currentTexture);
   const preview=useRef(localPreview);
   preview.current=localPreview;
   const value = fieldValue(project, shader, field);
@@ -134,6 +136,10 @@ export default function MaterialBitmapSwap({
             if(file)void loadImage(async()=>file);
           }}/>
       </label>
+      {copied&&<><button type="button" disabled={loading||value!==field.value}
+        title={value===field.value?copied.name:'Reset the bitmap selection first to preserve your current reference.'}
+        onClick={()=>void loadImage(async()=>copied)}>Preview copied texture</button>
+        <button type="button" onClick={()=>copyTexture(null)}>Clear copy</button></>}
       {localPreview.file?.name&&<button type="button" onClick={()=>{
         latest.current++;setLoading(false);setError('');localPreview.clear();
       }}>Clear preview</button>}
