@@ -1,3 +1,4 @@
+import {ceImpactMaterials} from './haloObj';
 import {assignCeShader, savedSceneryPath, impactSuffix} from './ceScenery';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
 import type { Asset, AssetResult, Project } from './types';
@@ -12,6 +13,14 @@ export function checkArtworkTargets(project:Project,asset:Asset,selected:string[
   if(!selected.length||!artworkTargets(asset,project.ceSceneryMaterials?.[asset.id]).some(group=>
       group.length===selected.length&&group.every((name,i)=>name===selected[i])))
     throw Error('Choose the parts that share this saved texture. To change a different part, assign a map shader to the linked parts first.');
+}
+
+export function artworkRevisionSlots(project:Project,asset:Asset,selected:string[]){
+  checkArtworkTargets(project,asset,selected);
+  return selected.map(name=>{
+    const suffix=impactSuffix(project.ceSceneryMaterials?.[asset.id]?.[name]);
+    return [name,suffix?ceImpactMaterials[Number(suffix.slice(1))][0]:'-'] as const;
+  });
 }
 
 export function reviseSceneryArtwork(latest:Project,placementId:string,original:Asset,result:AssetResult,selected=original.materials){

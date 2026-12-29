@@ -197,19 +197,47 @@ pub struct CopiedModel {
     obj: String,
 }
 
-/// Retain the exact OBJ body, including the original provenance and linked
-/// collision. Only the top-level texture block belongs to this revision.
+/// Keep original geometry, provenance and collision. Callers without a slot
+/// selection retain the original assignment comments as well.
 pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource>{
+    revise_artwork_slots(path,expected,encoded,None)
+}
+
+pub fn revise_artwork_slots(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>)->Result<ModelSource>{
     if encoded.len()>22_369_624 {return invalid("Choose a saved DDS up to 16 MiB");}
     let bytes=read_local(path)?;
     if crate::hex_bytes(Sha256::digest(&bytes))!=expected {
         return invalid("The model changed. Reopen the placement before replacing its texture");
     }
     let source=std::str::from_utf8(&bytes).map_err(|_|crate::SparkError::Invalid("Expected a UTF-8 OBJ".into()))?;
-    with_revised_artwork(source,encoded)
+    with_revised_artwork(source,encoded,slots)
 }
 
-fn with_revised_artwork(source:&str,encoded:&str)->Result<ModelSource>{
+fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)])->Result<()>{
+    if slots.is_empty() || slots.len()>256 {return invalid("Choose the materials using the new texture");}
+    let mut rest=body;
+    if assets::transfer_origin(body).is_some(){
+        let split=body.match_indices('\n').nth(2).map(|(i,_)|i+1)
+            .ok_or_else(||crate::SparkError::Invalid("Incomplete model source header".into()))?;
+        text.push_str(&body[..split]);
+        rest=&body[split..];
+    }
+    for (name,id) in slots {
+        if name.is_empty() || name.len()>128 || name.contains(char::is_control) || name.contains('#')
+            || (id!="-" && !crate::model_build::IMPACTS.contains(&id.as_str())) {
+            return invalid("Choose an existing material and a supported CE impact.");
+        }
+        text.push_str(&format!("# CE texture {id} {name}\n"));
+    }
+    for line in rest.split_inclusive('\n').take_while(|s|s.starts_with('#')){
+        if !line.starts_with("# CE texture ") && !line.starts_with("# CE impact "){text.push_str(line);}
+        rest=&rest[line.len()..];
+    }
+    text.push_str(rest);
+    Ok(())
+}
+
+fn with_revised_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>)->Result<ModelSource>{
     use base64::{engine::general_purpose::STANDARD,Engine};
     let (body,prior)=match assets::linked_artwork(source)? {
         Some((body,prior,_))=>(body,Some(prior)),
@@ -235,7 +263,8 @@ fn with_revised_artwork(source:&str,encoded:&str)->Result<ModelSource>{
     }
     text.push_str("# end-spark-dds\n");
     if text.len()+body.len()>BYTE_LIMIT as usize {return invalid("Choose a smaller texture. The combined model exceeds 64 MiB");}
-    text.push_str(body);
+    if let Some(selected)=slots {append_artwork_body(&mut text,body,selected)?;}
+    else {text.push_str(body);}
     let imported=assets::parse_obj(&text)?;
     if !imported.complete_uvs || imported.materials.is_empty() {
         return invalid("Choose a model with a material and complete texture coordinates");
@@ -412,7 +441,14 @@ mod tests {
         let same=revise_artwork(&path,&hash,&crate::bitmap_preview::base64(&explicit))?;
         assert_eq!(same.bytes,changed.bytes);
         let source=std::str::from_utf8(&original).unwrap().replace("f 1/1 5/2","usemtl sides\nf 1/1 5/2");
-        let revised=with_revised_artwork(&source,&encoded)?;
+        let revised=with_revised_artwork(&source,&encoded,None)?;
+        let old=format!("# CE impact glass\n# CE texture - example_tutorial_metal_floor\n{source}");
+        let slots=[("sides".to_owned(),"glass".to_owned())];
+        let updated=with_revised_artwork(&old,&encoded,Some(&slots))?;
+        assert_eq!(updated.imported.mesh.artwork_materials.get("sides").unwrap(),"glass");
+        assert_eq!(updated.imported.mesh.artwork_materials.len(),1);
+        assert!(updated.imported.mesh.artwork_impact.is_none());
+        assert!(with_revised_artwork(&old,&encoded,Some(&[("bad\nline".into(),"-".into())])).is_err());
         assert_eq!(revised.imported.materials.len(),2);
         assert_eq!(revised.imported.materials[1],"sides");
         assert_eq!(assets::linked_artwork(std::str::from_utf8(&revised.bytes).unwrap())?.unwrap().0,source);

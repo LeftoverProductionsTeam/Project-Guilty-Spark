@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { importedPlacement, matchingModelCopy } from './modelImport';
-import { reviewedGeometryRevision,reviseSceneryArtwork } from './ceSceneryRevision';
+import { artworkRevisionSlots, reviewedGeometryRevision,reviseSceneryArtwork } from './ceSceneryRevision';
 import { assignNearModel } from './ceSceneryLods';
 import { historyReducer, initialHistory } from './editor';
 import type { Asset, Project, SceneObject } from './types';
@@ -14,6 +14,14 @@ const original = { id:'map', history:[], assets:[old], scene:[placement('one'),p
   ceSceneryMaterials:{old:{Trim:'props/metal',Stone:'props/rock',Removed:'props/wood'}} } as unknown as Project;
 const imported = { ...original, assets:[old,asset] };
 const result = {project:imported, asset};
+
+it('records the exact linked parts and their distinct impacts on revision',()=>{
+  const path='scenery/spark_art/gs_'+'c'.repeat(32)+'_art';
+  const bound={...original,ceSceneryMaterials:{old:{Trim:path+'_9',Stone:path,Removed:'props/rock'}}};
+  expect(artworkRevisionSlots(bound,old,['Trim','Stone'])).toEqual([['Trim','glass'],['Stone','-']]);
+  expect(()=>artworkRevisionSlots(bound,old,['Trim'])).toThrow(/share/);
+  expect(artworkRevisionSlots(original,old,['Stone'])).toEqual([['Stone','-']]);
+});
 
 it('changes only the selected texture and keeps both models across Undo, Redo and serialization',()=>{
   const source={...old,materials:['Trim']},copy={...asset,materials:['Trim']};
