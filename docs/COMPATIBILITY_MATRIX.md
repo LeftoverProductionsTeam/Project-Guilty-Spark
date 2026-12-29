@@ -1189,6 +1189,17 @@ The color change passed. Brightness did not match. The static scenery preview us
 
 Living-17 uses the same installed ce-server restart as Living-15. The pending test records a blocked review, starts an untested repeat and compares both records with the exported report. No play result is implied. The lightweight five-mode checks passed with separate sets of twenty CE and MCC cases, retained existing records and distinct IDs, cleared results on changes and preserved the manual reporting flag through JSON export. Both changed frontend files passed individual source transformation. Full type checking and installed evidence for these changes remain pending after streaming. Human gameplay remains separate.
 
+#### Mission and camera persistence
+
+Living-16 passed in the existing Windows editor. The [intro test](RUNTIME_INTEGRATION_20261107.md#L377) reopened two camera shots and a 12° roll edit after Undo/Redo and Save. The [objective scene tests](RUNTIME_INTEGRATION_20261107.md#L402) linked the shots to rescue completion and optional Flood entry. They retained the links through preparation, Undo/Redo, Save and a full restart before native compilation. Independent extraction confirmed both camera poses, four groups, eight AI starts and nine HUD messages in both caches.
+
+| MCC13 cache | Script readback | Native build time |
+| --- | --- | --- |
+| 204b99f0 | Seven scripts with the two objective scenes and no intro | 85.374 s |
+| b03d00b2 | Eight scripts including gs_scene_2, gs_scene_5 and gs_cinematic | 85.204 s |
+
+These retained results cover persistent authoring in one project using seeded geometry and areas. Neither cache supplied runtime playback evidence. P04-004 and P4-08 retain the in-game camera checks. P05-004 and C32-campaign retain First Contact. These receipts do not cover subsequent changes to ZIP exports.
+
 #### Mission and Firefight startup
 
 Living-21 remains incomplete. Creator Studio now checks a prepared solo round against its saved rules and generated body before exporting. Manual handoff omits the startup script. A mission starts with `(wake gs_mission)`, a finite sequence uses `(wake gs_firefight)`, and the continuous controller requires `(set gs_ff_start true)`. The wave manifest lists intended actors, counts, zone centers and any required profile. Existing scenario names do not verify actor fields, navigation or spawn counts.
