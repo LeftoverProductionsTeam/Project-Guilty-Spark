@@ -49,9 +49,27 @@ export function ceShaderChoices(shaders: CeMapShaders) {
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
+export function savedSceneryPath(digest?:string|null) {
+  return digest && /^[a-f0-9]{64}$/.test(digest)
+    ? 'scenery/spark_art/gs_'+digest.slice(0,32)+'_art' : undefined;
+}
+
+// Only locally bound artwork uses negative renderer IDs. Native tag IDs are unsigned.
+export function savedScenerySlots(assets:Asset[],meshes:Record<string,MeshData>,bindings:Project['ceSceneryMaterials']) {
+  const slots = new Map<string,{id:number;assetId:string;assetSha256:string}>();
+  if (!bindings) return slots;
+  for (const asset of assets) {
+    const digest=meshes[asset.id]?.artworkSha256;
+    const path=savedSceneryPath(digest);
+    if (!digest || !path || slots.has(digest) || !Object.values(bindings[asset.id]??{}).includes(path)) continue;
+    slots.set(digest,{id:-1-slots.size,assetId:asset.id,assetSha256:asset.sha256});
+  }
+  return slots;
+}
+
 // Keep derived meshes local to one source's tag index. Immutable bindings let
 // placements, Undo and unrelated edits share the same renderer buffers.
-export function cePreviewMeshes(shaders: CeMapShaders) {
+export function cePreviewMeshes(shaders: CeMapShaders, slots = new Map<string,{id:number}>()) {
   const cache = new WeakMap<MeshData, WeakMap<Record<string,string>, MeshData>>();
   function bind(mesh: MeshData, bindings: Record<string,string>): MeshData {
     if (mesh.source !== 'obj' || !mesh.parts?.length || !mesh.uvs?.length ||
@@ -63,7 +81,9 @@ export function cePreviewMeshes(shaders: CeMapShaders) {
     const materialRanges: NonNullable<MeshData['materialRanges']> = [];
     for (const {name,indexStart,indexCount} of mesh.parts) {
       if (!Object.hasOwn(bindings, name)) continue;
-      const tag = shaders.get(bindings[name]);
+      const digest=mesh.artworkSha256;
+      const tag = digest && bindings[name]===savedSceneryPath(digest)
+        ? slots.get(digest) : shaders.get(bindings[name]);
       if (!tag) continue;
       materialRanges.push({indexStart,indexCount,shaderTagId:tag.id,bspIndex:0,lightmapIndex:0,
         lightmapPage:-1,hasLightmapUvs:false,hasIncidentRadiosity:false,lightmapBitmapTagId:null});
@@ -77,7 +97,7 @@ export function cePreviewMeshes(shaders: CeMapShaders) {
     return result;
   }
   return (meshes: Record<string,MeshData>, materials: Project['ceSceneryMaterials']) => {
-    if (!materials || !shaders.size) return meshes;
+    if (!materials || (!shaders.size && !slots.size)) return meshes;
     let result = meshes;
     for (const [assetId, bindings] of Object.entries(materials)) {
       if (!Object.hasOwn(meshes, assetId)) continue;

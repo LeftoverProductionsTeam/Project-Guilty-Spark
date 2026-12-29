@@ -588,12 +588,20 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await expect(clear).toHaveCount(0);
     const useSaved=group.getByRole('button',{name:'Use saved texture in CE build',exact:true});
     await revealPagedControl(useSaved);
+    const privateTextures=async()=> {
+      const report=await main.getByTestId('viewport').locator('canvas[data-gs-original-mips]').first()
+        .getAttribute('data-gs-original-mips');
+      return (JSON.parse(report??'[]') as {shader:number}[]).filter(item=>item.shader<0).length;
+    };
     await useSaved.click();
     await expect(choice).toHaveValue(signShader);
+    await expect.poll(privateTextures,{timeout:30000}).toBe(1);
     await main.keyboard.press('Control+z');
     await expect(choice).toHaveValue(shader);
+    await expect.poll(privateTextures).toBe(0);
     await main.keyboard.press('Control+y');
     await expect(choice).toHaveValue(signShader);
+    await expect.poll(privateTextures,{timeout:30000}).toBe(1);
   }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });

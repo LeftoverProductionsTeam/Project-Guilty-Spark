@@ -50,7 +50,7 @@ import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
-import { assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
+import { assignCeShader, ceMapShaders, cePreviewMeshes, savedScenerySlots, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
 import CeSceneryMaterials from './CeSceneryMaterials';
 import { assignNearModel, nearModelChoices } from '../ceSceneryLods';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -106,6 +106,7 @@ import { lookupTag, fieldValue, formatNumber, replaceVector, setTagValue } from 
 import { hasRenderGeometry, levelSelection, resolveBspMesh, resolveObjectMesh, sceneModelMeshes, shaderLegend } from '../renderView';
 import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture, withLocalImages } from '../haloTexture';
+import { decodeBoundedBase64 } from '../boundedBase64';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
@@ -1733,7 +1734,9 @@ export default function World({
   const ceSource = isCeSourceBuild(project,inspection);
   const sceneryTags = ceSource && project.assets.some(asset => asset.kind==='obj') ? inspection?.tags : undefined;
   const sceneryShaders = useMemo(() => ceMapShaders(sceneryTags ?? []), [sceneryTags]);
-  const bindScenery = useMemo(() => cePreviewMeshes(sceneryShaders), [sceneryShaders]);
+  const savedSlots=useMemo(()=>savedScenerySlots(project.assets,assetMeshes,ceSource?project.ceSceneryMaterials:undefined),
+    [project.assets,assetMeshes,ceSource,project.ceSceneryMaterials]);
+  const bindScenery = useMemo(() => cePreviewMeshes(sceneryShaders,savedSlots), [sceneryShaders,savedSlots]);
   const previewAssets = useMemo(() => bindScenery(assetMeshes,project.ceSceneryMaterials),
     [bindScenery,assetMeshes,project.ceSceneryMaterials]);
   const materialModels=useMemo(()=>{
@@ -1798,9 +1801,36 @@ export default function World({
   }, [project.tagEdits, project.source?.sha256, inspection, materialShaderIds]);
   const {textures:replacements,extras:extraReplacements,status:bitmapSwapStatus,resolved:activeBitmapSwaps,baseCount:replacementCount} =
     useReplacementTextures(project,bitmapSwaps,withinTextureBudget);
+  // Keep the request stable during transforms and unrelated changes to the Asset Library.
+  const savedPlan=native && viewMode==='render' && savedSlots.size
+    ? JSON.stringify([...savedSlots.values()].filter(s=>materialShaderIds.has(s.id))) : '';
+  const [savedImages,setSavedImages]=useState<{key:string;images:Record<number,THREE.Texture>}>();
+  const savedKey=JSON.stringify([project.id,project.source?.sha256,savedPlan]);
+  useEffect(()=>{
+    if(!savedPlan || savedPlan==='[]')return;
+    let active=true;
+    const images:Record<number,THREE.Texture>={};
+    const slots=JSON.parse(savedPlan) as {id:number;assetId:string;assetSha256:string}[];
+    void (async()=>{
+      for(const {id,assetId,assetSha256} of slots){
+        if(!active)return;
+        try{
+          const encoded=await call<string>('asset_linked_artwork',{id:project.id,assetId,assetSha256,sourceSha256:project.source?.sha256??null});
+          if(!active)return;
+          const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
+          const image=await loadUserShaderTexture(new File([bytes],'saved.dds'));
+          if(!active){image.dispose();return;}
+          withinTextureBudget(image);
+          images[id]=image;
+          setSavedImages({key:savedKey,images:{...images}});
+        }catch(error){if(active)notify('Cannot preview the saved scenery texture. '+String(error));}
+      }
+    })();
+    return ()=>{active=false;Object.values(images).forEach(image=>image.dispose());setSavedImages(undefined);};
+  },[savedKey]);
   const renderedShaderTextures=useMemo(()=>{
-    return withLocalImages({...shaderTextures,...replacements},inspectorImages);
-  },[shaderTextures,replacements,inspectorImages]);
+    return withLocalImages({...shaderTextures,...replacements,...(savedImages?.key===savedKey?savedImages.images:{})},inspectorImages);
+  },[shaderTextures,replacements,inspectorImages,savedImages,savedKey]);
   const extraTextures=useMemo(()=>({...sourceExtraTextures,...extraReplacements}),[sourceExtraTextures,extraReplacements]);
   extrasRef.current = extraTextures;
   // Use the same pinned source, native mip levels and cancellation boundary as

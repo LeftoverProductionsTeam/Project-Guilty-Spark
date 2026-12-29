@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
+import { ceShaderChoices, ceShaderPath, savedSceneryPath, type CeMapShaders } from '../ceScenery';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { copyTexture, currentTexture, subscribeTexture } from '../haloDds';
 import { ArtworkReview, sceneryArtworkTarget, type LocalBitmapPreview } from './MaterialBitmapSwap';
@@ -226,8 +226,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
 }) {
   const choices = useMemo(() => ceShaderChoices(shaders), [shaders]);
   const binding = (material: string) => paths && Object.hasOwn(paths, material) ? paths[material] : '';
-  const privatePath = artworkDigest && /^[a-f0-9]{64}$/.test(artworkDigest)
-    ? 'scenery/spark_art/gs_'+artworkDigest.slice(0,32)+'_art' : undefined;
+  const privatePath = savedSceneryPath(artworkDigest);
   const count = asset.materials.filter(binding).length;
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>

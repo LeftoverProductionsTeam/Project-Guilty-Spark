@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -74,6 +74,27 @@ const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:
   {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
   {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
 ]};
+
+it('shares saved artwork only across matching OBJ bindings and releases it on undo',()=>{
+  const digest='e'.repeat(64), path=savedSceneryPath(digest)!;
+  const raw={...mapped,artworkSha256:digest};
+  const meshes={stone:raw,copy:{...raw},other:{...raw,artworkSha256:'f'.repeat(64)}};
+  const assets=[asset,{...asset,id:'copy'},{...asset,id:'other'}];
+  const bindings={stone:{Trim:path,trim:'ground/grass'},copy:{Trim:path},other:{Trim:path}};
+  const slots=savedScenerySlots(assets,meshes,bindings);
+  expect(slots.size).toBe(1);
+  expect(slots.get(digest)?.assetId).toBe('stone');
+  const bind=cePreviewMeshes(ceMapShaders(mapWithShaders.tags),slots);
+  const preview=bind(meshes,bindings);
+  expect(preview.stone.materialRanges?.map(r=>r.shaderTagId)).toEqual([-1,2,-1]);
+  expect(preview.copy.materialRanges?.map(r=>r.shaderTagId)).toEqual([-1,-1]);
+  expect(preview.other).toBe(meshes.other);
+  expect(bind(meshes,undefined)).toBe(meshes);
+  const stock={stone:{Trim:'props/rock'}};
+  expect(savedScenerySlots(assets,meshes,stock).size).toBe(0);
+  expect(bind(meshes,stock).stone.materialRanges?.map(r=>r.shaderTagId)).toEqual([1,1]);
+  expect(cePreviewMeshes(new Map(),slots)(meshes,bindings).stone.materialRanges).toHaveLength(2);
+});
 
 it('keeps OBJ material identities across shader changes, undo and source export',()=>{
   const [a,b]=['plate trim','plate_trim'];
