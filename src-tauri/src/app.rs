@@ -1673,6 +1673,12 @@ async fn edition_map_open(source: Option<core::edition_maps::Source>, edit_place
 }
 
 #[tauri::command]
+async fn edition_map_model(source: core::edition_maps::Source, sha: String, index: usize) -> Reply<core::edition_maps::RigidSection> {
+    tauri::async_runtime::spawn_blocking(move || core::edition_maps::rigid_section(source, &sha, index).map_err(error))
+        .await.map_err(error)?
+}
+
+#[tauri::command]
 async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         if source.member.is_some() || !source.path.is_absolute() ||
@@ -4771,6 +4777,7 @@ pub fn run() {
             edition_map_open,
             edition_map_save,
             edition_map_check,
+            edition_map_model,
             open_built_map,
             import_dialog,
             import_map_sources,

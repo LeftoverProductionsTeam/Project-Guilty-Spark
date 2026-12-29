@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
+import { downloadLocalText } from '../exportHelpers';
+import { exportMeshObj, mccRigidMesh, type MccRigidSection } from '../haloObj';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
@@ -19,6 +21,7 @@ type Layout = {
   tags: string[];
   definitions: Record<number, { label: string; value: number; limit: number; reference: string | null }[]>;
   external: number[];
+  rigid_models?: number[];
   links?: Record<number, { role: string; target: number | null }[]>;
 };
 type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
@@ -68,6 +71,13 @@ type Edit = { index: number; after: number[] };
 // Tag edits and placements share one chronological undo stack.
 const tagKey = (i: number) => -1 - i;
 const tagKinds: Record<string, string> = {
+  scen: 'Scenery',
+  hlmt: 'Model definitions',
+  mode: 'Render models',
+  coll: 'Collision models',
+  shad: 'Shaders',
+  stem: 'Shader templates',
+  bitm: 'Bitmaps',
   ligh: 'Lights',
   proj: 'Projectiles',
   weap: 'Weapons',
@@ -125,9 +135,10 @@ export default function EditionMaps() {
     setError('');
   }
   const [tagClass, setTagClass] = useState('');
+  const rigidModels = useMemo(() => new Set(map?.rigid_models), [map]);
   const external = useMemo(() => new Set(map?.external), [map]);
   const types = useMemo(
-    () => [...new Set(Object.keys(map?.definitions ?? {}).map((i) => map!.tags[+i].slice(0, 4)))].sort(),
+    () => [...new Set(map?.tags.map(label=>label.slice(0,4)))].sort(),
     [map],
   );
   const edits = useMemo(() => {
@@ -169,12 +180,12 @@ export default function EditionMaps() {
           (o) =>
             (tags
               ? !tagClass ||
-                (tagClass === 'editable' ? !!map?.definitions[o.i] : o.label.slice(0, 4) === tagClass)
+                (tagClass === 'rigid-models' ? rigidModels.has(o.i) : tagClass === 'editable' ? !!map?.definitions[o.i] : o.label.slice(0, 4) === tagClass)
               : !category || map?.objects[o.i].kind === category) &&
             o.label.toLowerCase().includes(query.toLowerCase()),
         ) ?? []
     );
-  }, [map, query, tags, category, labels, tagClass]);
+  }, [map, query, tags, category, labels, tagClass, rigidModels]);
   const visible = useMemo(() => (tags ? null : new Set(matches.map((o) => o.i))), [tags, matches]);
   const overview = useMemo(() => {
     let minX = Infinity,
@@ -242,6 +253,29 @@ export default function EditionMaps() {
         setDisc(result);
       }
     } catch (e) {
+      setError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
+  async function exportRigidModel() {
+    if(!map||pending||tagIndex<0)return;
+    const label=map.tags[tagIndex];
+    const name='h2_'+(label.split(/[\\/]/).pop()??'model').replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60);
+    setPending(true);
+    setError('');
+    setNotice('Reading the original model…');
+    try {
+      const section=await call<MccRigidSection>('edition_map_model',{source:map.source,sha:map.sha,index:tagIndex});
+      const mesh=mccRigidMesh(section,label);
+      const result=exportMeshObj(mesh,name);
+      const origin=['# Halo 2 MCC source SHA-256 '+map.sha,
+        '# Render model '+section.datum.toString(16)+' · shader '+section.shader.toString(16),
+        '# Local coordinates only. Textures, collision and placement are not included.'].join('\n');
+      downloadLocalText(name+'.obj',origin+'\n'+result.text);
+      setNotice(name+'.obj · '+result.vertices+' vertices · '+result.triangles+' triangles · normals and UVs included.');
+    } catch(e) {
+      setNotice('');
       setError(String(e));
     } finally {
       setPending(false);
@@ -494,6 +528,7 @@ export default function EditionMaps() {
                     >
                       <option value="">All tags</option>
                       <option value="editable">Editable tags ({Object.keys(map.definitions).length})</option>
+                      {rigidModels.size>0&&<option value="rigid-models">Rigid models for OBJ export ({rigidModels.size})</option>}
                       {types.map((t) => (
                         <option key={t} value={t}>
                           {tagKinds[t] ?? t}
@@ -555,7 +590,7 @@ export default function EditionMaps() {
                             {label}
                             {edits.has(tagKey(i)) ? ' •' : ''}
                           </span>
-                          <small>{map.definitions[i] ? 'Edit' : external.has(i) ? 'External' : 'View'}</small>
+                          <small>{rigidModels.has(i) ? 'OBJ' : map.definitions[i] ? 'Edit' : external.has(i) ? 'External' : 'View'}</small>
                         </button>
                       ) : (
                         <button key={i} aria-pressed={i === index} onClick={() => choose(i)}>
@@ -590,6 +625,10 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
+                        {rigidModels.has(tagIndex)&&<>
+                          <button type="button" disabled={pending} onClick={exportRigidModel}>Export rigid model as OBJ</button>
+                          <small>Single-section scenery only. Includes the original shape, normals and UVs. Textures, collision and placement stay in the map.</small>
+                        </>}
                         {map.links?.[tagIndex]?.map(({ role, target }, n) =>
                           target === null ? (
                             <small key={n}>{role} · Reference missing or ambiguous</small>

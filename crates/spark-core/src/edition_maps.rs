@@ -35,6 +35,8 @@ pub struct Layout {
     pub definitions: std::collections::BTreeMap<usize, Vec<Property>>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub links: std::collections::BTreeMap<usize, Vec<TagLink>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rigid_models: Vec<usize>,
     pub external: Vec<usize>,
     #[serde(skip)]
     records: Vec<Record>,
@@ -70,7 +72,7 @@ struct AiChoice {
 impl Layout {
     pub(crate) fn fixed(source: Source, game:String, scenario:String, sha:String, objects:Vec<Placement>) -> Self {
         Self { source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
-            links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
+            rigid_models:vec![], links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
     }
 }
 impl Placement {
@@ -820,6 +822,11 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         }
     }
     Ok(Layout {
+        rigid_models: if mcc {
+            records.iter().enumerate().filter_map(|(i, model)| {
+                (model.class == "mode" && rigid_metadata(bytes, model).is_ok()).then_some(i)
+            }).collect()
+        } else { vec![] },
         links: if mcc { scenery_links(bytes, &records) } else { Default::default() },
         definitions: properties(bytes, &records, stubbs),
         records,
@@ -935,6 +942,82 @@ fn load(source: &Source) -> Result<Vec<u8>> {
     let mut bytes = vec![0; len];
     file.read_exact(&mut bytes)?;
     Ok(bytes)
+}
+
+// MCC local, rigid, single-part render geometry. Layout measured on Zanzibar
+// (docs/CONTAMINATION.md). Never follow a remote cache pointer into this file.
+#[derive(Serialize)]
+pub struct RigidSection {
+    datum: u32,
+    shader: u32,
+    bounds: Vec<f32>,
+    vertices: usize,
+    triangles: usize,
+    buffer: Vec<u8>,
+}
+
+pub fn rigid_section(source: Source, expected: &str, index: usize) -> Result<RigidSection> {
+    if source.member.is_some() || !source.path.is_absolute()
+        || !source.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("map")) {
+        return invalid("Open a standalone Halo 2 MCC map to inspect its geometry.");
+    }
+    let bytes = load(&source)?;
+    let sha = hash(&bytes);
+    if sha != expected {
+        return invalid("The map changed. Reopen it before exporting a model.");
+    }
+    let (decoded, _) = unpack(bytes)?;
+    let layout = parse(source, sha, &decoded)?;
+    if layout.game != "Halo 2 · MCC" {
+        return invalid("This geometry reader requires a Halo 2 MCC map.");
+    }
+    let model = layout.records.get(index).ok_or_else(bad)?;
+    let (mut section, directory, payload) = rigid_metadata(&decoded, model)?;
+    section.buffer.reserve(directory.len() + payload.len());
+    section.buffer.extend_from_slice(directory);
+    section.buffer.extend_from_slice(payload);
+    Ok(section)
+}
+
+// Browsing needs only the eligible slots. Copy payloads only on explicit export.
+fn rigid_metadata<'a>(decoded: &'a [u8], model: &Record) -> Result<(RigidSection, &'a [u8], &'a [u8])> {
+    if model.class != "mode" || model.start == 0 || model.address == 0 {
+        return invalid("Choose a render model stored inside the open map.");
+    }
+    let tag = Reader(decoded.get(model.start..model.end).ok_or_else(bad)?);
+    let local = |at| -> Result<usize> {
+        let offset = tag.u32(at)?.checked_sub(model.address).ok_or_else(bad)? as usize;
+        if offset < 132 { return Err(bad()); }
+        Ok(offset)
+    };
+    if tag.u32(20)? != 1 || tag.u32(36)? != 1 || tag.u32(96)? != 1 || tag.u32(72)? != 1 {
+        return invalid("Choose a rigid model with one section, one node and one material.");
+    }
+    let section = local(40)?;
+    let shader = local(100)? + 8;
+    if tag.fourcc(shader)? != "shad" || tag.u32(shader + 4)? == u32::MAX
+        || tag.u32(section + 80)? != model.datum || tag.u32(section + 72)? != 8
+        || tag.u32(section + 64)? != 120 || tag.u16(section + 26)? != 3 {
+        return invalid("This model uses a different material or vertex layout.");
+    }
+    let vertices = tag.u16(section + 4)? as usize;
+    let triangles = tag.u16(section + 6)? as usize;
+    let pos = tag.u32(section + 56)? as usize;
+    let size = tag.u32(section + 60)? as usize;
+    let r = Reader(decoded);
+    if pos < 896 || pos + size > r.u32(16)? as usize || size < 132
+        || size != 132 + tag.u32(section + 68)? as usize
+        || size > 1024 + 56 * vertices + 2 * u16::MAX as usize
+        || r.bytes(pos, 4)? != b"hklb" || r.bytes(pos + size - 4, 4)? != b"fklb" {
+        return invalid("The local mesh buffer is missing, shared or incomplete.");
+    }
+    let limits = local(24)?;
+    let bounds = (0..10).map(|n| tag.f32(limits + 4*n)).collect::<Result<Vec<_>>>()?;
+    let directory = local(section + 76)?;
+    let section = RigidSection {
+        datum: model.datum, shader: tag.u32(shader + 4)?, bounds, vertices, triangles, buffer: Vec::new(),
+    };
+    Ok((section, tag.bytes(directory, 128)?, r.bytes(pos, size)?))
 }
 pub fn inspect(source: Source) -> Result<Layout> {
     let bytes = load(&source)?;
@@ -1299,6 +1382,11 @@ mod tests {
                 assert_eq!(follow(model, "Collision"), 0xe2e200cc);
                 let render = follow(model, "Render model");
                 assert_eq!(render, 0xe2de00c8);
+                let slot = doc.records.iter().position(|r| r.datum == render).unwrap();
+                assert!(doc.rigid_models.contains(&slot));
+                let model = rigid_section(source.clone(), &doc.sha, slot).unwrap();
+                assert_eq!((model.vertices, model.triangles, model.shader), (40, 24, 0xe2df00c9));
+                assert_eq!(hash(&model.buffer), "d6db5c04d3bce7cb3817e71efe431697bd87952941c9be5d8d3400218197620e");
                 let shader = follow(render, "Shader");
                 assert_eq!(shader, 0xe2df00c9);
                 assert_eq!(follow(shader, "Bitmap"), 0xe2e000ca);

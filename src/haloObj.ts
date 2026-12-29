@@ -54,3 +54,62 @@ export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh')
   verifyOwnObjSerialization(mesh,text,groups); // Fail before returning a damaged interchange artifact.
   return {text,vertices,triangles,groups:groups.length,includesUvs:hasUvs,includesNormals:hasNormals};
 }
+
+/** Halo 2 MCC rigid scenery only. Decode the local section supplied by edition_maps.
+ * Do not treat strip connectors as faces or invent a material for missing tags. */
+export interface MccRigidSection {
+  datum:number; shader:number; vertices:number; triangles:number; bounds:number[]; buffer:number[];
+}
+export function mccRigidMesh(section:MccRigidSection,label:string):MeshData {
+  const {vertices,triangles,bounds,buffer,shader}=section;
+  const data=new DataView(Uint8Array.from(buffer).buffer);
+  const fail=():never=>{throw Error('This model does not match the supported rigid scenery layout. No geometry was exported.');};
+  const u=(i:number)=>data.getUint32(i,true),short=(i:number)=>data.getUint16(i,true);
+  const base=256;
+  if(vertices<3||triangles<1||bounds.length!==10||!bounds.every(Number.isFinite)||
+    data.byteLength<base+20||u(128)!==0x626c6b68||u(132)!==data.byteLength-base-4||
+    u(data.byteLength-4)!==0x626c6b66||u(136)!==1||u(192)!==3||short(base+8)!==0)return fail();
+  const count=u(168);
+  if(count<3||count>65535||short(base+12)!==count||short(base+10)!==0)return fail();
+  let end=base;
+  const block=(slot:number,key:number,type:number,size:number)=>{
+    const d=slot*16,at=base+u(d+12);
+    if(u(d)!==key||u(d+4)!==type||u(d+8)!==size||at<end+4||
+      at+size>data.byteLength-4||u(at-4)!==0x72737263)return fail();
+    end=at+size;
+    return at;
+  };
+  block(0,0x200,0x480000,72);
+  block(1,0x80200,0x80008,8);
+  const strip=block(2,0x200200,0x20020,count*2);
+  const streams=block(3,0x380200,0x200038,96);
+  if(u(streams)!==0xc01||u(streams+32)!==0x817||u(streams+64)!==0x2419)return fail();
+  const xyz=block(4,0x380202,0x38,vertices*12);
+  const uv=block(5,0x380202,0x10038,vertices*8);
+  const basis=block(6,0x380202,0x20038,vertices*36);
+  const positions:number[]=[],normals:number[]=[],uvs:number[]=[],indices:number[]=[];
+  const expand=(at:number,axis:number)=>{
+    const value=data.getFloat32(at,true),lo=bounds[axis*2],hi=bounds[axis*2+1];
+    if(!Number.isFinite(value)||Math.abs(value)>1.00001||hi<lo)return fail();
+    return lo+(hi-lo)*(value+1)/2;
+  };
+  for(let i=0;i<vertices;i++){
+    for(let j=0;j<3;j++){
+      positions.push(expand(xyz+i*12+j*4,j));
+      normals.push(data.getFloat32(basis+i*36+j*4,true));
+    }
+    if(!(Math.abs(Math.hypot(...normals.slice(-3))-1)<0.01))return fail();
+    uvs.push(expand(uv+i*8,3),expand(uv+i*8+4,4));
+  }
+  for(let i=0;i<count;i++){
+    const c=short(strip+i*2);
+    if(c>=vertices)return fail();
+    if(i<2)continue;
+    const a=short(strip+i*2-4),b=short(strip+i*2-2);
+    if(a===b||b===c||a===c)continue;
+    if(i%2)indices.push(b,a,c);else indices.push(a,b,c);
+  }
+  if(indices.length!==triangles*3)return fail();
+  return {label,source:'halo2-mcc-rigid',positions,normals,uvs,indices,
+    parts:[{name:'shader_'+shader.toString(16),indexStart:0,indexCount:indices.length}]};
+}

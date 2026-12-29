@@ -20,9 +20,13 @@ Read-only probe using the edition_maps.rs MCC chunk, placement and tag directory
 | Bitmap | e2e000ca | 9b23b183f707b2384e64f50162d0af6d4bbc1c15edd50dafa6167070160c03c2 |
 | Template | e1ab429e | external shaders\shader_templates\opaque\tex_bump, unresolved |
 
-Source parsing partial. Mesh buffers, bitmap payload, material mapping and collision shape unverified. Conversion, visualization, native compilation, rendering, physical interaction, gameplay, host/guest sync and save/reopen all pending. Use disposable CE copies only. Compare matched cameras and distinguish local clients from independent machines.
+Source parsing partial. Two rigid mesh buffers decoded independently. Bitmap payload, UV alignment against a rendered texture, material mapping and collision shape remain unverified. Conversion, visualization, native compilation, rendering, physical interaction, gameplay, host/guest sync and save/reopen all pending. Use disposable CE copies only. Compare matched cameras and distinguish local clients from independent machines.
 
-The MCC tag inspector now follows the sign’s six read-only links in source. Independent in-memory checks confirmed all six class and datum pairs, including the external template. The render material uses the second reference (+8) in its 32-byte entry. The first is null. Native reader and desktop verification remain pending. No geometry conversion claimed.
+The MCC tag inspector now follows the sign’s six read-only links in source. Independent in-memory checks confirmed all six class and datum pairs, including the external template. The render material uses the second reference (+8) in its 32-byte entry. The first is null. Native reader and desktop verification remain pending. No playable CE conversion claimed.
+
+**Rigid geometry export.** Open Halo 2 MCC → Tags → Rigid models for OBJ export. Select a model and choose Export rigid model as OBJ. Local positions, normals, UVs and one shader identity are retained. The OBJ excludes collision, textures, animation and placement. Source is read again and checked against the open map hash. This original Spark decoder uses observed local MCC section descriptors. No third-party implementation was copied.
+
+Independent in-memory extraction found two matching layouts among 42 local Zanzibar render models. Both passed the existing Spark OBJ serialization check. The sign (e2de00c8) produced 40 vertices and 24 triangles. All face directions agreed with vertex normals. Directory plus buffer SHA-256 d6db5c04d3bce7cb3817e71efe431697bd87952941c9be5d8d3400218197620e. The dumpster (eea201fc) produced 209 vertices and 212 triangles. Directory plus buffer SHA-256 8d7d8a67c46d6fcc7814f49b766b0958beead72a25073bf73dbcd19667baf240. Six malformed sign cases rejected. The native reader test and installed export remain pending.
 
 ## Remaining experiments
 
