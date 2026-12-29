@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { auditQuickForgeMesh } from '../src/haloMeshIntegrity.ts';
-import { mccCollisionSource, mccCollisionMesh, exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
+import { linkedCollisionSource, mccCollisionSource, mccCollisionMesh, exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
 const mesh={positions:[0,0,0,1,0,0,0,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],indices:[0,1,2],label:'x',source:'halo-render-untextured',materialRanges:[{indexStart:0,indexCount:3,shaderTagId:0x1234,bspIndex:0,lightmapIndex:1}]};
 let obj=exportMeshObj(mesh,'bloodgulch BSP');
 assert.equal(obj.triangles,1);assert.equal(obj.vertices,3);assert.equal(obj.groups,1);
@@ -30,6 +30,9 @@ if(process.argv.includes('--zanzibar-section')){
   if(section.collision){
     const collision=exportMeshObj(mccCollisionMesh(section.collision));
     const block=mccCollisionSource(section.collision);
+    const exported=linkedCollisionSource(mccCollisionMesh(section.collision));
+    assert.ok(block.endsWith(exported));
+    assert.equal(exported.split('# spark-collision-v1').length,2);
     const [metadata,rows]=block.split('# spark-collision-v1\n');
     assert.ok(metadata.includes(String(section.collision.datum)));
     const source=rows.trimEnd().split('\n').map(line=>{

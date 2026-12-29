@@ -33,7 +33,8 @@ import {
 import type { Bootstrap, MapInspection, MeshData, Project, Settings } from '../types';
 import { call, native } from '../api';
 import { formatNumber } from '../editor';
-import { exportMeshObj } from '../haloObj';
+import { exportMeshObj, linkedCollisionSource } from '../haloObj';
+import { assetMeshScope } from '../mapDocuments';
 import { exportMeshJms } from '../haloJms';
 import { assembleSourceMeshes } from '../meshAssembly';
 import type { MeshAssembly, MeshSnapMode, FaceDirection } from '../meshAssembly';
@@ -91,6 +92,7 @@ export function Assets({
   const [partOpen,setPartOpen]=useState<boolean|null>(project.shapeDraft?true:null);
   const [chosen, setChosen] = useState<string | null>(modelAssets[0]?.id ?? null);
   const [exchangeFeedback, setExchangeFeedback] = useState<React.ReactNode>(null);
+  const [exportingObj,setExportingObj]=useState(false);
   const [movingAssetId,setMovingAssetId] = useState('');
   const [alignMode,setAlignMode] = useState<MeshSnapMode>('face');
   const [alignFace,setAlignFace] = useState<FaceDirection>('x+');
@@ -219,20 +221,23 @@ export function Assets({
               setAssemblyError('');
               return revised;
             }}/>}
-            <button type="button" className="small-button" disabled={!mesh || !asset} title="Save geometry with its UVs, normals and material names when present. Assign Halo shaders after import." onClick={() => {
+            <button type="button" className="small-button" disabled={!mesh || !asset || exportingObj} title="Save the mesh with its material names and any linked Spark collision." onClick={async () => {
               try {
                 if (!asset || !mesh) throw new Error('Select an imported source asset');
+                setExportingObj(true);
+                const hull=native?await call<MeshData|null>('asset_linked_collision',{id:project.id,...assetMeshScope(project,asset)}):null;
                 const result=exportMeshObj(mesh,asset.name);
-                downloadLocalText(`gs_asset_${asset.id.slice(0,8)}.obj`,result.text);
-                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. Material names are included. Assign shaders after import.`);
+                downloadLocalText(`gs_asset_${asset.id.slice(0,8)}.obj`,result.text+(hull?linkedCollisionSource(hull):""));
+                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}Assign shaders after import.`);
               } catch (error) { setExchangeFeedback(`OBJ export rejected: ${String(error)}`); }
-            }}>Export selected mesh OBJ</button>
+              finally {setExportingObj(false);}
+            }}>{exportingObj?'Checking model…':'Export selected mesh OBJ'}</button>
             <button type="button" className="small-button" disabled={!mesh || !asset} title="Save JMS 8200 source geometry. Run the actual target Halo compiler to produce tags and verified collision."
               onClick={() => { if(asset && mesh) saveJms(mesh,`gs_asset_${asset.id.slice(0,8)}`,'model'); }}>
               Export selected mesh JMS source
             </button>
             {exchangeFeedback && <div className="subtle" role="status">{exchangeFeedback}</div>}
-            <p className="subtle">Use Import model in another project to open the OBJ. The export omits shader tags and Halo collision data.</p>
+            <p className="subtle">Use Import model in another project to open the OBJ. Spark keeps linked collision in OBJ comments. Shader tags and physics settings are separate.</p>
             <div className="section-label">Mesh-to-mesh snap &amp; seam welding</div>
             <p className="subtle">Select two user-imported source meshes. Face snapping is optional and explicit; welding only accepts matching, opposite-facing <strong>open</strong> edges with compatible UVs/normals.</p>
             <div className="mesh-assembly-controls">

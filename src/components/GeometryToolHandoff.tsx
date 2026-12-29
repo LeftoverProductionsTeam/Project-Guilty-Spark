@@ -40,6 +40,7 @@ export default function GeometryToolHandoff({projectId,assetId,onImport}:{projec
     {id&&<>
       <div className="button-row"><button disabled={busy} onClick={()=>void run(async()=>setMessage(await call<string>('launch_geometry_tool',{projectId,id})))}>Open Blender</button><button disabled={busy} onClick={()=>void run(async()=>{const value=await call<Review>('review_geometry_handoff',{projectId,id});setReview(value);setMessage(value.changed?'Validated external geometry; native compilation is still required.':'No geometry save differs from the preserved baseline.');})}>Review geometry save</button></div>
       {review&&<><label>Blender OBJ working file<input aria-label="Blender OBJ working file" readOnly value={review.workingPath} onFocus={event=>event.currentTarget.select()}/></label><small>{review.vertices} vertices · {review.triangles} triangles · {review.completeUvs?'Complete UVs':'UVs incomplete — native build blocked'} · {review.materials.join(', ')}</small>
+        {review.warnings.map(w=><small key={w}>{w}</small>)}
         <button disabled={busy||!review.changed||accepted===review.sha256} onClick={()=>void run(async()=>{
           const {count}=await onImport(review.handoff.id,review.sha256);
           setAccepted(review.sha256);
@@ -47,7 +48,7 @@ export default function GeometryToolHandoff({projectId,assetId,onImport}:{projec
             ? 'Updated '+count+' existing '+(count===1?'placement':'placements')+'. Undo restores the original geometry.'
             : 'Saved the reviewed geometry to this project’s asset library.');
         })}>Apply reviewed geometry</button>
-        {review.warnings.map(w=><small key={w}>{w}</small>)}</>}
+        </>}
     </>}
     {message&&<small role="status">{message}</small>}{error&&<Notice tone="error">{error} The original asset and baseline remain unchanged.</Notice>}
   </section>;

@@ -69,19 +69,52 @@ pub fn prepare(lib:&Library,project_id:&str,asset_id:&str)->Result<Prepared>{
     Ok(Prepared{handoff,working_path:root.join("working.obj")})
 }
 pub fn prepared(lib:&Library,project_id:&str,id:&str)->Result<Prepared>{
+    Ok(checked_fork(lib,project_id,id)?.0)
+}
+
+fn checked_fork(lib:&Library,project_id:&str,id:&str)->Result<(Prepared,Vec<u8>)>{
     let root=folder(lib,project_id,id)?;
     let handoff:Handoff=serde_json::from_slice(&bounded(&root.join("handoff.json"),16*1024)?)?;
     if handoff.schema_version!=1||handoff.id!=id||handoff.project_id!=project_id{return invalid("Geometry handoff belongs to another project or version");}
     let p=lib.get(project_id)?;let(_,original)=source(lib,&p,&handoff.asset_id)?;
+    let baseline=bounded(&root.join("baseline.obj"),MAX_BYTES)?;
     if original!=handoff.baseline_sha256||p.source.as_ref().map(|s|&s.sha256)!=handoff.source_sha256.as_ref()
-        ||digest(&bounded(&root.join("baseline.obj"),MAX_BYTES)?)!=handoff.baseline_sha256{
+        ||digest(&baseline)!=handoff.baseline_sha256{
         return invalid("Geometry baseline or map source changed; keep this fork for recovery and prepare the correct source");
     }
-    Ok(Prepared{handoff,working_path:root.join("working.obj")})
+    Ok((Prepared{handoff,working_path:root.join("working.obj")},baseline))
+}
+
+// Build the exact candidate twice, once for review and again on Apply. Never
+// modify Blender's file or let a stripped OBJ comment silently change physics.
+fn candidate(lib:&Library,project_id:&str,id:&str)->Result<(Prepared,Vec<u8>,bool)>{
+    let (ready,baseline)=checked_fork(lib,project_id,id)?;
+    let mut bytes=bounded(&ready.working_path,MAX_BYTES)?;
+    let restored=restore_collision(&baseline,&mut bytes)?;
+    Ok((ready,bytes,restored))
+}
+fn restore_collision(baseline:&[u8],edited:&mut Vec<u8>)->Result<bool>{
+    let utf8=|_|SparkError::Invalid("Geometry must be UTF-8".into());
+    let original=std::str::from_utf8(baseline).map_err(utf8)?;
+    let Some((_,hull))=assets::split_collision(original) else {return Ok(false)};
+    let text=std::str::from_utf8(edited).map_err(utf8)?;
+    if assets::split_collision(text).is_some(){return Ok(false)}
+    if text.contains("spark-collision-v1") || text.lines().any(|row|row.starts_with("#|")){
+        return invalid("Collision is incomplete. Export the visible model without comments to keep the original collision.");
+    }
+    if edited.len()+assets::COLLISION_MARKER.len()+hull.len()>MAX_BYTES as usize {
+        return invalid("The edited mesh and its original collision exceed 64 MiB.");
+    }
+    edited.extend_from_slice(assets::COLLISION_MARKER.as_bytes());
+    edited.extend_from_slice(hull.as_bytes());
+    Ok(true)
 }
 pub fn review(lib:&Library,project_id:&str,id:&str)->Result<Review>{
-    let ready=prepared(lib,project_id,id)?;let bytes=bounded(&ready.working_path,MAX_BYTES)?;
-    let parsed=assets::parse_obj(std::str::from_utf8(&bytes).map_err(|_|SparkError::Invalid("Edited OBJ must be UTF-8".into()))?)?;
+    let (ready,bytes,restored)=candidate(lib,project_id,id)?;
+    let mut parsed=assets::parse_obj(std::str::from_utf8(&bytes).map_err(|_|SparkError::Invalid("Edited OBJ must be UTF-8".into()))?)?;
+    if restored {
+        parsed.warnings.insert(0,"The editor removed collision. Applying this revision keeps the original collision shape. Check its fit if you moved or resized the model.".into());
+    }
     let sha=digest(&bytes);
     Ok(Review{changed:sha!=ready.handoff.baseline_sha256,handoff:ready.handoff,working_path:ready.working_path,sha256:sha,
         vertices:parsed.mesh.positions.len()/3,triangles:parsed.mesh.indices.len()/3,complete_uvs:parsed.complete_uvs,
@@ -98,8 +131,7 @@ pub struct Accepted {
 /// Admit the exact reviewed bytes to the project's retained asset sources.
 /// Blender can keep writing its working file without changing accepted edits.
 pub fn pin_review(lib: &Library, project_id: &str, id: &str, sha256: &str) -> Result<Accepted> {
-    let ready = prepared(lib, project_id, id)?;
-    let bytes = bounded(&ready.working_path, MAX_BYTES)?;
+    let (ready,bytes,_)=candidate(lib,project_id,id)?;
     let actual = digest(&bytes);
     if actual != sha256 {
         return invalid("Geometry changed since review. Review the new Blender save first.");
@@ -141,6 +173,25 @@ pub fn pin_review(lib: &Library, project_id: &str, id: &str, sha256: &str) -> Re
 mod tests {
     use super::*;
     use crate::project::Asset;
+
+    #[test]
+    fn external_save_restores_only_missing_collision() -> Result<()> {
+        let visual=include_str!("../tests/fixtures/static_wedge.obj");
+        let body=visual.replace("example_tutorial_metal_floor","collision").lines()
+            .map(|row|format!("#|{row}\r\n")).collect::<String>();
+        let baseline=format!("{visual}\r\n# spark-collision-v1\r\n{body}");
+        let mut retained=baseline.as_bytes().to_vec();
+        assert!(!restore_collision(baseline.as_bytes(),&mut retained)?);
+        assert_eq!(retained,baseline.as_bytes());
+        assert!(assets::parse_obj(&baseline)?.collision.is_some());
+        let mut stripped=visual.as_bytes().to_vec();
+        assert!(restore_collision(baseline.as_bytes(),&mut stripped)?);
+        let candidate=String::from_utf8(stripped).unwrap();
+        assert_eq!(assets::split_collision(&candidate).unwrap().1,body);
+        assert!(assets::parse_obj(&candidate)?.collision.is_some());
+        assert!(restore_collision(baseline.as_bytes(),&mut b"#|v 0 0 0".to_vec()).is_err());
+        Ok(())
+    }
 
     #[test]
     fn accepted_geometry_remains_pinned_while_blender_saves_again() -> Result<()> {

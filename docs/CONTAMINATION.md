@@ -48,6 +48,8 @@ C-001 direct placement. Copy model for CE keeps one visible mesh in the window. 
 
 C-001 linked collision placement supersedes the visible-only limitation above. Copy model with collision for CE embeds a bounded collision OBJ in the same hashed asset. Spark stages separate physics and render JMS with the same transform and checks their bounds separately. CE uses the assigned material for both, without reproducing Halo 2 material responses. The visible-only alternative still needs closed geometry. Zanzibar in-memory checks found 16 boundary edges in the visible mesh and zero in the copied hull, with two closed components, no winding conflicts and two possible T-junctions. The Rust reader, staged build, native collision and traversal remain unverified.
 
+C-001 revision handoff. Asset Workshop OBJ export checks the registered source hash and appends parsed collision geometry without copying arbitrary comments. The geometry review and approval paths rebuild the same candidate with baseline collision if an external editor stripped it, without changing the working file. The review warns about alignment. Linked OBJ serialization matched the Zanzibar collision payload in memory. Windows line endings, stripped-comment recovery and native registration have source tests awaiting guarded execution.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

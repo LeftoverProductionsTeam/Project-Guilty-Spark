@@ -21,6 +21,11 @@ pub struct ObjImport {
 }
 
 pub(crate) const COLLISION_MARKER: &str = "\n# spark-collision-v1\n";
+pub(crate) fn split_collision(text:&str)->Option<(&str,&str)> {
+    let (visible,tail)=text.split_once("\n# spark-collision-v1")?;
+    let hull=tail.strip_prefix("\r\n").or_else(||tail.strip_prefix('\n'))?;
+    Some((visible,hull))
+}
 const MAX_VERTICES: usize = 1_000_000;
 const MAX_INDICES: usize = 6_000_000;
 const MAX_MATERIALS: usize = 256;
@@ -99,7 +104,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if text.len() > 64 * 1024 * 1024 { return invalid("OBJ limit is 64 MiB"); }
     // A single bounded comment block is part of the same hashed source.
     // Parsing each stream separately keeps all Wavefront indices local.
-    if let Some((render, block)) = text.split_once(COLLISION_MARKER) {
+    if let Some((render, block)) = split_collision(text) {
         let mut body = String::new();
         for row in block.lines() {
             let line = row.strip_prefix("#|").ok_or_else(|| SparkError::Invalid("Incomplete embedded collision. Copy the model again.".into()))?;

@@ -123,7 +123,7 @@ pub fn reduce_obj(
     let original_text=model_build::read_source_text(original)?;
     let source=assets::parse_obj(&original_text)?;
     let (mut text, mut imported)=reduced_obj(&source, &indices, &part_counts)?;
-    if let Some((_, block))=original_text.split_once(assets::COLLISION_MARKER) {
+    if let Some((_, block))=assets::split_collision(&original_text) {
         text.push_str(assets::COLLISION_MARKER);
         text.push_str(block);
         imported=assets::parse_obj(&text)?;

@@ -2777,6 +2777,10 @@ fn owned_obj_preview_path(
 }
 
 fn read_owned_obj_preview(path: &Path, asset_sha256: &str) -> Reply<MeshData> {
+    Ok(read_owned_model(path,asset_sha256)?.mesh)
+}
+
+fn read_owned_model(path: &Path, asset_sha256: &str) -> Reply<assets::ObjImport> {
     // Legacy mesh JSON has no identity binding. Decode the admitted raw OBJ
     // and let the document reuse that exact geometry for its current revision.
     let bytes = bounded_read(path, 64 * 1024 * 1024)?;
@@ -2784,8 +2788,24 @@ fn read_owned_obj_preview(path: &Path, asset_sha256: &str) -> Reply<MeshData> {
         return Err("Model source changed outside Spark; review and reimport it before previewing".into());
     }
     assets::parse_obj(std::str::from_utf8(&bytes).map_err(error)?)
-        .map(|imported| imported.mesh)
         .map_err(error)
+}
+
+// Export only parsed geometry. Never send arbitrary OBJ comments, mtllib
+// locations or private paths through the interchange export.
+#[tauri::command]
+async fn asset_linked_collision(
+    app: tauri::AppHandle, id: String, asset_id: String,
+    asset_sha256: String, source_sha256: Option<String>,
+) -> Reply<Option<MeshData>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let path = {
+            let library = lock(&state.library)?;
+            owned_obj_preview_path(&library,&id,&asset_id,&asset_sha256,source_sha256.as_deref())?
+        };
+        Ok(read_owned_model(&path,&asset_sha256)?.collision.map(|shape|shape.mesh))
+    }).await.map_err(error)?
 }
 
 #[tauri::command]
@@ -4854,6 +4874,7 @@ pub fn run() {
             trim_animation_clip,
             copy_project_asset,
             asset_mesh,
+            asset_linked_collision,
             preview_imported_collision,
             inspect_template,
             install_package,

@@ -171,11 +171,15 @@ export function mccCollisionMesh(data:MccCollision):MeshData {
 // OBJ readers see comments only. CE uses the assigned shader for both surfaces.
 export function mccCollisionSource(data:MccCollision){
   const shape=mccCollisionMesh(data);
-  if(shape.indices.length>4096*3)throw Error('CE collision supports up to 4096 triangles. Export the separate collision OBJ instead.');
   const metadata=JSON.stringify({datum:data.datum,materials:data.materials,groups:shape.parts});
+  return '# Halo 2 collision '+metadata+'\n'+linkedCollisionSource(shape);
+}
+
+export function linkedCollisionSource(shape:MeshData){
+  if(shape.indices.length>4096*3)throw Error('CE collision supports up to 4096 triangles. Export the separate collision OBJ instead.');
   const obj=exportMeshObj({...shape,parts:[{name:'collision',indexStart:0,indexCount:shape.indices.length}],
     normals:meshNormals(shape),uvs:Array(shape.positions.length/3*2).fill(0)},'collision');
-  return '# Halo 2 collision '+metadata+'\n# spark-collision-v1\n'+obj.text.trimEnd().split('\n').map(row=>'#|'+row).join('\n')+'\n';
+  return '# spark-collision-v1\n'+obj.text.trimEnd().split('\n').map(row=>'#|'+row).join('\n')+'\n';
 }
 
 /** Keep the chosen local image attached through a standard OBJ material library.
