@@ -190,6 +190,13 @@ export function missionPlacesGroup(missions:readonly MissionBeat[],name:string){
     (beat.encounterName===name||beat.encounterName===name+'/source_squad'));
 }
 
+export function missionFightConflict(missions:readonly MissionBeat[],names:readonly string[]){
+  const selected=new Set(names.map(name=>name.toLowerCase()));
+  const owner=missions.find(beat=>['escort','encounterCleared'].includes(beat.trigger)&&
+    selected.has(beat.encounterName.split('/')[0].toLowerCase()));
+  return owner?'“'+owner.title+'” already spawns '+owner.encounterName+'. Choose another group or change that objective first.':'';
+}
+
 /** Explicit transfer for one group. Keep its actor overrides and all authored positions. */
 export function missionSpawnGroup(entry:CampaignGroup):CampaignGroup {
   const next={...entry,startActive:false};

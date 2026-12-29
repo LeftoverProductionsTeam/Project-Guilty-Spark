@@ -21,7 +21,8 @@ import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, Bl
 import { Notice, NumberField, PageTitle, Pill } from './ui';
 import { attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
-import {missionExtractionFields} from '../nativeLogic';
+import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
+import {CampaignFightSetup} from './LogicEvents';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
@@ -548,6 +549,16 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <MissionSourceReview project={project} edit={edit} onActivation={value=>setMissionActivation(recoveredSource?value:'source')} onCinematic={()=>setNextCinematic('source')} exportLocal={report}/>
       </details>
       <CampaignEncounters kitTarget={project.quickForge?.native?null:kitTarget} project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
+      {!readOnly&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
+        <div className="studio-handoff" key={project.id}>
+          <CampaignFightSetup standalone doc={project.quickForge} missions={studio.missions} commit={(plan,original,following,arrival)=>{
+            const doc=project.quickForge!;
+            const quickForge=original&&following?joinCampaignFights(doc,original,plan,following,arrival??'')
+              :addCampaignFight(doc,plan,original);
+            if(edit({...project,quickForge},following?'Join combat sequences':original?'Revise combat objective':'Add combat objective')===false)
+              throw Error('Return to the editing window to save this combat sequence.');
+          }}/>
+        </div>}
       <datalist id={encounterChoices}>{[...new Set([
         ...(project.quickForge?.gameMode==='campaign'?project.quickForge.campaignEncounters??[]:[]).map(entry=>entry.name),
         ...(nativeAreas?.missionSource?.encounters??sourceInspection?.encounters??[]).map(entry=>entry.name),

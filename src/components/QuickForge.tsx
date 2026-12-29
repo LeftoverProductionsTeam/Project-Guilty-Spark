@@ -4407,6 +4407,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     <ForgeProperties projectId={project.id} waves={project.firefight?.waves} rounds={project.firefight?.rounds}
                       caveControls={caveControls}
                       readOnly={studioRole === 'viewer'}
+                      missions={project.studio?.missions}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
                       document={doc}
                       weaponPaths={project.nativeAssetImports?.filter(binding=>binding.tagClass==='weap').map(binding=>binding.nativePath)}
@@ -5197,7 +5198,7 @@ function ForgeProperties({
   notify,
   logicSource,
   onSelectLogic,selectMarkers,
-  missionGatedExtraction=false,
+  missions,missionGatedExtraction=false,
   sculpt,
   readOnly,
 }: {
@@ -5214,6 +5215,7 @@ function ForgeProperties({
   commit: (doc: QuickForgeDocument, description: string) => void;
   notify: Props['notify'];
   logicSource?: NativeLogicSource;
+  missions?:readonly import('../creatorStudio').MissionBeat[];
   missionGatedExtraction?:boolean;
   onSelectLogic: (id: string) => void;
   selectMarkers:(ids:string[])=>void;
@@ -5283,7 +5285,7 @@ function ForgeProperties({
         <strong>{chosen.length ? `${chosen.length} selected` : 'Map properties'}</strong>
         <Pill>{node ? nodeCategory(node) : doc.gameMode}</Pill>
       </div>
-      <LogicEvents projectId={projectId} waves={waves} rounds={rounds} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
+      <LogicEvents missions={missions} projectId={projectId} waves={waves} rounds={rounds} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
       {node ? (
         <fieldset disabled={node.value.locked}>
           <label className="forge-field">

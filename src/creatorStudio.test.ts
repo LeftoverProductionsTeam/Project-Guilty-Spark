@@ -1,13 +1,25 @@
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {NativeTagContext} from './nativeOperations';
-import {inspectScenarioBindings} from './scenarioBindings';
+import {inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
 import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
+
+it('prevents duplicate fight ownership across mission steps and squad sequences',async()=>{
+  const beat={id:'hold',title:'Hold the gate',objective:'Defend',trigger:'encounterCleared' as const,encounterName:'reserve/source_squad'};
+  expect(missionFightConflict([beat],['scouts','RESERVE'])).toContain('Hold the gate');
+  expect(missionFightConflict([{...beat,trigger:'escort'}],['reserve'])).toContain('reserve/source_squad');
+  expect(missionFightConflict([{...beat,trigger:'manual'}],['reserve'])).toBe('');
+  expect(missionFightConflict([beat],['reserve_2'])).toBe('');
+  const {CampaignFightSetup}=await import('./components/LogicEvents');
+  const doc={gameMode:'campaign',campaignEncounters:[]} as unknown as NonNullable<Project['quickForge']>;
+  const html=renderToStaticMarkup(createElement(CampaignFightSetup,{doc,missions:[beat],standalone:true,commit:()=>{}}));
+  expect(html).toContain('Build a combat objective');
+});
 
 it('offers squad settings in Mission Director without duplicating placement controls',async()=>{
   const {default:CampaignEncounters}=await import('./components/CampaignEncounters');

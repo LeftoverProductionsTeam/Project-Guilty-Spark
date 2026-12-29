@@ -1,4 +1,6 @@
 import {call} from '../api';
+import {missionFightConflict} from '../scenarioBindings';
+import type {MissionBeat} from '../creatorStudio';
 import { CampaignDestination } from './CampaignDestination';
 import {conquestSignals,hillAreas} from '../haloGametypeScenario';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -93,7 +95,7 @@ export default function LogicEvents({
   waves,rounds,
   node,
   source,
-  missionGatedExtraction=false,
+  missions,missionGatedExtraction=false,
   initiallyOpen=false,
   commit,
   onSelect,
@@ -104,6 +106,7 @@ export default function LogicEvents({
   waves?: readonly import('../firefight').WaveDefinition[];
   node: ForgeNode | null;
   source?: NativeLogicSource;
+  missions?:readonly MissionBeat[];
   missionGatedExtraction?:boolean;
   initiallyOpen?:boolean;
   commit: (doc: QuickForgeDocument, description: string) => void;
@@ -516,7 +519,7 @@ export default function LogicEvents({
               <option value="all">Entire level ({allRules.length})</option>
             </select>
           </label>}
-          {campaign&&<CampaignFightSetup doc={doc} commit={(plan,original,following,arrival)=>{
+          {campaign&&<CampaignFightSetup doc={doc} missions={missions} commit={(plan,original,following,arrival)=>{
             const next=original&&following?joinCampaignFights(latestDocument.current,original,plan,following,arrival??'')
               :addCampaignFight(latestDocument.current,plan,original);
             const changed=original?next.logic!.rules.find(r=>r.id===original.id)!:next.logic!.rules.at(-1)!;
@@ -817,9 +820,9 @@ type SequenceProps = {
   removeRule: (id:string)=>void;
 };
 
-function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:CampaignFight,original?:LogicRule,following?:LogicRule,arrival?:string)=>void}){
+export function CampaignFightSetup({doc,commit,missions,standalone=false}:{doc:QuickForgeDocument;missions?:readonly MissionBeat[];standalone?:boolean;commit:(plan:CampaignFight,original?:LogicRule,following?:LogicRule,arrival?:string)=>void}){
   const groups=doc.campaignEncounters??[];
-  const empty:CampaignFight={first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true};
+  const empty:CampaignFight={first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:!missions?.length};
   const [plan,setPlan]=useState<CampaignFight>(empty);
   const [original,setOriginal]=useState<LogicRule>();
   const [following,setFollowing]=useState<LogicRule>();
@@ -835,12 +838,14 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
   const tail=useMemo(()=>following&&readCampaignFight(following),[following]);
   const {issue,total}=useMemo(()=>{
     if(!open)return {issue:'',total:steps};
+    const conflict=missionFightConflict(missions??[],[...combatStages(plan),...(tail?combatStages(tail):[])].flatMap(stage=>stage.groups));
+    if(conflict)return {issue:conflict,total:steps};
     if(!original||!following)return {issue:campaignFightIssue(doc,plan,original),total:steps};
     try{
       const next=joinCampaignFights(doc,original,plan,following,arrival);
       return {issue:'',total:next.logic!.rules.find(r=>r.id===original.id)!.actions.length};
     }catch(error){return {issue:error instanceof Error?error.message:String(error),total:steps};}
-  },[open,original,following,steps,doc,plan,arrival]);
+  },[open,original,following,steps,doc,plan,arrival,missions,tail]);
   const editable=useMemo(()=>open?(doc.logic?.rules??[]).filter(rule=>readCampaignFight(rule)):[],[open,doc.logic?.rules]);
   const pickups=useMemo(()=>open?campaignPickups(doc,original?.id):[],[open,doc,original?.id]);
   const reserved=new Set(plan.rewards?.flat());
@@ -849,6 +854,7 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
   const options=open&&groups.map(g=><option key={g.name} value={g.name}>{g.name} · {g.actorPath.split(/[\\/]/).at(-1)}</option>);
   return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Build a combat objective</summary>
+    {open&&standalone&&<small>Runs alongside mission steps. Choose a starting area or mission start. Use Include squad mates to bring enemy types in together. Build &amp; playtest includes this sequence. A mission-only script export does not.</small>}
     {open&&(editable.length>0||original)&&<>
       <label>Combat sequence<select value={original?.id??''} onChange={e=>{
         const picked=editable.find(r=>r.id===e.target.value);
