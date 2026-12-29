@@ -65,6 +65,12 @@ describe('Repair a route after clearance review',()=>{
     expect(routeRepairBend(plan.tunnelPoints,[9.8,0,0],2,false)).toBeNull();
     expect(routeRepairBend(plan.tunnelPoints,[4,5,0],2,false)).toBeNull();
     expect(routeRepairBend(plan.tunnelPoints,[4,0,0],2,true)).toBeNull();
+    const straight:BspAssembly['tunnelPoints']=[[0,0,0],[32,0,4]];
+    expect(routeRepairBend(straight,[8,0,1],2,true)?.points)
+      .toEqual([[0,0,0],[4,0,.5],[8,0,1],[28,0,3.5],[32,0,4]]);
+    expect(routeRepairBend(straight,[2,0,.25],2,true)).toBeNull();
+    expect(routeRepairBend(straight,[30,0,3.75],2,true)).toBeNull();
+    expect(straight).toHaveLength(2);
     expect(routeRepairBend([...plan.tunnelPoints,[40,0,0]],[15,0,0],2,true)?.index).toBe(2);
     expect(routeRepairBend(Array.from({length:16},(_,i)=>[i*2,0,0]),[5,0,0],2,false)).toBeNull();
   });

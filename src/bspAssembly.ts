@@ -373,6 +373,13 @@ export function assemblyRouteIssuePoint(error: string): Vec3 | null {
 
 /** Split the nearest centerline segment, never the lateral collision sample. */
 export function routeRepairBend(points:Vec3[], issue:Vec3, width:number, fixedEnds:boolean) {
+  // Retain the two native switch approaches from Add bend, replacing its
+  // default midpoint with the projected failure location below.
+  if(fixedEnds&&points.length===2){
+    const anchored=addRetainedConnectorBend(points);
+    if(!anchored)return null;
+    points=anchored.filter((_,i)=>i!==2);
+  }
   if(points.length<2||points.length>=16||!issue.every(Number.isFinite))return null;
   let distance=Infinity, index=-1;
   let bend:Vec3|undefined;
