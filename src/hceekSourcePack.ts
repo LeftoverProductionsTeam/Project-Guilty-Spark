@@ -5,9 +5,9 @@
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource} from './nativeLogic.ts';
-import { nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {requireUniqueCampaignBindings} from './scenarioBindings.ts';
-import { requireMissionCameraNames } from './creatorStudio.ts';
+import { emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { readSourceTree, sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
@@ -257,12 +257,54 @@ export function planHceekSourcePack(
   return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras};
 }
 
+const editableMissionPath='manifests/mission.spark';
+
+/** Keep editor data outside the script directory. Never execute a file from a ZIP. */
+export async function editableCampaignSource(project:Project,activation:Activation,intro:boolean){
+  if(!authoredCampaign(project)||!project.studio?.missions.length)throw Error('Add a campaign objective first.');
+  const {missions,shots}=project.studio;
+  const cinematic=intro||missions.some(row=>row.cinematicCue!=null)?shots:undefined;
+  const content=await nativeMissionModule(missions,activation==='mission'?'startup':'manual',cinematic,intro);
+  await readNativeMissionModule({filename:'gs_mission.hsc',content});
+  return content;
+}
+
+export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
+  if(!authoredCampaign(project))throw Error('Open an editable campaign to import objectives.');
+  const files=readSourceTree(bytes);
+  const data=files.get(editableMissionPath);
+  if(!data)throw Error('Export the Editing Kit ZIP with “Include editable objectives” selected.');
+  const {missions,cinematic,cinematicIntro,activation}=await readNativeMissionModule({
+    filename:'gs_mission.hsc',content:new TextDecoder('utf-8',{fatal:true}).decode(data),
+  });
+  const manifest=JSON.parse(new TextDecoder().decode(files.get('READ_ME_FIRST.json')??new Uint8Array()));
+  const intro=!!cinematic&&cinematicIntro!==false;
+  const expected=exportHaloCeMission({...emptyCreatorStudio(),missions,shots:cinematic??[]},
+    {forerunner:false,preparedCinematics:true,cinematicIntro:intro});
+  const script=files.get(manifest?.scriptDirectory+'/gs_mission.hsc');
+  if(manifest?.kind!=='guilty-spark-h1a-hceek-script-tree'||manifest.schemaVersion!==1||
+     manifest.activation!==(activation==='startup'?'mission':'none')||!script||
+     new TextDecoder('utf-8',{fatal:true}).decode(script)!==expected.content)
+    throw Error('The objectives do not match the exported mission script. Export the ZIP again.');
+  const local=project.studio??emptyCreatorStudio();
+  if(local.missions.length||project.quickForge?.logic?.handwrittenSources?.some(row=>
+    row.filename.toLowerCase()==='gs_mission.hsc'||row.content.startsWith(nativeMissionBinding)))
+    throw Error('This map already has a mission. Open a campaign without objectives to keep both versions.');
+  if(cinematic&&local.shots.length&&!sameCinematicData(local.shots,cinematic))
+    throw Error('This map has a different camera timeline. Choose a campaign with an empty or matching timeline.');
+  const studio={...local,missions,...(cinematic?{shots:cinematic}:{})};
+  const errors=validateCreatorStudio(studio);
+  if(errors.length)throw Error(errors.join(' '));
+  return {original:project,studio,activation,intro,shotCount:cinematic?.length??0};
+}
+
 export function assembleHceekSourcePack(
   project: Pick<Project,'quickForge'|'studio'|'firefight'|'title'|'id'>,
   activation:Activation='none',
   includeIntro=attachedMissionIntro(project),
   events?:ScriptExport,
   selected:readonly string[]=[],
+  editable?:string,
 ):HceekSourcePack {
   const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras}=planHceekSourcePack(project,activation,includeIntro,events,selected);
   const files:SourceFile[]=scripts.flatMap(script=>[
@@ -283,6 +325,7 @@ export function assembleHceekSourcePack(
   for(const row of extras)files.push({name:scriptDirectory+'/'+row.filename,contents:row.content});
   const sourceFiles=files.filter(file=>file.name.endsWith('.hsc')).map(file=>file.name.slice(scriptDirectory.length+1));
   files.push(...hudFiles);
+  if(editable)files.push({name:editableMissionPath,contents:editable});
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
     scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,customSources:extras.map(row=>row.filename),messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,

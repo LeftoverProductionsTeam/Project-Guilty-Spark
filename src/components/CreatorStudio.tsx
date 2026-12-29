@@ -27,7 +27,8 @@ import {CampaignFightSetup} from './LogicEvents';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import {SOURCE_TREE_LIMIT} from '../sourceZip';
+import { editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -191,6 +192,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons,scenarioCameras,
       nativeAreas,studio.missions),
     [reviewedEvents,scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
+  const [editableExport,setEditableExport]=useState(false);
+  const [incoming,setIncoming]=useState<Awaited<ReturnType<typeof reviewEditableCampaign>>>();
+  const missionFile=useRef<HTMLInputElement>(null);
+  useEffect(()=>setEditableExport(false),[project.id]);
+  useEffect(()=>setIncoming(undefined),[project]);
   const [exportSetupOpen,setExportSetupOpen]=useState(false);
   const campaignStartup=useMemo(()=>hasCampaignStartup(project.quickForge),[project.quickForge]);
   const [eventProject,setEventProject]=useState<string|null>(null);
@@ -350,7 +356,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     exporting.current=true;
     try {
       const events=stageEvents?await checkedCampaignEvents():undefined;
-      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic,events,selectedScripts);
+      const editable=editableExport&&studio.missions.length&&!recoveredSource&&project.quickForge?.gameMode==='campaign'
+        ?await editableCampaignSource(project,scriptActivation,missionCinematic):undefined;
+      if(latestProject.current!==project)throw Error('The map changed. Review the objectives and export again.');
+      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic,events,selectedScripts,editable);
       downloadLocalBlob('guilty-spark-h1a-hceek-staging.zip',new Blob([new Uint8Array(bundle.bytes)],{type:'application/zip'}));
       setError('');notify('Editing Kit ZIP requested. Review the files before compiling your scenario.', 'success');
     } catch(error) {setError(String(error));}
@@ -539,6 +548,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         </select></label></div>
       {campaignStartup&&<label><input type="checkbox" checked={stageEvents} disabled={packing}
         onChange={e=>setEventProject(e.target.checked?project.id:null)}/> Include loadout, devices and campaign events on map load</label>}
+      {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&studio.missions.length>0&&
+        <label><input type="checkbox" checked={editableExport} disabled={packing} onChange={event=>setEditableExport(event.target.checked)}/>
+          Include editable objectives and linked camera shots for Mission Director</label>}
       {!!extras.length&&<details><summary>Custom scripts · {selectedScripts.length} of {extras.length} included</summary>
         <small>Only checked custom files go into this ZIP. Spark regenerates mission code from the current objectives. Check custom startup actions before compiling.</small>
         {extras.map((file,index)=><label key={index}><input type="checkbox" disabled={packing}
@@ -629,7 +641,33 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             change({...studio,missions},'Add mission objective');revealObjective(id);
           }catch(problem){setError(problem instanceof Error?problem.message:String(problem))}
         }}><Plus size={15}/> Add beat</button></div>
+      {incoming?.original===project&&<section aria-label="Review imported mission">
+        <strong>{incoming.studio.missions.length} objectives · {incoming.shotCount} camera shots · {incoming.activation==='startup'?'Starts on load':'Manual start'}</strong>
+        <ol style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.studio.missions.map((beat,i)=>
+          <li key={i}>{beat.title} · {beat.objective}</li>)}</ol>
+        <p>Imports an editable draft. Match the areas, actors and sounds to this map before preparing the mission. Custom scripts stay separate.</p>
+        <button type="button" onClick={()=>{
+          if(latestProject.current!==incoming.original)return;
+          if(edit({...project,studio:incoming.studio},'Import campaign objectives')===false)return;
+          setMissionActivation(incoming.activation);setNextCinematic(incoming.intro?'enabled':'disabled');
+          setIncoming(undefined);setError('');
+        }}>Import objectives</button>
+        <button type="button" onClick={()=>setIncoming(undefined)}>Cancel</button>
+      </section>}
       <div className="analysis-actions" aria-label="Campaign authoring tools">
+        {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&<>
+          <button type="button" onClick={()=>missionFile.current?.click()}>Open mission ZIP…</button>
+          <input hidden type="file" ref={missionFile} accept=".zip" aria-label="Open editable mission ZIP" onChange={async event=>{
+            const file=event.currentTarget.files?.[0];event.currentTarget.value='';
+            if(!file)return;
+            setIncoming(undefined);
+            try{
+              if(file.size>SOURCE_TREE_LIMIT)throw Error('Choose a Spark Editing Kit ZIP up to 16 MiB.');
+              const review=await reviewEditableCampaign(project,new Uint8Array(await file.arrayBuffer()));
+              if(latestProject.current===project){setIncoming(review);setError('')}
+            }catch(error){if(latestProject.current===project)setError(String(error))}
+          }}/>
+        </>}
         {onLevelEditor&&<button type="button" onClick={onLevelEditor}>Level editor</button>}
         {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&onLevelEditor&&<>
           <button type="button" onClick={()=>openCampaignViewport('areas')}>Place mission area</button>

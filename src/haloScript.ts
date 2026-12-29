@@ -585,7 +585,7 @@ export async function nativeMissionHash(body:string):Promise<string> {
 }
 /** Read our comment metadata and checksum; never evaluate script source.
  * A checksum detects changes, not author identity or trusted peer permissions. */
-async function readNativeMissionModule(module:{filename:string;content:string}):Promise<NativeMissionBinding> {
+export async function readNativeMissionModule(module:{filename:string;content:string}):Promise<NativeMissionBinding> {
   const end=module.content.indexOf('\n');
   if(!module.filename.toLowerCase().endsWith('.hsc')||!module.content.startsWith(nativeMissionBinding)||end<0)
     throw Error('No generated mission binding is available. Handwritten HaloScript is preserved.');
@@ -735,7 +735,7 @@ function nativeMissionBody(missions:NativeMissionBinding['missions'],activation:
     '  (sleep_until gs_logic_ready 1)', '  (wake gs_mission)', ')', '',
   ].join('\r\n'):'');
 }
-async function nativeMissionModule(missions:NativeMissionBinding['missions'],activation:NativeMissionBinding['activation'],cinematic?:CameraShot[],cinematicIntro=true,legacyRadioPaths=false):Promise<string> {
+export async function nativeMissionModule(missions:NativeMissionBinding['missions'],activation:NativeMissionBinding['activation'],cinematic?:CameraShot[],cinematicIntro=true,legacyRadioPaths=false):Promise<string> {
   if(!['manual','startup'].includes(activation))throw Error('Choose manual or startup mission activation.');
   const currentBody=nativeMissionBody(missions,activation,cinematic,cinematicIntro);
   const body=legacyRadioPaths?legacyMissionRadioSource(currentBody,missions):currentBody;

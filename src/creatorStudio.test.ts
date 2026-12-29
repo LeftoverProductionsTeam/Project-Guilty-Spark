@@ -350,6 +350,33 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
 });
+it('opens a campaign ZIP as editable objectives and rebuilds a recipient revision',async()=>{
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign}=await import('./hceekSourcePack');
+ const sender=campaignDraft();sender.quickForge!.name='Bridge';
+ sender.studio!.missions=addMissionStep([],'wait','timer');
+ const source=await editableCampaignSource(sender,'mission',false);
+ const zip=assembleHceekSourcePack(sender,'mission',false,undefined,[],source);
+ const recipient=campaignDraft();
+ const review=await reviewEditableCampaign(recipient,zip.bytes);
+ expect(review.activation).toBe('startup');
+ expect(review.studio.missions).toEqual(sender.studio!.missions);
+ expect(recipient.studio!.missions).toEqual([]);
+ await expect(reviewEditableCampaign(sender,zip.bytes)).rejects.toThrow(/already has a mission/);
+ await expect(reviewEditableCampaign(recipient,assembleHceekSourcePack(sender).bytes)).rejects.toThrow(/editable objectives/);
+ review.studio.missions[0].timerSeconds=9;
+ const built=await attachNativeCampaignMission({...recipient,studio:review.studio},review.activation,review.intro);
+ expect((await reviewNativeCampaignMission(built)).module.content).toContain('(sleep 270)');
+ expect(sender.studio!.missions[0].timerSeconds).toBe(5);
+ sender.studio!.shots=[{id:'shot',name:'Bridge',durationMs:3000,cameraPosition:[1,2,3],lookAt:[0,0,0],fov:60,subtitle:''}];
+ const intro=await editableCampaignSource(sender,'none',true);
+ const withIntro=assembleHceekSourcePack(sender,'none',true,undefined,[],intro);
+ const restored=await reviewEditableCampaign(recipient,withIntro.bytes);
+ expect(restored.intro).toBe(true);
+ expect(restored.studio.shots).toEqual(sender.studio!.shots);
+ await expect(reviewEditableCampaign(recipient,assembleHceekSourcePack(sender,'none',true,undefined,[],source).bytes)).rejects.toThrow(/do not match/);
+ recipient.studio!.shots=[{...sender.studio!.shots[0],name:'Original'}];
+ await expect(reviewEditableCampaign(recipient,withIntro.bytes)).rejects.toThrow(/different camera/);
+});
 it('includes only selected custom campaign files and protects generated paths',async()=>{
  const {assembleHceekSourcePack,campaignExtras,reviewCampaignScriptImport}=await import('./hceekSourcePack');
  const project=campaignDraft();
