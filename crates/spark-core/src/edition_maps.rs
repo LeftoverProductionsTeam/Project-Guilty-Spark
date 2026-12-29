@@ -958,6 +958,7 @@ pub struct RigidSection {
 
 #[derive(Serialize)]
 pub struct EditionBitmap {
+    pub datum: u32,
     pub images: usize,
     pub levels: usize,
     pub payload_sha: String,
@@ -1056,7 +1057,7 @@ pub fn edition_bitmap(source: Source, expected: &str, index: usize, image: usize
         dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
         dds.extend_from_slice(&pixels[top.size..]);
     }
-    Ok(EditionBitmap { images, levels, payload_sha: hash(&pixels), dds: base64(&dds) })
+    Ok(EditionBitmap { datum: record.datum, images, levels, payload_sha: hash(&pixels), dds: base64(&dds) })
 }
 
 fn mcc_asset_source(source: Source, expected: &str) -> Result<(Layout, Vec<u8>)> {

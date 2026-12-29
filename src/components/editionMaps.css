@@ -177,12 +177,14 @@
 }
 
 .edition-fields .edition-image {
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 6px;
   justify-items: start;
   min-width: 0;
 }
-.edition-image canvas {
+.edition-image > canvas {
   max-width: 100%;
   max-height: min(40vh, 420px);
   object-fit: contain;

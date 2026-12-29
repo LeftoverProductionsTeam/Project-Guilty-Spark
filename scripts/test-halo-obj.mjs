@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { exportMeshObj, mccRigidMesh } from '../src/haloObj.ts';
+import { exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
 const mesh={positions:[0,0,0,1,0,0,0,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],indices:[0,1,2],label:'x',source:'halo-render-untextured',materialRanges:[{indexStart:0,indexCount:3,shaderTagId:0x1234,bspIndex:0,lightmapIndex:1}]};
 let obj=exportMeshObj(mesh,'bloodgulch BSP');
 assert.equal(obj.triangles,1);assert.equal(obj.vertices,3);assert.equal(obj.groups,1);
@@ -30,13 +30,46 @@ if(process.argv.includes('--zanzibar-section')){
   assert.equal(result.vertices,40);
   assert.equal(result.triangles,24);
   assert(result.includesUvs&&result.includesNormals);
-  assert.equal(digest(result.text),'bcd211395f785031cb92176024107fc2e1741b6ee867450a47dbd0dc8fa00aa8');
+  assert.equal(digest(result.text),'f3402eec9f50b38c607ac585465fdcd81bfcb94e2ea853e8f47daecfdf4fe21c');
   for(let i=0;i<model.indices.length;i+=3){
     const [a,b,c]=model.indices.slice(i,i+3).map(index=>index*3);
     const edge=end=>[0,1,2].map(j=>model.positions[end+j]-model.positions[a+j]);
     const x=edge(b),y=edge(c);
     const cross=[0,1,2].map(j=>x[(j+1)%3]*y[(j+2)%3]-x[(j+2)%3]*y[(j+1)%3]);
     for(const offset of [a,b,c])assert(cross.reduce((sum,v,j)=>sum+v*model.normals[offset+j],0)>0);
+  }
+  // Reload the actual OBJ with an independent consumer. The upper face must
+  // point at the top of the DDS rather than the post at the bottom of the atlas.
+  const {OBJLoader}=await import('three/addons/loaders/OBJLoader.js');
+  const {Raycaster,Vector3}=await import('three');
+  const loaded=new OBJLoader().parse(result.text);
+  const sample=(y,z)=>new Raycaster(new Vector3(1,y,z),new Vector3(-1,0,0)).intersectObject(loaded,true)[0].uv;
+  assert(sample(0,.545).y>.95);
+  assert(sample(0,.315).y<.33);
+  assert(sample(.06,.44).x>sample(-.06,.44).x);
+  if(section.images){
+    const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+    const {decodeHaloDds}=await import('../src/haloDds.ts');
+    assert.equal(section.images.length,5);
+    for(const [image,encoded] of section.images.entries()){
+      const bytes=Uint8Array.from(Buffer.from(encoded,'base64'));
+      const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
+        model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
+      const zip=unzipSync(mccTexturedObj(model,bytes,source));
+      const text=name=>Buffer.from(zip[name]).toString('utf8');
+      const obj=text(Object.keys(zip).find(key=>key.endsWith('.obj')));
+      const mtl=text(obj.match(/^mtllib (.*)$/m)[1]);
+      assert.equal(mtl.match(/^newmtl (.*)$/m)[1],obj.match(/^usemtl (.*)$/m)[1]);
+      const dds=zip[mtl.match(/^map_Kd (.*)$/m)[1]];
+      assert.deepEqual(dds,bytes);
+      const info=JSON.parse(text('source.json'));
+      assert.equal(info.image,image);
+      assert.equal(info.payloadSha,digest(dds.subarray(128)));
+      assert.equal(new DataView(bytes.buffer).getUint32(28,true),7);
+      assert.equal(decodeHaloDds(bytes.buffer).pixels.length,128*256*4);
+      assert.throws(()=>mccTexturedObj(model,bytes,{...source,shader:0}),/matching local bitmap/);
+    }
+    console.log('PASS: five sign materials, OBJ/MTL references and byte-identical DDS mip chains');
   }
   for(const change of [
     row=>row.buffer.pop(),row=>row.buffer[348]=255,row=>row.buffer[256+208]=0,

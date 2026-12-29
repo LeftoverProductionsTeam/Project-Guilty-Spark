@@ -32,6 +32,10 @@ Independent in-memory extraction found two matching layouts among 42 local Zanzi
 
 Independent read-only Zanzibar probe used Spark’s existing base64 and DDS preview decoder on reconstructed DDS data. 283 flat images decoded, 1,280 mip levels accounted for, 12 raw blocks. The five sign images are 128 × 256, seven levels, 21,848 bytes each before the DDS header. Their full payload hashes are in the installed reader test. No companion data copied into the repo. This original Spark reader uses local format observations. Native Rust decompression, desktop save, textured alignment, CE import and in-game output remain unverified.
 
+**Textured geometry handoff (source only).** Select a rigid render model with one resolved local shader and bitmap. Choose Preview textured model, select an image and use Export textured OBJ ZIP. Keep the OBJ, MTL and DDS together. source.json records the map and pixel hashes, model, shader and bitmap identities, selected image and conversion limits. Only the base color is approximated. The ZIP is a local interchange file, not a compiled CE tag or map.
+
+The original sign has its front top edge near V = 0.004 in the DDS. Convert V once to bottom-left OBJ coordinates. In-memory Three.js OBJLoader ray samples confirmed top, bottom and horizontal orientation on the sign. Independent ZIP readback matched material references and retained all five selected DDS payloads byte for byte across five separate bundles. The preview shares Spark’s imported mesh renderer and draws on demand. Installed WebGL appearance, native collision, CE compilation and gameplay remain unverified.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

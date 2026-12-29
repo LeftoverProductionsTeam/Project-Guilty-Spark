@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { exportMeshObj, mccRigidMesh, type MccRigidSection } from '../haloObj';
+import { exportMeshObj, mccRigidMesh, mccTexturedObj, type MccRigidSection } from '../haloObj';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
@@ -26,10 +26,27 @@ type Layout = {
   rigid_models?: number[];
   links?: Record<number, { role: string; target: number | null }[]>;
 };
-type BitmapReply = { images:number; levels:number; payload_sha:string; dds:string };
-function EditionImage({map,index}:{map:Layout;index:number}) {
+const RigidPreview=lazy(()=>import('./ImportedMesh').then(module=>({default:module.RigidPreview})));
+type BitmapReply = { datum:number; images:number; levels:number; payload_sha:string; dds:string };
+type RigidAsset = { mesh:ReturnType<typeof mccRigidMesh>; datum:number; shader:number };
+
+function ModelImage({map,index}:{map:Layout;index:number}) {
+  const linked=(slot:number,role:string)=>{
+    const matches=map.links?.[slot]?.filter(link=>link.role===role);
+    return matches?.length===1?matches[0].target:null;
+  };
+  const shader=linked(index,'Shader');
+  const bitmap=shader===null?null:linked(shader,'Bitmap');
+  if(bitmap===null||map.external.includes(bitmap))return <small>No single local base bitmap is linked to this model.</small>;
+  return <EditionImage map={map} index={bitmap} model={index}/>;
+}
+
+function EditionImage({map,index,model}:{map:Layout;index:number;model?:number}) {
   const [image,setImage]=useState(0);
-  const [result,setResult]=useState<{bytes:Uint8Array<ArrayBuffer>;format:string;levels:number;images:number;hash:string}|null>(null);
+  const [result,setResult]=useState<{
+    bytes:Uint8Array<ArrayBuffer>;levels:number;images:number;hash:string;datum:number;
+    decoded:ReturnType<typeof decodeHaloDds>;asset?:RigidAsset;
+  }|null>(null);
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState('');
   const canvas=useRef<HTMLCanvasElement>(null);
@@ -39,35 +56,67 @@ function EditionImage({map,index}:{map:Layout;index:number}) {
     setBusy(true);
     setProblem('');
     try{
+      let asset=result?.asset;
+      if(model!==undefined&&!asset){
+        const section=await call<MccRigidSection>('edition_map_model',{source:map.source,sha:map.sha,index:model});
+        if(!canvas.current)return;
+        asset={mesh:mccRigidMesh(section,map.tags[model]),datum:section.datum,shader:section.shader};
+      }
       const reply=await call<BitmapReply>('edition_map_bitmap',{source:map.source,sha:map.sha,index,image:page});
       const target=canvas.current;
       if(!target)return;
       const bytes=decodeBoundedBase64(reply.dds,32*1024*1024,128);
-      const {width,height,format,pixels}=decodeHaloDds(bytes.buffer);
-      const context=target.getContext('2d');
-      if(!context)throw Error('Image preview unavailable. Reopen the bitmap.');
-      target.width=width;
-      target.height=height;
-      const preview=context.createImageData(width,height);
-      preview.data.set(pixels);
-      context.putImageData(preview,0,0);
+      const digest=await crypto.subtle.digest('SHA-256',bytes.subarray(128));
+      if(!canvas.current)return;
+      if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==reply.payload_sha)
+        throw Error('The image bytes changed during loading. Read the bitmap again.');
+      const decoded=decodeHaloDds(bytes.buffer);
+      if(!asset){
+        const {width,height,pixels}=decoded;
+        const context=target.getContext('2d');
+        if(!context)throw Error('Image preview unavailable. Reopen the bitmap.');
+        target.width=width;
+        target.height=height;
+        const preview=context.createImageData(width,height);
+        preview.data.set(pixels);
+        context.putImageData(preview,0,0);
+      }
       setImage(page);
-      setResult({bytes,format,images:reply.images,levels:reply.levels,hash:reply.payload_sha});
+      setResult({bytes,decoded,asset,datum:reply.datum,images:reply.images,levels:reply.levels,hash:reply.payload_sha});
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
-  return <section className="edition-image" aria-label="Bitmap preview">
-    {!result&&<button type="button" disabled={busy} onClick={()=>read(0)}>Preview from textures.dat</button>}
+  function exportBundle(){
+    if(!result?.asset)return;
+    try{
+      const {mesh,datum,shader}=result.asset;
+      const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
+        bitmap:result.datum,image,payloadSha:result.hash});
+      downloadLocalBlob('h2_'+label+'_'+(image+1)+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
+      setProblem('');
+    }catch(error){setProblem(String(error));}
+  }
+  return <section className="edition-image" aria-label={model===undefined?'Bitmap preview':'Model preview'}>
+    {!result&&<button type="button" disabled={busy} onClick={()=>read(0)}>
+      {model===undefined?'Preview from textures.dat':'Preview textured model'}
+    </button>}
     {result&&<>
       {result.images>1&&<div>
         <button type="button" disabled={busy||image===0} onClick={()=>read(image-1)}>Previous image</button>
         <button type="button" disabled={busy||image+1>=result.images} onClick={()=>read(image+1)}>Next image</button>
       </div>}
-      <small title={'Source pixels SHA-256 '+result.hash}>Image {image+1} of {result.images} · {result.format} · {result.levels} mip levels</small>
+      <small title={'Source pixels SHA-256 '+result.hash}>Image {image+1} of {result.images} · {result.decoded.format} · {result.levels} mip levels</small>
     </>}
     {busy&&<small role="status">Reading image…</small>}
     {problem&&<small role="alert">{problem}</small>}
-    <canvas ref={canvas} hidden={!result} aria-label={'Image '+(image+1)+' of '+label}/>
+    <canvas ref={canvas} hidden={!result||!!result.asset} aria-label={'Image '+(image+1)+' of '+label}/>
+    {result?.asset&&<>
+      <Suspense fallback={<small>Loading model…</small>}>
+        <RigidPreview data={result.asset.mesh} image={result.decoded}/>
+      </Suspense>
+      <small>Drag to rotate · Scroll to zoom. Base color only. The ZIP includes the model, material and selected DDS. Collision and game effects are excluded.</small>
+      <button type="button" disabled={busy} onClick={exportBundle}>Export textured OBJ ZIP</button>
+    </>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
       'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}
   </section>;
@@ -677,6 +726,7 @@ export default function EditionMaps() {
                         {map.game==='Halo 2 · MCC'&&map.tags[tagIndex]?.startsWith('bitm · ')&&!external.has(tagIndex)&&
                           <EditionImage key={map.sha+':'+tagIndex} map={map} index={tagIndex}/>}
                         {rigidModels.has(tagIndex)&&<>
+                          <ModelImage key={map.sha+':'+tagIndex} map={map} index={tagIndex}/>
                           <button type="button" disabled={pending} onClick={exportRigidModel}>Export rigid model as OBJ</button>
                           <small>Single-section scenery only. Includes the original shape, normals and UVs. Textures, collision and placement stay in the map.</small>
                         </>}

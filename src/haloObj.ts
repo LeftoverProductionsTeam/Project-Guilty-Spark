@@ -2,6 +2,7 @@
  * No game data is bundled; the caller explicitly selects a local mesh.
  * Shader IDs are diagnostic names, NOT actual decoded game materials.
  */
+import { sourceZip } from './sourceZip.ts';
 import type { MeshData } from './types';
 import { assertInterchangePrecision } from './haloInterchangePrecision.ts';
 import { objSurfaceGroups, verifyOwnObjSerialization } from './haloObjRoundTrip.ts';
@@ -99,7 +100,8 @@ export function mccRigidMesh(section:MccRigidSection,label:string):MeshData {
       normals.push(data.getFloat32(basis+i*36+j*4,true));
     }
     if(!(Math.abs(Math.hypot(...normals.slice(-3))-1)<0.01))return fail();
-    uvs.push(expand(uv+i*8,3),expand(uv+i*8+4,4));
+    // MCC uses top-left texture coordinates. OBJ uses bottom-left.
+    uvs.push(expand(uv+i*8,3),1-expand(uv+i*8+4,4));
   }
   for(let i=0;i<count;i++){
     const c=short(strip+i*2);
@@ -112,4 +114,31 @@ export function mccRigidMesh(section:MccRigidSection,label:string):MeshData {
   if(indices.length!==triangles*3)return fail();
   return {label,source:'halo2-mcc-rigid',positions,normals,uvs,indices,
     parts:[{name:'shader_'+shader.toString(16),indexStart:0,indexCount:indices.length}]};
+}
+
+/** Keep the chosen local image attached through a standard OBJ material library.
+ * The source shader is identified but its runtime effects aren't reproduced. */
+export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
+  mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
+}) {
+  const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
+  const groups=objSurfaceGroups(mesh);
+  if(mesh.source!=='halo2-mcc-rigid'||groups.length!==1||
+      mesh.parts?.[0]?.name!=='shader_'+source.shader.toString(16)||
+      !/^[a-f0-9]{64}$/i.test(source.mapSha)||!/^[a-f0-9]{64}$/i.test(source.payloadSha)||
+      ![source.model,source.shader,source.bitmap,source.image].every(v=>Number.isSafeInteger(v)&&v>=0&&v<0xffffffff))
+    throw Error('Choose a model and its matching local bitmap again.');
+  const obj=exportMeshObj(mesh,stem);
+  if(!obj.includesUvs||!obj.includesNormals)throw Error('The model needs UVs and normals for material export.');
+  const material=groups[0].material;
+  const info={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
+    coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
+    preserved:['positions','normals','UVs','selected DDS mip chain'],
+    approximate:['base color'],excluded:['shader effects','other images','collision','placement']};
+  return sourceZip([
+    {name:stem+'.obj',contents:'mtllib '+stem+'.mtl\n'+obj.text},
+    {name:stem+'.mtl',contents:'newmtl '+material+'\nKd 1 1 1\nmap_Kd '+stem+'.dds\n'},
+    {name:stem+'.dds',contents:dds},
+    {name:'source.json',contents:JSON.stringify(info,null,2)},
+  ]);
 }

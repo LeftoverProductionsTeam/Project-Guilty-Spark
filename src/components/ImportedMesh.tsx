@@ -1,5 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { Edges } from '@react-three/drei';
+import { Canvas } from '@react-three/fiber';
+import { modelFitPosition } from '../modelPreviewCamera';
+import type { DdsImage } from '../haloDds';
+import { Edges, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { MeshData } from '../types';
 import type { QuickForgeDocument } from '../forge';
@@ -11,11 +14,13 @@ export default function ImportedMesh({
   document,
   textures,
   selected,
+  previewTexture,
 }: {
   data: MeshData;
   document?: QuickForgeDocument;
   textures: Record<string, THREE.Texture>;
   selected: boolean;
+  previewTexture?: THREE.Texture;
 }) {
   const source = useMemo(() => {
     const geometry = new THREE.BufferGeometry();
@@ -40,6 +45,7 @@ export default function ImportedMesh({
             : null;
       const texture = surface ? textures[surface.id] : null;
       geometry.addGroup(part.indexStart, part.indexCount, index);
+      if (previewTexture) return new THREE.MeshBasicMaterial({map:previewTexture,side:THREE.DoubleSide});
       return new THREE.MeshStandardMaterial({
         color: texture ? '#ffffff' : surface ? new THREE.Color(...surface.color) : '#9eacb4',
         map: texture ?? null,
@@ -48,7 +54,7 @@ export default function ImportedMesh({
       });
     });
     return { geometry, materials };
-  }, [data, document?.materials, textures]);
+  }, [data, document?.materials, textures, previewTexture]);
   useEffect(
     () => () => {
       source.geometry.dispose();
@@ -62,3 +68,34 @@ export default function ImportedMesh({
     </mesh>
   );
 }
+
+// Reuse the imported mesh renderer and camera fit for a single selected material.
+export function RigidPreview({data,image}:{data:MeshData;image:DdsImage}) {
+  const {center,radius}=useMemo(()=>{
+    const box=new THREE.Box3().setFromArray(data.positions);
+    const sphere=box.getBoundingSphere(new THREE.Sphere());
+    return {center:sphere.center.negate(),radius:Math.max(.01,sphere.radius)};
+  },[data]);
+  const material=useMemo(()=>{
+    const value=new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
+    value.colorSpace=THREE.SRGBColorSpace;
+    value.flipY=true;
+    value.wrapS=value.wrapT=THREE.RepeatWrapping;
+    value.magFilter=THREE.LinearFilter;
+    value.minFilter=THREE.LinearFilter;
+    value.needsUpdate=true;
+    return value;
+  },[image]);
+  useEffect(()=>()=>material.dispose(),[material]);
+  const camera=useMemo(()=>({position:modelFitPosition(radius,1,40,'front'),up:new THREE.Vector3(0,0,1),
+    fov:40,near:radius/100,far:radius*50}),[radius]);
+  return <div style={{width:'100%',maxWidth:'min(420px, 42vh)',aspectRatio:'1'}} aria-label="Textured model">
+    <Canvas frameloop="demand" dpr={[1,1.5]} camera={camera} fallback={<p>3D preview requires WebGL.</p>}>
+      <group position={center}>
+        <ImportedMesh data={data} textures={emptyTextures} selected={false} previewTexture={material}/>
+      </group>
+      <OrbitControls makeDefault enableDamping={false} minDistance={radius*.1} maxDistance={radius*20}/>
+    </Canvas>
+  </div>;
+}
+const emptyTextures:Record<string,THREE.Texture>={};
