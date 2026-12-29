@@ -488,7 +488,7 @@ export default function ViewportAssetLibrary({
                 }catch(error){if(input===packagePicker.current)setPackageError(error instanceof Error?error.message:String(error));}
                 finally{setReadingPackage(false);}
               }}/>
-            <button type="button" disabled={unavailable||readingPackage||!!pendingPackage} onClick={()=>packagePicker.current?.click()}
+            <button type="button" aria-label={readingPackage?'Reading model ZIP':'Import model ZIP'} disabled={unavailable||readingPackage||!!pendingPackage} onClick={()=>packagePicker.current?.click()}
               title="Place a Spark Halo 2 OBJ ZIP with its texture and any linked collision at the view center">
               <Package size={15}/><span>{readingPackage?'Reading…':'Import model ZIP'}</span></button>
           </>}

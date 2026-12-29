@@ -10,7 +10,7 @@ const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
 const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
 const glbPad = { ...pad, name: 'landing_pad.glb' };
 const padMaterial = 'example_tutorial_metal_floor';
-type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string };
+type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string; modelZip?: Buffer };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
 const signShader = 'scenery/spark_art/gs_ccc6e114425f0928768a4e69cc9e8f8d_art_6';
@@ -442,6 +442,32 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await search.fill(name);
   const row = outliner.locator('.object-row[data-asset-id]').filter({ hasText: name });
   await expect(row).toHaveCount(1, { timeout: 30000 });
+  if(extra?.modelZip&&!revision){
+    const firstAsset=await row.getAttribute('data-asset-id');
+    expect(firstAsset).toBeTruthy();
+    await search.blur();
+    await main.keyboard.press('Control+z');
+    await expect(row).toHaveCount(0);
+    const library=main.locator('.viewport-asset-library:visible');
+    if(!await library.isVisible())await main.getByRole('button',{name:'Asset Library',exact:true}).first().click();
+    const file={name:'sign.zip',mimeType:'application/zip',buffer:extra.modelZip};
+    const picker=library.getByLabel('Choose a Spark model ZIP',{exact:true});
+    const options=library.getByRole('group',{name:'Place model from ZIP'});
+    await expect(library.getByRole('button',{name:'Import model ZIP',exact:true})).toBeEnabled();
+    await picker.setInputFiles(file);
+    await options.getByRole('button',{name:'Cancel',exact:true}).click();
+    await expect(options).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    await picker.setInputFiles(file);
+    await options.getByRole('button',{name:'View center with saved rotation',exact:true}).click();
+    await expect(row).toHaveCount(1,{timeout:30000});
+    await expect(row).toHaveAttribute('data-asset-id',firstAsset!);
+    await main.keyboard.press('Control+z');
+    await expect(row).toHaveCount(0);
+    await main.keyboard.press('Control+y');
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute('data-asset-id',firstAsset!);
+  }
   const properties = outliner.getByRole('button', { name: 'Selected properties', exact: true });
   if (platform && !revision) {
     await search.fill('Player spawn');
