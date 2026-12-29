@@ -71,6 +71,7 @@ for(const [input,continuous] of [[finite,false],[prepared,true],[withReset,true]
       assert(!metadata.sourceFiles.includes('gs_bootstrap.hsc'));assert.equal(metadata.startCommand,null);
     }else{
       const start=data('gs_bootstrap.hsc');
+      assert.ok(start.includes('(script startup '+(continuous&&startup==='firefight'?'gs_ff_bootstrap':'gs_bootstrap')+'\r\n'));
       assert.equal(metadata.startCommand,startup==='mission'?'(wake gs_mission)':expected);
       assert.deepEqual(start.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^\((wake |set )/.test(s)),[metadata.startCommand]);
     }
@@ -282,7 +283,7 @@ if(nativeTags){
     const mixed={...withReset,studio:{...studio,missions:[{...studio.missions[0],trigger:'timer',timerSeconds:1,
       hudObjective:true,hudText:message}]}};
     const receipts=[];
-    for(const [authoring,start,engine] of [[finite,'firefight','gbx-custom'],[mixed,'firefight','mcc-cea'],[mixed,'mission','gbx-custom']]){
+    for(const [authoring,start,engine] of [[mixed,'none','mcc-cea'],[finite,'none','gbx-custom'],[finite,'firefight','gbx-custom'],[mixed,'firefight','mcc-cea'],[mixed,'mission','gbx-custom']]){
       const root=path.join(work,String(receipts.length)),data=path.join(root,'data');
       const pack=assembleHceekSourcePack(authoring,start);
       const files=unzipSync(pack.bytes),meta=JSON.parse(read(files,'READ_ME_FIRST.json'));
@@ -291,7 +292,7 @@ if(nativeTags){
       const scriptDir=path.join(data,path.dirname(scenario),'scripts');
       await fs.mkdir(scriptDir,{recursive:true});
       await fs.mkdir(path.join(root,'tags',path.dirname(scenario)),{recursive:true});
-      assert.deepEqual(meta.sourceFiles.sort(),['gs_bootstrap.hsc','gs_firefight.hsc','gs_mission.hsc']);
+      assert.deepEqual(meta.sourceFiles.sort(),[...(start==='none'?[]:['gs_bootstrap.hsc']),'gs_firefight.hsc','gs_mission.hsc']);
       for(const file of meta.sourceFiles)await fs.writeFile(path.join(scriptDir,file),
         files['data/levels/quickforge/first_contact/scripts/'+file],{flag:'wx'});
       const create=['-N','-S','type','singleplayer','-I','encounters','1','end','-S','encounters[0].name','gs_w01_g01'];
@@ -319,8 +320,12 @@ if(nativeTags){
       const compile=()=>run('script',['-d',data,'-E','-g',engine,scenario],root);
       await compile();
       const names=(await edit('-G','scripts[*].name')).split(/\r?\n/);
-      for(const id of ['gs_mission','gs_firefight','gs_bootstrap'])assert.equal(names.filter(n=>n===id).length,1,id);
-      assert.equal(await edit('-G','scripts['+names.indexOf('gs_bootstrap')+'].script_type'),'startup');
+      const boot=start==='firefight'&&authoring===mixed?'gs_ff_bootstrap':'gs_bootstrap';
+      const types=(await edit('-G','scripts[*].script_type')).split(/\r?\n/);
+      assert.equal(types.length,names.length);
+      assert.deepEqual(names.filter((_,i)=>types[i]==='startup'),start==='none'?[]:[boot]);
+      for(const id of ['gs_mission','gs_firefight'])assert.equal(names.filter(n=>n===id).length,1,id);
+      assert.equal(types[names.indexOf('gs_mission')],'dormant');
       assert.equal(await edit('-G','scripts['+names.indexOf('gs_firefight')+'].script_type'),authoring===mixed?'continuous':'dormant');
       const source=path.join(root,'tags',tag);
       receipts.push({engine,start,zip:sha(pack.bytes),scenario:sha(await fs.readFile(source)),hud});

@@ -4,7 +4,7 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { nativeRoundBootstrap, nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
@@ -156,7 +156,7 @@ export function assembleHceekSourcePack(
     startCommand=selected?.activation??null;
     const supported=activation==='mission'?['(wake gs_mission)']:['(wake gs_firefight)','(set gs_ff_start true)'];
     if(!startCommand||!supported.includes(startCommand))throw Error('Review the selected script before enabling automatic startup.');
-    files.push({name:`${scriptDirectory}/gs_bootstrap.hsc`,contents:[
+    files.push({name:`${scriptDirectory}/gs_bootstrap.hsc`,contents:startCommand==='(set gs_ff_start true)'?nativeRoundBootstrap:[
       '; REVIEW: opt-in Guilty Spark singleplayer bootstrap.',
       '; Loaded only when compiled into YOUR editable scenario.',
       '(script startup gs_bootstrap',

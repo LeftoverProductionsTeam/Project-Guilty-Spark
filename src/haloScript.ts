@@ -1168,7 +1168,7 @@ export function scriptManifest(out:ScriptExport,hudFile:string=scriptHudFilename
  * edit is refused by the compiler until this explicit action refreshes it.
  * Handwritten changes are retained rather than silently regenerated. */
 export const nativeRoundBinding = '; Spark native Firefight configuration: ';
-const nativeRoundBootstrap = '\r\n(script startup gs_ff_bootstrap\r\n  (sleep 1)\r\n  (set gs_ff_start true)\r\n)\r\n';
+export const nativeRoundBootstrap = '\r\n(script startup gs_ff_bootstrap\r\n  (sleep 1)\r\n  (set gs_ff_start true)\r\n)\r\n';
 function nativeRoundModule(config: FirefightConfig, source=exportHaloCeFirefightRound(config)): string {
   const binding = JSON.stringify(config).replace(/[\u007f-\uffff]/g, character =>
     '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));

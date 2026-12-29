@@ -224,10 +224,10 @@ async function verifyReopenedRoundExports(page,prepared,rules){
   expect(Buffer.from(files[hud]).equals(Buffer.from(flat[hud]))).toBe(true);
   const startups=Object.keys(files).filter(name=>name.endsWith('.hsc')).flatMap(name=>
    unpack(files,name).match(/\(script startup [^\s)]+/g)??[]);
-  expect(startups).toEqual(mode==='none'?[]:['(script startup gs_bootstrap']);
+  expect(startups).toEqual(mode==='none'?[]:['(script startup gs_ff_bootstrap']);
   if(mode==='firefight'){
    const startup=unpack(files,path+'gs_bootstrap.hsc');
-   expect(startup.match(/\((?:set|wake) [^)]*\)/g)).toEqual([manifest.activation]);
+   expect(prepared.endsWith(startup)).toBe(true);expect(startup.match(/\((?:set|wake) [^)]*\)/g)).toEqual([manifest.activation]);
   }else expect(files[path+'gs_bootstrap.hsc']).toBeUndefined();
  }
  await selection.selectOption('none');
