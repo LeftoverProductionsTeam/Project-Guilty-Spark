@@ -813,9 +813,14 @@ const ART_ROOT:&str="scenery/spark_art/";
 pub(crate) const IMPACTS:[&str;33]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass",
     "force_field","grunt","hunter_armor","hunter_skin","elite","jackal","jackal_energy_shield","engineer_skin","engineer_force_field","flood_combat_form","flood_carrier_form","cyborg_armor","cyborg_energy_shield","human_armor","human_skin","sentinel","monitor","plastic","water","leaves","elite_energy_shield","ice","hunter_shield"];
 fn collision_paths(names:&[String],bindings:&[String],digest:Option<&str>,ce:bool)->Result<Vec<String>>{
-    let [visual]=bindings else{return invalid("Linked collision requires a single visible material.")};
+    if bindings.is_empty() { return invalid("Assign a visible material before building linked collision."); }
     names.iter().map(|name|{
-        if name=="collision"{return Ok(visual.clone())}
+        if name=="collision" {
+            let [visual]=bindings else {
+                return invalid("Choose an explicit impact for every collision group when using multiple visible materials.");
+            };
+            return Ok(visual.clone());
+        }
         if !ce {return invalid("Use a CE map to build collision group materials.");}
         let Some(slot)=name.strip_prefix("collision_").and_then(|id|IMPACTS.iter().position(|&key|key==id)) else{
             return invalid("Choose a supported CE collision group material.");
@@ -841,6 +846,11 @@ fn linked_collision_uses_default_and_overridden_materials(){
     assert_eq!(bare[0],visual[0]);
     assert_eq!(bare[1],format!("{ART_ROOT}gs_collision_art_31"));
     assert_eq!(explicit_impact(&bare[1]),Some(31));
+    let split=["props/steel".into(),"props/glass".into()];
+    assert!(collision_paths(&names,&split,None,true).is_err());
+    assert_eq!(collision_paths(&names[1..],&split,None,true).unwrap(),bare[1..]);
+    assert_eq!(collision_paths(&names[1..],&split,Some(&hash),true).unwrap(),paths[1..]);
+    assert!(collision_paths(&names[1..],&split,None,false).is_err());
     assert!(collision_paths(&names,&visual,Some("bad"),true).is_err());
     assert!(collision_paths(&names,&visual,None,false).is_err());
     assert!(collision_paths(&names,&visual,Some(&hash),false).is_err());
@@ -1497,6 +1507,11 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         let mut source=format!("{}\n# spark-collision-v1\n",WEDGE.trim_end());
         for line in hull.lines() { writeln!(source,"#|{line}").unwrap(); }
         assert_eq!(assets::parse_obj(&source)?.mesh.linked_collision_bounds,Some([[0.;3],[1.;3]]));
+        let split=source.replacen("f 1/1 5/2", "usemtl glass\nf 1/1 5/2", 1);
+        assert!(assets::parse_obj(&split).is_err());
+        let parsed=assets::parse_obj(&split.replace("#|usemtl collision","#|usemtl collision_ice"))?;
+        assert_eq!(parsed.materials.len(),2);
+        assert_eq!(parsed.collision.unwrap().materials,["collision_ice"]);
         let path=&p.assets[0].path;
         fs::write(path,&source)?;
         let hash=maps::hash_file(path)?;

@@ -228,9 +228,12 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         }
         if !hull.complete_uvs || hull.mesh.positions.len()!=hull.mesh.normals.len()
             || hull.mesh.indices.len()>4096*3 || hull.mesh.positions.len()>65535*3
-            || hull.materials.is_empty() || hull.materials.len()>32 || visible.materials.len()!=1
+            || hull.materials.is_empty() || hull.materials.len()>32
             || hull.materials.iter().any(|name|name!="collision" && (!name.strip_prefix("collision_").is_some_and(|id|crate::model_build::IMPACTS.contains(&id)))) {
-            return invalid("Use one visible material and complete collision geometry. Choose a supported CE impact for each collision group.");
+            return invalid("Use complete collision geometry and a supported CE impact for each collision group.");
+        }
+        if visible.materials.len()!=1 && hull.materials.iter().any(|name|name=="collision") {
+            return invalid("With multiple visible materials, give each collision group its own impact, such as collision_stone or collision_ice.");
         }
         if visible.mesh.artwork_sha256.is_some() || hull.mesh.artwork_sha256.is_some() {
             return invalid("Keep only one texture at the beginning of the model.");

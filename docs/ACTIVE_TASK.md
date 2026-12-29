@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 CE 75e75567: swap/disconnect + 13s timer. Installed pending.
 ZIP 109d1513: 5→17s exit retains area/ID.
-Linked exports f1126690: 120 tests + types. Invader CE/MCC ZIP 19→27s test caller, 6 scripts, target dormant void. Rust verifier isolated types only. Installed pending.
+f1126690: 120 tests + types, CE/MCC ZIP 19→27s dormant void. Rust isolated. Install pending.
 DDS af0499f0: 45 tests + types. Installed pending.
 BSP bends: 42 tests + types, 768 routes, 3840 closed pick shells match native split indices. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
@@ -16,7 +16,7 @@ H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP dialogue 114 tests, CE/MCC compiled. Installed pending.
 Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff matched Copy. Installed sign e9e3469e pending.
-CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.
+Zanzibar bare default/ice geometry passed. Split visuals require explicit hull impacts. Rust mapping types only. Build, install and impact readback pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.
 Firefight rules 66d124e6: 84 tests (wave remap, Undo, zones). Installed retry, Cancel, replace, history, Save and controller readback pending.
 Firefight wave/controller readback isolated Rust types passed. Invader CE/MCC 2 waves, 3 groups after retry, import and JSON reload: 8 void scripts, 10 globals. Pending compiled_round_requires_all_waves_and_correct_activation, installed rebuild and second round. See COMPATIBILITY_MATRIX.md.
