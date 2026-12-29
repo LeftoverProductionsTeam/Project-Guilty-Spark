@@ -200,13 +200,17 @@ pub struct CopiedModel {
 /// Retain the exact OBJ body, including the original provenance and linked
 /// collision. Only the top-level texture block belongs to this revision.
 pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource>{
-    use base64::{engine::general_purpose::STANDARD,Engine};
     if encoded.len()>22_369_624 {return invalid("Choose a saved DDS up to 16 MiB");}
     let bytes=read_local(path)?;
     if crate::hex_bytes(Sha256::digest(&bytes))!=expected {
         return invalid("The model changed. Reopen the placement before replacing its texture");
     }
     let source=std::str::from_utf8(&bytes).map_err(|_|crate::SparkError::Invalid("Expected a UTF-8 OBJ".into()))?;
+    with_revised_artwork(source,encoded)
+}
+
+fn with_revised_artwork(source:&str,encoded:&str)->Result<ModelSource>{
+    use base64::{engine::general_purpose::STANDARD,Engine};
     let (body,prior)=match assets::linked_artwork(source)? {
         Some((body,prior,_))=>(body,Some(prior)),
         None=>(source,None),
@@ -233,8 +237,8 @@ pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource
     if text.len()+body.len()>BYTE_LIMIT as usize {return invalid("Choose a smaller texture. The combined model exceeds 64 MiB");}
     text.push_str(body);
     let imported=assets::parse_obj(&text)?;
-    if !imported.complete_uvs || imported.materials.len()!=1 {
-        return invalid("Choose one model with a single material and complete texture coordinates");
+    if !imported.complete_uvs || imported.materials.is_empty() {
+        return invalid("Choose a model with a material and complete texture coordinates");
     }
     Ok(ModelSource{name:format!("texture_{}.obj",&hash[..12]),original:None,bytes:text.into_bytes(),imported})
 }
@@ -407,6 +411,11 @@ mod tests {
         explicit[28]=1;
         let same=revise_artwork(&path,&hash,&crate::bitmap_preview::base64(&explicit))?;
         assert_eq!(same.bytes,changed.bytes);
+        let source=std::str::from_utf8(&original).unwrap().replace("f 1/1 5/2","usemtl sides\nf 1/1 5/2");
+        let revised=with_revised_artwork(&source,&encoded)?;
+        assert_eq!(revised.imported.materials.len(),2);
+        assert_eq!(revised.imported.materials[1],"sides");
+        assert_eq!(assets::linked_artwork(std::str::from_utf8(&revised.bytes).unwrap())?.unwrap().0,source);
         assert!(revise_artwork(&path,"stale",&encoded).is_err());
         assert!(revise_artwork(&path,&hash,"AAAA").is_err());
         assert_eq!(fs::read(&path)?,original);

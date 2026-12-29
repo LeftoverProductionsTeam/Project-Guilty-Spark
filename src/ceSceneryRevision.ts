@@ -2,15 +2,29 @@ import {assignCeShader, savedSceneryPath, impactSuffix} from './ceScenery';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
 import type { Asset, AssetResult, Project } from './types';
 
-export function reviseSceneryArtwork(latest:Project,placementId:string,original:Asset,result:AssetResult){
+/** A Spark OBJ carries one embedded image. Its users must change together. */
+export function artworkTargets(asset:Asset,paths?:Record<string,string>){
+  const linked=asset.materials.filter(name=>Object.hasOwn(paths??{},name)&&paths?.[name]?.startsWith('scenery/spark_art/'));
+  return linked.length?[linked]:asset.materials.map(name=>[name]);
+}
+
+export function checkArtworkTargets(project:Project,asset:Asset,selected:string[]){
+  if(!selected.length||!artworkTargets(asset,project.ceSceneryMaterials?.[asset.id]).some(group=>
+      group.length===selected.length&&group.every((name,i)=>name===selected[i])))
+    throw Error('Choose the parts that share this saved texture. To change a different part, assign a map shader to the linked parts first.');
+}
+
+export function reviseSceneryArtwork(latest:Project,placementId:string,original:Asset,result:AssetResult,selected=original.materials){
   const {asset,mesh}=result;
   const path=savedSceneryPath(mesh.artworkSha256);
-  if(!path || original.materials.length!==1 || asset.materials.length!==1 ||
-      original.materials[0]!==asset.materials[0] || original.vertices!==asset.vertices ||
+  checkArtworkTargets(latest,original,selected);
+  if(!path || original.materials.length!==asset.materials.length ||
+      original.materials.some((name,i)=>name!==asset.materials[i]) || original.vertices!==asset.vertices ||
       original.triangles!==asset.triangles || latest.scene.some(row=>row.assetId===asset.id))
     throw Error('The revised model could not be matched to this placement. The original is unchanged.');
   const {project}=reviewedGeometryRevision(latest,original.id,result,asset.sha256,placementId);
-  return assignCeShader(project,asset,asset.materials[0],path+impactSuffix(latest.ceSceneryMaterials?.[original.id]?.[original.materials[0]]));
+  return selected.reduce((next,name)=>assignCeShader(next,asset,name,
+    path+impactSuffix(latest.ceSceneryMaterials?.[original.id]?.[name])),project);
 }
 
 function sameGeometry(a: Asset, b: Asset) {

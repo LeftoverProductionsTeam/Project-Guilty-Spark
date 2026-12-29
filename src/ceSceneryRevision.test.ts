@@ -40,6 +40,24 @@ it('changes only the selected texture and keeps both models across Undo, Redo an
   expect(()=>reviseSceneryArtwork(start,'missing',source,revised)).toThrow(/placement changed/);
 });
 
+it('replaces a selected slot or all users of one saved DDS without changing other surfaces',()=>{
+  const copy={...asset,materials:old.materials};
+  const revised={project:{...original,assets:[old,copy]},asset:copy,warnings:[],
+    mesh:{source:'obj',label:'copy',positions:[],indices:[],artworkSha256:'d'.repeat(64)}};
+  const path='scenery/spark_art/gs_'+'d'.repeat(32)+'_art';
+  const next=reviseSceneryArtwork(original,'one',old,revised,['Stone']);
+  expect(next.ceSceneryMaterials?.new).toEqual({Trim:'props/metal',Stone:path,Removed:'props/wood'});
+  expect(next.scene[1]).toBe(original.scene[1]);
+  const prior='scenery/spark_art/gs_'+'a'.repeat(32)+'_art';
+  const linked={...original,ceSceneryMaterials:{old:{Trim:prior+'_6',Stone:prior+'_9',Removed:'props/wood'}}};
+  for(const selection of [['Trim'],['Removed'],[]])
+    expect(()=>reviseSceneryArtwork(linked,'one',old,revised,selection)).toThrow(/share/);
+  const replaced=reviseSceneryArtwork(linked,'one',old,revised,['Trim','Stone']);
+  expect(replaced.ceSceneryMaterials?.new).toEqual({Trim:path+'_6',Stone:path+'_9',Removed:'props/wood'});
+  expect(replaced.ceSceneryMaterials?.old).toEqual(linked.ceSceneryMaterials.old);
+  expect(()=>reviseSceneryArtwork(original,'one',old,{...revised,asset},['Trim'])).toThrow(/matched/);
+});
+
 it('registers a model once and records only its requested position in Undo and Redo',()=>{
   const latest={...original,scene:[...original.scene,placement('during-import')]};
   const placed=importedPlacement(original,latest,result,[12,8,4]);

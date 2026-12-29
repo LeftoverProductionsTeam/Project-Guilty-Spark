@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { artworkTargets } from '../ceSceneryRevision';
 import { ceImpactMaterials } from '../haloObj';
 import { impactSuffix, usesSavedTexture, ceShaderChoices, ceShaderPath, savedSceneryPath, type CeMapShaders } from '../ceScenery';
 import { decodeBoundedBase64 } from '../boundedBase64';
@@ -94,26 +95,35 @@ function SavedArtwork({read,name}:{read:()=>Promise<string>;name:string}){
   </>;
 }
 
-function PlacementTexture({apply}:{apply:(file:File)=>Promise<void>}){
+type ReplaceTexture=(file:File,selected:string[])=>Promise<void>;
+function PlacementTexture({apply,groups,multiple}:{apply:ReplaceTexture;groups:string[][];multiple:boolean}){
+  const [choice,setChoice]=useState('');
+  const selected=groups.length===1?groups[0]:groups.find(group=>group[0]===choice);
   const file=useSyncExternalStore(subscribeTexture,currentTexture,currentTexture);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const picker=useRef<HTMLInputElement>(null);
   async function replace(image:File){
-    if(saving)return;
+    if(saving||!selected)return;
     setSaving(true);setError('');
-    try{await apply(image);}catch(reason){setError(String(reason));}finally{setSaving(false);}
+    try{await apply(image,selected);}catch(reason){setError(String(reason));}finally{setSaving(false);}
   }
   return <>
-    <input hidden type="file" ref={picker} accept=".dds" disabled={saving} onChange={event=>{
+    {groups.length>1?<label>Material to replace
+      <select value={choice} disabled={saving} onChange={e=>setChoice(e.target.value)}>
+        <option value="">Choose a material…</option>
+        {groups.map(([name])=><option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>:multiple&&<small style={{overflowWrap:'anywhere'}}>Texture for {selected?.join(', ')}. One image is stored per model. To switch parts, assign a map shader to the listed parts first.</small>}
+    <input hidden type="file" ref={picker} accept=".dds" disabled={saving||!selected} onChange={event=>{
       const image=event.currentTarget.files?.[0];
       event.currentTarget.value='';
       if(image)void replace(image);
     }}/>
-    <button type="button" disabled={saving} onClick={()=>picker.current?.click()}>
+    <button type="button" disabled={saving||!selected} onClick={()=>picker.current?.click()}>
       {saving?'Applying texture…':'Choose DDS for this placement'}
     </button>
-    {file&&<button type="button" disabled={saving} title={file.name} onClick={()=>void replace(file)}>
+    {file&&<button type="button" disabled={saving||!selected} title={file.name} onClick={()=>void replace(file)}>
       Use copied texture on this placement
     </button>}
     <small style={{overflowWrap:'anywhere'}}>{file&&file.name+' · '}Saves a separate model in the Asset Library. Other placements keep their textures.</small>
@@ -242,7 +252,7 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
 }
 
 export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork, artworkDigest, replaceTexture }: {
-  replaceTexture?:(file:File)=>Promise<void>;
+  replaceTexture?:ReplaceTexture;
   artworkDigest?:string;
   readArtwork?:()=>Promise<string>;
   nativeReview?:{project:Project;tags:Tag[];dirty:boolean;epoch:number};
@@ -264,7 +274,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
   });
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
-    {replaceTexture&&asset.materials.length===1&&asset.hasUvs&&<PlacementTexture key={asset.id} apply={replaceTexture}/>}
+    {replaceTexture&&asset.materials.length>0&&asset.hasUvs&&<PlacementTexture key={asset.id} apply={replaceTexture} multiple={asset.materials.length>1} groups={artworkTargets(asset,paths)}/>}
     {readArtwork&&<SavedArtwork key={asset.id+asset.sha256} read={readArtwork} name={asset.name}/>}
     <small>{count}/{asset.materials.length} assigned · Shader changes below affect all copies of this model.</small>
     {fillChoices.length>0 && <label>Fill {asset.materials.length-count} unassigned with

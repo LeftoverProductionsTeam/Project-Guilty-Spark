@@ -1123,8 +1123,12 @@ impl<T: ModelPlacements> Plan<T> {
             if let Some(origin)=&model.expected_mesh.transfer_origin {
                 row["declaredTransferOrigin"]=serde_json::Value::String(origin.clone());
             }
-            if let Some(art)=model.shader_paths.iter().find_map(|path|verified_art.get(path)){
+            let artwork=model.shader_paths.iter().filter_map(|path|verified_art.get(path)).collect::<Vec<_>>();
+            if let Some(&art)=artwork.first(){
                 row["savedArtwork"]=art.clone();
+                if artwork.len()>1 {
+                    row["savedArtworkByShader"]=serde_json::json!(artwork);
+                }
                 row["cacheSha256"]=inspection.sha256.clone().into();
             }
             row["verifiedPlacements"]=instances.into();

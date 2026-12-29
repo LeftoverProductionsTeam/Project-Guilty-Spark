@@ -3,7 +3,7 @@ import {currentModelCopy,setModelCopy,matchingModelCopy,isAnimationDrop, isAsset
 import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {placeImportedScenery, isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
-import {reviewedGeometryRevision,reviseSceneryArtwork} from './ceSceneryRevision';
+import {checkArtworkTargets,reviewedGeometryRevision,reviseSceneryArtwork} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
 import {nativePreviewResource,releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
@@ -1605,7 +1605,7 @@ export default function App() {
       setBusy(false);
     }
   }
-  async function replacePlacementTexture(projectId:string,placementId:string,assetId:string,file:File){
+  async function replacePlacementTexture(projectId:string,placementId:string,assetId:string,file:File,selected:string[]){
     const doc=()=>documentsRef.current.documents.find(row=>row.id===projectId);
     const original=doc()?.history.current?.assets.find(a=>a.id===assetId);
     const source=doc()?.history.current?.source?.sha256;
@@ -1617,6 +1617,7 @@ export default function App() {
          !latest.scene.some(row=>row.id===placementId&&row.assetId===assetId)||
          !isCeSourceBuild(latest,doc()?.inspection)||latest.bspAssembly||closingDocuments.current.has(projectId)||
          !windowHistories.current.writable(projectId))throw Error('The placement changed. Select it again.');
+      checkArtworkTargets(latest,original,selected);
       return latest;
     };
     current();
@@ -1638,7 +1639,7 @@ export default function App() {
         throw Error('The Asset Library changed. Reopen the project before applying the texture.');
       const merged={...result,project:{...result.project,assets:latest.assets.some(a=>a.id===result.asset.id)
         ?latest.assets:[...latest.assets,result.asset]}};
-      const next=reviseSceneryArtwork(latest,placementId,original,merged);
+      const next=reviseSceneryArtwork(latest,placementId,original,merged,selected);
       flushSync(()=>{
         dispatchDocument({type:'history',id:projectId,action:{type:'assets',project:merged.project}});
         dispatchDocument({type:'mesh',id:projectId,...assetMeshScope(result.project,result.asset),mesh:result.mesh});

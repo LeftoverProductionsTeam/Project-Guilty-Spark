@@ -32,7 +32,13 @@ it('offers a local DDS without a clipboard only for compatible placement edits',
   expect(html).not.toContain('Use copied texture on this placement');
   expect(panel(asset)).not.toContain(label);
   expect(panel({...asset,hasUvs:false},apply)).not.toContain(label);
-  expect(panel({...asset,materials:['Rock','Grass']},apply)).not.toContain(label);
+  const multi=panel({...asset,materials:['Rock','Grass']},apply);
+  expect(multi).toContain('Material to replace');
+  expect(multi).toContain('Choose a material');
+  expect(multi).toContain('disabled="">'+label);
+  const linked=renderToStaticMarkup(<CeSceneryMaterials {...props} asset={{...asset,materials:['Rock','Grass']}}
+    paths={{Rock:'scenery/spark_art/gs_a_art_3',Grass:'scenery/spark_art/gs_a_art_4'}} replaceTexture={apply}/>);
+  expect(linked).toContain('Texture for Rock, Grass');
 });
 
 it('offers copied artwork only for resolved map materials and keeps the preview reversible',()=>{
