@@ -730,6 +730,11 @@ fn saved_impact(path:&str)->Option<&'static str>{
     if suffix.len()!=1{return None}
     IMPACTS.get(suffix.parse::<usize>().ok()?).copied()
 }
+fn explicit_impact(path:&str)->Option<u16>{
+    if path.ends_with("_art"){return None}
+    let key=saved_impact(path)?;
+    IMPACTS.iter().position(|&item|item==key).map(|id|id as u16)
+}
 fn verify_saved_shader(fields:&str,path:&str)->Result<()> {
     let mut rows=fields.lines().map(str::trim);
     let expected=format!("{path}.bitmap");
@@ -1001,7 +1006,17 @@ impl<T: ModelPlacements> Plan<T> {
             if !shader.fields.iter().any(|f|f.key=="shader-base-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id))) {
                 return invalid("The compiled scenery shader does not use its saved texture");
             }
+            let impact=explicit_impact(&path);
+            if let Some(expected)=impact {
+                // Native Shader base, MaterialType (Invader shader.json, same revision as haloObj.ts).
+                let offset=shader.data_offset.and_then(|at|at.checked_add(34))
+                    .ok_or_else(||fail("Missing compiled scenery shader data"))?;
+                if crate::binary::Reader(&bytes).u16(offset)?!=expected {
+                    return invalid(format!("The compiled shader {path} lost its CE impact material. Rebuild with the selected material."));
+                }
+            }
             verified_art.insert(path.clone(),serde_json::json!({
+                "verifiedShaderImpact":impact.map(|id|IMPACTS[id as usize]),
                 "path":path,"shaderId":shader.id,"bitmapId":bitmap.id,"image":texture
             }));
         }
@@ -1027,11 +1042,16 @@ impl<T: ModelPlacements> Plan<T> {
             } else {
                 (crate::render::object_model_mesh(&bytes, &inspection.header, &inspection.tags, tag.id, 0)?.1, None)
             };
-            let collision = crate::render::object_collision_mesh(
+            let impact_id=match model.shader_paths.as_slice(){
+                [path] if verified_art.contains_key(path)=>explicit_impact(path),
+                _=>None,
+            };
+            let collision = crate::render::checked_object_collision_mesh(
                 &bytes,
                 &inspection.header,
                 &inspection.tags,
                 tag.id,
+                impact_id,
             )?
             .ok_or_else(|| fail("Compiled custom scenery has no native collision"))?;
             if mesh.indices.len() / 3 != model.triangles || collision.indices.is_empty() {
@@ -1079,6 +1099,9 @@ impl<T: ModelPlacements> Plan<T> {
                 Some(hull)=>serde_json::to_value(hull)?,
                 None=>serde_json::json!({"jmsSha256":model.jms_sha256}),
             };
+            if let Some(id)=impact_id{
+                row["physics"]["verifiedImpactMaterial"]=IMPACTS[id as usize].into();
+            }
             row["physics"]["linked"]=model.physics.is_some().into();
             row["physics"]["sourceTriangles"]=(physical.indices.len()/3).into();
             row["physics"]["surfaceSamples"]=samples.into();

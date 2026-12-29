@@ -7473,13 +7473,14 @@ try{
             expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);
             expect(native.cacheSha256).toBe(build.sha256);
             const art=native.savedArtwork;
-            expect(art).toMatchObject({path:model.shader,image:{width:128,height:256,format:'DXT1',levels:7,
+            expect(art).toMatchObject({path:model.shader,verifiedShaderImpact:'metal_thin',image:{width:128,height:256,format:'DXT1',levels:7,
               payloadSha256:model.payloadSha256}});
             const shaderTag=inspection.tags.find(t=>t.id===art.shaderId && t.class==='soso' && !t.external);
             expect(shaderTag?.fields.find(f=>f.key==='shader-base-bitmap')?.value).toBe(art.bitmapId);
             expect(inspection.tags.some(t=>t.id===art.bitmapId && t.class==='bitm' && !t.external)).toBe(true);
             native.placement={tagId:row.tagId,position:row.position};
             expect(native.physics.sourceTriangles).toBe(24);
+            expect(native.physics.verifiedImpactMaterial).toBe('metal_thin');
           }
           expect(native.fidelity.windingPreserved).toBe(true);
           expect(native.fidelity.shaderPaths).toEqual(model.secondSurface?[model.shader,model.secondSurface.shader].sort():[model.shader]);

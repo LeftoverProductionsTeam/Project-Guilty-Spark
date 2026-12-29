@@ -832,6 +832,12 @@ pub fn preview_owned_object_animations(path:&std::path::Path,expected:&str,inspe
 /// Read the actual first-permutation collision BSPs in the model's default
 /// pose. Render triangles are never substituted for missing collision data.
 pub fn object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id:u32)->Result<Option<MeshData>> {
+    checked_object_collision_mesh(bytes,header,tags,object_id,None)
+}
+
+// Collision material layout: SnowyMouse/Invader, Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110,
+// src/tag/hek/definition/model_collision_geometry.json. Only single-material builds request this check.
+pub(crate) fn checked_object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id:u32,impact:Option<u16>)->Result<Option<MeshData>> {
     let r=Reader(bytes);let region=tag_space(&r,header)?;
     let mut object=tags.iter().find(|t|t.id==object_id&&!t.external).ok_or_else(||crate::SparkError::Invalid("Collision object is unavailable".into()))?;
     if object.class=="itmc" {
@@ -848,6 +854,10 @@ pub fn object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id
     let tag=tags.iter().find(|t|t.id==id&&t.class=="coll"&&!t.external).ok_or_else(||crate::SparkError::Invalid("Exact collision tag is unavailable".into()))?;
     let at=tag.data_offset.ok_or_else(||crate::SparkError::Invalid("Collision tag body unavailable".into()))?;
     if at<region.begin||at.checked_add(664).is_none_or(|end|end>region.end){return invalid("Collision tag escapes its region");}
+    let materials=if let Some(expected)=impact {
+        let (start,count)=region.block(&r,at+564,72,32)?;
+        Some((start,count,expected))
+    }else{None};
     let (nodes,n)=region.block(&r,at+652,64,64)?;if n==0{return Ok(None);}
     let (_,model)=object_model_mesh(bytes,header,tags,object.id,0)?;
     let rig=model.rig.ok_or_else(||crate::SparkError::Invalid("Collision default-pose hierarchy unavailable".into()))?;
@@ -864,6 +874,17 @@ pub fn object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id
         let node=nodes+i*64;let name=r.string(node,32)?;
         let bone=rig.nodes.iter().position(|b|b.name==name).ok_or_else(||crate::SparkError::Invalid(format!("Collision bone {name} is not in the exact model")))?;
         let (position,rotation)=pose(&rig,bone,0)?;let (bsps,count)=region.block(&r,node+52,96,32)?;if count==0{continue;}
+        if let Some((start,len,expected))=materials {
+            for part in 0..count {
+                let (faces,total)=region.block(&r,bsps+part*96+60,12,131072)?;
+                for face in 0..total {
+                    let index=r.u16(faces+face*12+10)? as usize;
+                    if index>=len || r.u16(start+index*72+36)?!=expected {
+                        return invalid(format!("Collision surface {} on {name} lost its CE impact material. Check the scenery material in the Inspector and rebuild.",face+1));
+                    }
+                }
+            }
+        }
         let (surfaces,sn)=region.block(&r,bsps+60,12,131072)?;let (edges,en)=region.block(&r,bsps+72,24,262144)?;let (vertices,vn)=region.block(&r,bsps+84,16,131072)?;
         if mesh.positions.len()/3+vn>MAX_MODEL_VERTICES{return invalid("Object collision exceeds vertex budget");}let base=(mesh.positions.len()/3)as u32;
         for v in 0..vn {let at=vertices+v*16;let p=rotate([finite_model_float(&r,at)?,finite_model_float(&r,at+4)?,finite_model_float(&r,at+8)?],rotation);mesh.positions.extend_from_slice(&[p[0]+position[0],p[1]+position[1],p[2]+position[2]]);}
@@ -1288,6 +1309,13 @@ mod geometry_tests {
         put16(&mut b,0x102,5);assert_eq!(object_model_mesh(&b,&header,&tags,1,0).unwrap().1.object_lighting.unwrap().casts_shadow,Some(false));
         for bad in [f32::NAN,f32::INFINITY,-1.,1001.]{putf(&mut b,0x104,bad);assert!(object_model_mesh(&b,&header,&tags,1,0).unwrap().1.object_lighting.is_none());}
         putf(&mut b,0x104,2.75);putf(&mut b,0x108,f32::NAN);assert!(object_model_mesh(&b,&header,&tags,1,0).unwrap().1.object_lighting.is_none());
+        put32(&mut b,0x1000+564,1);put32(&mut b,0x1000+568,address+0x1900);
+        put16(&mut b,0x1900+36,6);
+        assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(6)).unwrap().is_some());
+        assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(7)).is_err());
+        put16(&mut b,0x1600+10,1);
+        assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(6)).is_err());
+        put16(&mut b,0x1600+10,0);
         let rotated=object_collision_mesh(&b,&header,&tags,1).unwrap().unwrap();
         for(actual,expected)in rotated.positions.iter().zip([2.,3.,4.,2.,2.,4.,3.,3.,4.]){assert!((actual-expected).abs()<0.00001);}
         putf(&mut b,0x600+60,0.);putf(&mut b,0x600+64,1.);
