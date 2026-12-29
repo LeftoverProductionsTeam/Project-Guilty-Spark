@@ -276,7 +276,7 @@ export function Assets({
                 const result=exportMeshObj(mesh,asset.name,includeArtwork?impact?.[0]:undefined,
                   includeArtwork?exportParts:undefined);
                 const name='gs_asset_'+asset.id.slice(0,8);
-                const obj=result.text+(hull?linkedCollisionSource(hull):"");
+                const obj=result.text+(hull?linkedCollisionSource(includeArtwork?hull:{...hull,parts:[]}):"");
                 const output=await workshopModelExport({name,obj},mesh.artworkSha256,
                   includeArtwork?()=>call<string>('asset_linked_artwork',
                     {id:project.id,...assetMeshScope(project,asset)}):undefined);

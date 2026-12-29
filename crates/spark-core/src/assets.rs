@@ -220,11 +220,18 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             body.push('\n');
         }
         let mut visible = parse_obj(render)?;
-        let hull = parse_obj(&body)?;
+        let mut hull = parse_obj(&body)?;
+        // Early Halo 2 exchanges used the preview group label for the one hull slot.
+        if hull.materials.len()==1 && hull.materials[0]=="part_collision" {
+            hull.materials[0]="collision".into();
+            for part in &mut hull.mesh.parts {part.name="collision".into();}
+        }
         if !hull.complete_uvs || hull.mesh.positions.len()!=hull.mesh.normals.len()
             || hull.mesh.indices.len()>4096*3 || hull.mesh.positions.len()>65535*3
-            || hull.materials.len()!=1 || hull.materials[0]!="collision" || visible.materials.len()!=1 {
-            return invalid("The linked collision needs one material and complete rigid geometry. Copy the model again.");
+            || hull.materials.is_empty() || hull.materials.len()>32 || visible.materials.len()!=1
+            || hull.materials.iter().any(|name|name!="collision" && (artwork_sha256.is_none() ||
+                !name.strip_prefix("collision_").is_some_and(|id|crate::model_build::IMPACTS.contains(&id)))) {
+            return invalid("Use one visible material and complete collision geometry. Copy the saved texture with any collision group overrides.");
         }
         if visible.mesh.artwork_sha256.is_some() || hull.mesh.artwork_sha256.is_some() {
             return invalid("Keep only one texture at the beginning of the model.");

@@ -50,6 +50,8 @@ pub struct Model {
 #[serde(rename_all = "camelCase")]
 struct PhysicsSource {
     #[serde(skip)]
+    expected_materials:Vec<SourceMaterialRange>,
+    #[serde(skip)]
     expected_mesh: maps::MeshData,
     #[serde(skip)]
     jms: String,
@@ -598,9 +600,13 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             }
             let mut model = prepare_model(&tag, asset, imported, object, &bindings, forge.is_none(), lod.is_some(), imported.collision.is_some())?;
             if let Some(hull)=imported.collision.as_deref() {
-                let physics=prepare_model(&tag,asset,hull,object,&bindings,forge.is_none(),lod.is_some(),false)?;
+                let physical_paths=collision_paths(&hull.materials,&bindings,imported.mesh.artwork_sha256.as_deref(),forge.is_none())?;
+                let physics=prepare_model(&tag,asset,hull,object,&physical_paths,forge.is_none(),lod.is_some(),false)?;
+                for path in physics.shader_paths {
+                    if !model.shader_paths.contains(&path){model.shader_paths.push(path);}
+                }
                 model.radius=model.radius.max(physics.radius);
-                model.physics=Some(PhysicsSource{expected_mesh:physics.expected_mesh,jms:physics.jms,jms_sha256:physics.jms_sha256,bounds:physics.bounds});
+                model.physics=Some(PhysicsSource{expected_materials:physics.expected_materials,expected_mesh:physics.expected_mesh,jms:physics.jms,jms_sha256:physics.jms_sha256,bounds:physics.bounds});
             }
             if let Some(lod) = lod {
                 let original = placement_asset(project, &lod.near_asset_id)?;
@@ -742,6 +748,33 @@ const ART_ROOT:&str="scenery/spark_art/";
 // MaterialType order from SnowyMouse/Invader, Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110, src/tag/hek/definition/enum.json.
 pub(crate) const IMPACTS:[&str;33]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass",
     "force_field","grunt","hunter_armor","hunter_skin","elite","jackal","jackal_energy_shield","engineer_skin","engineer_force_field","flood_combat_form","flood_carrier_form","cyborg_armor","cyborg_energy_shield","human_armor","human_skin","sentinel","monitor","plastic","water","leaves","elite_energy_shield","ice","hunter_shield"];
+fn collision_paths(names:&[String],bindings:&[String],digest:Option<&str>,ce:bool)->Result<Vec<String>>{
+    let [visual]=bindings else{return invalid("Linked collision requires a single visible material.")};
+    names.iter().map(|name|{
+        if name=="collision"{return Ok(visual.clone())}
+        let Some(hash)=digest.filter(|hash|ce && hash.len()==64 && hash.bytes().all(|b|b.is_ascii_hexdigit())) else{
+            return invalid("Use a CE map and include the saved texture to build collision group materials.");
+        };
+        let Some(slot)=name.strip_prefix("collision_").and_then(|id|IMPACTS.iter().position(|&key|key==id)) else{
+            return invalid("Choose a supported CE collision group material.");
+        };
+        Ok(format!("{ART_ROOT}gs_{}_art_{slot}",&hash[..32]))
+    }).collect()
+}
+
+#[test]
+fn linked_collision_uses_default_and_overridden_materials(){
+    let hash="b".repeat(64);
+    let names=["collision".into(),"collision_ice".into()];
+    let visual=["props/steel".into()];
+    let paths=collision_paths(&names,&visual,Some(&hash),true).unwrap();
+    assert_eq!(paths[0],visual[0]);
+    assert_eq!(paths[1],format!("{ART_ROOT}gs_{}_art_31",&hash[..32]));
+    assert!(collision_paths(&names,&visual,None,true).is_err());
+    assert!(collision_paths(&names,&visual,Some(&hash),false).is_err());
+    assert!(collision_paths(&["collision_invalid".into()],&visual,Some(&hash),true).is_err());
+}
+
 fn saved_impact(path:&str)->Option<&'static str>{
     if path.ends_with("_art"){return Some("dirt")}
     let (_,suffix)=path.rsplit_once("_art_")?;
@@ -1096,9 +1129,9 @@ impl<T: ModelPlacements> Plan<T> {
                 _=>None,
             };
             // Match by surface position, since Tool may split or reorder polygons.
-            // A linked hull has its own topology and uses the uniform check above.
-            let mixed=model.physics.is_none() && model.shader_paths.len()>1 &&
-                model.shader_paths.iter().any(|p|verified_art.contains_key(p)&&explicit_impact(p).is_some());
+            let physical_ranges=model.physics.as_ref().map_or(&model.expected_materials,|p|&p.expected_materials);
+            let mixed=model.shader_paths.len()>1 && physical_ranges.iter().any(|range|
+                verified_art.contains_key(&range.shader_path)&&explicit_impact(&range.shader_path).is_some());
             let mut compiled_impacts=Vec::new();
             let collision = crate::render::collision_with_impacts(
                 &bytes,
@@ -1156,7 +1189,7 @@ impl<T: ModelPlacements> Plan<T> {
             let mut checked_faces=0;
             let (samples,max_distance)=if mixed {
                 let mut expected=vec![None;physical.indices.len()/3];
-                for range in &model.expected_materials {
+                for range in physical_ranges {
                     if !verified_art.contains_key(&range.shader_path){continue}
                     let Some(id)=explicit_impact(&range.shader_path) else{continue};
                     let start=range.index_start/3;

@@ -181,7 +181,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const {mesh,datum,shader}=result.asset;
       setBusy(true);
       const physics=withCollision&&collision!==undefined?mccCollisionSource(
-        await readHull()):'';
+        await readHull(),withTexture&&options?.direct&&impact?collisionOverrides:{}):'';
       if(!canvas.current)return;
       const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
       const name='h2_'+stem+'_'+datum.toString(16);
@@ -229,25 +229,9 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
           {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
         </select>
       </label>}
-      {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
-      {options?.direct&&<button type="button" disabled={busy}
-        title="Place from the Asset Library. New single-material CE models use the saved texture automatically."
-        onClick={()=>copyModel(collision!==undefined,true)}>
-        {collision!==undefined?'Copy model, collision & texture for CE':'Copy visible model & texture for CE'}
-      </button>}
-      {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
-      <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
-      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}
-        <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
-      <small>Drag to rotate · Scroll to zoom. Base color only.</small>
-      {options?.zip?<><small>The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
-      <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
-      {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
-        title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
-      {collision!==undefined&&<>
-        {includeTag&&impact&&<details>
-          <summary>Collision materials for the CE source ZIP</summary>
-          <small>Direct placement uses the default material. The ZIP can assign a different impact to each group.</small>
+        {collision!==undefined&&options?.direct&&impact&&<details>
+          <summary>Collision group materials</summary>
+          <small>Select a group to see its surfaces in gold. Changes apply to textured CE copies and compatible CE source ZIPs.</small>
           {!overlay?<button type="button" disabled={busy} onClick={toggleCollision}>Show collision groups</button>:
             [...new Set(overlay.parts?.map(part=>part.name))].map(name=>{
               const slot=Number(name.slice('collision_material_'.length));
@@ -265,6 +249,23 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
             })}
           {Object.keys(collisionOverrides).length>0&&<button type="button" disabled={busy} onClick={()=>setCollisionOverrides({})}>Reset groups</button>}
         </details>}
+      {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
+      {options?.direct&&<button type="button" disabled={busy}
+        title="Place from the Asset Library. New single-material CE models use the saved texture automatically."
+        onClick={()=>copyModel(collision!==undefined,true)}>
+        {collision!==undefined?'Copy model, collision & texture for CE':'Copy visible model & texture for CE'}
+      </button>}
+      {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
+      <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
+      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. Textured copies keep the selected group materials.':'Collision must be generated from closed geometry.'}
+        <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
+      <small>Drag to rotate · Scroll to zoom. Base color only.</small>
+      {options?.zip?<><small>The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
+      <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
+      {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
+        title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
+      {collision!==undefined&&<>
+
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
         <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?Object.keys(collisionOverrides).length?'The ZIP includes your group overrides and original mip levels.':'The default material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}

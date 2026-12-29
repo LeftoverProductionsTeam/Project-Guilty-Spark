@@ -43,6 +43,12 @@ if(process.argv.includes('--zanzibar-section')){
     const block=mccCollisionSource(section.collision);
     const exported=linkedCollisionSource(mccCollisionMesh(section.collision));
     assert.ok(block.endsWith(exported));
+    assert.match(exported,/^#\|usemtl collision$/m);
+    const groupedCollision=mccCollisionSource(section.collision,{1:'ice'});
+    assert.match(groupedCollision,/^#\|usemtl collision_ice$/m);
+    assert.match(groupedCollision,/^#\|usemtl collision$/m);
+    assert.throws(()=>mccCollisionSource(section.collision,{99999:'ice'}),/no faces/);
+    assert.throws(()=>mccCollisionSource(section.collision,{1:'bad'}),/supported CE/);
     assert.equal(exported.split('# spark-collision-v1').length,2);
     const [metadata,rows]=block.split('# spark-collision-v1\n');
     assert.ok(metadata.includes(String(section.collision.datum)));

@@ -189,16 +189,28 @@ function collisionGeometry(data:MccCollision,materialName:(index:number)=>string
 }
 
 // Carry native collision in the same hashed OBJ as the render source. Other
-// OBJ readers see comments only. CE uses the assigned shader for both surfaces.
-export function mccCollisionSource(data:MccCollision){
+// OBJ readers see comments only. Unassigned groups inherit the visible shader.
+export function mccCollisionSource(data:MccCollision,overrides:Readonly<Record<number,string>>={}){
   const shape=mccCollisionMesh(data);
   const metadata=JSON.stringify({datum:data.datum,materials:data.materials,groups:shape.parts});
-  return '# Halo 2 collision '+metadata+'\n'+linkedCollisionSource(shape);
+  const selected=new Map(Object.entries(overrides).map(([slot,id])=>['collision_material_'+slot,id]));
+  if(!selected.size)return '# Halo 2 collision '+metadata+'\n'+linkedCollisionSource(shape);
+  const parts=shape.parts?.map(part=>{
+    const id=selected.get(part.name);
+    if(id!==undefined&&!ceImpactMaterials.some(([key])=>id===key))throw Error('Choose a supported CE impact material.');
+    return {...part,name:id?'collision_'+id:'collision'};
+  });
+  for(const key of selected.keys())if(!shape.parts?.some(part=>part.name===key))
+    throw Error('This collision group has no faces. Reset its material before copying.');
+  return '# Halo 2 collision '+metadata+'\n'+linkedCollisionSource({...shape,parts});
 }
 
 export function linkedCollisionSource(shape:MeshData){
   if(shape.indices.length>4096*3)throw Error('CE collision supports up to 4096 triangles. Export the separate collision OBJ instead.');
-  const obj=exportMeshObj({...shape,parts:[{name:'collision',indexStart:0,indexCount:shape.indices.length}],
+  const grouped=shape.parts?.some(part=>ceImpactMaterials.some(([id])=>part.name==='collision_'+id));
+  if(grouped&&new Set(shape.parts?.map(part=>part.name)).size>32)throw Error('Use at most 32 collision materials per CE model.');
+  // These are authored OBJ names. A preview's part_ prefix would break native import.
+  const obj=exportMeshObj({...shape,source:'obj',parts:grouped?shape.parts:[{name:'collision',indexStart:0,indexCount:shape.indices.length}],
     normals:meshNormals(shape),uvs:Array(shape.positions.length/3*2).fill(0)},'collision');
   return '# spark-collision-v1\n'+obj.text.trimEnd().split('\n').map(row=>'#|'+row).join('\n')+'\n';
 }
