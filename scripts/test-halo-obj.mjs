@@ -67,7 +67,7 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
-  const {setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork}=await import('../src/modelImport.ts');
+  const {setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
   const changes=[];
   const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
   setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
@@ -115,6 +115,13 @@ if(process.argv.includes('--zanzibar-section')){
       assert.equal(lines.shift(),'# spark-dds-v1 '+source.payloadSha);
       assert(lines.every(row=>row.startsWith('#:')&&row.length<=1026));
       assert.deepEqual(new Uint8Array(Buffer.from(lines.map(row=>row.slice(2)).join(''),'base64')),bytes);
+      const exchanged={name:'gs_asset_01234567',obj:combined.obj.split('# end-spark-dds\n')[1]};
+      assert.equal(await workshopModelExport(exchanged,source.payloadSha),exchanged);
+      assert(!exchanged.obj.includes('# spark-dds-v1'));
+      await assert.rejects(workshopModelExport(exchanged,undefined,async()=>encoded),/verified texture/);
+      const restored=await workshopModelExport(exchanged,source.payloadSha,async()=>encoded);
+      assert.equal(restored.obj,combined.obj);
+      assert.equal(restored.name,'gs_asset_01234567_dds');
       const registered={kind:'obj',name:combined.name+'.obj',sha256:digest(combined.obj)};
       const library={assets:[registered]};
       assert.equal(await matchingModelCopy(library,combined),registered);

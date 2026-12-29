@@ -97,9 +97,9 @@ fn candidate(lib:&Library,project_id:&str,id:&str)->Result<(Prepared,Vec<u8>,boo
 fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
     let utf8=|_|SparkError::Invalid("Geometry must be UTF-8".into());
     let original=std::str::from_utf8(baseline).map_err(utf8)?;
-    let Some((visible,expected))=assets::linked_artwork(original)? else {return Ok(())};
+    let Some((visible,expected,_))=assets::linked_artwork(original)? else {return Ok(())};
     let text=std::str::from_utf8(edited).map_err(utf8)?;
-    if let Some((_,saved))=assets::linked_artwork(text)? {
+    if let Some((_,saved,_))=assets::linked_artwork(text)? {
         if saved!=expected{return invalid("Model artwork changed outside Spark. Export the visible geometry without comments to retain the saved texture.")}
         return Ok(())
     }
@@ -214,6 +214,7 @@ mod tests {
         restore_artwork(original.as_bytes(),&mut stripped)?;
         assert_eq!(stripped,original.as_bytes());
         assert_eq!(assets::linked_artwork(&original)?.unwrap().1,encoded);
+        assert_eq!(assets::parse_obj(&original)?.mesh.artwork_sha256.as_deref(),Some(hash.as_str()));
         assert!(assets::parse_obj(&original.replace(&hash,"invalid")).is_err());
         assert_eq!(assets::parse_obj(&original)?.mesh.indices,assets::parse_obj(visual)?.mesh.indices);
         Ok(())

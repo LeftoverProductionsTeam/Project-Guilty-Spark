@@ -348,6 +348,9 @@ pub struct MeshMaterialRange {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshData {
+    /// Only populated after verifying the embedded OBJ texture payload.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub artwork_sha256: Option<String>,
     /// Preview-only outputs for a stationary vehicle; unknown engine inputs stay null.
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub stationary_function_values:Option<[Option<f32>;4]>,

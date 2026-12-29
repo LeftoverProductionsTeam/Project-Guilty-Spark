@@ -20,7 +20,7 @@ pub struct ObjImport {
     pub warnings: Vec<String>,
 }
 
-pub fn linked_artwork(text:&str)->Result<Option<(&str,String)>> {
+pub fn linked_artwork(text:&str)->Result<Option<(&str,String,&str)>> {
     let Some(raw)=text.strip_prefix("# spark-dds-v1 ") else {return Ok(None)};
     let Some((digest,tail))=raw.split_once('\n') else {return invalid("Missing model artwork")};
     let Some((block,rest))=tail.split_once("# end-spark-dds") else {return invalid("Incomplete model artwork")};
@@ -39,7 +39,7 @@ pub fn linked_artwork(text:&str)->Result<Option<(&str,String)>> {
         || crate::hex_bytes(Sha256::digest(&bytes[128..]))!=digest.trim_end_matches('\r') {
         return invalid("The model texture changed. Copy the source model again.");
     }
-    Ok(Some((visible,encoded)))
+    Ok(Some((visible,encoded,digest.trim_end_matches('\r'))))
 }
 
 pub(crate) const COLLISION_MARKER: &str = "\n# spark-collision-v1\n";
@@ -124,7 +124,10 @@ fn computed_normals(mesh: &mut MeshData, declared: &[bool]) {
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
 pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if text.len() > 64 * 1024 * 1024 { return invalid("OBJ limit is 64 MiB"); }
-    let text=linked_artwork(text)?.map_or(text,|(body,_)|body);
+    let (text,artwork_sha256)=match linked_artwork(text)? {
+        Some((body,_,hash))=>(body,Some(hash.to_string())),
+        None=>(text,None),
+    };
     // A single bounded comment block is part of the same hashed source.
     // Parsing each stream separately keeps all Wavefront indices local.
     if let Some((render, block)) = split_collision(text) {
@@ -144,11 +147,15 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             || hull.materials.len()!=1 || hull.materials[0]!="collision" || visible.materials.len()!=1 {
             return invalid("The linked collision needs one material and complete rigid geometry. Copy the model again.");
         }
+        if visible.mesh.artwork_sha256.is_some() || hull.mesh.artwork_sha256.is_some() {
+            return invalid("Keep only one texture at the beginning of the model.");
+        }
+        visible.mesh.artwork_sha256=artwork_sha256;
         visible.collision=Some(Box::new(hull));
         return Ok(visible);
     }
     let mut mesh = MeshData {
-        label: "Imported OBJ mesh".into(), source: "obj".into(), ..Default::default()
+        label: "Imported OBJ mesh".into(), source: "obj".into(), artwork_sha256, ..Default::default()
     };
     let mut raw_positions: Vec<[f32;3]> = Vec::new();
     let mut raw_uvs: Vec<[f32;2]> = Vec::new();

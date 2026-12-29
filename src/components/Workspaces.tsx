@@ -1,5 +1,5 @@
 import {PREFERRED_RUNTIME} from '../runtimeWorkbench';
-import { modelImportHelp, modelImportScope } from '../modelImport';
+import { modelImportHelp, modelImportScope, workshopModelExport } from '../modelImport';
 import HeaderRuntime from './HeaderRuntime';
 import ProjectSnapshots from './ProjectSnapshots';
 import NativeTagOperations from './NativeTagOperations';
@@ -94,6 +94,7 @@ export function Assets({
   const [chosen, setChosen] = useState<string | null>(modelAssets[0]?.id ?? null);
   const [exchangeFeedback, setExchangeFeedback] = useState<React.ReactNode>(null);
   const [exportingObj,setExportingObj]=useState(false);
+  const [artworkSelection,setArtworkSelection]=useState<string|null>(null);
   const [movingAssetId,setMovingAssetId] = useState('');
   const [alignMode,setAlignMode] = useState<MeshSnapMode>('face');
   const [alignFace,setAlignFace] = useState<FaceDirection>('x+');
@@ -109,6 +110,8 @@ export function Assets({
   const displayedAssembly = assembly && assembly.targetId === asset?.id && assembly.movingId === movingAssetId
     ? assembly.result : null;
   const collisionKey=JSON.stringify([project.id,project.source?.sha256,asset?.id,asset?.sha256]);
+  useEffect(()=>setArtworkSelection(null),[collisionKey]);
+  const includeArtwork=!!mesh?.artworkSha256&&native&&artworkSelection===collisionKey;
   const [physics,setPhysics]=useState<{key:string;shape?:CollisionShape&{linked:boolean};error?:string}|null>(null);
   const currentPhysics=physics?.key===collisionKey&&!displayedAssembly?physics:null;
   const collision=currentPhysics?.shape;
@@ -248,14 +251,25 @@ export function Assets({
               setAssemblyError('');
               return revised;
             }}/>}
+            {native&&mesh?.artworkSha256&&<label>
+              <input type="checkbox" disabled={exportingObj} checked={includeArtwork}
+                onChange={event=>setArtworkSelection(event.target.checked?collisionKey:null)}/>
+              Include original texture in OBJ for Spark
+            </label>}
             <button type="button" className="small-button" disabled={!mesh || !asset || exportingObj} title="Save the mesh with its material names and any linked Spark collision." onClick={async () => {
               try {
                 if (!asset || !mesh) throw new Error('Select an imported source asset');
                 setExportingObj(true);
                 const hull=native?await call<MeshData|null>('asset_linked_collision',{id:project.id,...assetMeshScope(project,asset)}):null;
                 const result=exportMeshObj(mesh,asset.name);
-                downloadLocalText(`gs_asset_${asset.id.slice(0,8)}.obj`,result.text+(hull?linkedCollisionSource(hull):""));
-                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}Assign shaders after import.`);
+                const name='gs_asset_'+asset.id.slice(0,8);
+                const obj=result.text+(hull?linkedCollisionSource(hull):"");
+                const output=await workshopModelExport({name,obj},mesh.artworkSha256,
+                  includeArtwork?()=>call<string>('asset_linked_artwork',
+                    {id:project.id,...assetMeshScope(project,asset)}):undefined);
+                downloadLocalText(output.name+'.obj',output.obj);
+                setArtworkSelection(null);
+                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}${includeArtwork?'Saved texture included. ':''}Assign shaders after import.`);
               } catch (error) { setExchangeFeedback(`OBJ export rejected: ${String(error)}`); }
               finally {setExportingObj(false);}
             }}>{exportingObj?'Checking model…':'Export selected mesh OBJ'}</button>

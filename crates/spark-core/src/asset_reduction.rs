@@ -123,12 +123,15 @@ pub fn reduce_obj(
     let original_text=model_build::read_source_text(original)?;
     let source=assets::parse_obj(&original_text)?;
     let (mut text, mut imported)=reduced_obj(&source, &indices, &part_counts)?;
-    if let Some((body,_))=assets::linked_artwork(&original_text)? {
-        text.insert_str(0,&original_text[..original_text.len()-body.len()]);
+    if source.mesh.artwork_sha256.is_some() {
+        let (prefix,_)=original_text.split_once("# end-spark-dds").ok_or_else(||crate::SparkError::Invalid("Missing model artwork boundary".into()))?;
+        text.insert_str(0,&format!("{prefix}# end-spark-dds\n"));
     }
     if let Some((_, block))=assets::split_collision(&original_text) {
         text.push_str(assets::COLLISION_MARKER);
         text.push_str(block);
+    }
+    if source.collision.is_some() || source.mesh.artwork_sha256.is_some() {
         imported=assets::parse_obj(&text)?;
     }
     let name = format!(

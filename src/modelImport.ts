@@ -44,6 +44,15 @@ export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:
     throw Error('Model and artwork exceed 64 MiB together. Copy them separately.');
   return {name:model.name+'_dds',obj};
 }
+// Keep ordinary geometry exports free of artwork. A requested texture must
+// belong to the selected model revision before any download starts.
+export async function workshopModelExport(model:CopiedModel,payloadHash:string|undefined,
+  readArtwork?:()=>Promise<string>){
+  if(!readArtwork)return model;
+  if(!payloadHash)throw Error('This model has no verified texture. Select the saved model again.');
+  const encoded=await readArtwork();
+  return withModelArtwork(model,encoded,payloadHash);
+}
 let selection:CopiedModel|null=null;
 const listeners=new Set<()=>void>();
 export const currentModelCopy=()=>selection;

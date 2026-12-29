@@ -4692,7 +4692,7 @@ export default function World({
                     library.onReduceModel!(project.id,chosen.id,sceneryAsset.id,target,error,signal) : undefined}
                   textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}
                   localPreview={inspectorBitmapPreview}
-                  readArtwork={native&&/_dds\.obj$/i.test(sceneryAsset.name)
+                  readArtwork={native&&assetMeshes[sceneryAsset.id]?.artworkSha256
                     ?()=>call<string>('asset_linked_artwork',{id:project.id,assetId:sceneryAsset.id,
                       assetSha256:sceneryAsset.sha256,sourceSha256:project.source?.sha256??null}):undefined}
                   nativeReview={native&&immersiveWritable&&inspection.header.version===609&&inspection.sha256===project.source?.sha256

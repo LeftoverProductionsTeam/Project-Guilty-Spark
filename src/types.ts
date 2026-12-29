@@ -152,6 +152,7 @@ export interface SceneObject {
   } | null;
 }
 export interface MeshData {
+  artworkSha256?:string;
   /** Source-proven outputs for an explicitly stationary vehicle. Null means unknown. */
   stationaryFunctionValues?:[number|null,number|null,number|null,number|null]|null;
   objectLighting?:{tagClass:string;offset:Vec3;radius:number;brighten:boolean;castsShadow?:boolean|null}|null;

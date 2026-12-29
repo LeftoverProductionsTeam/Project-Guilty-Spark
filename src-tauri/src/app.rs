@@ -2809,7 +2809,7 @@ async fn asset_linked_artwork(
             return Err("Model source changed. Reopen the original model before loading its texture.".into());
         }
         assets::linked_artwork(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?
-            .map(|(_,encoded)|encoded).ok_or_else(||"This model has no saved artwork.".to_string())
+            .map(|(_,encoded,_)|encoded).ok_or_else(||"This model has no saved artwork.".to_string())
     }).await.map_err(error)?
 }
 
