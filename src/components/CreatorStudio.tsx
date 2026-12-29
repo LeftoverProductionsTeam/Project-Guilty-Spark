@@ -1263,17 +1263,26 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
           {incoming.matches.some(row=>row.kind==='Weapon')&&<small>Choose a weapon placed in this map. Starting weapons cannot count as pickups. Add missing weapons in the Level Editor.</small>}
           {incoming.matches.some(row=>row.kind==='Group'&&row.target)&&<small>Selected groups will wait for their objective instead of spawning at map start.</small>}
         </fieldset>}
+        {!!incoming.localCues.length&&<fieldset><legend>Recordings omitted from this update</legend>
+          {incoming.localCues.map(({id,title,path,available,keep},index)=><label key={id}>
+            <input type="checkbox" checked={keep} disabled={busy||!available}
+              onChange={event=>setIncoming({...incoming,localCues:incoming.localCues.map((row,i)=>
+                i===index?{...row,keep:event.target.checked}:row)})}/>
+            {available?'Keep':'Unavailable'} · {title} · {path}
+          </label>)}
+          <small>Unchecked recordings will stop playing at these objectives. The sound files stay in your map.</small>
+        </fieldset>}
         {!!incoming.sounds.length&&<fieldset><legend>Dialogue and sound cues</legend>
           {incoming.sounds.map(({id,title,source,target,resolved},index)=><label key={id}>
             {title} · {source}
             <select value={target} onChange={event=>setIncoming({...incoming,sounds:incoming.sounds.map((row,i)=>
               i===index?{...row,target:event.target.value}:row)})}>
-              <option value="">{resolved?'Keep included sound':'Missing · reconnect later'}</option>
+              <option value="">{resolved?'Use recording from ZIP settings':'Missing · reconnect later'}</option>
               {project.nativeAssetImports?.filter(row=>row.tagClass==='snd!').map(row=>
                 <option key={row.id} value={row.id}>{row.nativePath} · {row.sourceSha256.slice(0,8)}</option>)}
             </select>
           </label>)}
-          <small>Choose a sound already included in this map. Captions, timing and volume stay the same.</small>
+          <small>Choose a recording from this map. Captions, timing and volume come from the ZIP.</small>
         </fieldset>}
         {incoming.scriptIssue&&<p role="alert">Custom files excluded. {incoming.scriptIssue}</p>}
         {incoming.scripts&&<details>

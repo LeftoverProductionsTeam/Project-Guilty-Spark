@@ -329,9 +329,16 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
   }
   const claimed=new Set<string>();
   const soundTargets=new Map(review.sounds.map(row=>[row.id,row.target]));
+  const keepCues=new Set(review.localCues.filter(row=>row.keep).map(row=>row.id));
   const missions=review.studio.missions.map((beat,i)=>{
     const next={...beat};
     const binding=(key:string,role='trigger')=>names.get(i+':'+role+':'+key)??names.get(key);
+    if(review.revision&&!beat.soundCue&&keepCues.has(beat.id)){
+      const cue=project.studio?.missions[i]?.soundCue;
+      if(!cue||!missionSoundImport(project,cue))
+        throw Error('Reconnect the local recording for '+beat.title+' or remove it from the revision.');
+      next.soundCue={...cue};
+    }
     const sound=soundTargets.get(beat.id);
     if(beat.soundCue&&sound){
       const candidates=project.nativeAssetImports?.filter(row=>row.id===sound);
@@ -419,10 +426,20 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   const studio={...local,missions,...(cinematic?{shots:cinematic}:{})};
   const errors=validateCreatorStudio(studio);
   if(errors.length)throw Error(errors.join(' '));
-  const sounds=missions.flatMap(beat=>beat.soundCue?[{
-    id:beat.id,title:beat.title,source:beat.soundCue.soundPath,target:'',
-    resolved:!!missionSoundImport(project,beat.soundCue),
-  }]:[]);
+  const localCues=missions.flatMap((beat,i)=>{
+    const cue=revision?local.missions[i].soundCue:null;
+    if(!cue||beat.soundCue)return [];
+    const available=!!missionSoundImport(project,cue);
+    return [{id:beat.id,title:beat.title,path:cue.soundPath,available,keep:available}];
+  });
+  const sounds=missions.flatMap((beat,i)=>{
+    if(!beat.soundCue)return [];
+    const current=revision?local.missions[i].soundCue:null;
+    const recording=current&&missionSoundImport(project,current);
+    const target=recording&&(recording.id!==beat.soundCue.importId||current?.soundPath!==beat.soundCue.soundPath)?recording.id:'';
+    return [{id:beat.id,title:beat.title,source:beat.soundCue.soundPath,target,
+      resolved:!!missionSoundImport(project,beat.soundCue)}];
+  });
   let scripts:ReturnType<typeof reviewCampaignFiles>|undefined,scriptIssue='';
   if(manifest.customSources?.length){
     try{scripts=reviewCampaignFiles(project.quickForge!,files,revision)}
@@ -430,13 +447,7 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   }
   const sources=missionMatches(project.quickForge!,missions);
   const matches=revision?matchRevisionTargets(sources,local.missions,missions):sources;
-  if(revision){
-    for(const row of sounds){
-      const cue=local.missions.find(beat=>beat.id===row.id)?.soundCue;
-      if(cue&&!row.resolved&&missionSoundImport(project,cue))row.target=cue.importId;
-    }
-  }
-  return {original:project,studio,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
+  return {original:project,studio,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
 }
 
 export async function prepareEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){

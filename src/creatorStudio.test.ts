@@ -405,6 +405,25 @@ it('rebinds ZIP dialogue by explicit recipient selection while keeping cue timin
  const {module}=await reviewNativeCampaignMission(prepared);
  expect(module.content).toContain('sound_impulse_start "sound\\landing" none 0.65');
  expect(review.studio.missions[0].soundCue).toEqual(cue);
+ const {prepareEditableCampaign}=await import('./hceekSourcePack');
+ const both={...prepared,nativeAssetImports:[...receiver.nativeAssetImports!,{...local,id:'original'}]};
+ const update=await reviewEditableCampaign(both,zip.bytes,true);
+ expect(update.sounds[0]).toMatchObject({resolved:true,target:'alternate'});
+ update.confirmRevision=true;
+ expect(applyEditableCampaign(both,update).studio.missions[0].soundCue?.importId).toBe('alternate');
+ update.sounds[0].target='';
+ expect(applyEditableCampaign(both,update).studio.missions[0].soundCue?.importId).toBe('original');
+ delete sender.studio!.missions[0].soundCue;
+ const silent=assembleHceekSourcePack(sender,'none',false,undefined,[],await editableCampaignSource(sender,'none',false));
+ const omitted=await reviewEditableCampaign(both,silent.bytes,true);
+ expect(omitted.localCues[0]).toMatchObject({keep:true,path:'sound/landing'});
+ omitted.confirmRevision=true;
+ const kept=await prepareEditableCampaign(both,omitted);
+ expect((await reviewNativeCampaignMission(kept)).module.content).toContain('sound_impulse_start');
+ omitted.localCues[0].keep=false;
+ const removed=await prepareEditableCampaign(both,omitted);
+ expect((await reviewNativeCampaignMission(removed)).module.content).not.toContain('sound_impulse_start');
+ expect(removed.nativeAssetImports).toEqual(both.nativeAssetImports);
 });
 it('rebinds pickup objectives to placed weapons without granting a starting weapon',async()=>{
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign}=await import('./hceekSourcePack');
