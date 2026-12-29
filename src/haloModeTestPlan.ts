@@ -80,16 +80,35 @@ export function makeFiveModeTestPlan(doc:Pick<QuickForgeDocument,'name'|'templat
 }
 
 import type {PlaytestRecord} from './creatorStudio';
+/** A repeat keeps its case number but never inherits evidence, time or a verdict. */
+export function newManualTest(existing:readonly PlaytestRecord[],target:string,id:string,repeat?:PlaytestRecord):PlaytestRecord {
+  const taken=new Set(existing.map(record=>record.caseId.trim().toUpperCase()));
+  let index=1;
+  while(taken.has('QA-'+String(index).padStart(3,'0')))index++;
+  return {id,caseId:repeat?.caseId??'QA-'+String(index).padStart(3,'0'),target:target||repeat?.target||'',
+    verdict:'notRun',performedAt:'',evidence:'',notes:'',manuallyReported:true};
+}
+
+export function editManualTest(current:PlaytestRecord,patch:Partial<Omit<PlaytestRecord,'id'|'manuallyReported'>>):PlaytestRecord {
+  const next={...current,...patch};
+  // Descriptive text remains editable. A changed test, target or proof needs a fresh decision.
+  if(next.caseId!==current.caseId||next.target!==current.target||
+    (current.verdict==='pass'&&next.evidence!==current.evidence))next.verdict='notRun';
+  if(next.verdict!==current.verdict||next.verdict==='notRun')next.performedAt='';
+  return next;
+}
+
 /** Add only missing manual-case records. Never override evidence or outcomes.
  * A generated record is an untested *assignment*, not a pass/fail verdict.
  */
 export function seedFiveModePlaytests(existing:readonly PlaytestRecord[], plan:HaloModeTestPlan,
   targetLabel:string, nextId:()=>string):PlaytestRecord[] {
   if(!Array.isArray(existing)||existing.length>500 || plan.schema!=='guiltyspark-halo1-five-mode-test-plan/v1' ||
-     typeof targetLabel!=='string'||targetLabel.length<1||targetLabel.length>120)
+     typeof targetLabel!=='string'||!targetLabel.trim()||targetLabel.length>120)
     throw new Error('Invalid Playtest Lab seed request');
   const ids=new Set(existing.map(record=>record.id));
-  const known=new Set(existing.map(record=>record.caseId));
+  const target=targetLabel.trim().toLowerCase();
+  const known=new Set(existing.filter(record=>record.target.trim().toLowerCase()===target).map(record=>record.caseId));
   const additions:PlaytestRecord[]=[];
   for(const group of plan.modes){
     for(const test of group.tests){

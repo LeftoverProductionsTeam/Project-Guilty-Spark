@@ -1185,6 +1185,10 @@ The editor imported each matching HREC operator camera using Machinima. Both rec
 
 The color change passed. Brightness did not match. The static scenery preview used sky lighting even where the runtime sampled local light. Luma correlation was 0.175 and 0.361. Do not infer lighting equivalence or a universal brightness adjustment. Wall time 335.19 s, job peak 5,388 MiB commit, minimum available RAM 10,560 MiB, minimum commit headroom 14,278 MiB, desktop VRAM delta 574 MiB. QA peaked at 2,616,273,447 logical bytes and was disposed.
 
+#### Manual results by build
+
+Living-17 uses the same installed ce-server restart as Living-15. The pending test records a blocked review, starts an untested repeat and compares both records with the exported report. No play result is implied. The lightweight five-mode checks passed with separate sets of twenty CE and MCC cases, retained existing records and distinct IDs, cleared results on changes and preserved the manual reporting flag through JSON export. Both changed frontend files passed individual source transformation. Full type checking and installed evidence for these changes remain pending after streaming. Human gameplay remains separate.
+
 #### Stock CE rotation export
 
 Living-15 covers the review file for a stock Custom Edition dedicated server. Open **Creator Studio → Halo server**. Source checks read the original Blood Gulch (81764a45) and Sidewinder (ac8580a9) headers and hashes directly. Both were CE609 multiplayer maps. The eight-player, unlisted Slayer then Team Slayer plan produced init.txt 908647bf, manifest 181640cf and ZIP 6e283d23. The independent ZIP reader found only the instructions, identical config and identical manifest. Reversing the order and setting four players produced 3b8bbe89 while the original stayed unchanged. These are source exporter receipts with real inputs. No installed WebView, live server or player join was involved.

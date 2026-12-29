@@ -2832,6 +2832,26 @@ async function verifyServerPlan(page,map,restart){
   await expect(variant).toHaveValue('slayer');
   await page.keyboard.press('Control+y');
   await expect(variant).toHaveValue('Team Slayer');
+  const lab=async()=>{
+    await page.getByRole('tab',{name:'Playtest lab',exact:true}).click();
+    return page.locator('.creator-studio:visible');
+  };
+  const studio=await lab();
+  await studio.getByRole('button',{name:'Add test',exact:true}).click();
+  const original=studio.locator('.studio-record').first();
+  await expect(original.getByLabel('Test ID',{exact:true})).toHaveValue('QA-001');
+  await original.getByLabel('Runtime / build',{exact:true}).fill('Stock CE private rotation');
+  const outcome=original.getByLabel('Manual outcome');
+  await expect(outcome.locator('option[value="pass"]')).toBeDisabled();
+  await original.getByLabel(/Reproduction, symptoms/).fill('Review files only. No game session started.');
+  await outcome.selectOption('blocked');
+  await original.getByRole('button',{name:'Stamp manual test date'}).click();
+  const stamp=await original.locator('time').getAttribute('datetime');
+  expect(stamp).toBeTruthy();
+  await original.getByRole('button',{name:'Test again',exact:true}).click();
+  const repeat=studio.locator('.studio-record').nth(1);
+  await repeat.getByLabel('Runtime / build',{exact:true}).fill('CE follow-up');
+  await repeat.getByLabel('Runtime / build',{exact:true}).press('Tab');
   await page.keyboard.press('Control+s');
   await expect(page.locator('.runtime-dock-save')).toHaveText('Saved');
   page=await restart();
@@ -2861,7 +2881,20 @@ async function verifyServerPlan(page,map,restart){
   expect(Buffer.from(files['server/REVIEW_init.txt']).toString('utf8')).toBe(text);
   expect(Buffer.from(files['SESSION_MANIFEST.json']).toString('utf8')).toBe(manifest);
   expect(sha(await fs.readFile(second))).toBe(secondSha);
-  return {sourceSha,secondSha,restarted:true,undoRedo:true,config:sha(text),plan:sha(manifest),bundle:sha(zip),matches:2};
+  const reopened=await lab();
+  await expect(reopened.locator('.studio-record')).toHaveCount(2);
+  const report=JSON.parse(await readExportPayload(page,reopened.getByRole('button',{name:'Export evidence JSON',exact:true}),
+    'guilty-spark-creator-evidence.json'));
+  expect(report.project.sourceSha256).toBe(sourceSha);
+  expect(report.liveGameVerifiedAutomatically).toBe(false);
+  expect(report.server.rotation).toEqual(plan.server.rotation);
+  expect(report.playtests).toMatchObject([
+    {caseId:'QA-001',target:'Stock CE private rotation',verdict:'blocked',manuallyReported:true,performedAt:stamp,
+      notes:'Review files only. No game session started.'},
+    {caseId:'QA-001',target:'CE follow-up',verdict:'notRun',performedAt:'',notes:'',evidence:''}
+  ]);
+  expect(report.playtests[0].id).not.toBe(report.playtests[1].id);
+  return {sourceSha,secondSha,restarted:true,undoRedo:true,manualOutcomes:report.playtests.map(row=>row.verdict),config:sha(text),plan:sha(manifest),bundle:sha(zip),matches:2};
 }
 
 async function exportGroupedPad(page,{library,asset,mesh,output}){

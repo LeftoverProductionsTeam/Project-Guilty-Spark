@@ -29,7 +29,7 @@ import { assembleHceekSourcePack } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
-import {makeFiveModeTestPlan, seedFiveModePlaytests} from '../haloModeTestPlan';
+import {makeFiveModeTestPlan, seedFiveModePlaytests, newManualTest, editManualTest} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
 import { runtimeProfileLabel, verifyForerunnerBriefings, OPEN_CAMPAIGN_SOURCE, type CampaignSourceRequest } from '../runtimeWorkbench';
 import PowerupStudio from './PowerupStudio';
@@ -209,7 +209,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function report() {
     try {
       safeDownload('guilty-spark-creator-evidence.json', exportStudioEvidence(studio, project), 'application/json');
-      notify('Creator evidence exported. It records your manual verdicts, not verified gameplay.', 'success');
+      notify('Download requested. The report includes your recorded results and notes.', 'success');
     } catch (e) { setError(String(e)); }
   }
   function exportScript(kind: 'mission' | 'cinematic' | 'firefight', manifest = false) {
@@ -383,12 +383,19 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function updateShot(id: string, patch: Partial<CameraShot>) {
     change({ ...studio, shots: studio.shots.map(s => s.id === id ? { ...s, ...patch } : s) }, 'Update cinematic shot');
   }
+  const testRuntime=project.buildTargets?.find(item=>item.id===project.activeBuildTarget)?.runtimeId??project.quickForge?.runtimeId;
+  const testTarget=testRuntime?forgeTargets[testRuntime]??testRuntime:'';
+  function addManualTest(repeat?:PlaytestRecord){
+    const playtests=[...studio.playtests];
+    const record=newManualTest(playtests,testTarget,freshId(),repeat);
+    playtests.splice(repeat?playtests.indexOf(repeat)+1:playtests.length,0,record);
+    change({...studio,playtests},repeat?'Retest on another build':'Add playtest record');
+  }
   function seedStockModeTests() {
     try {
       if(!project.quickForge)throw new Error('Open or create a QuickForge source map first');
       const plan=makeFiveModeTestPlan(project.quickForge);
-      const target=forgeTargets[project.quickForge.runtimeId]??project.quickForge.runtimeId;
-      const next=seedFiveModePlaytests(studio.playtests,plan,target,freshId);
+      const next=seedFiveModePlaytests(studio.playtests,plan,testTarget,freshId);
       if(next.length===studio.playtests.length){notify('All twenty stock Halo 1 test cases already exist. Your recorded evidence was preserved.');return;}
       const added=next.length-studio.playtests.length;
       change({...studio,playtests:next},`Prepare ${added} manual Halo 1 mode test cases`);
@@ -396,7 +403,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     }catch(e){setError(String(e));}
   }
   function updatePlaytest(id: string, patch: Partial<PlaytestRecord>) {
-    change({ ...studio, playtests: studio.playtests.map(p => p.id === id ? { ...p, ...patch } : p) }, 'Update manual playtest record');
+    change({ ...studio, playtests: studio.playtests.map(p => p.id === id ? editManualTest(p,patch) : p) }, 'Update manual playtest record');
   }
   return <div className="analysis-page creator-studio">
     <PageTitle
@@ -812,26 +819,29 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <button type="button" disabled={!project.quickForge || studio.playtests.length >= 500}
             title="Add 20 stock Halo 1 source/Tool/game/network test cases without changing any existing manual results or pretending they passed."
             onClick={seedStockModeTests}><ClipboardCheck size={15}/> Add starter checklist</button>
-          <button type="button" className="primary" disabled={studio.playtests.length >= 500} onClick={() => change({ ...studio,
-            playtests: [...studio.playtests, { id:freshId(), caseId:'QA-001', target:'Halo Custom Edition', verdict:'notRun',
-              performedAt:'', evidence:'', notes:'', manuallyReported:true }] }, 'Add playtest record')}><Plus size={15}/> Add test</button>
+          <button type="button" className="primary" disabled={studio.playtests.length >= 500} onClick={() => addManualTest()}><Plus size={15}/> Add test</button>
         </div></div>
       {native&&soloProject&&(hasCeBuild||project.source?.cacheVersion===609||project.quickForge?.runtimeId==='haloCustomEdition'
         ? <RuntimeLiveRebuild key={project.id} project={project} runtimeId="openCe" compact onSave={onSave}/>
         : <p>Build a Custom Edition solo map to start a private Forerunner test here.</p>)}
       {studio.playtests.map((test, i) => <div className="studio-record" key={test.id}>
-        <div className="studio-record-heading"><strong>{test.caseId} · {test.target || 'Unassigned target'}</strong><Pill tone={test.verdict === 'pass' ? 'green' : 'muted'}>{test.verdict}</Pill>
+        <div className="studio-record-heading"><strong>{test.caseId} · {test.target || 'Unassigned target'}</strong><Pill tone={test.verdict === 'pass' ? 'green' : 'muted'}>{{notRun:'Not run',pass:'Passed',fail:'Failed',blocked:'Blocked'}[test.verdict]}</Pill>
           <button type="button" aria-label={`Remove test ${i + 1}`} onClick={() => change({ ...studio, playtests: studio.playtests.filter(p => p.id !== test.id) }, 'Remove manual playtest')}><Trash2 size={15}/></button></div>
         <div className="studio-fields"><label>Test ID<input maxLength={120} value={test.caseId} onChange={e => updatePlaytest(test.id, {caseId:e.target.value})}/></label>
-          <label>Runtime / build<input maxLength={120} value={test.target} onChange={e => updatePlaytest(test.id, {target:e.target.value})}/></label>
+          <label>Runtime / build<input placeholder="Which build did you test?" maxLength={120} value={test.target} onChange={e => updatePlaytest(test.id, {target:e.target.value})}/></label>
           <label>Manual outcome<select value={test.verdict} onChange={e => updatePlaytest(test.id, {verdict:e.target.value as PlaytestRecord['verdict']})}>
-            <option value="notRun">Not run</option><option value="blocked">Blocked</option><option value="fail">Failed</option><option value="pass">Passed (requires evidence first)</option></select></label></div>
+            <option value="notRun">Not run</option><option value="blocked">Blocked</option><option value="fail">Failed</option><option value="pass" disabled={!test.manuallyReported||!test.evidence.trim()||!test.target.trim()}>Passed (add build and evidence first)</option></select></label></div>
         <label className="studio-wide">Evidence / screenshot or log reference (required for PASS)
           <textarea rows={2} maxLength={2048} value={test.evidence} onChange={e => updatePlaytest(test.id, {evidence:e.target.value})}/></label>
         <label className="studio-wide">Reproduction, symptoms, rollback and notes
           <textarea rows={2} maxLength={4096} value={test.notes} onChange={e => updatePlaytest(test.id, {notes:e.target.value})}/></label>
-        <button type="button" disabled={test.verdict === 'notRun'} onClick={() => updatePlaytest(test.id, {performedAt: new Date().toISOString()})}>Stamp manual test date</button>
-        <small className="studio-hint">This is your claimed test result, not automated verification.</small>
+        {test.verdict!=='notRun'&&<div className="analysis-actions">
+          <button type="button" onClick={() => updatePlaytest(test.id, {performedAt: new Date().toISOString()})}>Stamp manual test date</button>
+          {test.performedAt&&<time dateTime={test.performedAt}>{test.performedAt}</time>}
+          <button type="button" disabled={studio.playtests.length>=500} onClick={()=>addManualTest(test)}
+            title="Keep this result and start a clean record for the same test.">Test again</button>
+        </div>}
+        <small className="studio-hint">Changing the test ID or build resets the result. Editing evidence clears a pass.</small>
       </div>)}
     </section>}
     <p className="studio-foot"><ShieldCheck size={15}/> Creator Studio edits only this Guilty Spark project and exports user-reviewed drafts. No stock map, server or runtime modifications.</p>

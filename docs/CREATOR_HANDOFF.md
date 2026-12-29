@@ -411,6 +411,14 @@ For an imported multiplayer CE map choose **Set up CE build → Build for → Cu
 
 Windows Spark 993b847c and Forerunner edd7a52e verified both choices on a new CE campaign at 1280×720. Imported multiplayer maps and other resolutions have separate acceptance.
 
+## Keep results for different builds
+
+Open **Creator Studio → Playtest lab**. Choose **Add test** or use **Add starter checklist** on an editable QuickForge map. The checklist uses the selected build target. Confirm **Runtime / build** and include the specific version you played.
+
+Enter the evidence reference before selecting **Passed**. **Stamp manual test date** records the current time. Use **Test again** to preserve an earlier outcome and start another record for the same case. Changing the test ID or build resets the outcome. Changing the evidence on a pass also clears that pass.
+
+Save the project to keep the records. **Export evidence JSON** includes your reported results and notes. Review them for private information before sharing.
+
 ## Prepare a stock Halo CE server rotation
 
 1. Open a project and choose **Creator Studio → Halo server → Multiplayer**. Select **Halo Custom Edition (stock dedicated server)**. Use **Choose installed runtime** if needed, then **Scan installed CE maps**.
