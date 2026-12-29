@@ -160,3 +160,29 @@ assert.equal(inspectScenarioBindings(controlScripts,null,undefined,[],undefined,
   assert.match(check({...singleMap,playerStartingProfiles:[{...unarmedSlot,secondaryLoaded:1}]},single).detail,/secondary ammunition/);
   assert.match(check(singleMap,{...single,secondaryReserved:1}).detail,/secondary ammunition/);
 }
+
+// A lookup must not accept a single exact hit when another name differs only in case.
+{
+ const one=(dependency,...args)=>inspectScenarioBindings([{dependencies:[dependency]}],...args)[0];
+ const encounter='ai_encounter:rescue',squad=encounter+'/alpha';
+ const groups=[{name:'rescue',squads:['alpha']},{name:'Rescue',squads:['other']}];
+ assert.equal(one(squad,{encounters:groups}).status,'absentInImportedCache');
+ assert.equal(one(squad,{encounters:[{name:'rescue',squads:['alpha','ALPHA']}]}).status,'absentInImportedCache');
+ const actors=[{encounterName:'rescue',name:'alpha',encounter:1}];
+ const read=rows=>one(squad,null,null,[],[],[],rows);
+ assert.equal(read(actors).status,'presentInNativeSource');
+ assert.equal(read([...actors,{...actors[0],name:'ALPHA'}]).status,'absentInNativeSource');
+ assert.equal(read([...actors,{encounterName:'RESCUE',name:'other',encounter:2}]).status,'absentInNativeSource');
+ const areas=[{name:'dock'},{name:'Dock'}];
+ assert.match(one('trigger_volume:dock',null,null,[],areas).detail,/ambiguous/);
+ assert.equal(one('device_control:dock',null,null,[],[],areas.map(row=>({...row,class:'ctrl'}))).status,'absentInNativeSource');
+ const source={gameMode:'campaign',campaignEncounters:groups,logic:{triggers:areas.map(row=>({nativeName:row.name}))}};
+ assert.equal(one('trigger_volume:dock',null,source).status,'absentInAuthoringSource');
+ assert.equal(one(encounter,null,source).status,'absentInAuthoringSource');
+ const mission=[{trigger:'escort',encounterName:'rescue'}];
+ const check=startActive=>one(encounter,null,{...source,campaignEncounters:[{name:'rescue',startActive}]},[],[],[],[],[],[],null,mission);
+ assert.equal(check(false).status,'presentInAuthoringSource');
+ assert.match(check(true).detail,/automatic creation/);
+ assert.equal(check(true).status,'absentInAuthoringSource');
+ console.log('PASS: inconsistent case, ambiguous groups and competing mission starts are flagged');
+}

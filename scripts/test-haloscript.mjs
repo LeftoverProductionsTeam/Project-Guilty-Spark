@@ -80,6 +80,24 @@ const shots=[{id:'intro_a',name:'Approach',durationMs:1000,cameraPosition:[1,2,3
  {id:'intro_b',name:'Ridge',durationMs:1500,cameraPosition:[25,0,3],lookAt:[29,0,1],fov:70,subtitle:'',easing:'cut'}];
 const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(),shots,missions:[{id:'move',title:'Move out',objective:'Advance',trigger:'timer',timerSeconds:1,encounterName:''}]},
  quickForge:{gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:{},logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[]}}},'startup',true);
+{
+ const source={studio:{...emptyCreatorStudio(),missions:[{id:'start',title:'Enter',objective:'Go to the dock',trigger:'triggerVolume',triggerRef:'dock',encounterName:''},
+   {id:'clear',title:'Defend',objective:'Clear the dock',trigger:'encounterCleared',encounterName:'guards'}]},
+   quickForge:{gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:{},campaignEncounters:[{name:'guards',startActive:false}],
+     logic:{schemaVersion:1,triggers:[{nativeName:'dock'}],devices:[],rules:[],handwrittenSources:[]}}};
+ const prepare=()=>attachNativeCampaignMission(source,'startup',false);
+ await prepare();
+ source.quickForge.logic.triggers.push({nativeName:'DOCK'});
+ await assert.rejects(prepare,/ambiguous/i);
+ source.quickForge.logic.triggers.pop();
+ source.quickForge.campaignEncounters.push({name:'Guards'});
+ await assert.rejects(prepare,/Multiple groups/);
+ source.quickForge.campaignEncounters.pop();
+ source.quickForge.campaignEncounters[0].startActive=true;
+ await assert.rejects(prepare,/initial actor creation/);
+ assert.deepEqual(source.quickForge.logic.handwrittenSources,[]);
+ console.log('PASS: campaign preparation refuses conflicting areas and encounters without modifying source');
+}
 const introSource=prepared.quickForge.logic.handwrittenSources[0].content;
 assert.equal(createHash('sha256').update(introSource).digest('hex'),'cfb4e7abfba97c77d48d8fb6c7821421ba9311fdc61bf9e9727050a473c32be9','Legacy reviewed intro must remain byte-identical');
 const sceneProject=structuredClone(prepared);sceneProject.studio.missions[0].cinematicCue={firstShotId:'intro_a',lastShotId:'intro_b',phase:'complete'};sceneProject.studio.missions[0].completeMission=true;

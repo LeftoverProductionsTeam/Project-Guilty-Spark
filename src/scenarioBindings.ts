@@ -182,6 +182,15 @@ export function waypointIssue(rows:readonly {name:string}[]|null|undefined, name
     ? null : 'Objective waypoint '+kind+' is missing or ambiguous. Choose one uniquely named '+kind+' in AI & scenario.';
 }
 
+// Keep exact source spelling, but never resolve an exact hit through a case collision.
+function referenceMatches(candidate:string|null|undefined,name:string){
+  return !!name&&candidate?.toLowerCase()===name.toLowerCase();
+}
+function uniqueReference(names:readonly (string|null|undefined)[],name:string){
+  const matches=names.filter(candidate=>referenceMatches(candidate,name));
+  return matches.length===1&&matches[0]===name;
+}
+
 export function inspectScenarioBindings(scripts: ScriptExport[], inspection: MapInspection | null, source?:QuickForgeDocument|null,plannedCameras:readonly string[]=[],nativeVolumes?:readonly {name:string}[],nativeDevices?:readonly {name:string;class:string}[],nativeSquads?:readonly {encounter:number;encounterName:string;name:string}[],nativeWeapons?:readonly import('./nativeOperations').NativeMissionWeapon[],nativeCameras?:readonly NativeCameraPoint[],
   scenario?:SourceReview|null, missions:readonly MissionBeat[]=[]): BindingResult[] {
   // A generated loadout already checks both weapon references. Keep separate
@@ -241,16 +250,18 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       return {dependency,status:matches.length===1?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:matches.length===1?'Unique named source weapon with automatic placement disabled. Native compilation/readback and actual creation/pickup remain separate checks.':'Read current recovered mission source and choose one unique named weapon with automatic placement disabled and no starting-profile grant. Blank-map source currently uses automatic weapon placement.'};
     }
     if(nativeDevices&&dependency.startsWith('device_control:')&&!(source?.gameMode==='campaign'&&!source.native)){
-      const name=dependency.slice('device_control:'.length),matches=nativeDevices.filter(row=>row.class==='ctrl'&&row.name===name).length;
-      return {dependency,status:matches===1?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:matches===1?'Unique control in the inspected native source. Pose editing preserves flags/groups/scripts; real activation and mission progress require native/game validation.':'Native control is missing or ambiguous; read source again or reconcile references in the matching native editor.'};
+      const name=dependency.slice('device_control:'.length),matches=nativeDevices.filter(row=>referenceMatches(row.name,name));
+      const valid=matches.length===1&&matches[0].class==='ctrl'&&matches[0].name===name;
+      return {dependency,status:valid?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:valid?'Unique control in the inspected native source. Pose editing preserves flags/groups/scripts; real activation and mission progress require native/game validation.':'Native control is missing or ambiguous; read source again or reconcile references in the matching native editor.'};
     }
     if(nativeVolumes&&dependency.startsWith('trigger_volume:')&&!(source?.gameMode==='campaign'&&!source.native)){
-      const name=dependency.slice('trigger_volume:'.length),matches=nativeVolumes.filter(area=>area.name===name).length;
-      return {dependency,status:matches===1?'presentInNativeSource' as const:'absentInNativeSource' as const,
-        detail:matches===1?'Name found uniquely in the inspected native scenario source. Source review, compilation/readback and gameplay remain separate checks.':matches===0?'Name is missing from the inspected native source. Read native areas again after changing the source.':'This name is ambiguous in native source. Reconcile the original references in the matching native editor; Spark does not choose an arbitrary index.'};
+      const name=dependency.slice('trigger_volume:'.length),matches=nativeVolumes.filter(area=>referenceMatches(area.name,name));
+      const valid=matches.length===1&&matches[0].name===name;
+      return {dependency,status:valid?'presentInNativeSource' as const:'absentInNativeSource' as const,
+        detail:valid?'Name found uniquely in the inspected native scenario source. Source review, compilation/readback and gameplay remain separate checks.':matches.length<2?'Choose the exact area name from the current scenario.':'This name is ambiguous in native source. Reconcile the original references in the matching native editor; Spark does not choose an arbitrary index.'};
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('cutscene_camera_point:')) {
-      const name=dependency.slice('cutscene_camera_point:'.length),present=plannedCameras.filter(camera=>camera===name).length===1;
+      const name=dependency.slice('cutscene_camera_point:'.length),present=uniqueReference(plannedCameras,name);
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?'Planned native camera point from the saved shots. Preparation, native compilation/readback and gameplay remain separate gates.':'No unique planned native camera point matches this scene. Review its saved shots and point names before preparing.'};
     }
@@ -262,8 +273,11 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('ai_encounter:')) {
       const [name,squad,...extra]=dependency.slice('ai_encounter:'.length).split(':')[0].split('/');
-      const found=(source.campaignEncounters??[]).filter(entry=>entry.name===name);
-      const present=extra.length===0&&found.length===1&&(!squad||squad==='source_squad');
+      const found=(source.campaignEncounters??[]).filter(entry=>referenceMatches(entry.name,name));
+      const present=extra.length===0&&found.length===1&&found[0].name===name&&(squad===undefined||squad==='source_squad');
+      if(found.length>1)return {dependency,status:'absentInAuthoringSource',detail:'Multiple groups use this name. Rename one group. Changing only capital letters won’t resolve the conflict.'};
+      if(present&&found[0].startActive&&missions.some(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name))
+        return {dependency,status:'absentInAuthoringSource',detail:'Turn off automatic creation for '+name+'. The mission already starts this group.'};
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?(found[0].startActive?'Authored group starts active; a mission ai_place call needs explicit ownership review. Native/game validation remains required.':
           'Name matches campaign encounter source. Native actor dependencies, compilation and gameplay remain separate checks.'):
@@ -271,7 +285,9 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('trigger_volume:')) {
       const name=dependency.slice('trigger_volume:'.length);
-      const found=source.logic?.triggers.filter(trigger=>trigger.nativeName===name)??[];
+      const found=source.logic?.triggers.filter(trigger=>referenceMatches(trigger.nativeName,name))??[];
+      if(found.length>1)return {dependency,status:'absentInAuthoringSource',detail:'This area name is ambiguous. Rename one of the trigger volumes in Level Editor.'};
+      if(found.length===1&&found[0].nativeName!==name)return {dependency,status:'absentInAuthoringSource',detail:'Use the exact trigger name '+found[0].nativeName+'.'};
       return {dependency,status:found.length===1?'presentInAuthoringSource' as const:'notInspectable' as const,
         detail:found.length===1?'Name matches an explicitly named authoring volume. Native bounds, compilation and gameplay remain unverified.':
           'Choose an explicitly named volume from Level Editor → Logic / Events. Implicit generated names require native source review.'};
@@ -282,14 +298,14 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       return {dependency,status:present&&!starting?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,detail:!present?'Place the included technology weapon in the map before preparing.':starting?'Choose technology that is absent from all authored starting equipment.':'Placed native weapon source; ownership, pickup reachability and gameplay require native testing.'};
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('forerunner_extraction:')) {
-      const devices=source.logic?.devices??[],control=(name:string,powered:boolean)=>{const rows=devices.filter(d=>d.nativeName===name);return rows.length===1&&rows[0].powered===powered&&rows[0].initialPosition<.5&&source.placements.some(p=>p.id===rows[0].placementId&&p.tagClass==='ctrl');};
-      const present=['haloCustomEdition','chupathingyCe'].includes(source.runtimeId)&&control('extraction_activate',false)&&control('extraction_deploy',true)&&['extraction_zone','extraction_return'].every(name=>source.logic?.triggers.filter(t=>t.nativeName===name).length===1);
+      const devices=source.logic?.devices??[],control=(name:string,powered:boolean)=>{const rows=devices.filter(d=>referenceMatches(d.nativeName,name));return rows.length===1&&rows[0].nativeName===name&&rows[0].powered===powered&&rows[0].initialPosition<.5&&source.placements.some(p=>p.id===rows[0].placementId&&p.tagClass==='ctrl');};
+      const present=['haloCustomEdition','chupathingyCe'].includes(source.runtimeId)&&control('extraction_activate',false)&&control('extraction_deploy',true)&&['extraction_zone','extraction_return'].every(name=>uniqueReference((source.logic?.triggers??[]).map(t=>t.nativeName),name));
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,detail:present?'Forerunner native controls/volumes bound; hub clearance, all starts, gameplay and durable settlement require independent runtime validation.':'Forerunner requires powered extraction_deploy, initially unpowered extraction_activate and unique extraction_zone/extraction_return volumes in standard CE campaign source.'};
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('device_control:')) {
-      const name=dependency.slice('device_control:'.length),bindings=source.logic?.devices.filter(device=>device.nativeName===name)??[];
+      const name=dependency.slice('device_control:'.length),bindings=source.logic?.devices.filter(device=>referenceMatches(device.nativeName,name))??[];
       const placements=bindings.flatMap(device=>source.placements.filter(placement=>placement.id===device.placementId));
-      const present=bindings.length===1&&placements.length===1&&placements[0].tagClass==='ctrl'&&bindings[0].powered&&
+      const present=bindings.length===1&&bindings[0].nativeName===name&&placements.length===1&&placements[0].tagClass==='ctrl'&&bindings[0].powered&&
         Number.isFinite(bindings[0].initialPosition)&&bindings[0].initialPosition>=0&&bindings[0].initialPosition<0.5;
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?'One powered native control starts inactive. Native build verifies its source/name binding; actual use and mission execution still need testing.':
@@ -312,7 +328,7 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     if(nativeSquads&&dependency.startsWith('ai_encounter:')){
       const ref=dependency.slice('ai_encounter:'.length).split(':')[0],parts=ref.split('/');
       // Resolve the parent first. A unique squad cannot disambiguate two identically named encounters.
-      const parents=nativeSquads.filter(row=>row.encounterName===parts[0]);
+      const parents=nativeSquads.filter(row=>referenceMatches(row.encounterName,parts[0]));
       const owner=scenario?.missionSource?.encounters.filter(row=>row.name.toLowerCase()===parts[0].toLowerCase());
       const controlled=missions.some(beat=>(beat.trigger==='escort'||beat.trigger==='encounterCleared')&&beat.encounterName.split('/')[0]===parts[0]);
       if(controlled&&scenario){
@@ -323,17 +339,17 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
         if(scenario.protectedSquadEncounters?.includes(parts[0].toLowerCase()))
           return {dependency,label,status:'absentInNativeSource',detail:'Another controller starts this group. Use a separate encounter for the mission.'};
       }
-      const present=parts.length<=2&&parts.every(Boolean)&&new Set(parents.map(row=>row.encounter)).size===1&&
-        (parts.length===1||parents.filter(row=>row.name===parts[1]).length===1);
+      const present=parts.length<=2&&parts.every(Boolean)&&new Set(parents.map(row=>row.encounter)).size===1&&parents.every(row=>row.encounterName===parts[0])&&
+        (parts.length===1||uniqueReference(parents.map(row=>row.name),parts[1]));
       return {dependency,status:present?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:present?'Encounter/squad read from current native scenario source. Source activation, compilation and gameplay are separate gates.':'Native encounter/squad is missing or ambiguous. Use the existing native encounter editor, then read source again.'};
     }
     if(!inspection) return {dependency,status:'notInspectable' as const,detail:'No imported source map; requires an editable scenario tag.'};
     if(dependency.startsWith('ai_encounter:')) {
       const full=dependency.slice('ai_encounter:'.length).split(':')[0];
       const [encounter,squad,...extras]=full.split('/');
-      const matches=inspection.encounters.filter(entry=>entry.name===encounter);
-      const squads=matches.length===1&&squad?matches[0].squads.filter(name=>name===squad):[];
-      const present=!!encounter&&extras.length===0&&matches.length===1&&(squad===undefined||squads.length===1);
+      const matches=inspection.encounters.filter(entry=>referenceMatches(entry.name,encounter));
+      const squads=matches.length===1&&squad?matches[0].squads.filter(name=>referenceMatches(name,squad)):[];
+      const present=!!encounter&&extras.length===0&&matches.length===1&&matches[0].name===encounter&&(squad===undefined||(squads.length===1&&squads[0]===squad));
       return {dependency,status:present?'presentInImportedCache' as const:'absentInImportedCache' as const,
         detail:present?'Name found in imported cache index; editable scenario binding and compilation still required.':
           matches.length>1||squads.length>1?'This encounter or squad name is ambiguous. Choose a unique name in the editable scenario.':
