@@ -1,7 +1,7 @@
 import {ScriptReference} from './AuthoringReference';
 import {inspectScenarioBindings} from '../scenarioBindings';
 import {missionSoundCueForImport} from '../nativeSoundPlacement';
-import {emptyCreatorStudio,exportStudioEvidence,missionSoundImport} from '../creatorStudio';
+import {emptyCreatorStudio,exportStudioEvidence,missionSoundImport,requireMissionCameraNames} from '../creatorStudio';
 import MissionSourceReview from './MissionSourceReview';
 import {missionExtractionFields} from '../nativeLogic';
 import {appendNativeCameraShot,nativeCinematicSource,nativeCinematicPrefix,nativeCinematicTakeKey} from '../nativeCinematic';
@@ -748,6 +748,7 @@ export default function RuntimeDock({
       }
       const composition=missionModule?reviewedMissionOriginal:null;
       if(missionModule&&(!composition||!missionOwnershipConfirmed))throw Error('Read and explicitly review the selected original module ownership before preparing a composed revision.');
+      requireMissionCameraNames(studio);
       const generated=composition?await composeRecoveredCampaignMission(studio,activation,forerunner,composition.content,{filename:composition.filename,sourceSha256:composition.sha256,retiredStartups,replaceExtractionCallback:replaceMissionCallback,...(replaceMissionController?{replaceMissionController:true}:{})}):recoveredCampaignMission(studio,activation,forerunner);
       const scopes=[...new Set(studio.missions.flatMap(beat=>beat.squadNumber==null?[]:[beat.squadNumber]))];
       for(const number of scopes){
@@ -778,10 +779,10 @@ export default function RuntimeDock({
         }
         if(config.crew?.filter(member=>member.releaseAtInsertion&&member.group.toLowerCase()===beat.encounterName.toLowerCase()).length!==1)throw Error('Transport source must own exactly this rescue group and Disembark at first insertion. Build/review it, then read mission source again.');
       }
-      const bindings=inspectScenarioBindings([generated],null,null,[],review.triggerVolumes.map(name=>({name})),refs.devices,refs.squads,refs.weapons);
+      const bindings=inspectScenarioBindings([generated],null,null,[],review.triggerVolumes.map(name=>({name})),refs.devices,refs.squads,refs.weapons,review.cameras);
       for(const row of bindings){
         if(['hud_message:','sound:','weapon:','forerunner_extraction:','forerunner_squad:','cutscene_flag:','waypoint_object:','transport_insertion:','transport_arrival:','command_list:'].some(prefix=>row.dependency.startsWith(prefix)))continue;
-        if(row.dependency.startsWith('cutscene_camera_point:')){if(review.cameras.filter(camera=>camera.name===row.dependency.slice('cutscene_camera_point:'.length)).length!==1)throw Error('Native camera reference is missing or ambiguous: '+row.dependency);continue;}
+        if(row.dependency.startsWith('cutscene_camera_point:')&&row.status!=='presentInNativeSource')throw Error(row.detail);
         if(row.status!=='presentInNativeSource')throw Error('Native mission reference is missing or ambiguous: '+row.dependency);
       }
       for(const beat of studio.missions.filter(beat=>beat.trigger==='encounterCleared'||beat.trigger==='escort')){

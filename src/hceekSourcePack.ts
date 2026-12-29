@@ -4,7 +4,8 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptManifest } from './haloScript.ts';
+import { nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptManifest } from './haloScript.ts';
+import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource } from './firefight.ts';
 import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
@@ -26,34 +27,66 @@ export function scenarioSlug(name:string):string {
 type ScriptProject=Pick<Project,'quickForge'|'studio'|'firefight'>;
 export type ScriptReview={scripts:ScriptExport[];errors:string[];plannedCameras:string[]};
 
+function authoredCampaign(project:ScriptProject):boolean {
+  return project.quickForge?.gameMode==='campaign'&&!project.quickForge.native;
+}
+
+/** This is only a default for the editor checkbox. Never copy code from the attached module. */
+export function attachedMissionIntro(project:ScriptProject):boolean {
+  if(!authoredCampaign(project))return false;
+  const modules=project.quickForge?.logic?.handwrittenSources?.filter(source=>
+    source.filename.toLowerCase()==='gs_mission.hsc'&&source.content.startsWith(nativeMissionBinding));
+  if(modules?.length!==1)return false;
+  try{
+    const header=JSON.parse(modules[0].content.split('\n',1)[0].slice(nativeMissionBinding.length));
+    return Array.isArray(header.cinematic)&&header.cinematic.length>0&&header.cinematicIntro!==false;
+  }catch{return false;}
+}
+
+export function projectMission(project:ScriptProject,forerunner=false,includeIntro=attachedMissionIntro(project)):ScriptExport {
+  const studio=project.studio;
+  if(!studio?.missions.length)throw Error('Add a mission objective first.');
+  const authored=authoredCampaign(project);
+  if(includeIntro&&!authored)throw Error('Use the existing camera controls in native source to choose a recovered campaign intro.');
+  const scenes=studio.missions.some(beat=>beat.cinematicCue!=null);
+  if(!authored&&scenes)requireMissionCameraNames(studio);
+  if(authored&&(scenes||includeIntro)){
+    if(studio.engineMachinima?.enabled)throw Error('Disable in-game recording in Machinima before exporting a mission scene. Both use the game camera.');
+    if(!studio.shots.length)throw Error('Add camera shots or turn off the mission intro.');
+    const names=studio.shots.map(cinematicMarker);
+    if(new Set(names.map(name=>name.toLowerCase())).size!==names.length)
+      throw Error('Give each saved shot a unique camera point name.');
+  }
+  return exportHaloCeMission(studio,{forerunner,preparedCinematics:authored,cinematicIntro:includeIntro});
+}
+
 export function projectCinematic(project:ScriptProject):ScriptExport {
   const studio=project.studio;
   if(!studio?.shots.length)throw Error('Add at least one cinematic shot.');
   // New campaigns use the same saved shot indices as native mission preparation.
   // On recovered scenarios require the actual, explicitly chosen marker names.
-  if(project.quickForge?.gameMode!=='campaign'||project.quickForge.native)return exportHaloCeCinematic(studio);
-  const names=studio.shots.map(cinematicMarker);
-  if(new Set(names.map(name=>name.toLowerCase())).size!==names.length)
-    throw Error('Give each saved shot a unique camera point name.');
-  return exportHaloCeCinematic({...studio,shots:studio.shots.map((shot,i)=>({...shot,cameraMarker:names[i]}))});
+  if(!authoredCampaign(project))return exportHaloCeCinematic(studio);
+  const shots=studio.shots.map((shot,i)=>({...shot,cameraMarker:cinematicMarker(shot,i)}));
+  const source=exportHaloCeCinematic({...studio,shots},{prepared:true});
+  return {...source,warnings:[
+    'Create the camera points from this manifest in your scenario before compiling.',
+    'Call gs_cinematic from a campaign script. The first shot and cuts snap to their markers. Subtitles remain rehearsal notes.',
+  ]};
 }
 
 /** The review and both pack formats must select the same active scenario systems. */
-export function reviewCreatorScripts(project:ScriptProject,forerunner=false):ScriptReview {
+export function reviewCreatorScripts(project:ScriptProject,forerunner=false,includeIntro=attachedMissionIntro(project)):ScriptReview {
   const scripts:ScriptExport[]=[],errors:string[]=[];
   const add=(label:string,generate:()=>ScriptExport)=>{
     try{scripts.push(generate());}
     catch(error){errors.push(label+' — '+(error instanceof Error?error.message:String(error)));}
   };
   const studio=project.studio;
-  if(studio?.missions.length)add('Mission',()=>exportHaloCeMission(studio,{forerunner}));
-  let plannedCameras:string[]=[];
-  if(studio?.shots.length)add('Cinematic',()=>{
-    const source=projectCinematic(project);
-    if(project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&studio.missions.some(beat=>beat.cinematicCue!=null))
-      plannedCameras=studio.shots.map(cinematicMarker);
-    return source;
-  });
+  if(studio?.missions.length||includeIntro)add('Mission',()=>projectMission(project,forerunner,includeIntro));
+  // A selected intro already defines the complete gs_cinematic in gs_mission.hsc.
+  if(studio?.shots.length&&!includeIntro)add('Cinematic',()=>projectCinematic(project));
+  const plannedCameras=studio&&authoredCampaign(project)&&scripts.some(s=>s.filename==='gs_mission.hsc'&&s.cameraPoints?.length)
+    ?studio.shots.map(cinematicMarker):[];
   if(project.firefight&&project.quickForge?.gameMode!=='campaign')
     add('Firefight',()=>exportProjectFirefight(project));
   return {scripts,errors,plannedCameras};
@@ -84,6 +117,7 @@ export function creatorScriptZip(review:ScriptReview):Uint8Array {
 export function assembleHceekSourcePack(
   project: Pick<Project,'quickForge'|'studio'|'firefight'|'title'|'id'>,
   activation:Activation='none',
+  includeIntro=attachedMissionIntro(project),
 ):HceekSourcePack {
   const forge=project.quickForge;
   if(!forge)throw new Error('Open a QuickForge source project before staging scenario scripts');
@@ -94,7 +128,7 @@ export function assembleHceekSourcePack(
   const slug=scenarioSlug(forge.name);
   const scriptDirectory=`data/levels/quickforge/${slug}/scripts`;
   const scenarioPath=`levels\\quickforge\\${slug}\\${slug}`;
-  const scripts=checkedScripts(reviewCreatorScripts(project));
+  const scripts=checkedScripts(reviewCreatorScripts(project,false,includeIntro));
   if(activation==='mission'&&!scripts.some(s=>s.filename==='gs_mission.hsc'))throw new Error('No mission script to start');
   if(activation==='firefight'&&!scripts.some(s=>s.filename==='gs_firefight.hsc'))throw new Error('Choose Firefight source mode and configured rules before starting its controller; independent campaign source keeps saved Firefight rules inactive');
   if(!['none','mission','firefight'].includes(activation))throw new Error('Invalid script activation mode');
@@ -137,6 +171,11 @@ export function assembleHceekSourcePack(
     '1. Review ALL script sources and dependencies. Do not copy into an installed game.',
     '2. In your separate, backed-up Editing Kit workspace, place script files beneath the matching data/ directory.',
     '3. Create the referenced AI encounters, camera points and trigger volumes in the editable scenario first.',
+    ...(scripts.some(script=>script.cameraPoints?.length)?[
+      '   Use cameraPoints in each script manifest for positions and field of view. Orientation is yaw, pitch, roll in radians.',
+      '   The source does not create the points. Keep one point per name.',
+      ...(scripts.some(script=>script.playsIntro)?['   gs_mission.hsc includes gs_cinematic. Remove duplicate definitions from earlier script exports before compiling.']:[]),
+    ]:[]),
     ...(scripts.some(script=>script.scenarioPlan)?[
       '   Check scenarioPlan in manifests/gs_firefight.hsc.json for actors, counts, spawn areas and any required starting loadout.',
       '   Turn off automatic creation for these encounters. Place each group on navigable ground and check its firing positions.',

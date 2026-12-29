@@ -138,6 +138,40 @@ const aiFacingReview=process.env.SPARK_NATIVE_AI_FACING_REVIEW==='1';
 if(aiFacingReview&&process.env.SPARK_NATIVE_AI_START_REVIEW!=='1')throw Error('Native facing review requires the original AI start source workflow');
 const expect=assertion.configure({timeout:60000});
 
+// Inspect the actual reopened campaign ZIP while the editor is already in Mission director.
+async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
+ const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+ const setup=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Export & compile setup$/})});
+ const selection=setup.getByRole('combobox',{name:'HCEEK startup selection',exact:true});
+ const opened=await selection.isVisible();
+ if(!opened)await setup.locator('summary').click();
+ const previous=await selection.inputValue();
+ await selection.selectOption('mission');
+ const bytes=await readExportPayload(page,setup.getByRole('button',{name:'Export HCEEK source tree ZIP',exact:true}),'guilty-spark-h1a-hceek-staging.zip',true);
+ await selection.selectOption(previous);
+ if(!opened)await setup.locator('summary').click();
+ const files=unzipSync(bytes),text=name=>Buffer.from(files[name]).toString('utf8');
+ const info=JSON.parse(text('READ_ME_FIRST.json'));
+ const mission=text(info.scriptDirectory+'/gs_mission.hsc');
+ const manifest=JSON.parse(text('manifests/gs_mission.hsc.json'));
+ expect(info.startCommand).toBe('(wake gs_mission)');
+ expect(info.sourceFiles.includes('gs_cinematic.hsc')).toBe(!hasIntro);
+ expect(manifest.playsIntro===true).toBe(hasIntro);
+ expect((mission.match(/^  \(gs_cinematic\)\r?$/gm)??[]).length).toBe(Number(hasIntro));
+ expect(mission.includes('(gs_scene_2)')).toBe(hasScenes);
+ expect(mission.includes('(gs_scene_5)')).toBe(hasScenes);
+ expect(manifest.cameraPoints).toHaveLength(studio.shots.length);
+ for(const [i,shot] of studio.shots.entries()){
+  const name=shot.cameraMarker||'gs_cs_'+String(i+1).padStart(3,'0');
+  const point=manifest.cameraPoints.find(item=>item.name===name);
+  expect(point.position).toEqual(shot.cameraPosition);
+  expect(point.orientationRadians[2]*180/Math.PI).toBeCloseTo(shot.roll??0,4);
+  expect(point.fovRadians*180/Math.PI).toBeCloseTo(shot.fov,4);
+ }
+ return {sha256:crypto.createHash('sha256').update(bytes).digest('hex'),intro:hasIntro,scenes:hasScenes,
+   cameraCount:manifest.cameraPoints.length,zipCompiled:false,gameplayVerified:false};
+}
+
 // Reuse the reopened Relay Sweep project and inspect the real downloads in memory.
 async function verifyReopenedRoundExports(page,prepared,rules){
  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
@@ -158,7 +192,7 @@ async function verifyReopenedRoundExports(page,prepared,rules){
  if(rules.nativePlayerProfile)expect(plan.startingProfile.primaryWeapon).toBe(rules.nativePlayerProfile.primaryWeapon);
  const hud=manifest.hudMessages.sourceFile;
  expect(Buffer.from(flat[hud]).toString('utf16le')).toContain('gs_ff_victory=');
- const setup=page.locator('details.studio-handoff');
+ const setup=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Export & compile setup$/})});
  const selection=page.getByRole('combobox',{name:'HCEEK startup selection',exact:true});
  if(!await selection.isVisible())await setup.locator('summary').click();
  await expect(selection).toHaveValue('none');
@@ -595,8 +629,29 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       return duration;
      };
      if(!prior){await setDuration(3);await page.keyboard.press('Control+z');await expect.poll(async()=>(await state(fork.id)).project.studio.shots[1].durationMs).toBe(2000);
-     await page.keyboard.press('Control+y');await expect.poll(async()=>(await state(fork.id)).project.studio.shots[1].durationMs).toBe(3000);await save(fork.id);
-     await close();await start();await chooseTool(page,'Map library');await open(fork.title);expect((await state(fork.id)).project.studio.shots[1].durationMs).toBe(3000);}
+     await page.keyboard.press('Control+y');await expect.poll(async()=>(await state(fork.id)).project.studio.shots[1].durationMs).toBe(3000);
+     record.stage='match existing shot without changing timing';
+     await chooseTool(page,'Creator Studio');await page.getByRole('tab',{name:'Cinematic timeline',exact:true}).click();
+     const loadCameras=page.getByRole('button',{name:'Read camera points',exact:true});
+     await revealPagedControl(loadCameras);await loadCameras.click();
+     const usePose=page.getByRole('button',{name:'Use scenario camera pose for shot 2',exact:true});
+     await expect(usePose).toBeEnabled();
+     const savedShot=async()=>(await state(fork.id)).project.studio.shots[1];
+     const beforePose=await savedShot(),degrees=points[1].orientationRadians[2]*180/Math.PI;
+     const changedRoll=degrees>0?-15:15;
+     const field=page.locator('.studio-record').nth(1).getByRole('spinbutton',{name:'Roll',exact:true});
+     await revealPagedControl(field);await field.fill(String(changedRoll));await field.press('Tab');
+     await expect.poll(async()=>(await savedShot()).roll).toBe(changedRoll);
+     await usePose.click();
+     await expect.poll(async()=>(await savedShot()).roll).toBeCloseTo(degrees,4);
+     const repaired=await savedShot();
+     expect(repaired).toMatchObject({id:beforePose.id,durationMs:3000,cameraMarker:points[1].name,cameraPosition:points[1].position});
+     await usePose.focus();await page.keyboard.press('Control+z');
+     await expect.poll(async()=>(await savedShot()).roll).toBe(changedRoll);
+     await page.keyboard.press('Control+y');await expect.poll(savedShot).toEqual(repaired);
+     await save(fork.id);await close();await start();await chooseTool(page,'Map library');await open(fork.title);
+     expect(await savedShot()).toEqual(repaired);
+     record.cameraPoseMatch={name:repaired.cameraMarker,durationMs:repaired.durationMs,undoRedo:true,savedRestart:true};}
      const prepare=async()=>{const panels=await takePanel();const button=panels.take.getByRole('button',{name:'Prepare timed cinematic source',exact:true});await revealPagedControl(button);await button.click();await expect.poll(async()=>(await state(fork.id)).project.scenarioScriptDraft?.filename).toBe('gs_cinematic.hsc');return panels;};
      let panels;if(!prior){panels=await prepare();await save(fork.id);const savedDraft=(await state(fork.id)).project.scenarioScriptDraft;
      await close();await start();await chooseTool(page,'Map library');await open(fork.title);expect((await state(fork.id)).project.scenarioScriptDraft).toEqual(savedDraft);
@@ -2351,6 +2406,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const frozen=(await state(campaignId)).project;expect(frozen.studio.missions).toHaveLength(8);expect(frozen.studio.missions[4].conditionVolume).toBe('be_containment');expect(frozen.studio.missions[4].conditionResult.failed).toBe(false);
     await page.screenshot({path:path.join(output,'black-echo-prepared.png')});await close();await start();await chooseTool(page,'Map library');await open(seed.title);expect((await state(campaignId)).project.studio).toEqual(frozen.studio);if(blackEchoStartReview||blackEchoPatrolReview||blackEchoCombatReview)expect((await state(campaignId)).project.quickForge.campaignEncounters).toEqual(frozen.quickForge.campaignEncounters);await expect.poll(mission).toBe(prepared);
     if(blackEchoStoryReview){await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Mission director',exact:true}).click();const currentReview=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});const intro=currentReview.getByRole('checkbox',{name:'Play saved camera shots as the mission intro',exact:true});if(!await intro.isVisible())await currentReview.locator(':scope > summary').click();if(blackEchoIntroReview)await expect(intro).toBeChecked();else await expect(intro).not.toBeChecked();if(blackEchoSceneReview){const reopened=(await state(campaignId)).project;expect(reopened.studio.missions[1].cinematicCue.phase).toBe('complete');expect(reopened.studio.missions[4].cinematicCue.phase).toBe('start');}}
+    if(blackEchoStoryReview){
+     record.stage='check reopened story export';
+     record.storyZip=await verifyReopenedCampaignExport(page,frozen.studio,blackEchoIntroReview,blackEchoSceneReview);
+     expect(await mission()).toBe(prepared);
+     expect((await state(campaignId)).project.studio).toEqual(frozen.studio);
+    }
     if(blackEchoCameraReview&&!blackEchoStoryReview){await chooseTool(page,'Machinima');await openDrawer(page,'In-game recording');await expect(page.getByRole('checkbox',{name:'Include native engine camera controls in the next MCC build',exact:true})).toBeChecked();await expect(page.getByRole('combobox',{name:'Engine playback',exact:true})).toHaveValue('sequence');}
     record.stage='native compile';await chooseTool(page,'Level editor');await page.getByRole('button',{name:'Build map',exact:true}).click();
     let build;await expect.poll(async()=>{build=await call('quickforge_build_report',{projectId:campaignId});report.nativeBlackEchoBuild=build;if(build?.jobId)report.failedNativeJobId=build.jobId;return ['validated','failed','blocked'].includes(build?.status);},{timeout:300000,intervals:[1000,2000]}).toBe(true);expect(build.status,JSON.stringify(build.blockers)).toBe('validated');

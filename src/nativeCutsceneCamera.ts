@@ -1,6 +1,7 @@
 import {PerspectiveCamera,Quaternion,Vector3} from 'three';
 import type {NativeCameraPoint,NativeTagContext} from './nativeOperations';
-import type {CameraPose} from './machinima';
+export {nativeCameraPose} from './creatorStudio';
+import {cameraPointMatches} from './creatorStudio';
 export const NATIVE_CAMERA_VIEW='world.cutscene-camera';
 export interface NativeCameraView {projectId:string;buildId:string;tag:string;sourceSha256:string;original:NativeCameraPoint;position:[string,string,string];angles:[string,string,string];fov:string;active:boolean;focus:number;reviewRequest?:number;append?:boolean}
 export function nativeCameraMatches(view:NativeCameraView,context:NativeTagContext):boolean{
@@ -18,11 +19,7 @@ export function cameraPoint(view:Pick<NativeCameraView,'position'|'angles'|'fov'
  return {...view.original,position:position as NativeCameraPoint['position'],orientationRadians:angles.map(n=>n*Math.PI/180) as NativeCameraPoint['orientationRadians'],fovRadians:fov*Math.PI/180};
 }
 export function cameraClose(a:NativeCameraPoint,b:NativeCameraPoint):boolean{
- return a.index===b.index&&a.name===b.name&&a.position.every((v,i)=>Math.abs(v-b.position[i])<=Math.max(1e-6,Math.abs(v)*2**-22))&&a.orientationRadians.every((v,i)=>Math.abs(Math.atan2(Math.sin(v-b.orientationRadians[i]),Math.cos(v-b.orientationRadians[i])))<=.000002)&&Math.abs(a.fovRadians-b.fovRadians)<=.000002;
-}
-export function nativeCameraPose(point:NativeCameraPoint):CameraPose{
- const [yaw,pitch,roll]=point.orientationRadians,c=Math.cos(pitch);
- return {position:point.position,lookAt:[point.position[0]+Math.cos(yaw)*c*10,point.position[1]+Math.sin(yaw)*c*10,point.position[2]+Math.sin(pitch)*10],roll:roll*180/Math.PI,fov:point.fovRadians*180/Math.PI};
+ return a.index===b.index&&cameraPointMatches(a,b);
 }
 /** Read the existing viewport session, never an engine camera or an invented pose. */
 export function cameraFromViewport(original:NativeCameraPoint,value:unknown):NativeCameraPoint|null{

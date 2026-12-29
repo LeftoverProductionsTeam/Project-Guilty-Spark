@@ -15,17 +15,17 @@ import MissionSourceReview from './MissionSourceReview';
 import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, moveMissionObjective,
+  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { attachNativeCampaignMission, nativeMissionBinding, exportHaloCeMission, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { attachNativeCampaignMission, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields} from '../nativeLogic';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { assembleHceekSourcePack, creatorScriptZip, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { assembleHceekSourcePack, attachedMissionIntro, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -45,7 +45,7 @@ import ExternalBrowserLink from './ExternalBrowserLink';
 const bindingLabels = {
   presentInImportedCache:'In source map', absentInImportedCache:'Not in source map',
   presentInAuthoringSource:'Authored', absentInAuthoringSource:'Missing in source',
-  presentInNativeSource:'In native source', absentInNativeSource:'Missing / ambiguous native reference',
+  presentInNativeSource:'In native source', absentInNativeSource:'Check native source',
   notInspectable:'Review required',
 };
 type Pane = 'modes' | 'mission' | 'cinematic' | 'powerups' | 'server' | 'playtest';
@@ -109,8 +109,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   useEffect(()=>setScriptActivation('none'),[project.id]);
   const [missionActivation,setMissionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup',project.quickForge&&!project.quickForge.native?'startup':'manual');
   const [nextCinematic,setNextCinematic]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
-  const attachedCinematic=project.quickForge?.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding)&&source.content.split('\n',1)[0].includes('"cinematic":[')&&!source.content.split('\n',1)[0].includes('"cinematicIntro":false'))??false;
-  const missionCinematic=nextCinematic==='source'?attachedCinematic:nextCinematic==='enabled';
+  const attachedCinematic=useMemo(()=>attachedMissionIntro({quickForge:project.quickForge}),[project.quickForge]);
+  const missionCinematic=project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
+    (nextCinematic==='source'?attachedCinematic:nextCinematic==='enabled');
   const [preparingMission,setPreparingMission]=useState(false);
   const [nativeAreas,setNativeAreas]=useState<NativeTagContext|null>(null),[readingNativeAreas,setReadingNativeAreas]=useState(false);
   const [reviewTerminals,setReviewTerminals]=useState(false);
@@ -146,7 +147,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function changeConditionVolume(beat:MissionBeat,volume:string){
     change({...studio,missions:studio.missions.map(row=>row.id===beat.id||beat.conditionGroup!=null&&row.conditionGroup===beat.conditionGroup?{...row,conditionVolume:volume}:row)},'Change mission branch volume');
   }
-  const encounterChoices=useId(), volumeChoices=useId();
+  const encounterChoices=useId(), volumeChoices=useId(), cameraChoices=useId();
+  const scenarioCameras=nativeAreas?.cameraEditIssue?undefined:nativeAreas?.scenarioCameras;
   const sourceInspection=inspection?.sha256&&inspection.sha256===project.source?.sha256?inspection:null;
   const soloProject=recoveredSource?sourceInspection?.header.scenarioType===0:
     project.quickForge?.gameMode==='campaign'||isSoloSurvivalMode(project.quickForge?.gameMode);
@@ -163,12 +165,12 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     {id:'native-source-tree',label:'Export HCEEK source tree…',run:()=>exportHceekTree()},
   ]);
   // Opening/collapsing controls must not regenerate every mission script and binding.
-  const scriptReview=useMemo(()=>reviewCreatorScripts({studio,firefight:project.firefight,quickForge:project.quickForge},forerunnerMission),
-    [studio,project.firefight,project.quickForge,forerunnerMission]);
+  const scriptReview=useMemo(()=>reviewCreatorScripts({studio,firefight:project.firefight,quickForge:project.quickForge},forerunnerMission,missionCinematic),
+    [studio,project.firefight,project.quickForge,forerunnerMission,missionCinematic]);
   const bindingChecks=useMemo(()=>inspectScenarioBindings(scriptReview.scripts,sourceInspection,project.quickForge,
       scriptReview.plannedCameras,
-      nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons),
-    [scriptReview,sourceInspection,project.quickForge,nativeAreas]);
+      nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons,scenarioCameras),
+    [scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras]);
   const startupAvailable=scriptActivation==='none'||scriptReview.scripts.some(s=>s.filename==='gs_'+scriptActivation+'.hsc');
   const needsReview=bindingChecks.filter(item=>!item.status.startsWith('present')).length;
   const change = (next: CreatorStudioDocument, label: string) => {
@@ -205,7 +207,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   }
   function exportScript(kind: 'mission' | 'cinematic' | 'firefight', manifest = false) {
     try {
-      const exported: ScriptExport = kind === 'mission' ? exportHaloCeMission(studio,{forerunner:forerunnerMission})
+      const exported: ScriptExport = kind === 'mission' ? projectMission(project,forerunnerMission,missionCinematic)
         : kind === 'cinematic' ? projectCinematic(project)
         : exportProjectFirefight(project);
       if(manifest) safeDownload(exported.filename + '.manifest.json', scriptManifest(exported), 'application/json');
@@ -225,7 +227,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   }
   function exportHceekTree() {
     try {
-      const bundle=assembleHceekSourcePack(project,scriptActivation);
+      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic);
       downloadLocalBlob('guilty-spark-h1a-hceek-staging.zip',new Blob([new Uint8Array(bundle.bytes)],{type:'application/zip'}));
       setError('');notify('Editing Kit ZIP requested. Review the files before compiling your scenario.', 'success');
     } catch(error) {setError(String(error));}
@@ -355,6 +357,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(activeProject.current===input.id)setError(String(problem));
     }finally{release(saveFailure);setIncludingSound(false);}
   }
+  function useScenarioPose(id:string){
+    if(readingNativeAreas||!scenarioCameras||nativeAreas?.projectId!==project.id)return;
+    try{change(matchShotToCamera(studio,id,scenarioCameras),'Use scenario camera pose');}
+    catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+  }
   function updateShot(id: string, patch: Partial<CameraShot>) {
     change({ ...studio, shots: studio.shots.map(s => s.id === id ? { ...s, ...patch } : s) }, 'Update cinematic shot');
   }
@@ -406,6 +413,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <button type="button" disabled={!startupAvailable}
         title={!startupAvailable?'Choose manual activation or prepare the selected script first.':undefined}
         onClick={exportHceekTree}><Download size={15}/> Export HCEEK source tree ZIP</button>
+      {scriptReview.scripts.some(script=>script.playsIntro)&&<small className="studio-hint">The mission file includes the intro. Choose Start mission only to play it when the map opens.</small>}
       {scriptReview.scripts.some(script=>script.hudMessages?.length)&&<small className="studio-hint">The ZIPs include the Firefight message source. Keep existing scenario messages when preparing the HUD tag.</small>}
       <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
       <small className="studio-hint">The official compiler and actual target game must independently validate the scripts, BSP, AI, lighting and network behavior.</small>
@@ -474,9 +482,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <option value="manual">Manual — another script starts the mission</option>
           <option value="startup">{recoveredSource?'Startup — wait for players in recovered source':'Startup — after native logic and loadout initialization'}</option>
         </select></label>
-        {project.quickForge&&!project.quickForge.native&&<><label className="checkbox-label"><input type="checkbox" checked={missionCinematic} disabled={preparingMission}
+        {project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&<><label className="checkbox-label"><input type="checkbox" checked={missionCinematic} disabled={preparingMission}
           onChange={event=>setNextCinematic(event.target.checked?'enabled':'disabled')}/>Play saved camera shots as the mission intro</label>
-        <p className="studio-hint">{studio.shots.length} saved shots. Preparation snapshots position, look-at, roll and FOV into native camera points. Objective camera scenes also use these saved shots, independently of the intro checkbox.
+        <p className="studio-hint">{studio.shots.length} saved shots. This choice applies to mission exports and the next native preparation. Camera scenes linked to objectives play independently of the intro.
           The intro waits for a player, then restores input and camera before objectives. Cut snaps; other moves use native interpolation.
           Subtitles are rehearsal notes. Disable Machinima in-game recording first; edited shots require preparation again. Native playback still needs game testing.</p></>}
         {(!project.quickForge||project.quickForge.native)&&<p className="studio-hint">Recovered source uses the existing reviewed HaloScript editor. Scene camera points must already exist in native source; author their poses with the native camera editor. Use the existing native cinematic source controls for an intro. Original startup scripts remain active until explicitly revised.</p>}
@@ -763,11 +771,20 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       </div>
     </section>}
     {pane === 'cinematic' && <section className="analysis-card">
-      <div className="studio-heading"><div><h2><Camera size={18}/> Cinematic director</h2><p>Edit saved shots here or in Machinima. For an editable campaign, select a shot range in an objective’s Camera scene or enable the mission intro, then Prepare mission for native build to include native camera position, orientation and FOV. The separate raw export still requires existing scenario markers; subtitles remain rehearsal notes.</p></div>
+      <div className="studio-heading"><div><h2><Camera size={18}/> Cinematic director</h2><p>Link shots to an objective in Mission director or play the timeline as your intro. Prepare the mission before building. The camera list includes position, angles and field of view. Subtitles are rehearsal notes.</p></div>
         <button className="primary" type="button" disabled={studio.shots.length >= 256} onClick={() => change({ ...studio,
           shots: [...studio.shots, { id: freshId(), name: `Shot ${studio.shots.length + 1}`, durationMs: 3000,
             cameraPosition: [0, -8, 3], lookAt: [0, 0, 1], fov: 60, subtitle: '' }] }, 'Add cinematic shot')}><Plus size={15}/> Add shot</button></div>
       <div className="analysis-actions">{onMachinima&&<button type="button" onClick={onMachinima} title="Edit the same saved shots in the visual Machinima workspace. Use Mission director to include these shots as a native intro; in-game recording takes remain separate."><Camera size={15}/>Edit cameras visually</button>}{native&&recoveredSource&&<button type="button" onClick={()=>openCampaignSource('cinematic')}>Use native cameras</button>}<button type="button" onClick={()=>exportScript('cinematic')}><Download size={15}/> Export cinematic .hsc</button><button type="button" onClick={()=>exportScript('cinematic',true)}>Export required camera points</button></div>
+      {native&&recoveredSource&&studio.shots.length>0&&<div className="analysis-actions">
+        <button type="button" disabled={readingNativeAreas||!project.builds.some(build=>build.status==='validated')}
+          onClick={()=>void readNativeAreas()}>{readingNativeAreas?'Reading cameras…':'Read camera points'}</button>
+        <small>{nativeAreas?.cameraEditIssue||(!project.builds.some(build=>build.status==='validated')?
+          'Build or connect source to read its cameras.':scenarioCameras?.length?
+          'Choose a point by name, then use its pose. Timing and objective links stay in place.':
+          scenarioCameras?'No camera points found. Add one in Native source controls.':'Read your scenario to match these shots to existing cameras.')}</small>
+        <datalist id={cameraChoices}>{scenarioCameras?.map(point=><option key={point.index} value={point.name}/>)}</datalist>
+      </div>}
       {studio.shots.length === 0 && <p className="studio-empty">No camera shots yet. Create a timeline for your mission's intro or ending.</p>}
       {studio.shots.map((shot, i) => <div className="studio-record" key={shot.id}>
         <div className="studio-record-heading"><strong>{String(i + 1).padStart(2, '0')} · {shot.name || 'Untitled shot'}</strong><Pill>{(shot.durationMs / 1000).toFixed(1)}s</Pill>
@@ -775,11 +792,27 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <div className="studio-fields"><label>Name<input maxLength={120} value={shot.name} onChange={e => updateShot(shot.id, { name: e.target.value })}/></label>
           <label>Duration (ms)<NumberField label="Duration" value={shot.durationMs} min={100} max={600000} step={100} onCommit={n => updateShot(shot.id, { durationMs: Math.round(n) })}/></label>
           <label>FOV (degrees)<NumberField label="FOV" value={shot.fov} min={10} max={140} onCommit={n => updateShot(shot.id, { fov: n })}/></label></div>
-        <label className="studio-wide">Native camera point name · optional for prepared scenes<input maxLength={31} spellCheck={false} placeholder={'gs_cs_'+String(i+1).padStart(3,'0')} value={shot.cameraMarker ?? ''} onChange={e=>updateShot(shot.id,{cameraMarker:e.target.value})}/></label>
+        <div className="studio-fields">
+          <label>Roll (degrees)<NumberField label="Roll" min={-180} max={180} value={shot.roll??0} onCommit={roll=>updateShot(shot.id,{roll})}/></label>
+          <label>Camera movement<select aria-label={'Camera movement '+(i+1)} value={shot.easing??'smooth'}
+            onChange={event=>updateShot(shot.id,{easing:event.target.value as CameraShot['easing']})}>
+            <option value="smooth">Smooth</option><option value="linear">Linear</option><option value="cut">Cut</option>
+          </select></label>
+        </div>
+        <div className="studio-fields">
+          <label>{recoveredSource?'Existing camera point':'Camera point name (optional)'}
+            <input maxLength={31} spellCheck={false} list={recoveredSource?cameraChoices:undefined}
+              placeholder={recoveredSource?'Choose or type a name':'gs_cs_'+String(i+1).padStart(3,'0')}
+              value={shot.cameraMarker??''} onChange={e=>updateShot(shot.id,{cameraMarker:e.target.value})}/>
+          </label>
+          {native&&recoveredSource&&!!scenarioCameras?.length&&<button type="button" disabled={!shot.cameraMarker||readingNativeAreas}
+            aria-label={'Use scenario camera pose for shot '+(i+1)} onClick={()=>useScenarioPose(shot.id)}>Use camera pose</button>}
+        </div>
         <div className="studio-fields studio-camera"><VectorEditor title="Camera XYZ" value={shot.cameraPosition} onChange={v => updateShot(shot.id, {cameraPosition: v})}/>
           <VectorEditor title="Look at XYZ" value={shot.lookAt} onChange={v => updateShot(shot.id, {lookAt: v})}/></div>
         <label className="studio-wide">Subtitle / dialogue cue<textarea value={shot.subtitle} rows={2} maxLength={2048} onChange={e => updateShot(shot.id, {subtitle: e.target.value})}/></label>
       </div>)}
+      {!!studio.shots.length&&<p className="studio-hint">Prepared scenes start on the first shot. Cut jumps immediately. Smooth and Linear use Halo’s own camera movement in game.</p>}
       <div className="studio-total">Timeline length: {(studio.shots.reduce((n, s) => n + s.durationMs, 0) / 1000).toFixed(1)} seconds · {studio.shots.length} shots</div>
     </section>}
     {pane === 'server' && <MultiplayerWorkbench key={project.id} studio={studio} forge={project.quickForge} onChange={change} notify={notify} onError={setError} onOpenRuntimes={onOpenRuntimes} />}

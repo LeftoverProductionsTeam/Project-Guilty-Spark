@@ -419,6 +419,16 @@ Enter the evidence reference before selecting **Passed**. **Stamp manual test da
 
 Save the project to keep the records. **Export evidence JSON** includes your reported results and notes. Review them for private information before sharing.
 
+## Keep camera shots with a mission
+
+In **Creator Studio → Cinematic timeline**, set each shot’s position, look-at target, roll, field of view and duration. Choose **Cut** for an instant change in a prepared campaign. Use **Edit cameras visually** to work with the same shots in Machinima.
+
+For a new editable campaign, open **Mission director → Native mission build** and enable **Play saved camera shots as the mission intro**. To play a scene at an objective instead, open its **Camera scene** controls and choose the timing and shot range. You can use both. Prepare the mission again after changes, then Save and build. A mission ZIP with an intro contains the camera function in the mission file. Avoid keeping a second copy from an older export.
+
+For recovered source, use **Read camera points** in the timeline, choose the existing point by name and click **Use camera pose**. The shot keeps its timing and links to objectives. This copies the scenario pose into your shot. To move the camera in the map, edit **Existing cutscene cameras** in Native source controls, then read the points again. Resolve any differences before preparing the recovered mission.
+
+The export and pose matching changes have passed offline checks. Their installed controls and in-game playback remain unverified.
+
 ## Start a mission or Firefight from an exported script pack
 
 In **Creator Studio**, open **Scenario references**. Check the encounter names, actors, group sizes and spawn areas against your editable scenario. A name match alone cannot confirm the actors or placement. If you changed a prepared round, use **Prepare native solo round** again. Preserve any hand-edited script before replacing it.

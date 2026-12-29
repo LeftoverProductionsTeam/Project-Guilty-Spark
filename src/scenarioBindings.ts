@@ -2,14 +2,17 @@
  * read-only imported cache. Neither proves native compilation or gameplay.
  * Imported camera/trigger indexes are separate from an explicitly read native-source inventory.
  */
+import { cameraPointIssue } from './creatorStudio.ts';
+import type { NativeCameraPoint } from './nativeOperations';
 import type { MapInspection } from './types';
 import type { ScriptExport } from './haloScript';
 import type { QuickForgeDocument } from './forge';
 export type BindingStatus = 'presentInImportedCache'|'absentInImportedCache'|'presentInAuthoringSource'|'absentInAuthoringSource'|'presentInNativeSource'|'absentInNativeSource'|'notInspectable';
 export interface BindingResult { dependency: string; label?:string; status: BindingStatus; detail: string }
-export function inspectScenarioBindings(scripts: ScriptExport[], inspection: MapInspection | null, source?:QuickForgeDocument|null,plannedCameras:readonly string[]=[],nativeVolumes?:readonly {name:string}[],nativeDevices?:readonly {name:string;class:string}[],nativeSquads?:readonly {encounter:number;encounterName:string;name:string}[],nativeWeapons?:readonly import('./nativeOperations').NativeMissionWeapon[]): BindingResult[] {
+export function inspectScenarioBindings(scripts: ScriptExport[], inspection: MapInspection | null, source?:QuickForgeDocument|null,plannedCameras:readonly string[]=[],nativeVolumes?:readonly {name:string}[],nativeDevices?:readonly {name:string;class:string}[],nativeSquads?:readonly {encounter:number;encounterName:string;name:string}[],nativeWeapons?:readonly import('./nativeOperations').NativeMissionWeapon[],nativeCameras?:readonly NativeCameraPoint[]): BindingResult[] {
   const dependencies=[...new Set(scripts.flatMap(s=>s.dependencies))];
   const plan=scripts.find(s=>s.scenarioPlan)?.scenarioPlan;
+  const cameraPoints=scripts.flatMap(script=>script.cameraPoints??[]);
   const plannedGroups=new Map(plan?.encounters.map(group=>[group.name,group]));
   const checks=dependencies.map<BindingResult>(dependency=>{
     if(plan?.startingProfile&&dependency==='starting_profile:'+plan.startingProfile.name){
@@ -34,6 +37,12 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       const name=dependency.slice('cutscene_camera_point:'.length),present=plannedCameras.filter(camera=>camera===name).length===1;
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?'Planned native camera point from the saved shots. Preparation, native compilation/readback and gameplay remain separate gates.':'No unique planned native camera point matches this scene. Review its saved shots and point names before preparing.'};
+    }
+    if(nativeCameras&&dependency.startsWith('cutscene_camera_point:')){
+      const name=dependency.slice('cutscene_camera_point:'.length);
+      const issue=cameraPointIssue(name,cameraPoints.filter(point=>point.name===name),nativeCameras);
+      return {dependency,label:'Camera · '+name,status:issue?'absentInNativeSource':'presentInNativeSource',
+        detail:issue??'Position, orientation and field of view match the current scenario.'};
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('ai_encounter:')) {
       const [name,squad,...extra]=dependency.slice('ai_encounter:'.length).split(':')[0].split('/');

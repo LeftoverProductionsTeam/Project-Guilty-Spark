@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import {unzipSync} from 'three/addons/libs/fflate.module.js';
+import {assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
 import assert from 'node:assert/strict';
 import { blackEchoMission, connectBlackEchoObjectives, defaultBlackEchoOptions, emptyCreatorStudio } from '../src/creatorStudio.ts';
 import { recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
@@ -71,6 +74,76 @@ assert.ok(cue.content.indexOf('(show_hud_help_text false)',audio)<cue.content.in
 radio.missions[0].soundCue.soundPath='sound/" ) (quit)';assert.throws(()=>exportHaloCeMission(radio),/Invalid mission beat/);
 console.log('PASS: native mission radio timing, captions, optional branch, exact sound dependencies and unsafe-path refusal');
 
+
+// Same authored campaign for the offline archive checks and optional native compiler pass.
+const shots=[{id:'intro_a',name:'Approach',durationMs:1000,cameraPosition:[1,2,3],lookAt:[4,6,3],fov:60,subtitle:'Rehearsal notes',roll:12},
+ {id:'intro_b',name:'Ridge',durationMs:1500,cameraPosition:[25,0,3],lookAt:[29,0,1],fov:70,subtitle:'',easing:'cut'}];
+const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(),shots,missions:[{id:'move',title:'Move out',objective:'Advance',trigger:'timer',timerSeconds:1,encounterName:''}]},
+ quickForge:{gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:{},logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[]}}},'startup',true);
+const introSource=prepared.quickForge.logic.handwrittenSources[0].content;
+assert.equal(createHash('sha256').update(introSource).digest('hex'),'cfb4e7abfba97c77d48d8fb6c7821421ba9311fdc61bf9e9727050a473c32be9','Legacy reviewed intro must remain byte-identical');
+const sceneProject=structuredClone(prepared);sceneProject.studio.missions[0].cinematicCue={firstShotId:'intro_a',lastShotId:'intro_b',phase:'complete'};sceneProject.studio.missions[0].completeMission=true;
+const scenes=await attachNativeCampaignMission(sceneProject,'startup',false),sceneSource=scenes.quickForge.logic.handwrittenSources[0].content;
+assert.ok(!sceneSource.includes('(script static void gs_cinematic'));assert.ok(sceneSource.indexOf('(gs_scene_1)')<sceneSource.indexOf('(game_won)'));
+const combinedProject=structuredClone(scenes);combinedProject.studio.shots[0].name='  (sleep_until gs_logic_ready 1)';
+const combined=await attachNativeCampaignMission(combinedProject,'startup',true),combinedSource=combined.quickForge.logic.handwrittenSources[0].content;
+assert.ok(combinedSource.slice(combinedSource.indexOf('(script dormant gs_mission')).includes('  (sleep_until gs_logic_ready 1)\r\n  (sleep_until (> (list_count (players)) 0) 1)\r\n  (gs_cinematic)'));
+
+// Inspect the bytes handed to the creator, independent of the ZIP writer.
+function missionArchive(project,mode,includeIntro){
+ const pack=assembleHceekSourcePack({...project,quickForge:{...project.quickForge,name:'Intro'}},mode,includeIntro);
+ const files=unzipSync(pack.bytes);
+ const parse=name=>JSON.parse(Buffer.from(files[name]).toString('utf8'));
+ const source=name=>Buffer.from(files[pack.scriptDirectory+'/'+name]).toString('utf8');
+ return {files,manifest:parse('manifests/gs_mission.hsc.json'),info:parse('READ_ME_FIRST.json'),source};
+}
+for(const [project,hasIntro,hasScene] of [[prepared,true,false],[scenes,false,true],[combined,true,true]]){
+ const snapshot=JSON.stringify(project),studioReview=reviewCreatorScripts(project);
+ assert.deepEqual(studioReview.errors,[]);
+ const flat=unzipSync(creatorScriptZip(studioReview));
+ for(const mode of ['none','mission']){
+  const {files,manifest,info,source}=missionArchive(project,mode);
+  const mission=source('gs_mission.hsc');
+  assert.equal(mission,Buffer.from(flat['gs_mission.hsc']).toString('utf8'));
+  assert.deepEqual(manifest,JSON.parse(Buffer.from(flat['gs_mission.hsc.manifest.json']).toString('utf8')));
+  assert.equal(info.sourceFiles.includes('gs_cinematic.hsc'),!hasIntro);
+  assert.equal(Object.hasOwn(flat,'gs_cinematic.hsc'),!hasIntro);
+  assert.equal(info.sourceFiles.includes('gs_bootstrap.hsc'),mode==='mission');
+  if(mode==='mission')assert.match(source('gs_bootstrap.hsc'),/\(wake gs_mission\)/);
+  assert(!mission.includes('(script startup'));
+  assert(!/^  \(sleep_until gs_logic_ready/m.test(mission));
+  assert.equal(manifest.playsIntro===true,hasIntro);
+  assert.deepEqual(manifest.cameraPoints.map(point=>point.name),['gs_cs_001','gs_cs_002']);
+  assert.deepEqual(manifest.cameraPoints[0].position,[1,2,3]);
+  const degrees=n=>n*180/Math.PI;
+  const [yaw,pitch,roll]=manifest.cameraPoints[0].orientationRadians.map(degrees);
+  assert(Math.abs(yaw-53.13010235)<.000001&&pitch===0&&Math.abs(roll-12)<.000001);
+  assert(Math.abs(degrees(manifest.cameraPoints[1].fovRadians)-70)<.000001);
+  assert.equal(Object.keys(files).filter(name=>name.endsWith('.hsc')).length,info.sourceFiles.length);
+  assert.equal((mission.match(/\(script static void gs_cinematic\b/g)??[]).length,Number(hasIntro));
+  assert.equal((mission.match(/^  \(gs_cinematic\)\r?$/gm)??[]).length,Number(hasIntro));
+  if(hasIntro)assert.match(mission,/\(script dormant gs_mission\r\n  \(sleep 1\)\r\n  \(sleep_until \(> \(list_count \(players\)\) 0\) 1\)\r\n  \(gs_cinematic\)/);
+  if(hasScene)assert(mission.indexOf('(gs_scene_1)')>=0&&mission.indexOf('(gs_scene_1)')<mission.indexOf('(game_won)'));
+  const sequences=Number(hasIntro)+Number(hasScene);
+  for(const instruction of ['(camera_set gs_cs_001 0)','(camera_set gs_cs_002 0)','(player_enable_input false)','(player_enable_input true)'])
+    assert.equal(mission.split(instruction).length-1,sequences,instruction);
+ }
+ assert.equal(JSON.stringify(project),snapshot);
+}
+assert.equal(missionArchive(combined,'mission',false).manifest.playsIntro,undefined);
+assert.equal(missionArchive(scenes,'mission',true).manifest.playsIntro,true);
+for(const [patch,issue] of [
+ [{shots:[]},/camera shots/],
+ [{shots:shots.map(shot=>({...shot,cameraMarker:'same'}))},/unique/],
+ [{shots:[{...shots[0],lookAt:shots[0].cameraPosition}]},/distinct/],
+ [{engineMachinima:{enabled:true}},/Disable in-game recording/],
+]){
+ const project={...prepared,studio:{...prepared.studio,...patch}};
+ assert.throws(()=>missionArchive(project,'mission'),issue);
+ assert.throws(()=>creatorScriptZip(reviewCreatorScripts(project)),issue);
+}
+assert.throws(()=>missionArchive({...scenes,quickForge:{...scenes.quickForge,native:{}}},'mission'),/existing cutscene camera point/);
+console.log('PASS: preserved native intro bytes, six mission archive variants, exact camera points and shot controls, recovered marker refusal');
 
 // Explicit opt-in native syntax/readback smoke using installed tools and an
 // original generated tone. No SDK, existing tags or game runtime are modified.
@@ -146,11 +219,6 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
   // Compile the actual prepared mission body, including its player wait and intro.
   // Reuse this bounded native fixture; no SDK or playable-map claim.
   const introScenario='levels/intro/intro';await fs.mkdir(path.join(tags,'levels/intro'),{recursive:true});await fs.mkdir(path.join(data,'levels/intro/scripts'),{recursive:true});
-  const shots=[{id:'intro_a',name:'Approach',durationMs:1000,cameraPosition:[1,2,3],lookAt:[4,6,3],fov:60,subtitle:'Rehearsal notes',roll:12},
-   {id:'intro_b',name:'Ridge',durationMs:1500,cameraPosition:[25,0,3],lookAt:[29,0,1],fov:70,subtitle:'',easing:'cut'}];
-  const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(),shots,missions:[{id:'move',title:'Move out',objective:'Advance',trigger:'timer',timerSeconds:1,encounterName:''}]},
-   quickForge:{gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:{},logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[]}}},'startup',true);
-  const introSource=prepared.quickForge.logic.handwrittenSources[0].content;
   await fs.writeFile(path.join(data,'levels/intro/scripts/gs_mission.hsc'),introSource);await fs.writeFile(path.join(data,'levels/intro/scripts/gs_logic.hsc'),'(global boolean gs_logic_ready true)\n');
   await run('invader-edit',['-N','-S','type','singleplayer',introScenario+'.scenario']);
   for(const [i,shot] of shots.entries()){
@@ -164,23 +232,32 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
    const values=await run('invader-edit',['-G','cutscene_camera_points[0].position','-G','cutscene_camera_points[1].position','-G','cutscene_camera_points[0].field_of_view',introScenario+'.scenario'],true);const parts=values.split(/\r?\n/);assert.deepEqual(parts.slice(0,2),['1.000000,2.000000,3.000000','25.000000,0.000000,3.000000']);assert.ok(Math.abs(Number(parts[2])-60)<.0001);
    introResults.push({engine,names,scenarioSha256:await hash(path.join(tags,introScenario+'.scenario'))});
   }
-  assert.equal(crypto.createHash('sha256').update(introSource).digest('hex'),'cfb4e7abfba97c77d48d8fb6c7821421ba9311fdc61bf9e9727050a473c32be9','Legacy reviewed intro must remain byte-identical');
-  const sceneProject=structuredClone(prepared);sceneProject.studio.missions[0].cinematicCue={firstShotId:'intro_a',lastShotId:'intro_b',phase:'complete'};sceneProject.studio.missions[0].completeMission=true;
-  const scenes=await attachNativeCampaignMission(sceneProject,'startup',false),sceneSource=scenes.quickForge.logic.handwrittenSources[0].content;
-  assert.ok(!sceneSource.includes('(script static void gs_cinematic'));assert.ok(sceneSource.indexOf('(gs_scene_1)')<sceneSource.indexOf('(game_won)'));
   await fs.writeFile(path.join(data,'levels/intro/scripts/gs_mission.hsc'),sceneSource);const sceneResults=[];
   for(const engine of ['gbx-custom','mcc-cea','xbox-ntsc']){
    await run('invader-script',['-d',data,'-E','-g',engine,introScenario]);const names=(await run('invader-edit',['-G','scripts[*].name',introScenario+'.scenario'],true)).split(/\r?\n/);assert.deepEqual(new Set(names),new Set(['gs_scene_1','gs_mission','gs_mission_bootstrap']));
    sceneResults.push({engine,names,scenarioSha256:await hash(path.join(tags,introScenario+'.scenario'))});
   }
-  const combinedProject=structuredClone(scenes);combinedProject.studio.shots[0].name='  (sleep_until gs_logic_ready 1)';
-  const combined=await attachNativeCampaignMission(combinedProject,'startup',true),combinedSource=combined.quickForge.logic.handwrittenSources[0].content;
-  assert.ok(combinedSource.slice(combinedSource.indexOf('(script dormant gs_mission')).includes('  (sleep_until gs_logic_ready 1)\r\n  (sleep_until (> (list_count (players)) 0) 1)\r\n  (gs_cinematic)'));
   await fs.writeFile(path.join(data,'levels/intro/scripts/gs_mission.hsc'),combinedSource);const combinedResults=[];
   for(const engine of ['gbx-custom','mcc-cea','xbox-ntsc']){
    await run('invader-script',['-d',data,'-E','-g',engine,introScenario]);const names=(await run('invader-edit',['-G','scripts[*].name',introScenario+'.scenario'],true)).split(/\r?\n/);assert.deepEqual(new Set(names),new Set(['gs_cinematic','gs_scene_1','gs_mission','gs_mission_bootstrap']));
    combinedResults.push({engine,names,scenarioSha256:await hash(path.join(tags,introScenario+'.scenario'))});
   }
+  // Compile precisely the two script files unpacked from the creator's ZIP.
+  // No project global or retained QuickForge script can satisfy a missing reference here.
+  const staged=missionArchive(combined,'mission'),archiveData=path.join(work,'archive-data');
+  const scriptFolder=path.join(archiveData,'levels/intro/scripts');
+  await fs.mkdir(scriptFolder,{recursive:true});
+  assert.deepEqual(staged.info.sourceFiles.sort(),['gs_bootstrap.hsc','gs_mission.hsc']);
+  for(const filename of ['gs_mission.hsc','gs_bootstrap.hsc'])
+    await fs.writeFile(path.join(scriptFolder,filename),staged.files[staged.info.scriptDirectory+'/'+filename],{flag:'wx'});
+  const archiveResults=[];
+  for(const engine of ['gbx-custom','mcc-cea']){
+   await run('invader-script',['-d',archiveData,'-E','-g',engine,introScenario]);
+   const names=(await run('invader-edit',['-G','scripts[*].name',introScenario+'.scenario'],true)).trim().split(/\r?\n/);
+   assert.deepEqual(names.sort(),['gs_bootstrap','gs_cinematic','gs_mission','gs_scene_1']);
+   archiveResults.push({engine,names,scenarioSha256:await hash(path.join(tags,introScenario+'.scenario'))});
+  }
+  console.log(JSON.stringify({exportedCampaignZipSyntax:'pass',archiveResults,cacheBuilt:false,gameplayVerified:false}));
   console.log(JSON.stringify({nativeCombinedSceneSyntax:'pass',sourceSha256:crypto.createHash('sha256').update(combinedSource).digest('hex'),combinedResults,cacheBuilt:false,gameplayVerified:false}));
   console.log(JSON.stringify({nativeObjectiveSceneSyntax:'pass',sourceSha256:crypto.createHash('sha256').update(sceneSource).digest('hex'),sceneResults,cacheBuilt:false,gameplayVerified:false}));
   console.log(JSON.stringify({nativePreparedCinematicSyntax:'pass',introSourceSha256:crypto.createHash('sha256').update(introSource).digest('hex'),introResults,cacheBuilt:false,gameplayVerified:false}));

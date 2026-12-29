@@ -1,4 +1,4 @@
-import type {NativeTagContext} from './nativeOperations';
+import type {NativeCameraPoint,NativeTagContext} from './nativeOperations';
 import {ceVariantIssue,sharedCeDesigns} from './multiplayerSetup.ts';
 import {matchOptionsIssue} from './ceMatchOptions.ts';
 import {coopRotationIssue,type CoopMission} from './coopRotation.ts';
@@ -114,6 +114,12 @@ export function missionCinematicShots(studio:Pick<CreatorStudioDocument,'shots'>
   if(first<0||last<first)throw Error('Mission camera scene needs an existing first and last shot in timeline order. Select its range again.');
   return studio.shots.slice(first,last+1);
 }
+export function requireMissionCameraNames(studio:Pick<CreatorStudioDocument,'missions'|'shots'>):void {
+  for(const beat of studio.missions){
+    const missing=missionCinematicShots(studio,beat).find(shot=>!shot.cameraMarker);
+    if(missing)throw Error('Choose an existing cutscene camera point for '+(missing.name||'the unnamed shot')+' in Cinematic timeline.');
+  }
+}
 export function missionCameraUsers(studio:Pick<CreatorStudioDocument,'missions'>,shotId:string):MissionBeat[] {
   return studio.missions.filter(beat=>beat.cinematicCue?.firstShotId===shotId||beat.cinematicCue?.lastShotId===shotId);
 }
@@ -174,6 +180,58 @@ export interface CameraShot {
   /** Editor interpolation and native prepared roll; raw HaloScript still uses named markers. */
   roll?: number;
   easing?: 'linear' | 'smooth' | 'cut';
+}
+/** Halo 1 camera point fields. Keep the original position, yaw, pitch, roll and field of view together. */
+export function cameraShotTransform(shot:CameraShot) {
+  const delta=shot.lookAt.map((v,i)=>v-shot.cameraPosition[i]);
+  const length=Math.hypot(...delta);
+  if(!Number.isFinite(length)||length<.001)throw Error('Each cinematic shot needs a distinct look-at target.');
+  const orientationRadians:[number,number,number]=[
+    Math.atan2(delta[1],delta[0]),Math.asin(Math.max(-1,Math.min(1,delta[2]/length))),(shot.roll??0)*Math.PI/180,
+  ];
+  return {position:[...shot.cameraPosition] as CameraShot['cameraPosition'],orientationRadians,fovRadians:shot.fov*Math.PI/180};
+}
+/** Compare recovered f32 values, including equivalent turns across the -π/π seam. */
+export type PlannedCameraPoint=Omit<NativeCameraPoint,'index'>;
+export function cameraPointMatches(a:PlannedCameraPoint,b:PlannedCameraPoint):boolean {
+  return a.name===b.name&&a.position.length===3&&b.position.length===3&&
+    a.orientationRadians.length===3&&b.orientationRadians.length===3&&a.position.every((v,i)=>Math.abs(v-b.position[i])<=Math.max(1e-6,Math.abs(v)*2**-22))&&
+    a.orientationRadians.every((v,i)=>Math.abs(Math.atan2(Math.sin(v-b.orientationRadians[i]),Math.cos(v-b.orientationRadians[i])))<=.000002)&&
+    Math.abs(a.fovRadians-b.fovRadians)<=.000002;
+}
+export function cameraPointIssue(name:string,plans:readonly PlannedCameraPoint[],cameras:readonly NativeCameraPoint[]):string|null {
+  const matches=cameras.filter(point=>point.name.toLowerCase()===name.toLowerCase());
+  if(matches.length!==1||matches[0].name!==name)
+    return 'Native camera '+name+' is missing or ambiguous. Read the current native cameras and choose a matching point.';
+  if(!plans.length)return 'Select a shot for '+name+' before preparing the scene.';
+  if(plans.some(plan=>!cameraPointMatches(matches[0],plan)))
+    return 'The shot differs from native camera '+name+'. In Cinematic timeline, choose Read camera points and Use camera pose, or edit the point in Tags → Native source controls.';
+  return null;
+}
+export function nativeCameraPose(point:NativeCameraPoint):import('./machinima').CameraPose {
+  const [yaw,pitch,roll]=point.orientationRadians,c=Math.cos(pitch);
+  return {position:point.position,
+    lookAt:[point.position[0]+Math.cos(yaw)*c*10,point.position[1]+Math.sin(yaw)*c*10,point.position[2]+Math.sin(pitch)*10],
+    roll:roll*180/Math.PI,fov:point.fovRadians*180/Math.PI};
+}
+
+/** Match an existing timeline shot without deleting it or breaking references to its ID. */
+export function matchShotToCamera(studio:CreatorStudioDocument,id:string,cameras:readonly NativeCameraPoint[]):CreatorStudioDocument {
+  const shot=studio.shots.find(item=>item.id===id);
+  if(!shot?.cameraMarker)throw Error('Choose a camera point for this shot first.');
+  const name=shot.cameraMarker;
+  const matches=cameras.filter(item=>item.name.toLowerCase()===name.toLowerCase());
+  if(matches.length!==1||matches[0].name!==name)throw Error('Choose a unique camera point name from the current scenario.');
+  if(studio.shots.some(other=>other.id!==id&&other.cameraMarker?.toLowerCase()===name.toLowerCase()))
+    throw Error('Another shot already uses this camera point. Choose a different camera.');
+  const pose=nativeCameraPose(matches[0]);
+  const next:CameraShot={...shot,cameraPosition:[...pose.position],lookAt:[...pose.lookAt],
+    roll:Math.atan2(Math.sin(matches[0].orientationRadians[2]),Math.cos(matches[0].orientationRadians[2]))*180/Math.PI,
+    fov:Math.max(10,Math.min(140,pose.fov))};
+  if(!scriptIdent.test(name)||!cameraPointMatches(matches[0],{name,...cameraShotTransform(next)})||
+    validateCreatorStudio({...emptyCreatorStudio(),shots:[next]}).length)
+    throw Error('This camera needs a valid point name, a usable view and a field of view between 10° and 140°. Check it in Native source controls.');
+  return {...studio,shots:studio.shots.map(item=>item.id===id?next:item)};
 }
 export interface CameraTake {id:string;name:string;firstShotId:string;lastShotId:string}
 

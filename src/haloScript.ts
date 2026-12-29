@@ -5,7 +5,7 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
@@ -21,7 +21,10 @@ export interface FirefightScenarioPlan {
   }[];
   startingProfile?:NativePlayerProfile & {name:string};
 }
-export interface ScriptExport { scenarioPlan?:FirefightScenarioPlan; filename: string; content: string; dependencies: string[]; warnings: string[]; activation?: string; scenarioType?: 'singleplayer'; generatedOnly: true; hudMessages?:NativeFirefightHudMessage[]; sourceBinding?:{schemaVersion:1;rules:FirefightConfig;sourceSha256:string;encounters:string[][];groups:{name:string;actorVariantPath:string;count:number}[];activation:'manual'|'startup';loadout:'scenario'|'authored-profile';playerProfileName?:string} }
+export interface ScriptExport {
+  cameraPoints?:PlannedCameraPoint[];
+  playsIntro?:true;
+  scenarioPlan?:FirefightScenarioPlan; filename: string; content: string; dependencies: string[]; warnings: string[]; activation?: string; scenarioType?: 'singleplayer'; generatedOnly: true; hudMessages?:NativeFirefightHudMessage[]; sourceBinding?:{schemaVersion:1;rules:FirefightConfig;sourceSha256:string;encounters:string[][];groups:{name:string;actorVariantPath:string;count:number}[];activation:'manual'|'startup';loadout:'scenario'|'authored-profile';playerProfileName?:string} }
 const ident = /^[A-Za-z_][A-Za-z0-9_]{0,30}$/;
 const tag = /^[A-Za-z_][A-Za-z0-9_/-]{0,30}$/;
 const safeComment = (s: string): string => s.replace(/[\r\n\0]/g,' ').replace(/[^\x20-\x7e]/g,'?').slice(0,110);
@@ -38,7 +41,7 @@ const heading=(title:string):string[]=>[
   `; ${safeComment(title)}`,
   '',
 ];
-type MissionExportOptions={waitForLogic?:boolean;preparedCinematics?:boolean;forerunner?:boolean};
+type MissionExportOptions={waitForLogic?:boolean;preparedCinematics?:boolean;forerunner?:boolean;cinematicIntro?:boolean};
 function namespaceMission(source:string,scope:number,dependencies:string[]):string{
  const rows=haloSourceDeclarations(source),owned=new Set(rows.filter(row=>row.name.startsWith('gs_')).map(row=>row.name)),edits:{start:number;end:number;value:string}[]=[];
  for(const dependency of dependencies){const name=dependency.split(':')[1];if(owned.has(name)&&(scope||name==='gs_mission'))throw Error('Native source name '+name+' collides with generated controller state. Preserve it in shared scope or author an unambiguous native reference.');}
@@ -58,6 +61,7 @@ export function exportHaloCeMission(studio:CreatorStudioDocument,options:Mission
    if(problem)throw Error('Objective '+(i+1)+' / Squad '+beat.squadNumber+' - '+problem);
  }
  if(!studio.missions.some(beat=>beat.squadNumber!=null))return exportMissionFlow(studio,options);
+ if(options.cinematicIntro)throw Error('Prepare a shared intro separately before starting independent squad objectives.');
  if(!options.forerunner)throw Error('Independent squad objectives require the reviewed Forerunner native feature; legacy exports cannot execute these queries.');
  const scopes=new Map<number,{beats:CreatorStudioDocument['missions'];indices:number[]}>();
  studio.missions.forEach((beat,index)=>{const number=beat.squadNumber??0,part=scopes.get(number)??{beats:[],indices:[]};part.beats.push(beat);part.indices.push(index);scopes.set(number,part);});
@@ -86,7 +90,8 @@ export function exportHaloCeMission(studio:CreatorStudioDocument,options:Mission
   }else{body.push(namespaceMission(flow.content,0,flow.dependencies));start.push('  (wake gs_shared_mission)');}
  }
  start.push(')');body.push(start.join('\n'));
- return {filename:'gs_mission.hsc',content:body.join('\n\n'),dependencies:[...new Set(parts.flatMap(p=>p.dependencies))],activation:'(wake gs_mission)',warnings:[...new Set(parts.flatMap(p=>p.warnings)), 'Squad progress uses current native operation participants and isolated readiness; the engine owns inventory and durable settlement. Shared native presentation is explicitly opt-in. No mandatory raid timer or reward writer. Full native/peer/gameplay acceptance remains required.'],generatedOnly:true};
+ const cameraPoints=parts.flatMap(part=>part.cameraPoints??[]);
+ return {filename:'gs_mission.hsc',content:body.join('\n\n'),...(cameraPoints.length?{cameraPoints}:{}),dependencies:[...new Set(parts.flatMap(p=>p.dependencies))],activation:'(wake gs_mission)',warnings:[...new Set(parts.flatMap(p=>p.warnings)), 'Squad progress uses current native operation participants and isolated readiness; the engine owns inventory and durable settlement. Shared native presentation is explicitly opt-in. No mandatory raid timer or reward writer. Full native/peer/gameplay acceptance remains required.'],generatedOnly:true};
 }
 
 /** Ordered mission flow; manual beats are callable stubs, not automatically executed. */
@@ -109,6 +114,24 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   const markAbort=lifecycle?[]:["  (if "+empty+" (set gs_aborted true))"];
   const wait=(condition:string,interval:number,timeout?:number,settlement=false):string[]=>scope?["  (sleep_until (or "+stop+" "+condition+") "+interval+(timeout==null?"":" "+timeout)+")",...(settlement&&!lifecycle?["  (if (and "+empty+" (not "+condition+")) (set gs_aborted true))"]:markAbort)]:["  (sleep_until "+condition+" "+interval+(timeout==null?"":" "+timeout)+")"];
   const deps:string[]=[], lines=heading('Mission Director');
+  // The intro lives in the mission file so a script-only handoff cannot omit or define it twice.
+  const cameras=new Map<string,PlannedCameraPoint>();
+  const addCameras=(scene:ScriptExport)=>{
+    deps.push(...scene.dependencies);
+    for(const camera of scene.cameraPoints??[]){
+      const key=camera.name.toLowerCase(),previous=cameras.get(key);
+      if(previous&&!cameraPointMatches(previous,camera))
+        throw Error('Two shots use different poses or spellings for '+camera.name+'. Give each pose a unique camera point.');
+      cameras.set(key,camera);
+    }
+  };
+  if(options.cinematicIntro){
+    validateNativeCinematic(studio.shots);
+    const intro=exportHaloCeCinematic({...emptyCreatorStudio(),
+      shots:studio.shots.map((shot,i)=>({...shot,cameraMarker:cinematicMarker(shot,i)}))},{prepared:true});
+    lines.unshift(intro.content);
+    addCameras(intro);
+  }
   const sceneSources:string[]=[];
   const sceneCall=(beat:CreatorStudioDocument['missions'][number],index:number,phase:'start'|'complete'):string[]=>
     beat.cinematicCue?.phase===phase?['  (sleep_until (> (list_count (players)) 0) 1)','  (gs_scene_'+(index+1)+')']:[];
@@ -116,7 +139,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     const selected=missionCinematicShots(studio,beat);if(!selected.length)return;
     const shots=selected.map(shot=>({...shot,cameraMarker:cinematicMarker(shot,studio.shots.findIndex(row=>row.id===shot.id))}));
     const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,scriptName:'gs_scene_'+(index+1)});
-    sceneSources.push(source.content);deps.push(...source.dependencies);
+    sceneSources.push(source.content);addCameras(source);
   });
   const globals:string[]=[];
   if(guided)globals.push('(global short gs_nav_stage 0)','(global short gs_nav_drawn_stage 0)','(global boolean gs_nav_dirty false)','(global unit gs_nav_viewer none)','(global object_list gs_nav_members (list_get (players) 32767))',...Array.from({length:6},(_,i)=>'(global unit gs_nav_'+i+' none)'));
@@ -153,6 +176,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   };
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;if(beat.escortFailure==='continue')globals.push('(global boolean gs_result_'+(index+1)+'_done false)','(global boolean gs_result_'+(index+1)+'_failed false)');});
   const scripted:string[]=['(script dormant gs_mission', options.waitForLogic?'  (sleep_until gs_logic_ready 1)':'  (sleep 1)'];
+  if(options.cinematicIntro)scripted.push('  (sleep_until (> (list_count (players)) 0) 1)','  (gs_cinematic)');
   const retryCheckpoints = new Set<number>();
   let lastCheckpoint: number | undefined;
   for (const [index, beat] of studio.missions.entries()) {
@@ -370,7 +394,8 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   }
   scripted.push(')', '');
   lines.push(...sceneSources,...globals, '', ...manualSetters, ...scripted);
-  return {filename:'gs_mission.hsc',content:lines.join('\r\n'),dependencies:deps,activation:'(wake gs_mission)',warnings:[
+  return {filename:'gs_mission.hsc',content:lines.join('\r\n'),dependencies:[...new Set(deps)],
+    ...(cameras.size?{cameraPoints:[...cameras.values()]}:{}),...(options.cinematicIntro?{playsIntro:true as const}:{}),activation:'(wake gs_mission)',warnings:[
     'Mission is a dormant script. Explicitly call (wake gs_mission) from a reviewed scenario startup script.',
     scope?"Optional conditions and rescue results stay within this squad. Decisions reset each operation and sample current native participants; skipped steps run no AI, HUD or cue.":'Optional volume conditions run when their step starts. Shared decisions sample once at their first eligible member and retain that result for every member; inside/outside outcomes are mutually exclusive. Skipped steps run no AI, HUD, cue or checkpoint. This is shared scenario state, not independent squad progress or replay settlement.',
     scope?"Manual beats wait for their namespaced gs_sqNN_complete_N function. State resets per operation; stale external calls and real native replay still require gameplay acceptance.":'Manual beats stop progression until another script or trigger calls their generated gs_complete_N function. Replaying in a persistent world needs explicit gate reset and run-aware settlement; this exporter does not certify replayability.',
@@ -662,12 +687,10 @@ function validateNativeCinematic(shots:CameraShot[]):void {
   });
 }
 function nativeMissionBody(missions:NativeMissionBinding['missions'],activation:NativeMissionBinding['activation'],cinematic?:CameraShot[],cinematicIntro=true):string {
-  let body=exportHaloCeMission({...emptyCreatorStudio(),missions,shots:cinematic??[]},{waitForLogic:true,preparedCinematics:!!cinematic,forerunner:missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}).content;
-  if(cinematic&&cinematicIntro){
-    validateNativeCinematic(cinematic);
-    const sequence=exportHaloCeCinematic({...emptyCreatorStudio(),shots:cinematic.map((shot,i)=>({...shot,cameraMarker:cinematicMarker(shot,i)}))},{prepared:true}).content;
-    body=sequence+'\r\n'+body.replace(/^  \(sleep_until gs_logic_ready 1\)(?=\r?$)/m,()=> '  (sleep_until gs_logic_ready 1)\r\n  (sleep_until (> (list_count (players)) 0) 1)\r\n  (gs_cinematic)');
-  }
+  const body=exportHaloCeMission({...emptyCreatorStudio(),missions,shots:cinematic??[]},{
+    waitForLogic:true,preparedCinematics:!!cinematic,cinematicIntro:!!cinematic&&cinematicIntro,
+    forerunner:missions.some(beat=>beat.trigger==='forerunnerExtractionSettled'),
+  }).content;
   return body+(activation==='startup'?[
     '', '(script startup gs_mission_bootstrap',
     '  (sleep_until gs_logic_ready 1)', '  (wake gs_mission)', ')', '',
@@ -808,6 +831,7 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
   const errors=validateCreatorStudio(studio);if(errors.length)throw new Error(errors.join('; '));
   if(!studio.shots.length)throw new Error('Add at least one cinematic shot.');
   const deps:string[]=[],lines=heading('Cinematic Director');
+  const cameraPoints:PlannedCameraPoint[]=[];
   if(options.prepared)validateNativeCinematic(studio.shots);
   const scriptName=ensureName(options.scriptName??'gs_cinematic','Cinematic script name');
   lines.push('(script static void '+scriptName,'  (cinematic_start)','  (camera_control true)','  (cinematic_show_letterbox true)');
@@ -815,6 +839,7 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
   studio.shots.forEach((shot,i)=>{
     const ref=ensureName(shot.cameraMarker??undefined,`Shot ${i+1} cutscene camera point`);
     deps.push(`cutscene_camera_point:${ref}`);
+    cameraPoints.push({name:ref,...cameraShotTransform(shot)});
     lines.push(`  ; ${i+1}: ${safeComment(shot.name)} | ${safeComment(shot.subtitle)}`);
     lines.push(`  ; Source camera XYZ=${shot.cameraPosition.join(',')} lookAt=${shot.lookAt.join(',')} FOV=${shot.fov} ${options.prepared?'(prepared native marker)':'(place marker in Sapien)'}`);
     lines.push(`  (camera_set ${ref} ${options.prepared&&(i===0||shot.easing==='cut')?0:ticks(shot.durationMs)})`);
@@ -830,7 +855,7 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
     else lines.push('  (sleep_until false 15)');
     lines.push(')','');
   }
-  return {filename:'gs_cinematic.hsc',content:lines.join('\r\n'),dependencies:deps,warnings:options.prepared?['Camera markers, position, orientation and FOV are prepared with the native mission. Subtitles remain rehearsal notes; native playback and camera restoration require game testing. Smooth uses the engine camera interpolation; cut snaps immediately.']:[
+  return {filename:'gs_cinematic.hsc',cameraPoints,content:lines.join('\r\n'),dependencies:deps,warnings:options.prepared?['Camera markers, position, orientation and FOV are prepared with the native mission. Subtitles remain rehearsal notes; native playback and camera restoration require game testing. Smooth uses the engine camera interpolation; cut snaps immediately.']:[
     'Place and orient the named cutscene camera points in the editable scenario using the shot metadata.',
     'Camera FOV, subtitle, animation, music and cinematic blending are not compiled by this exporter.',
     'Call gs_cinematic from an existing compatible campaign script; it is not automatically played.',
@@ -1106,7 +1131,9 @@ export function exportPlannedFirefightRound(operation:Extract<NativeOperation,{k
 /** Plain JSON contract for creator tool integration. No secrets or local source paths. */
 export function scriptManifest(out:ScriptExport):string {
   return JSON.stringify({schemaVersion:1,kind:'guilty-spark-h1-script-source',file:out.filename,
-    status:'exportedNotCompiled',gameplayVerified:false,scenarioType:out.scenarioType??null,activation:out.activation ?? null,dependencies:out.dependencies,warnings:out.warnings,...(out.scenarioPlan?{scenarioPlan:out.scenarioPlan}:{}),...(out.hudMessages?{hudMessages:{sourceFile:'gs_firefight_messages.hmt',encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
+    status:'exportedNotCompiled',gameplayVerified:false,scenarioType:out.scenarioType??null,activation:out.activation ?? null,dependencies:out.dependencies,warnings:out.warnings,
+    ...(out.cameraPoints?{cameraPoints:out.cameraPoints}:{}),...(out.playsIntro?{playsIntro:true}:{}),
+    ...(out.scenarioPlan?{scenarioPlan:out.scenarioPlan}:{}),...(out.hudMessages?{hudMessages:{sourceFile:'gs_firefight_messages.hmt',encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
 }
 
 /** Attach the existing solo controller to an editable level. Configuration is
