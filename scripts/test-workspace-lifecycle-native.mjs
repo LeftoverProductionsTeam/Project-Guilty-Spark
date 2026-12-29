@@ -2797,7 +2797,8 @@ async function verifyServerPlan(page,map,restart){
   await expect(original.getByLabel('Test ID',{exact:true})).toHaveValue('QA-001');
   await original.getByLabel('Runtime / build',{exact:true}).fill('Stock CE private rotation');
   const outcome=original.getByLabel('Manual outcome');
-  await expect(outcome.locator('option[value="pass"]')).toBeDisabled();
+  await expect(original.getByLabel(/Evidence \/ screenshot/)).toHaveValue('');
+  await expect(outcome.locator('option[value="pass"]')).toHaveJSProperty('disabled',true);
   await original.getByLabel(/Reproduction, symptoms/).fill('Review files only. No game session started.');
   await outcome.selectOption('blocked');
   await original.getByRole('button',{name:'Stamp manual test date'}).click();
