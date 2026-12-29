@@ -350,6 +350,32 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
 });
+it('matches imported areas, conditions and squads in one undoable transfer',async()=>{
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,applyEditableCampaign}=await import('./hceekSourcePack');
+ const sender=campaignDraft();sender.quickForge!.name='Bridge';
+ sender.studio!.missions=[
+   {id:'go',title:'Go',objective:'Enter',trigger:'triggerVolume',triggerRef:'entry',encounterName:''},
+   {id:'fight',title:'Fight',objective:'Clear',trigger:'encounterCleared',encounterName:'tower/source_squad',conditionVolume:'entry'},
+ ];
+ const source=await editableCampaignSource(sender,'none',false);
+ const zip=assembleHceekSourcePack(sender,'none',false,undefined,[],source);
+ const recipient=campaignDraft();recipient.history=[];
+ recipient.quickForge!.logic!.triggers.push({id:'landing',nativeName:'landing',name:'Landing',position:[0,0,0],rotation:[0,0,0],dimensions:[2,2,3],visible:true,locked:false});
+ recipient.quickForge!.campaignEncounters=[{name:'patrol',actorPath:'characters/guard',startActive:true,position:[1,2,3],count:2}];
+ const review=await reviewEditableCampaign(recipient,zip.bytes);
+ expect(review.matches.map(row=>row.source)).toEqual(['entry','tower']);
+ for(const row of review.matches)row.target=row.choices[0];
+ const matched=applyEditableCampaign(recipient,review);
+ expect(matched.studio.missions[0].triggerRef).toBe('landing');
+ expect(matched.studio.missions[1]).toMatchObject({conditionVolume:'landing',encounterName:'patrol/source_squad'});
+ expect(matched.quickForge.campaignEncounters![0].startActive).toBe(false);
+ expect(recipient.quickForge!.campaignEncounters[0].startActive).toBe(true);
+ const history=historyReducer({...initialHistory,current:recipient},{type:'edit',project:matched,description:'Import campaign objectives'});
+ expect(historyReducer(history,{type:'undo'}).current).toEqual(recipient);
+ expect(()=>applyEditableCampaign(matched,review)).toThrow(/map changed/);
+ review.matches[0].target='not_here';
+ expect(()=>applyEditableCampaign(recipient,review)).toThrow(/existing area/);
+});
 it('opens a campaign ZIP as editable objectives and rebuilds a recipient revision',async()=>{
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign}=await import('./hceekSourcePack');
  const sender=campaignDraft();sender.quickForge!.name='Bridge';

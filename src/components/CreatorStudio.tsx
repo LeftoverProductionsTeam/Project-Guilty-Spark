@@ -28,7 +28,7 @@ import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import {SOURCE_TREE_LIMIT} from '../sourceZip';
-import { editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { applyEditableCampaign, editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -645,10 +645,22 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <strong>{incoming.studio.missions.length} objectives · {incoming.shotCount} camera shots · {incoming.activation==='startup'?'Starts on load':'Manual start'}</strong>
         <ol style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.studio.missions.map((beat,i)=>
           <li key={i}>{beat.title} · {beat.objective}</li>)}</ol>
-        <p>Imports an editable draft. Match the areas, actors and sounds to this map before preparing the mission. Custom scripts stay separate.</p>
+        {!!incoming.matches.length&&<fieldset><legend>Match to this map</legend>
+          {incoming.matches.map(({kind,source,target,choices},index)=><label key={kind+source}>{kind} · {source}
+            <select value={target} onChange={event=>setIncoming({...incoming,matches:incoming.matches.map((row,i)=>
+              i===index?{...row,target:event.target.value}:row)})}>
+              <option value="">{choices.includes(source)?'Keep name and settings':'Missing · match later'}</option>
+              {choices.map(name=><option key={name} value={name}>{name}{kind==='Group'?' · spawn at objective':''}</option>)}
+            </select>
+          </label>)}
+          {incoming.matches.some(row=>row.kind==='Group'&&row.target)&&<small>Selected groups will wait for their objective instead of spawning at map start.</small>}
+        </fieldset>}
+        <p>Check remaining references before building. Custom scripts stay separate and keep their original names.</p>
         <button type="button" onClick={()=>{
           if(latestProject.current!==incoming.original)return;
-          if(edit({...project,studio:incoming.studio},'Import campaign objectives')===false)return;
+          try{
+            if(edit(applyEditableCampaign(project,incoming),'Import campaign objectives')===false)return;
+          }catch(error){setError(String(error));return}
           setMissionActivation(incoming.activation);setNextCinematic(incoming.intro?'enabled':'disabled');
           setIncoming(undefined);setError('');
         }}>Import objectives</button>

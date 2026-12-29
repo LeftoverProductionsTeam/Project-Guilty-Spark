@@ -6,7 +6,7 @@ import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource} from './nativeLogic.ts';
 import { nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
-import {requireUniqueCampaignBindings} from './scenarioBindings.ts';
+import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { readSourceTree, sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
@@ -269,6 +269,67 @@ export async function editableCampaignSource(project:Project,activation:Activati
   return content;
 }
 
+type MissionMatch={kind:'Area'|'Control'|'Group';source:string;target:string;choices:string[]};
+function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['studio']>['missions']){
+  const controls=new Set(doc.placements.filter(row=>row.tagClass==='ctrl').map(row=>row.id));
+  const choices={
+    Area:(doc.logic?.triggers??[]).map(row=>row.nativeName),
+    Control:(doc.logic?.devices??[]).filter(row=>controls.has(row.placementId)).map(row=>row.nativeName),
+    Group:(doc.campaignEncounters??[]).map(row=>row.name),
+  };
+  const matches=new Map<string,MissionMatch>();
+  function add(kind:MissionMatch['kind'],source?:string|null){
+    if(!source||matches.has(kind+source))return;
+    const names=choices[kind].flatMap(name=>name?[name]:[]);
+    matches.set(kind+source,{kind,source,target:'',choices:[...new Set(names)]});
+  }
+  for(const beat of missions){
+    add('Area',beat.conditionVolume);
+    if(beat.trigger==='triggerVolume'||beat.trigger==='escort')add('Area',beat.triggerRef);
+    if(beat.trigger==='deviceActivated')add('Control',beat.triggerRef);
+    if(beat.trigger==='escort'||beat.trigger==='encounterCleared')add('Group',beat.encounterName.split('/')[0]);
+  }
+  return [...matches.values()];
+}
+
+/** Resolve all names against the original draft so A → B and B → A work together. */
+export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
+  if(review.original!==project||!project.quickForge)throw Error('The map changed. Open the mission ZIP again.');
+  let doc=project.quickForge;
+  const names=new Map<string,string>();
+  for(const {kind,source,target,choices} of review.matches){
+    if(!target)continue;
+    if(!choices.includes(target))throw Error('Choose an existing '+kind.toLowerCase()+' for '+source+'.');
+    const prefix=kind==='Area'?'trigger_volume':kind==='Control'?'device_control':'ai_encounter';
+    requireUniqueCampaignBindings(doc,[prefix+':'+target]);
+    names.set(kind+source,target);
+  }
+  const claimed=new Set<string>();
+  const missions=review.studio.missions.map(beat=>{
+    const next={...beat};
+    if(beat.conditionVolume)next.conditionVolume=names.get('Area'+beat.conditionVolume)??beat.conditionVolume;
+    if(beat.trigger==='triggerVolume'||beat.trigger==='escort')next.triggerRef=names.get('Area'+beat.triggerRef)??beat.triggerRef;
+    if(beat.trigger==='deviceActivated')next.triggerRef=names.get('Control'+beat.triggerRef)??beat.triggerRef;
+    if(beat.trigger==='escort'||beat.trigger==='encounterCleared'){
+      const [source,...suffix]=beat.encounterName.split('/');
+      const target=names.get('Group'+source);
+      const key=(target??source).toLowerCase();
+      if(claimed.has(key))throw Error('Choose separate groups for objectives that spawn '+key+'.');
+      claimed.add(key);
+      if(target){
+        if(suffix.length&&(suffix.length!==1||suffix[0]!=='source_squad'))throw Error('Choose a starting squad in Mission Director before remapping '+source+'.');
+        doc=replaceClearGroup(doc,[beat],beat.id,target).quickForge;
+        next.encounterName=[target,...suffix].join('/');
+      }
+    }
+    return next;
+  });
+  const studio={...review.studio,missions};
+  const issues=validateCreatorStudio(studio);
+  if(issues.length)throw Error(issues.join(' '));
+  return {...project,quickForge:doc,studio};
+}
+
 export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
   if(!authoredCampaign(project))throw Error('Open an editable campaign to import objectives.');
   const files=readSourceTree(bytes);
@@ -295,7 +356,7 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
   const studio={...local,missions,...(cinematic?{shots:cinematic}:{})};
   const errors=validateCreatorStudio(studio);
   if(errors.length)throw Error(errors.join(' '));
-  return {original:project,studio,activation,intro,shotCount:cinematic?.length??0};
+  return {original:project,studio,matches:missionMatches(project.quickForge!,missions),activation,intro,shotCount:cinematic?.length??0};
 }
 
 export function assembleHceekSourcePack(
