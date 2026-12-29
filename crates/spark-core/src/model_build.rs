@@ -739,18 +739,30 @@ impl Model {
 
 const ART_ROOT:&str="scenery/spark_art/";
 
-// CE MaterialType order, shared with ceImpactMaterials in haloObj.ts.
-pub(crate) const IMPACTS:[&str;10]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass"];
+// MaterialType order from SnowyMouse/Invader, Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110, src/tag/hek/definition/enum.json.
+pub(crate) const IMPACTS:[&str;33]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass",
+    "force_field","grunt","hunter_armor","hunter_skin","elite","jackal","jackal_energy_shield","engineer_skin","engineer_force_field","flood_combat_form","flood_carrier_form","cyborg_armor","cyborg_energy_shield","human_armor","human_skin","sentinel","monitor","plastic","water","leaves","elite_energy_shield","ice","hunter_shield"];
 fn saved_impact(path:&str)->Option<&'static str>{
     if path.ends_with("_art"){return Some("dirt")}
     let (_,suffix)=path.rsplit_once("_art_")?;
-    if suffix.len()!=1{return None}
+    if suffix.len()>2 || suffix.starts_with('0') && suffix.len()>1 || !suffix.bytes().all(|b|b.is_ascii_digit()){return None}
     IMPACTS.get(suffix.parse::<usize>().ok()?).copied()
 }
 fn explicit_impact(path:&str)->Option<u16>{
     if path.ends_with("_art"){return None}
     let key=saved_impact(path)?;
     IMPACTS.iter().position(|&item|item==key).map(|id|id as u16)
+}
+#[test]
+fn saved_impact_uses_canonical_material_numbers(){
+    for (i,name) in IMPACTS.iter().enumerate(){
+        let path=format!("gs_test_art_{i}");
+        assert_eq!(saved_impact(&path),Some(*name));
+        assert_eq!(explicit_impact(&path),Some(i as u16));
+    }
+    for id in ["00","01","+1","33","99","999",""] {
+        assert_eq!(saved_impact(&format!("gs_test_art_{id}")),None);
+    }
 }
 fn verify_saved_shader(fields:&str,path:&str)->Result<()> {
     let mut rows=fields.lines().map(str::trim);
@@ -798,7 +810,7 @@ impl<T: ModelPlacements> Plan<T> {
                     return invalid("Copy the original CE texture again");
                 }
                 let base=format!("{ART_ROOT}gs_{}_art",&digest[..32]);
-                if path!=&base && !(path.starts_with(&base) && path.len()==base.len()+2 && saved_impact(path).is_some()){
+                if path!=&base && !(path.strip_prefix(&base).is_some_and(|tail|tail.starts_with('_') && (2..=3).contains(&tail.len())) && explicit_impact(path).is_some()){
                     return invalid("Choose this model's saved texture again before building");
                 }
                 if model.artwork_header.is_none() {

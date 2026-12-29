@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { missingArtwork, workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { impactSuffix, missingArtwork, workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -103,6 +103,15 @@ it('restores embedded artwork on file placement and preserves later shader choic
   const first=placeImportedScenery(base,base,file,inspection,[4,5,6]);
   expect(first.assignedArtwork).toBe(true);
   expect(first.object.position).toEqual([4,5,6]);
+  for(const [id,key] of [[10,'force_field'],[28,'water'],[29,'leaves'],[31,'ice'],[32,'hunter_shield']] as const){
+    const placed=placeImportedScenery(base,base,file,inspection,[4,5,6],false,key);
+    const assigned=placed.project.ceSceneryMaterials?.stone?.billboard;
+    expect(assigned).toBe(savedSceneryPath(mesh.artworkSha256)+'_'+id);
+    expect(workshopImpact(placed.project,model,mesh.artworkSha256)?.[0]).toBe(key);
+    expect(exportMeshObj(mesh,model.name,key).text.startsWith('# CE impact '+key+'\n')).toBe(true);
+  }
+  for(const id of ['00','01','33','99','-1','+1'])
+    expect(impactSuffix(savedSceneryPath(mesh.artworkSha256)+'_'+id)).toBe('');
   const steel=placeImportedScenery(base,base,file,inspection,[4,5,6],false,'metal_thin');
   const current=workshopImpact(steel.project,model,mesh.artworkSha256);
   expect(current?.[0]).toBe('metal_thin');

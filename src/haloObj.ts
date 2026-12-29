@@ -235,10 +235,34 @@ export function ceTextureOptions(bytes:number,width:number,height:number){
   return {direct,zip:validSize&&bytes<=SOURCE_FILE_LIMIT,includeTag:direct&&bytes+156<=SOURCE_FILE_LIMIT};
 }
 
+// MaterialType order from SnowyMouse/Invader, Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110, src/tag/hek/definition/enum.json.
 export const ceImpactMaterials = [
   ['dirt','Dirt'],['sand','Sand'],['stone','Stone'],['snow','Snow'],['wood','Wood'],
   ['metal_hollow','Hollow metal'],['metal_thin','Sheet metal'],['metal_thick','Heavy steel'],
   ['rubber','Rubber'],['glass','Glass'],
+  ['force_field','Force field'],
+  ['grunt','Grunt'],
+  ['hunter_armor','Hunter armor'],
+  ['hunter_skin','Hunter skin'],
+  ['elite','Elite'],
+  ['jackal','Jackal'],
+  ['jackal_energy_shield','Jackal energy shield'],
+  ['engineer_skin','Engineer skin'],
+  ['engineer_force_field','Engineer force field'],
+  ['flood_combat_form','Flood combat form'],
+  ['flood_carrier_form','Flood carrier form'],
+  ['cyborg_armor','Cyborg armor'],
+  ['cyborg_energy_shield','Cyborg energy shield'],
+  ['human_armor','Human armor'],
+  ['human_skin','Human skin'],
+  ['sentinel','Sentinel'],
+  ['monitor','Monitor'],
+  ['plastic','Plastic'],
+  ['water','Water'],
+  ['leaves','Leaves'],
+  ['elite_energy_shield','Elite energy shield'],
+  ['ice','Ice'],
+  ['hunter_shield','Hunter shield'],
 ] as const;
 
 function ceBaseShader(material:string,impact=0) {

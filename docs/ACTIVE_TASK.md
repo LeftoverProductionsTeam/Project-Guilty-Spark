@@ -2,6 +2,7 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
+All 33 CE impact choices wired through scenery, revision and OBJ exchange. Invader comparison covered IDs 10–32 over five Zanzibar images, each visual shader and both collision tags byte-identical, native order verified. IDs 0–9 previously checked. 43 tests and frontend types passed. Run saved_impact_uses_canonical_material_numbers and installed mixed impact compilation before promotion.
 CE Inspector restores missing embedded assignments in one edit. Copied artwork can match by digest without source inspection, stock shaders still require both maps. 43 focused tests and types passed. Installed copy and restore pending.
 Texture revisions now embed the selected slots and impact choices and check returned assignments before placement. 42 focused tests and frontend types passed. Native header helper type checked in isolation. Installed revision still pending.
 External OBJ edits restore stripped texture assignments and reject altered sets. Reduction retains surviving names. 41 focused tests passed, isolated Rust header typecheck only. Native round trip pending.

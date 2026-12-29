@@ -19,6 +19,8 @@ it('records the exact linked parts and their distinct impacts on revision',()=>{
   const path='scenery/spark_art/gs_'+'c'.repeat(32)+'_art';
   const bound={...original,ceSceneryMaterials:{old:{Trim:path+'_9',Stone:path,Removed:'props/rock'}}};
   expect(artworkRevisionSlots(bound,old,['Trim','Stone'])).toEqual([['Trim','glass'],['Stone','-']]);
+  expect(artworkRevisionSlots({...bound,ceSceneryMaterials:{old:{Trim:path+'_29',Stone:path+'_32'}}},old,['Trim','Stone']))
+    .toEqual([['Trim','leaves'],['Stone','hunter_shield']]);
   expect(()=>artworkRevisionSlots(bound,old,['Trim'])).toThrow(/share/);
   expect(artworkRevisionSlots(original,old,['Stone'])).toEqual([['Stone','-']]);
 });

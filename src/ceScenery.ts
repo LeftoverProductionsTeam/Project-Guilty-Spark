@@ -52,7 +52,8 @@ export function ceShaderChoices(shaders: CeMapShaders) {
 }
 
 export function impactSuffix(path?:string) {
-  return path?.match(/^scenery\/spark_art\/gs_[a-f0-9]{32}_art(_[0-9])$/)?.[1]??'';
+  const suffix=path?.match(/^scenery\/spark_art\/gs_[a-f0-9]{32}_art(_(?:0|[1-9][0-9]?))$/)?.[1];
+  return suffix && Number(suffix.slice(1))<ceImpactMaterials.length?suffix:'';
 }
 export function usesSavedTexture(path:string,base?:string) {
   return !!base && path===base+impactSuffix(path);
