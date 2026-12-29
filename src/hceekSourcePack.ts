@@ -126,11 +126,11 @@ export function creatorScriptZip(review:ScriptReview):Uint8Array {
   ]),...hudFiles]);
 }
 
-export function assembleHceekSourcePack(
-  project: Pick<Project,'quickForge'|'studio'|'firefight'|'title'|'id'>,
+export function planHceekSourcePack(
+  project:ScriptProject,
   activation:Activation='none',
   includeIntro=attachedMissionIntro(project),
-):HceekSourcePack {
+) {
   const forge=project.quickForge;
   if(!forge)throw new Error('Open a QuickForge source project before staging scenario scripts');
   if(!['mccSteam','haloCustomEdition','chupathingyCe'].includes(forge.runtimeId))
@@ -150,10 +150,6 @@ export function assembleHceekSourcePack(
   if(activation==='firefight'&&!scripts.some(s=>s.filename==='gs_firefight.hsc'))throw new Error('Choose Firefight source mode and configured rules before starting its controller; independent campaign source keeps saved Firefight rules inactive');
   if(!['none','mission','firefight'].includes(activation))throw new Error('Invalid script activation mode');
   const hudFiles=hudSourceFiles(scripts);
-  const files:SourceFile[]=scripts.flatMap(script=>[
-    {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
-    {name:`manifests/${script.filename}.json`,contents:scriptManifest(script,hudFiles[0]?.name)},
-  ]);
   let startCommand:string|null=null;
   if(activation!=='none'){
     // Finite sequences sleep until woken. The continuous round waits on a boolean.
@@ -161,6 +157,23 @@ export function assembleHceekSourcePack(
     startCommand=selected?.activation??null;
     const supported=activation==='mission'?['(wake gs_mission)']:['(wake gs_firefight)','(set gs_ff_start true)'];
     if(!startCommand||!supported.includes(startCommand))throw Error('Review the selected script before enabling automatic startup.');
+  }
+  if(scripts.length+Number(activation!=='none')>8)
+    throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
+  return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand};
+}
+
+export function assembleHceekSourcePack(
+  project: Pick<Project,'quickForge'|'studio'|'firefight'|'title'|'id'>,
+  activation:Activation='none',
+  includeIntro=attachedMissionIntro(project),
+):HceekSourcePack {
+  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand}=planHceekSourcePack(project,activation,includeIntro);
+  const files:SourceFile[]=scripts.flatMap(script=>[
+    {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
+    {name:`manifests/${script.filename}.json`,contents:scriptManifest(script,hudFiles[0]?.name)},
+  ]);
+  if(startCommand){
     files.push({name:`${scriptDirectory}/gs_bootstrap.hsc`,contents:startCommand==='(set gs_ff_start true)'?nativeRoundBootstrap:[
       '; REVIEW: opt-in Guilty Spark singleplayer bootstrap.',
       '; Loaded only when compiled into YOUR editable scenario.',
@@ -172,8 +185,6 @@ export function assembleHceekSourcePack(
   }
   const sourceFiles=files.filter(file=>file.name.endsWith('.hsc')).map(file=>file.name.slice(scriptDirectory.length+1));
   files.push(...hudFiles);
-  if(sourceFiles.length>8)
-    throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
     scriptDirectory,activation,startCommand,sourceFiles,messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,

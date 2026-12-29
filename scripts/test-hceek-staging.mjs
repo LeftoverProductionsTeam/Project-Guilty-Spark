@@ -3,7 +3,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {attachNativeFirefightRound,haloSourceDeclarations} from '../src/haloScript.ts';
 import {inspectScenarioBindings} from '../src/scenarioBindings.ts';
 import {defaultNativePlayerProfile} from '../src/firefight.ts';
-import { assembleHceekSourcePack,scenarioSlug,creatorScriptZip,reviewCreatorScripts } from '../src/hceekSourcePack.ts';
+import { planHceekSourcePack,assembleHceekSourcePack,scenarioSlug,creatorScriptZip,reviewCreatorScripts } from '../src/hceekSourcePack.ts';
 import { sourceZip,sourceTreeZip } from '../src/sourceZip.ts';
 import { emptyCreatorStudio } from '../src/creatorStudio.ts';
 // The optional native check runs this file once inside Spark's existing
@@ -24,6 +24,11 @@ const studio=emptyCreatorStudio();
 studio.missions=[{id:'1',title:'Bridge',objective:'Enter',trigger:'manual',encounterName:''}];
 const project={id:'prj',title:'First Contact',quickForge:{name:'First Contact',runtimeId:'haloCustomEdition',gameMode:'firefight'},studio,firefight:null};
 const stage=assembleHceekSourcePack(project,'mission');
+const zipPlan=planHceekSourcePack(project,'mission');
+assert.equal(zipPlan.startCommand,'(wake gs_mission)');
+assert.equal(zipPlan.scenarioPath,stage.scenarioPath);
+assert.equal(zipPlan.scriptDirectory,stage.scriptDirectory);
+assert.throws(()=>planHceekSourcePack(project,'firefight'),/configured rules/);
 assert.equal(stage.scenarioPath,'levels\\quickforge\\first_contact\\first_contact');
 assert.ok(stage.files.some(f=>f.name==='data/levels/quickforge/first_contact/scripts/gs_mission.hsc'));
 assert.ok(stage.files.some(f=>f.name.endsWith('/gs_bootstrap.hsc')&&f.contents.includes('(wake gs_mission)')));
@@ -155,6 +160,10 @@ for(const [input,continuous] of [[finite,false],[prepared,true],[withReset,true]
     {name:'sq01_title',text:'Launch'},{name:'sq01_brief',text:'Reach the gate'},
     {name:'gs_mission_obj_2',text:'Shared orders'},...expected.map(row=>({...row,name:row.name.replace('_2','_3')}))]);
   assert(creatorScriptZip(squads).length>0);
+  // The Forerunner pack can run squad logic. Stock editing kits cannot.
+  const scoped={...project,studio:numbered};
+  assert.throws(()=>planHceekSourcePack(scoped,'mission'),/Forerunner/i);
+  assert.throws(()=>assembleHceekSourcePack(scoped,'mission'),/Forerunner/i);
   const silent=unzipSync(creatorScriptZip(reviewCreatorScripts(project)));
   assert.deepEqual(JSON.parse(read(silent,'READ_ME_FIRST.json')).messageSources,[]);
   assert(!Object.keys(silent).some(name=>name.endsWith('.hmt')));

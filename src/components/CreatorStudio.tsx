@@ -25,7 +25,7 @@ import {missionExtractionFields} from '../nativeLogic';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { assembleHceekSourcePack, attachedMissionIntro, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { planHceekSourcePack, assembleHceekSourcePack, attachedMissionIntro, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -174,7 +174,16 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons,scenarioCameras,
       nativeAreas,studio.missions),
     [scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
-  const startupAvailable=scriptActivation==='none'||scriptReview.scripts.some(s=>s.filename==='gs_'+scriptActivation+'.hsc');
+  const [exportSetupOpen,setExportSetupOpen]=useState(false);
+  const staging=useMemo(()=>{
+    if(!exportSetupOpen)return null;
+    try{
+      const plan=planHceekSourcePack({studio,firefight:project.firefight,quickForge:project.quickForge},scriptActivation,missionCinematic);
+      return {intro:plan.scripts.some(script=>script.playsIntro),messages:plan.hudFiles.length>0,error:''};
+    }catch(error){
+      return {intro:false,messages:false,error:error instanceof Error?error.message:String(error)};
+    }
+  },[exportSetupOpen,studio,project.firefight,project.quickForge,scriptActivation,missionCinematic]);
   const pendingChecks=bindingChecks.filter(item=>!item.status.startsWith('present'));
   const needsReview=pendingChecks.length;
   const displayedChecks=needsReview?[...pendingChecks,...bindingChecks.filter(item=>item.status.startsWith('present'))]:bindingChecks;
@@ -412,7 +421,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <ExternalBrowserLink href="https://c20.reclaimers.net/h1/h1-ek/h1-sapien/">Bind and compile in Sapien</ExternalBrowserLink>
       </nav>
     </details>
-    <details className="analysis-card studio-handoff"><summary>Export &amp; compile setup</summary><div>
+    <details className="analysis-card studio-handoff" onToggle={event=>setExportSetupOpen(event.currentTarget.open)}><summary>Export &amp; compile setup</summary><div>
       <h2>Export Halo CE scripts</h2>
       <p>Compile these scripts with matching scenario assets before playtesting.</p>
       <p>Places your generated scripts under the matching <code>data/levels/quickforge/.../scripts/</code> folder inside a review-only ZIP. Requires a QuickForge Campaign / scripted solo, Firefight or Zombie source project and separately owned editing tools. No Halo files are modified.</p>
@@ -422,14 +431,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <option value="mission" disabled={!studio.missions.length}>Start mission only</option>
           <option value="firefight" disabled={!project.firefight||project.quickForge?.gameMode==='campaign'}>Start Firefight only</option>
         </select></label></div>
-      {!startupAvailable&&<p className="studio-hint">Choose manual activation or prepare the selected script first.</p>}
-      <button type="button" disabled={!startupAvailable}
-        title={!startupAvailable?'Choose manual activation or prepare the selected script first.':undefined}
+      {staging?.error&&<p role="status" className="studio-hint">{staging.error}
+        {forerunnerMission&&!scriptReview.errors.length&&scriptReview.scripts.length>0&&
+          ' Use Export CE script pack above to keep the current scripts without the editing-kit folder layout.'}
+      </p>}
+      <button type="button" disabled={!staging||!!staging.error}
+        title={staging?.error||undefined}
         onClick={exportHceekTree}><Download size={15}/> Export HCEEK source tree ZIP</button>
-      {scriptReview.scripts.some(script=>script.playsIntro)&&<small className="studio-hint">The mission file includes the intro. Choose Start mission only to play it when the map opens.</small>}
-      {scriptReview.scripts.some(script=>script.hudMessages?.length)&&<small className="studio-hint">The ZIP includes one file with the on-screen messages for these scripts. Keep existing messages when updating the map’s HUD.</small>}
+      {staging?.intro&&<small className="studio-hint">The mission file includes the intro. Choose Start mission only to play it when the map opens.</small>}
+      {staging?.messages&&<small className="studio-hint">The ZIP includes one file with the on-screen messages for these scripts. Keep existing messages when updating the map’s HUD.</small>}
       <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
-      {scriptActivation==='mission'&&<small className="studio-hint">The mission starts when a player joins. For an unfinished mission, choose manual activation to export a draft.</small>}
+      {scriptActivation==='mission'&&<small className="studio-hint">Automatic startup waits for a player. Choose manual activation to export a draft with unfinished scenario references.</small>}
     </div></details>
     {(bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
       <summary>Scenario references · {scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>
