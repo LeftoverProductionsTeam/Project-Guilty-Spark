@@ -470,7 +470,7 @@ export default function ViewportAssetLibrary({
           {importModel && <button type="button" aria-label="Import model" disabled={unavailable} onClick={()=>importModel()}
             title={modelImportHelp+' '+modelImportScope}><Box size={15}/><span>Import model</span></button>}
           {importModel&&modelCopy&&<>
-            <button type="button" disabled={unavailable} title={modelCopy.name+' · Assign a Halo material after placement.'}
+            <button type="button" disabled={unavailable} title={modelCopy.name+(modelCopy.placement?.position?' · Keep source position and rotation':modelCopy.placement?' · Keep source rotation at view center':' · Place at view center')}
               onClick={()=>importModel(modelCopy)}>Place copied model</button>
             <button type="button" aria-label="Clear copied model" title="Clear copied model" onClick={()=>setModelCopy(null)}>×</button>
           </>}

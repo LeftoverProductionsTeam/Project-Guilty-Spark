@@ -15,7 +15,7 @@ export async function matchingModelCopy(project:Project,copy:CopiedModel){
 
 // Native registration owns the file only. Placement belongs to document history.
 export function importedPlacement(target:Project,latest:Project|undefined,
-  result:Pick<AssetResult,'project'|'asset'>,position:Vec3=[0,0,0],reuse=false){
+  result:Pick<AssetResult,'project'|'asset'>,position:Vec3=[0,0,0],reuse=false,placement?:CopiedModel['placement']){
   const {project,asset}=result;
   if(!latest||latest.id!==target.id||project.id!==target.id||
       latest.source?.sha256!==target.source?.sha256||project.source?.sha256!==target.source?.sha256)
@@ -25,14 +25,26 @@ export function importedPlacement(target:Project,latest:Project|undefined,
       (reuse ? !latest.assets.some(row=>row.kind==='obj'&&row.id===asset.id&&row.sha256===asset.sha256)
         : project.scene.some(row=>row.assetId===asset.id)))
     throw Error(reuse?'The library model changed. Select it again in the Asset Library.':'The imported model could not be matched to one unplaced asset. Reopen the map before placing it.');
+  const rotation:Vec3=placement?[...placement.rotation]:[0,0,0];
+  if(placement?.position)position=[...placement.position];
+  if(rotation.length!==3||position.length!==3||![...rotation,...position].every(Number.isFinite))
+    throw Error('The model placement is invalid. Choose a location in the destination map.');
   const object:SceneObject={id:'asset-'+crypto.randomUUID(),name:asset.name,kind:'Workshop mesh',
-    tagId:null,assetId:asset.id,position,rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null};
+    tagId:null,assetId:asset.id,position,rotation,scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null};
   return {object,project:{...latest,assets:reuse?latest.assets:project.assets,scene:[...latest.scene,object]}};
 }
 
 // One explicitly selected source per window. Placement uses the usual project
 // asset writer, so no temporary file or editor-only reference survives Save.
-export type CopiedModel={name:string;obj:string;impact?:string};
+export type CopiedModel={name:string;obj:string;impact?:string;placement?:{rotation:Vec3;position?:Vec3}};
+export function copiedPlacement(pose:readonly number[]|undefined,mode:'local'|'rotation'|'exact'):CopiedModel['placement']{
+  if(mode==='local'||!pose)return undefined;
+  const [x,y,z,yaw,pitch,roll]=pose;
+  if(![x,y,z,yaw,pitch,roll].every(Number.isFinite))throw Error('Select a scenery placement with a valid position and rotation.');
+  const placement:NonNullable<CopiedModel['placement']>={rotation:[yaw,pitch,roll]};
+  if(mode==='exact')placement.position=[x,y,z];
+  return placement;
+}
 export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:string):CopiedModel{
   if(!/^[a-f0-9]{64}$/.test(payloadHash)||encoded.length>Math.ceil(16*1024*1024/3)*4)
     throw Error('Choose a texture up to 16 MiB.');
@@ -42,7 +54,7 @@ export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:
   const obj=parts.join('\n');
   if(new TextEncoder().encode(obj).length>64*1024*1024)
     throw Error('Model and artwork exceed 64 MiB together. Copy them separately.');
-  return {name:model.name+'_dds',obj};
+  return {...model,name:model.name+'_dds',obj};
 }
 // Keep ordinary geometry exports free of artwork. A requested texture must
 // belong to the selected model revision before any download starts.

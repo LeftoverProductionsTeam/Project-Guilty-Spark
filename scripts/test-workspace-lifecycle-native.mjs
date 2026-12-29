@@ -934,6 +934,7 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
     await action('Show all groups').click();
     await expect(panel).toContainText('24 triangles',{timeout});
   }
+  if(placed)await panel.getByLabel('Placement in CE',{exact:true}).selectOption('rotation');
   await action('Copy model, collision & texture for CE').click();
   await expect(panel).toContainText('Includes collision geometry',{timeout});
   await expect(panel).toContainText('_2.dds',{timeout});

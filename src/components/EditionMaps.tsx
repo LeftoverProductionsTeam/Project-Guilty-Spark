@@ -8,7 +8,7 @@ import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
-import { withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
+import { copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
@@ -38,18 +38,19 @@ function linkedTag(map:Layout,slot:number,role:string){
   const matches=map.links?.[slot]?.filter(link=>link.role===role);
   return matches?.length===1?matches[0].target:null;
 }
-function ModelImage({map,index,owner}:{map:Layout;index:number;owner?:number}) {
+function ModelImage({map,index,owner,pose}:{map:Layout;index:number;owner?:number;pose?:number[]}) {
   const linked=(slot:number,role:string)=>linkedTag(map,slot,role);
   const shader=linked(index,'Shader');
   const bitmap=shader===null?null:linked(shader,'Bitmap');
   if(bitmap===null||map.external.includes(bitmap))return <small>No single local base bitmap is linked to this model.</small>;
   const owners=owner===undefined?Object.keys(map.links??{}).map(Number).filter(slot=>linked(slot,'Render model')===index):[owner];
   const collision=owners.length===1?linked(owners[0],'Collision'):null;
-  return <EditionImage map={map} index={bitmap} model={index}
+  return <EditionImage map={map} index={bitmap} model={index} pose={pose}
     collision={collision!==null&&!map.external.includes(collision)?collision:undefined}/>;
 }
 
-function EditionImage({map,index,model,collision}:{map:Layout;index:number;model?:number;collision?:number}) {
+function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;model?:number;collision?:number;pose?:number[]}) {
+  const [placementMode,setPlacementMode]=useState<'local'|'rotation'|'exact'>('local');
   const [image,setImage]=useState(0);
   const [impact,setImpact]=useState('');
   const [collisionOverrides,setCollisionOverrides]=useState<Record<number,string>>({});
@@ -189,7 +190,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const name='h2_'+stem+'_'+datum.toString(16);
       const obj=exportMeshObj(mesh,name);
       const selected=withTexture&&options?.direct?impact:'';
-      const model={name,obj:[
+      const model={name,placement:copiedPlacement(pose,placementMode),obj:[
         '# Halo 2 MCC map SHA-256 '+map.sha,
         '# Render model '+datum.toString(16)+' shader '+shader.toString(16),
         '# Bitmap '+result.datum.toString(16)+' image '+image+' payload SHA-256 '+result.hash,
@@ -252,6 +253,14 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
           {Object.keys(collisionOverrides).length>0&&<button type="button" disabled={busy} onClick={()=>setCollisionOverrides({})}>Reset groups</button>}
         </details>}
       {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
+      {pose&&<label>Placement in CE
+        <select disabled={busy} value={placementMode} onChange={e=>setPlacementMode(e.target.value as typeof placementMode)}>
+          <option value="local">Place at view center</option>
+          <option value="rotation">View center with source rotation</option>
+          <option value="exact">Keep source position and rotation</option>
+        </select>
+        {placementMode==='exact'&&<small>Use on aligned maps. The original coordinates may be outside your level.</small>}
+      </label>}
       {options?.direct&&<button type="button" disabled={busy}
         title="Place from the Asset Library. New single-material CE models use the saved texture automatically."
         onClick={()=>copyModel(collision!==undefined,true)}>
@@ -1091,7 +1100,7 @@ export default function EditionMaps() {
                             </label>
                           )}
                           {owner!==null&&renderModel!==null&&rigidModels.has(renderModel)&&
-                            <ModelImage key={map.sha+':'+owner+':'+renderModel} map={map} index={renderModel} owner={owner}/>}
+                            <ModelImage key={map.sha+':'+owner+':'+renderModel} map={map} index={renderModel} owner={owner} pose={pose}/>}
                           {pose.slice(0, item?.ai?.axes ?? 6).map((value, i) => {
                             const shown = i >= 3 ? (value * 180) / Math.PI : value;
                             return (

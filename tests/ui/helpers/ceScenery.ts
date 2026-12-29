@@ -224,7 +224,11 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
   const placements = project.scene.filter(o => o.assetId === asset.id);
   expect(placements).toHaveLength(1);
   const [object] = placements;
-  expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, rotation: [0, 0, 0], scale:fixture.scale });
+  expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, scale:fixture.scale });
+  if(extra?.copiedFrom){
+    expect(object.rotation[0]).toBeCloseTo(-1.365340,5);
+    expect(object.rotation.slice(1)).toEqual([0,0]);
+  }else expect(object.rotation).toEqual([0,0,0]);
   if (extra) expect(object.position).toEqual([extra.x,-120,8]);
   if (platform) {
     expect(object.position).toEqual([66, -120, revision ? 5 : 4]);

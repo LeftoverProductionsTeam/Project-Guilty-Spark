@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { impactSuffix, missingArtwork, workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
+import { copiedPlacement, withModelArtwork } from './modelImport';
 import { historyReducer, initialHistory } from './editor';
 import type { Asset, MapInspection, MeshData, Project, SceneObject, Tag } from './types';
 
@@ -94,6 +95,32 @@ const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:
   {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
   {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
 ]};
+
+it('keeps copied placement separate from shared geometry, artwork and later instances',()=>{
+  const base={...project,assets:[],scene:[]} as Project;
+  const model={...asset,name:'sign.obj',materials:['billboard']};
+  const mesh={...mapped,artworkSha256:'e'.repeat(64)};
+  const file={project:{...base,assets:[model]},asset:model,mesh};
+  const pose=[-13.63,29.58,-3.06,-1.36534,.2,.1,21];
+  const copy=(mode:'local'|'rotation'|'exact')=>withModelArtwork({name:'sign',obj:'o sign',placement:copiedPlacement(pose,mode)},'AAAA',mesh.artworkSha256);
+  const exact=copy('exact'),rotated=copy('rotation');
+  expect(exact.obj).toBe(rotated.obj);
+  expect(copy('local').placement).toBeUndefined();
+  const first=placeImportedScenery(base,base,file,inspection,[0,0,0],false,'ice',exact.placement);
+  expect(first.object.position).toEqual(pose.slice(0,3));
+  expect(first.object.rotation).toEqual(pose.slice(3,6));
+  const next=placeImportedScenery(first.project,first.project,{...file,project:first.project},inspection,[1,2,3],true,'',rotated.placement);
+  expect(next.object.position).toEqual([1,2,3]);
+  expect(next.object.rotation).toEqual(first.object.rotation);
+  expect(next.project.assets).toHaveLength(1);
+  expect(next.project.ceSceneryMaterials).toEqual(first.project.ceSceneryMaterials);
+  const loaded=historyReducer(initialHistory,{type:'load',project:first.project});
+  const edited=historyReducer(loaded,{type:'edit',project:next.project,description:'Place copy'});
+  const undo=historyReducer(edited,{type:'undo'});
+  expect(undo.current?.scene).toEqual([first.object]);
+  expect(JSON.parse(JSON.stringify(historyReducer(undo,{type:'redo'}).current)).scene).toEqual(next.project.scene);
+  expect(()=>copiedPlacement([0,0,0,NaN,0,0],'exact')).toThrow(/valid position/);
+});
 
 it('restores embedded artwork on file placement and preserves later shader choices on reuse',()=>{
   const base={...project,assets:[],scene:[]} as Project;

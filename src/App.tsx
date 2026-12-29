@@ -1612,7 +1612,8 @@ export default function App() {
       if (result) {
         const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;
         const {object:imported,project,assignedArtwork}=placeImportedScenery(target,latest??undefined,result,
-          documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection,position,!!existing,typeof path==='object'?path.impact:undefined);
+          documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection,position,!!existing,typeof path==='object'?path.impact:undefined,
+          typeof path==='object'?path.placement:undefined);
         if(!existing)dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
         dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
         if(!edit(project,'Place imported model '+result.asset.name))return;
