@@ -28,7 +28,7 @@ import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import {SOURCE_TREE_LIMIT} from '../sourceZip';
-import { applyEditableCampaign, editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { prepareEditableCampaign, applyEditableCampaign, editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -365,7 +365,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     } catch(error) {setError(String(error));}
     finally{exporting.current=false;setPacking(false);}
   }
-  async function prepareNativeMission() {
+  async function prepareNativeMission(review?:NonNullable<typeof incoming>) {
     if(preparingMission)return;
     const input=latestProject.current,activation=missionActivation;
     const release=beginProjectMutation(input.id);setPreparingMission(true);setError('');
@@ -375,15 +375,19 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         if(!native)throw Error('Open the desktop app to read recovered native mission source.');
         window.dispatchEvent(new CustomEvent<CampaignSourceRequest>(OPEN_CAMPAIGN_SOURCE, {detail:{projectId:input.id,section:'mission',activation}}));notify('Recovered mission source review opened in Runtime & Tools. Save changes, read source and prepare its reviewed draft there.','info');return;
       }
-      const candidate=await attachNativeCampaignMission(input,activation,missionCinematic);
+      const candidate=review?await prepareEditableCampaign(input,review):
+        await attachNativeCampaignMission(input,activation,missionCinematic);
       if(activeProject.current!==input.id||latestProject.current.id!==input.id||
         latestProject.current.quickForge!==input.quickForge||latestProject.current.studio!==input.studio)
         throw Error('The map or mission changed during preparation. Review again; no older source was reapplied.');
-      if(edit({...latestProject.current,quickForge:candidate.quickForge},'Prepare native campaign mission source')===false)
+      if(review&&latestProject.current!==input)throw Error('The map changed. Open the mission ZIP again.');
+      if(edit(review?candidate:{...latestProject.current,quickForge:candidate.quickForge},
+        review?'Import and prepare campaign mission':'Prepare native campaign mission source')===false)
         throw Error('Return to the editing window to prepare the mission.');
       setMissionActivation('source');
       setNextCinematic('source');
-      notify('Mission HaloScript attached to source. Save, then use Build & playtest; compilation and gameplay remain unverified.','success');
+      if(review)setIncoming(undefined);
+      notify('Mission prepared. Save to keep the launch settings, then choose Build & playtest.','success');
     } catch(problem) {
       saveFailure=Error('Save stopped because mission preparation failed. Review the mission and try again.');
       if(activeProject.current===input.id)setError(String(problem));
@@ -641,7 +645,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             change({...studio,missions},'Add mission objective');revealObjective(id);
           }catch(problem){setError(problem instanceof Error?problem.message:String(problem))}
         }}><Plus size={15}/> Add beat</button></div>
-      {incoming?.original===project&&<section aria-label="Review imported mission">
+      {incoming?.original===project&&<fieldset disabled={preparingMission} aria-label="Review imported mission">
         <strong>{incoming.studio.missions.length} objectives · {incoming.shotCount} camera shots · {incoming.activation==='startup'?'Starts on load':'Manual start'}</strong>
         <ol style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.studio.missions.map((beat,i)=>
           <li key={i}>{beat.title} · {beat.objective}</li>)}</ol>
@@ -667,7 +671,20 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           </label>)}
           <small>Choose a sound already included in this map. Captions, timing and volume stay the same.</small>
         </fieldset>}
-        <p>Check remaining references before building. Custom scripts stay separate and keep their original names.</p>
+        {incoming.scriptIssue&&<p role="alert">Custom files excluded. {incoming.scriptIssue}</p>}
+        {incoming.scripts&&<details>
+          <summary>Custom scripts · {incoming.scripts.added.length} new · {incoming.scripts.skipped.length} already present</summary>
+          {incoming.scripts.added.map(name=><details key={name}><summary>{name}</summary>
+            <pre style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.scripts?.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
+          </details>)}
+          {!!incoming.scripts.added.length&&<label><input type="checkbox" checked={incoming.includeScripts}
+            onChange={event=>setIncoming({...incoming,includeScripts:event.target.checked})}/>Include reviewed scripts. They can run at startup and keep their original map references.</label>}
+        </details>}
+        <label>Mission start<select value={incoming.activation} onChange={event=>setIncoming({...incoming,activation:event.target.value==='startup'?'startup':'manual'})}>
+          <option value="startup">When the map loads</option><option value="manual">Wait for a script</option>
+        </select></label>
+        <p>Prepare to keep launch settings with the map. Import a draft if areas, groups or sounds still need matching.</p>
+        <button type="button" className="primary" onClick={()=>void prepareNativeMission(incoming)}>Import and prepare</button>
         <button type="button" onClick={()=>{
           if(latestProject.current!==incoming.original)return;
           try{
@@ -675,9 +692,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           }catch(error){setError(String(error));return}
           setMissionActivation(incoming.activation);setNextCinematic(incoming.intro?'enabled':'disabled');
           setIncoming(undefined);setError('');
-        }}>Import objectives</button>
+        }}>Import draft</button>
         <button type="button" onClick={()=>setIncoming(undefined)}>Cancel</button>
-      </section>}
+      </fieldset>}
       <div className="analysis-actions" aria-label="Campaign authoring tools">
         {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&<>
           <button type="button" onClick={()=>missionFile.current?.click()}>Open mission ZIP…</button>

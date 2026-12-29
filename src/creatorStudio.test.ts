@@ -400,6 +400,32 @@ it('matches imported areas, conditions and squads in one undoable transfer',asyn
  review.matches[0].target='not_here';
  expect(()=>applyEditableCampaign(recipient,review)).toThrow(/existing area/);
 });
+it('prepares an imported intro, launch settings and reviewed custom scripts in one edit',async()=>{
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign}=await import('./hceekSourcePack');
+ const sender=campaignDraft();sender.quickForge!.name='Bridge';
+ sender.studio!.missions=addMissionStep([],'wait','timer');
+ sender.studio!.shots=[{id:'shot',name:'Intro',durationMs:3000,cameraPosition:[1,2,3],lookAt:[0,0,0],fov:60,subtitle:''}];
+ const source=await editableCampaignSource(sender,'mission',true);
+ const zip=assembleHceekSourcePack(sender,'mission',true,undefined,['owned.hsc'],source);
+ const recipient=campaignDraft();recipient.history=[];recipient.quickForge!.logic!.handwrittenSources=[];
+ const review=await reviewEditableCampaign(recipient,zip.bytes);
+ expect(review.scripts?.added).toEqual(['owned.hsc']);
+ const excluded=await prepareEditableCampaign(recipient,review);
+ expect(excluded.quickForge!.logic!.handwrittenSources!.map(row=>row.filename)).toEqual(['gs_mission.hsc']);
+ review.includeScripts=true;
+ const next=await prepareEditableCampaign(recipient,review);
+ const after=historyReducer({...initialHistory,current:recipient},{type:'edit',project:next,description:'Import and prepare campaign mission'});
+ const undo=historyReducer(after,{type:'undo'});
+ expect(undo.current).toEqual(recipient);
+ const reopened=JSON.parse(JSON.stringify(historyReducer(undo,{type:'redo'}).current));
+ expect(reopened.quickForge.logic.handwrittenSources.map((row:{filename:string})=>row.filename)).toEqual(['owned.hsc','gs_mission.hsc']);
+ expect(await prepareCampaignBuild(reopened)).toBe(reopened);
+ const {binding}=await reviewNativeCampaignMission(reopened);
+ expect(binding.activation).toBe('startup');
+ expect(binding.cinematic).toEqual(sender.studio!.shots);
+ review.activation='manual';
+ expect((await reviewNativeCampaignMission(await prepareEditableCampaign(recipient,review))).binding.activation).toBe('manual');
+});
 it('opens a campaign ZIP as editable objectives and rebuilds a recipient revision',async()=>{
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign}=await import('./hceekSourcePack');
  const sender=campaignDraft();sender.quickForge!.name='Bridge';

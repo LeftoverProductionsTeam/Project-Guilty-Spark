@@ -5,7 +5,7 @@
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource} from './nativeLogic.ts';
-import { nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
@@ -160,7 +160,9 @@ export function creatorScriptZip(review:ScriptReview):Uint8Array {
 /** Restore only explicitly included originals. Never install generated controllers as custom code. */
 export function reviewCampaignScriptImport(doc:QuickForgeDocument,bytes:Uint8Array){
   if(doc.native||doc.gameMode!=='campaign')throw Error('Choose an editable campaign map first.');
-  const files=readSourceTree(bytes);
+  return reviewCampaignFiles(doc,readSourceTree(bytes));
+}
+function reviewCampaignFiles(doc:QuickForgeDocument,files:Map<string,Uint8Array>){
   const metadata=files.get('READ_ME_FIRST.json');
   const invalid=()=>Error('Choose an Editing Kit ZIP exported from Spark with custom scripts selected.');
   if(!metadata)throw invalid();
@@ -296,6 +298,10 @@ function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['stu
 export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
   if(review.original!==project||!project.quickForge)throw Error('The map changed. Open the mission ZIP again.');
   let doc=project.quickForge;
+  if(review.includeScripts){
+    if(!review.scripts||review.scripts.original!==doc)throw Error('Review the custom scripts again.');
+    doc=review.scripts.next;
+  }
   const names=new Map<string,string>();
   for(const {kind,source,target,choices} of review.matches){
     if(!target)continue;
@@ -367,7 +373,17 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
     id:beat.id,title:beat.title,source:beat.soundCue.soundPath,target:'',
     resolved:!!missionSoundImport(project,beat.soundCue),
   }]:[]);
-  return {original:project,studio,sounds,matches:missionMatches(project.quickForge!,missions),activation,intro,shotCount:cinematic?.length??0};
+  let scripts:ReturnType<typeof reviewCampaignFiles>|undefined,scriptIssue='';
+  if(manifest.customSources?.length){
+    try{scripts=reviewCampaignFiles(project.quickForge!,files)}
+    catch(error){scriptIssue=error instanceof Error?error.message:String(error)}
+  }
+  return {original:project,studio,sounds,scripts,scriptIssue,includeScripts:false,matches:missionMatches(project.quickForge!,missions),activation,intro,shotCount:cinematic?.length??0};
+}
+
+export async function prepareEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
+  const imported=applyEditableCampaign(project,review);
+  return attachNativeCampaignMission(imported,review.activation,review.intro);
 }
 
 export function assembleHceekSourcePack(
