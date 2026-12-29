@@ -440,7 +440,8 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('weapon:')) {
       const path=dependency.slice('weapon:'.length),present=source.placements.some(p=>p.tagClass==='weap'&&p.tagPath.replaceAll('\\','/')===path);
-      const starting=[source.startingProfile?.primaryWeapon,source.startingProfile?.secondaryWeapon].includes(path);
+      const starting=[source.startingProfile?.primaryWeapon,source.startingProfile?.secondaryWeapon]
+        .some(name=>name?.replaceAll('\\','/').toLowerCase()===path.toLowerCase());
       return {dependency,status:present&&!starting?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,detail:!present?'Place the included technology weapon in the map before preparing.':starting?'Choose technology that is absent from all authored starting equipment.':'Placed native weapon source; ownership, pickup reachability and gameplay require native testing.'};
     }
     if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('forerunner_extraction:')) {

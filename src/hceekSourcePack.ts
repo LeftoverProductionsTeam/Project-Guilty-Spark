@@ -7,7 +7,7 @@ import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource} from './nativeLogic.ts';
 import { attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
-import { missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
+import { missionPickupChoices, missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { readSourceTree, sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
@@ -271,13 +271,14 @@ export async function editableCampaignSource(project:Project,activation:Activati
   return content;
 }
 
-type MissionMatch={kind:'Area'|'Control'|'Group';source:string;target:string;choices:string[]};
+type MissionMatch={kind:'Area'|'Control'|'Group'|'Weapon';source:string;target:string;choices:string[]};
 function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['studio']>['missions']){
   const controls=new Set(doc.placements.filter(row=>row.tagClass==='ctrl').map(row=>row.id));
   const choices={
     Area:(doc.logic?.triggers??[]).map(row=>row.nativeName),
     Control:(doc.logic?.devices??[]).filter(row=>controls.has(row.placementId)).map(row=>row.nativeName),
     Group:(doc.campaignEncounters??[]).map(row=>row.name),
+    Weapon:missionPickupChoices(doc),
   };
   const matches=new Map<string,MissionMatch>();
   function add(kind:MissionMatch['kind'],source?:string|null){
@@ -287,6 +288,7 @@ function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['stu
   }
   for(const beat of missions){
     add('Area',beat.conditionVolume);
+    if(beat.trigger==='weaponOwned')add('Weapon',beat.weaponPath);
     if(beat.trigger==='triggerVolume'||beat.trigger==='escort')add('Area',beat.triggerRef);
     if(beat.trigger==='deviceActivated')add('Control',beat.triggerRef);
     if(beat.trigger==='escort'||beat.trigger==='encounterCleared')add('Group',beat.encounterName.split('/')[0]);
@@ -306,6 +308,11 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
   for(const {kind,source,target,choices} of review.matches){
     if(!target)continue;
     if(!choices.includes(target))throw Error('Choose an existing '+kind.toLowerCase()+' for '+source+'.');
+    if(kind==='Weapon'){
+      if(!missionPickupChoices(doc).includes(target))throw Error('Choose a placed weapon outside the starting loadout.');
+      names.set(kind+source,target);
+      continue;
+    }
     const prefix=kind==='Area'?'trigger_volume':kind==='Control'?'device_control':'ai_encounter';
     requireUniqueCampaignBindings(doc,[prefix+':'+target]);
     names.set(kind+source,target);
@@ -319,6 +326,13 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
       const candidates=project.nativeAssetImports?.filter(row=>row.id===sound);
       if(candidates?.length!==1)throw Error('Choose a unique included recording for '+beat.title+'.');
       next.soundCue=missionSoundCueForImport(candidates[0],beat.soundCue);
+    }
+    if(beat.trigger==='weaponOwned'&&beat.weaponPath){
+      const weapon=names.get('Weapon'+beat.weaponPath);
+      if(weapon){
+        if(beat.createWeaponObject)throw Error('This objective creates a named weapon. Choose an automatically placed pickup in Mission Director before transferring it.');
+        next.weaponPath=weapon;
+      }
     }
     if(beat.conditionVolume)next.conditionVolume=names.get('Area'+beat.conditionVolume)??beat.conditionVolume;
     if(beat.trigger==='triggerVolume'||beat.trigger==='escort')next.triggerRef=names.get('Area'+beat.triggerRef)??beat.triggerRef;

@@ -498,7 +498,8 @@ pub fn native_mission_binding(project:&crate::project::Project,doc:&crate::quick
             "weaponOwned"=>{
                 let path=beat.weapon_path.as_deref().unwrap_or("");
                 if path.is_empty()||!doc.placements.iter().any(|p|p.tag_class=="weap"&&p.tag_path.replace('\\',"/")==path){return invalid("Mission collection needs a placed native technology weapon");}
-                if doc.starting_profile.as_ref().is_some_and(|p|p.primary_weapon==path||p.secondary_weapon.as_deref()==Some(path)){return invalid("Technology must be absent from authored starting equipment");}
+                if doc.starting_profile.as_ref().is_some_and(|p|[Some(p.primary_weapon.as_str()),p.secondary_weapon.as_deref()].into_iter()
+                    .flatten().any(|name|name.replace('\\',"/").eq_ignore_ascii_case(path))){return invalid("Technology must be absent from authored starting equipment");}
             },
             "forerunnerExtractionSettled"=>{
                 if !matches!(doc.runtime_id,crate::runtime::RuntimeId::HaloCustomEdition|crate::runtime::RuntimeId::ChupathingyCe)||!mission_scope_last(&binding.missions,beat_index)||binding.missions.iter().filter(|b|b.squad_number==beat.squad_number&&b.trigger=="forerunnerExtractionSettled").count()!=1||beat.condition_volume.is_some()||beat.condition_result.is_some()||beat.checkpoint==Some(true)||beat.complete_mission==Some(true)||beat.trigger_ref.as_deref()!=Some("extraction_activate"){return invalid("Forerunner settlement must be the final unconditional objective on its CE campaign target");}

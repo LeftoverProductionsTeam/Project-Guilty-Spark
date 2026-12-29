@@ -427,6 +427,18 @@ function requireNativeBlackEcho(project:Project,source?:NativeTagContext|null,ro
   if(source.protectedSquadEncounters?.some(row=>row.toLowerCase()===name))throw Error('Black Echo encounter is recipe-owned: '+name+'. Keep its existing controller.');
  }
 }
+export function missionPickupChoices(doc:Project['quickForge']){
+  if(!doc)return [];
+  const starting=new Set([doc.startingProfile?.primaryWeapon,doc.startingProfile?.secondaryWeapon]
+    .map(path=>path?.replaceAll('\\','/').toLowerCase()));
+  const choices=new Map<string,string>();
+  for(const item of doc.placements??[]){
+    if(item.tagClass!=='weap')continue;
+    const path=item.tagPath.replaceAll('\\','/'),key=path.toLowerCase();
+    if(validMissionWeaponPath(path)&&!starting.has(key)&&!choices.has(key))choices.set(key,path);
+  }
+  return [...choices.values()];
+}
 export function validMissionWeaponPath(value:string):boolean {
  return value.length>0&&value.length<=240&&/^[A-Za-z0-9_][A-Za-z0-9_ ./-]*$/.test(value)&&value.split('/').every(part=>part!==''&&part!=='.'&&part!=='..')&&!value.endsWith('.weapon');
 }

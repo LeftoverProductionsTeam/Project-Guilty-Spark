@@ -406,6 +406,26 @@ it('rebinds ZIP dialogue by explicit recipient selection while keeping cue timin
  expect(module.content).toContain('sound_impulse_start "sound\\landing" none 0.65');
  expect(review.studio.missions[0].soundCue).toEqual(cue);
 });
+it('rebinds pickup objectives to placed weapons without granting a starting weapon',async()=>{
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign}=await import('./hceekSourcePack');
+ const sender=campaignDraft(),recipient=campaignDraft();
+ const add=(project:Project,tagPath:string)=>project.quickForge!.placements.push({tagClass:'weap',tagPath} as NonNullable<Project['quickForge']>['placements'][number]);
+ sender.quickForge!.name='Depot';
+ sender.studio!.missions=[{id:'get',title:'Collect',objective:'Collect the item',trigger:'weaponOwned',weaponPath:'weapons/old',encounterName:''}];
+ add(sender,'weapons/old');
+ const source=await editableCampaignSource(sender,'none',false);
+ const zip=assembleHceekSourcePack(sender,'none',false,undefined,[],source);
+ add(recipient,'Weapons/Pistol/Pistol');add(recipient,'weapons\\rifle');add(recipient,'weapons/rifle');
+ const review=await reviewEditableCampaign(recipient,zip.bytes);
+ expect(review.matches).toEqual([{kind:'Weapon',source:'weapons/old',choices:['weapons/rifle'],target:''}]);
+ review.matches[0].target='weapons/pistol/pistol';
+ await expect(prepareEditableCampaign(recipient,review)).rejects.toThrow(/existing weapon/);
+ review.matches[0].target='weapons/rifle';
+ const next=await prepareEditableCampaign(recipient,review);
+ expect(next.studio!.missions[0].weaponPath).toBe('weapons/rifle');
+ expect(review.studio.missions[0].weaponPath).toBe('weapons/old');
+ expect((await reviewNativeCampaignMission(next)).module.content).toContain('"weapons\\rifle"');
+});
 it('matches imported areas, conditions and squads in one undoable transfer',async()=>{
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,applyEditableCampaign}=await import('./hceekSourcePack');
  const sender=campaignDraft();sender.quickForge!.name='Bridge';
