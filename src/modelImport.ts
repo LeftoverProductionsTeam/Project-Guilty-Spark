@@ -128,26 +128,42 @@ export async function readModelPackage(file:Blob):Promise<CopiedModel>{
 // Keep placement outside the registered source identity. The native reader
 // accepts this comment before the visible geometry, never inside the hull.
 const transferLine='\n# spark-placement-v1 ';
-export function sparkObjFile(model:CopiedModel){
+async function transferChecksum(obj:string,metadata:string){
+  const bytes=new TextEncoder().encode(metadata+'\n'+obj);
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function sparkObjFile(model:CopiedModel){
   const start=model.obj.indexOf('\n# Bitmap ');
   const end=model.obj.indexOf('\n',start+1);
   if(start<0||end<0)throw Error('Choose a textured Halo 2 model again.');
   const metadata=JSON.stringify({name:model.name,placement:packagePlacement(model.placement)});
-  const file=new Blob([model.obj.slice(0,end),transferLine,metadata,model.obj.slice(end)],{type:'text/plain;charset=utf-8'});
-  if(file.size>48*1024*1024)throw Error('This file exceeds 48 MiB. Use Copy to transfer the model directly.');
-  return file;
+  const body=new Blob([model.obj]);
+  if(body.size+transferLine.length+65+metadata.length>48*1024*1024)
+    throw Error('This file exceeds 48 MiB. Use Copy to transfer the model directly.');
+  const checksum=await transferChecksum(model.obj,metadata);
+  // The DDS and the three source comments are ASCII, so end is also a byte offset.
+  return new Blob([body.slice(0,end),transferLine,checksum,' ',metadata,body.slice(end)],{type:'text/plain;charset=utf-8'});
 }
 async function readSparkObj(file:Blob):Promise<CopiedModel>{
   const invalid=()=>Error('Choose a textured Spark OBJ saved from Halo 2. For other OBJ files use Import model.');
   if(!file.size||file.size>48*1024*1024)throw invalid();
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  const bytes=await file.arrayBuffer();
+  let text:string;
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw invalid();}
   const start=text.indexOf(transferLine),end=text.indexOf('\n',start+1);
   if(!text.startsWith('# spark-dds-v1 ')||start<0||end<0||end-start>512||
       text.indexOf(transferLine,end)>=0||!text.startsWith('# Bitmap ',text.lastIndexOf('\n',start-1)+1))throw invalid();
+  const record=text.slice(start+transferLine.length,end);
+  if(!/^[a-f0-9]{64} /.test(record))throw invalid();
+  const metadata=record.slice(65);
   let data;
-  try{data=JSON.parse(text.slice(start+transferLine.length,end));}catch{throw invalid();}
+  try{data=JSON.parse(metadata);}catch{throw invalid();}
   if(typeof data?.name!=='string'||!/^h2_[a-zA-Z0-9_-]{1,60}_[a-f0-9]{1,8}_dds$/.test(data.name))throw invalid();
-  return {name:data.name,placement:packagePlacement(data.placement),obj:text.slice(0,start)+text.slice(end)};
+  const placement=packagePlacement(data.placement),obj=text.slice(0,start)+text.slice(end);
+  if(await transferChecksum(obj,metadata)!==record.slice(0,64))
+    throw Error('The Spark OBJ changed or is incomplete. Export it again from Halo 2. For intentional geometry edits use Import model.');
+  return {name:data.name,placement,obj};
 }
 
 let selection:CopiedModel|null=null;

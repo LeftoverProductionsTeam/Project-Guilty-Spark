@@ -198,7 +198,8 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       ].join('\n')};
       const output=withTexture?{...withModelArtwork(model,result.encoded,result.hash),impact:selected}:model;
       if(saveFile){
-        downloadLocalBlob(output.name+'.obj',sparkObjFile(output));
+        const file=await sparkObjFile(output);
+        if(canvas.current)downloadLocalBlob(output.name+'.obj',file);
       }else setModelCopy(output,withTexture?artwork(result.bytes):undefined);
       setProblem('');
     }catch(error){setProblem(String(error));}

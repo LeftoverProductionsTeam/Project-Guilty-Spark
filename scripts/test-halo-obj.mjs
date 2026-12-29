@@ -294,13 +294,19 @@ if(process.argv.includes('--zanzibar-section')){
           exportMeshObj(model,directName).text+mccCollisionSource(section.collision,overrides)},encoded,source.payloadSha);
         assert.deepEqual(reopened.placement,cePlacement);
         for(const placement of [undefined,{rotation:[1,2,3]},{rotation:[1,2,3],position:[4,5,6]}]){
-          const saved=sparkObjFile({...direct,placement});
+          const saved=await sparkObjFile({...direct,placement});
           const restored=await readModelPackage(new File([saved],'renamed.obj'));
           assert.equal(restored.name,direct.name);
           assert.equal(restored.obj,direct.obj);
           assert.deepEqual(restored.placement,placement);
           if(placement?.position){
-            const broken=(await saved.text()).replace('"position":[4,5,6]','"position":[null,5,6]');
+            const original=await saved.text();
+            for(const altered of [original.slice(0,-8),original.replace('collision_ice','collision_mud'),
+                original.replace('"position":[4,5,6]','"position":[4,6,5]'),original.replace('#:RERT','#:RERU')]){
+              assert.notEqual(altered,original);
+              await assert.rejects(readModelPackage(new File([altered],'changed.obj')),/changed or is incomplete/);
+            }
+            const broken=original.replace('"position":[4,5,6]','"position":[null,5,6]');
             await assert.rejects(readModelPackage(new File([broken],'broken.obj')),/Invalid position/);
           }
         }

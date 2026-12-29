@@ -2,11 +2,11 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-Import Spark model accepts ZIP or textured H2 Spark OBJ. Five Zanzibar variants × three poses matched Copy after rename; bad positions rejected. Types, 45 tests and isolated 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed OBJ pending.
+Import Spark model accepts ZIP or textured H2 Spark OBJ. Five Zanzibar variants × three poses matched Copy after rename; SHA-256 check rejected truncation, DDS, impact and pose changes before placement. Types, 45 tests and isolated 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed OBJ pending.
 Area rules all/leave + hold/holdAll (1–600s): 110 tests, types, Rust parse. Editable ZIP remap, JSON reload, Invader gbx-custom/mcc-cea 5 scripts each, 1 global for arrival/exit, 3 for holds, 5 with ZIP pickup retargeting to a placed non-starting weapon. Rust build and live co-op pending.
 Mission view supports setup, objectives or both. Types, CSS and session syntax passed. Desktop overflow and Add beat focus checks pending.
 H2 ZIP 41f849ff: five Zanzibar variants matched direct hashes, metal/ice, DDS and corruption rejection. 45 tests and types passed. Installed SPARK_QA_ZANZIBAR_SIGN Cancel → direct → Undo → ZIP → Redo asset reuse and recipient pose pending.
-CE linked hull group impacts now travel without DDS via Copy and Workshop OBJ. Zanzibar default/ice export preserved faces and vertices. Types and isolated Rust mapping check passed. Pending native compile, installed transfer and impact readback.
+CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.
 Firefight rules exchange (66d124e6 and prior) reuses firefight-authoring.json and wave remapping. 84 tests passed including missing/duplicate destinations, Undo and map-zone reuse. Lifecycle invalid retry, Cancel, replace, Undo/Redo, Save and controller readback pending.
 Firefight wave/controller readback isolated Rust types passed. Invader CE/MCC 2 waves, 3 groups after retry, import and JSON reload: 8 void scripts, 10 globals. Pending compiled_round_requires_all_waves_and_correct_activation, installed rebuild and second round. See COMPATIBILITY_MATRIX.md.
