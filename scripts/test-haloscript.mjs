@@ -1,10 +1,25 @@
 import {missionPlacesGroup,missionSpawnGroup} from '../src/scenarioBindings.ts';
 import {createHash} from 'node:crypto';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
-import {assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
+import {campaignScriptIds,withCampaignScripts,assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
 import assert from 'node:assert/strict';
 import { blackEchoMission, connectBlackEchoObjectives, defaultBlackEchoOptions, emptyCreatorStudio } from '../src/creatorStudio.ts';
 import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
+{
+ const doc={gameMode:'campaign',campaignEncounters:[{name:'guards',spawner:{respawnSeconds:10}}],
+   logic:{rules:[{id:'fight',enabled:true},{id:'disabled',enabled:false}]}};
+ const ids=campaignScriptIds(doc);
+ assert.deepEqual(ids,['spawner-guards','fight']);
+ assert.deepEqual(campaignScriptIds({...doc,logic:null}),['spawner-guards']);
+ assert.deepEqual(campaignScriptIds({...doc,logic:{manualSource:'custom'}}),[]);
+ const content='(script startup gs_logic_init (sleep 1))\n';
+ const source={filename:'gs_logic.hsc',content,manual:false,regions:ids.map(ruleId=>({ruleId})),sha256:createHash('sha256').update(content).digest('hex')};
+ const pack=(override={})=>withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},ids,{valid:true,logicPreview:{...source,...override}});
+ const zip=unzipSync(creatorScriptZip(await pack()));
+ assert.equal(new TextDecoder().decode(zip[source.filename]),content);
+ assert.equal(JSON.parse(new TextDecoder().decode(zip['READ_ME_FIRST.json'])).scripts[0].activation,'startup');
+ for(const change of [{manual:true},{content:content+' '},{regions:[]}])await assert.rejects(pack(change),/could not be verified/);
+}
 const studio=emptyCreatorStudio();
 studio.missions=[
   {id:'one',title:'First Contact',objective:'Move to the bridge',trigger:'triggerVolume',triggerRef:'gs_bridge',encounterName:''},

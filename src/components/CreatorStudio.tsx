@@ -26,7 +26,7 @@ import {CampaignFightSetup} from './LogicEvents';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { campaignScriptIds, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -241,14 +241,27 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       notify(exported.hudMessages?.length?'Use '+(kind==='mission'?'Export mission ZIP':'Export waves ZIP')+' to include the HUD messages.':'Download requested. Check the scenario references before compiling.', 'success');
     } catch(e) { setError(String(e)); }
   }
-  function exportSourcePack(only?:'mission'|'firefight') {
+  const campaignIds=useMemo(()=>campaignScriptIds(project.quickForge),[project.quickForge]);
+  const exporting=useRef(false);
+  const [packing,setPacking]=useState(false);
+  async function exportSourcePack(only?:'mission'|'firefight') {
+    if(exporting.current)return;
+    exporting.current=true;
     try {
-      const review=only?{scripts:[only==='mission'?projectMission(project,forerunnerMission,missionCinematic):exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
+      let review=only?{scripts:[only==='mission'?projectMission(project,forerunnerMission,missionCinematic):exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
+      if(!only&&campaignIds.length&&!review.errors.length){
+        setPacking(true);
+        const report=await call<import('../forge').GeometryReport>('quickforge_validate',{document:project.quickForge});
+        review=await withCampaignScripts(review,campaignIds,report);
+        if(activeProject.current!==project.id)return;
+        if(latestProject.current!==project)throw Error('The project changed during export. Export again to use the latest edits.');
+      }
       const bytes=creatorScriptZip(review);
       downloadLocalBlob(only?'guilty-spark-'+only+'-sources.zip':'guilty-spark-ce-script-sources.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
       setError('');
       notify('CE script download requested. The scripts still need a matching scenario and compilation.', 'success');
     } catch(e) {setError(String(e));}
+    finally{exporting.current=false;setPacking(false);}
   }
   function exportHceekTree() {
     try {
@@ -417,8 +430,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   return <div className="analysis-page creator-studio" data-section={pane}>
     <div className="studio-utilities">
     <PageTitle
-      description="Design game modes, objectives and cutscenes, then build and playtest your map."
-      actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" onClick={()=>exportSourcePack()}><Download size={15}/> Export CE script pack</button></div>} />
+      description={campaignIds.length?'CE pack includes automatic campaign events. Editing-kit staging and individual exports omit them.':'Design game modes, objectives and cutscenes, then build and playtest your map.'}
+      actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" disabled={packing} onClick={()=>exportSourcePack()}><Download size={15}/> {packing?'Checking events…':'Export CE script pack'}</button></div>} />
     <details className="studio-guide" aria-label="Creator Studio quick start"><summary>How to get started</summary>
       <div><strong>Start with one objective</strong><ol><li>Add a mission beat or camera shot.</li><li>Bind existing encounters and areas, or author them below. Prepared intros create their camera points.</li><li>Prepare editable campaign source, Save, then Build & playtest. Use script-pack export for a separate external scenario.</li></ol></div>
       <nav aria-label="HaloScript learning resources"><strong>Learn HaloScript</strong>

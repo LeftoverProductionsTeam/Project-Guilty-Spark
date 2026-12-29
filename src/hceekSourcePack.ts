@@ -107,6 +107,29 @@ function hudSourceFiles(scripts:ScriptExport[]):SourceFile[]{
   return [{name,contents:nativeFirefightHudSource(messages)}];
 }
 
+import {nativeMissionHash} from './haloScript.ts';
+import type {GeometryReport,QuickForgeDocument} from './forge';
+
+export function campaignScriptIds(doc?:QuickForgeDocument|null):string[]{
+  if(!doc||doc.native||doc.gameMode!=='campaign'||doc.logic?.manualSource!=null)return [];
+  return [
+    ...(doc.campaignEncounters??[]).filter(e=>e.spawner?.minimum!=null||e.spawner?.respawnSeconds!=null).map(e=>'spawner-'+e.name),
+    ...(doc.logic?.rules??[]).filter(rule=>rule.enabled).map(rule=>rule.id),
+  ];
+}
+
+export async function withCampaignScripts(review:ScriptReview,ids:string[],report:GeometryReport):Promise<ScriptReview>{
+  const source=report.logicPreview;
+  if(!report.valid)throw Error(report.issues.find(i=>i.severity==='error')?.message??'Check the level before exporting campaign events.');
+  if(!source||source.manual||source.filename!=='gs_logic.hsc'||!source.content.trim()||
+    source.regions.length!==ids.length||source.regions.some((region,index)=>region.ruleId!==ids[index])||
+    await nativeMissionHash(source.content)!==source.sha256)
+    throw Error('Campaign events could not be verified. Review Logic / Events and export again.');
+  return {...review,scripts:[...review.scripts,{filename:source.filename,content:source.content,generatedOnly:true,
+    scenarioType:'singleplayer',activation:'startup',dependencies:[],
+    warnings:['Use the matching scenario with its encounters, triggers, devices and named objects. Handwritten modules are separate.']}]};
+}
+
 export function creatorScriptZip(review:ScriptReview):Uint8Array {
   const scripts=checkedScripts(review);
   const hudFiles=hudSourceFiles(scripts);
