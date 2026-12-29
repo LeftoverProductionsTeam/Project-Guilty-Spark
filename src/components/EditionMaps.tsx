@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
 import { decodeBoundedBase64 } from '../boundedBase64';
+import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
+import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
@@ -97,12 +99,22 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision}):undefined;
       const {mesh,datum,shader}=result.asset;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource);
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined);
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
+  function exportTexture(){
+    if(!result)return;
+    try{
+      const stem=result.asset?'shader_'+result.asset.shader.toString(16):'h2_'+label+'_'+(image+1);
+      const bytes=encodeHaloSourceTiff(result.decoded);
+      downloadLocalBlob(stem+'.tif',new Blob([new Uint8Array(bytes)],{type:'image/tiff'}));
+      setProblem('');
+    }catch(error){setProblem(String(error));}
+  }
+  const tiffSupported=result&&result.decoded.width<=4096&&result.decoded.height<=4096;
   return <section className="edition-image" aria-label={model===undefined?'Bitmap preview':'Model preview'}>
     {!result&&<button type="button" disabled={busy} onClick={()=>read(0)}>
       {model===undefined?'Preview from textures.dat':'Preview textured model'}
@@ -127,9 +139,10 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
       {collision!==undefined&&<>
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
-        <small>Includes separate model and collision files plus the selected texture. Convert the texture, assign CE materials and compile before playing.</small>
+        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} Build the bitmap tag and assign CE materials before compiling.</small>
       </>}
     </>}
+    {tiffSupported&&<button type="button" disabled={busy} onClick={exportTexture}>Export TIFF</button>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
       'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}
   </section>;

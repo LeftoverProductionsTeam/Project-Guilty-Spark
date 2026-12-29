@@ -2,6 +2,7 @@
  * Only STORED entries and safe flat filenames; no filesystem access and no
  * user-controlled archive paths. This is for authoring exports, not compiled maps.
  */
+export const SOURCE_FILE_LIMIT=2*1024*1024;
 export interface SourceFile { name: string; contents: string | Uint8Array }
 const encoder = new TextEncoder();
 const table = new Uint32Array(256);
@@ -33,7 +34,7 @@ function encodeSourceZip(files: SourceFile[], allowPaths:boolean): Uint8Array {
           /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(file.name) && file.name !== '..'))
       throw new Error('Unsafe source filename or contents');
     const name = encoder.encode(file.name), bytes = typeof file.contents === 'string' ? encoder.encode(file.contents) : new Uint8Array(file.contents);
-    if (bytes.byteLength > 2*1024*1024) throw new Error('Generated source file exceeds 2 MiB');
+    if (bytes.byteLength > SOURCE_FILE_LIMIT) throw new Error('Generated source file exceeds 2 MiB');
     return {name, bytes, crc:crc32(bytes), str:file.name};
   });
   if (new Set(items.map(item => item.str.toLowerCase())).size !== items.length) throw new Error('Duplicate source filename');

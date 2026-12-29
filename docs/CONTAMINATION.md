@@ -40,6 +40,8 @@ C-001 collision update. Export ZIP with collision follows the unique parent mode
 
 C-001 CE source handoff. Export Halo CE source ZIP uses Spark’s JMS 8200 writer for models/base superhigh.jms and physics/base superhigh.jms. The local Zanzibar sign passed independent in-memory readback of every position and triangle in both files, render UVs and the selected DDS bytes. These are source files only. The CE importer does not automatically bind the DDS or consume this archive as a compiled asset. Bitmap conversion, material binding, native build, placement and gameplay remain open.
 
+C-001 texture source. The CE archive now includes a material-named TIFF in bitmaps when it fits the existing entry limit. Larger supported images can be exported separately. All five Zanzibar sign images passed TIFF dimension, orientation, straight alpha and pixel readback against the existing DDS decoder. The original DDS mip chains remain byte-identical. CE bitmap tag generation and shader assignment are still pending.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

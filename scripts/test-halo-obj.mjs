@@ -66,10 +66,21 @@ if(process.argv.includes('--zanzibar-section')){
       const bytes=Uint8Array.from(Buffer.from(encoded,'base64'));
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
-      if(section.collision&&image===0){
-        const ce=unzipSync(mccTexturedObj(model,bytes,source,section.collision,true));
+      if(section.collision){
+        const decoded=decodeHaloDds(bytes.buffer);
+        const ce=unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded));
         const manifest=JSON.parse(Buffer.from(ce['source.json']).toString());
         assert.deepEqual(ce[manifest.texture],bytes);
+        assert.equal(manifest.bitmapSource,'bitmaps/'+manifest.renderMaterials[0]+'.tif');
+        const tiff=Buffer.from(ce[manifest.bitmapSource]);
+        assert.equal(tiff.readUInt32LE(0),0x002a4949);
+        const fields=new Map();
+        for(let n=0;n<tiff.readUInt16LE(8);n++){
+          const offset=10+12*n;
+          fields.set(tiff.readUInt16LE(offset),tiff.readUInt32LE(offset+8));
+        }
+        assert.deepEqual([256,257,274,277,338].map(k=>fields.get(k)),[decoded.width,decoded.height,1,4,2]);
+        assert.deepEqual(tiff.subarray(fields.get(273)),Buffer.from(decoded.pixels));
         for(const [dir,mesh] of [['models',model],['physics',mccCollisionMesh(section.collision)]]){
           const rows=Buffer.from(ce[dir+'/base superhigh.jms']).toString().trim().split('\n');
           assert.equal(rows[0],'8200');
@@ -85,7 +96,7 @@ if(process.argv.includes('--zanzibar-section')){
             assert.deepEqual(rows[at+2].split('\t').map(Number),mesh.indices.slice(i,i+3));
           assert.equal(at,rows.length);
         }
-        console.log('CE render and collision JMS coordinates, winding, UVs and DDS passed');
+        if(image===section.images.length-1)console.log('CE render and collision JMS, UVs, DDS and all TIFF pixels passed');
         const bundle=unzipSync(mccTexturedObj(model,bytes,source,section.collision));
         assert.equal(JSON.parse(Buffer.from(bundle['source.json']).toString()).collision.datum,0xe2e200cc);
         assert.equal(Buffer.from(bundle['collision.obj']).toString(),exportMeshObj(mccCollisionMesh(section.collision),'collision').text);

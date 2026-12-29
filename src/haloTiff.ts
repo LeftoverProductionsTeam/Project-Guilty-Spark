@@ -27,6 +27,9 @@ const entries = [
   0x0152, // ExtraSamples
 ];
 const SHORT=3, LONG=4, RATIONAL=5;
+export function haloTiffSize(image:RgbaSource){
+  return 8+2+12*entries.length+4+8+8+8+image.pixels.byteLength;
+}
 export function encodeHaloSourceTiff(image:RgbaSource):Uint8Array {
   const {width,height,pixels}=image;
   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>4096||height>4096||width*height>PIXELS_LIMIT)
