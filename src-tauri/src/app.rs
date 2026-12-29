@@ -2670,7 +2670,7 @@ async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: S
             let model=core::asset_sources::prepare_copy(copy).map_err(error)?;
             check_document_owner(&state,&id,&owner)?;
             let lib=lock(&state.library)?;
-            let (project,asset,imported)=core::asset_sources::register(&lib,&id,model,library_only==Some(true)).map_err(error)?;
+            let (project,asset,imported)=core::asset_sources::register(&lib,&id,model,true).map_err(error)?;
             Ok(Some(AssetResult{project,asset,mesh:imported.mesh,warnings:imported.warnings}))
         }).await.map_err(error)?;
     }

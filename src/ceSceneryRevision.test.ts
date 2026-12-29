@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { importedPlacement } from './modelImport';
 import { reviewedGeometryRevision } from './ceSceneryRevision';
 import { assignNearModel } from './ceSceneryLods';
 import { historyReducer, initialHistory } from './editor';
@@ -13,6 +14,23 @@ const original = { id:'map', history:[], assets:[old], scene:[placement('one'),p
   ceSceneryMaterials:{old:{Trim:'props/metal',Stone:'props/rock',Removed:'props/wood'}} } as unknown as Project;
 const imported = { ...original, assets:[old,asset] };
 const result = {project:imported, asset};
+
+it('registers a model once and records only its requested position in Undo and Redo',()=>{
+  const latest={...original,scene:[...original.scene,placement('during-import')]};
+  const placed=importedPlacement(original,latest,result,[12,8,4]);
+  const loaded=historyReducer(initialHistory,{type:'load',project:latest});
+  const library=historyReducer(loaded,{type:'assets',project:imported});
+  const edited=historyReducer(library,{type:'edit',project:placed.project,description:'Place model'});
+  expect(edited.past).toHaveLength(1);
+  const undo=historyReducer(edited,{type:'undo'});
+  expect(undo.current?.scene).toEqual(latest.scene);
+  expect(undo.current?.assets).toEqual(imported.assets);
+  const redo=historyReducer(undo,{type:'redo'});
+  expect(redo.current?.scene.filter(row=>row.assetId===asset.id)).toEqual([placed.object]);
+  expect(placed.object.position).toEqual([12,8,4]);
+  expect(()=>importedPlacement(original,{...latest,id:'other'},result)).toThrow(/map changed/);
+  expect(()=>importedPlacement(original,latest,{...result,project:placed.project})).toThrow(/unplaced/);
+});
 
 it('moves all placements and only exact material names in one reversible edit', () => {
   const {count, project} = reviewedGeometryRevision(original,old.id,result,asset.sha256);

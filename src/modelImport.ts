@@ -1,3 +1,21 @@
+import type { AssetResult, Project, SceneObject, Vec3 } from './types';
+
+// Native registration owns the file only. Placement belongs to document history.
+export function importedPlacement(target:Project,latest:Project|undefined,
+  result:Pick<AssetResult,'project'|'asset'>,position:Vec3=[0,0,0]){
+  const {project,asset}=result;
+  if(!latest||latest.id!==target.id||project.id!==target.id||
+      latest.source?.sha256!==target.source?.sha256||project.source?.sha256!==target.source?.sha256)
+    throw Error('The map changed during import. Return to the original map and place the model from its Asset Library.');
+  const registered=project.assets.filter(row=>row.id===asset.id);
+  if(registered.length!==1||registered[0].sha256!==asset.sha256||
+      project.scene.some(row=>row.assetId===asset.id))
+    throw Error('The imported model could not be matched to one unplaced asset. Reopen the map before placing it.');
+  const object:SceneObject={id:'asset-'+crypto.randomUUID(),name:asset.name,kind:'Workshop mesh',
+    tagId:null,assetId:asset.id,position,rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null};
+  return {object,project:{...latest,assets:project.assets,scene:[...latest.scene,object]}};
+}
+
 // One explicitly selected source per window. Placement uses the usual project
 // asset writer, so no temporary file or editor-only reference survives Save.
 export type CopiedModel={name:string;obj:string};
