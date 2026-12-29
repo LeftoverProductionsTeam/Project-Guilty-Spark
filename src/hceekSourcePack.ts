@@ -369,7 +369,15 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
     }
     return next;
   });
-  const studio={...review.studio,missions};
+  const localShots=project.studio?.shots??[];
+  const keepShots=new Set(review.cameraChanges.filter(row=>!row.replace).map(row=>row.index));
+  const shots=review.studio.shots.map((shot,i)=>keepShots.has(i)?localShots[i]:shot);
+  if(review.shotCount){
+    const markers=shots.map((shot,i)=>cinematicMarker(shot,i).toLowerCase());
+    if(new Set(markers).size!==markers.length)
+      throw Error('Two selected shots use the same camera marker. Choose another combination of local and ZIP shots.');
+  }
+  const studio={...review.studio,missions,shots};
   const issues=validateCreatorStudio(studio);
   if(issues.length)throw Error(issues.join(' '));
   return {...project,quickForge:doc,studio};
@@ -421,8 +429,12 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   if(revision&&attached)await reviewNativeCampaignMission(project);
   if(!revision&&(local.missions.length||attached))
     throw Error('This map already has a mission. Open a campaign without objectives to keep both versions.');
-  if(cinematic&&local.shots.length&&!sameCinematicData(local.shots,cinematic))
-    throw Error('This map has a different camera timeline. Choose a campaign with an empty or matching timeline.');
+  // Named takes and objective cutscenes depend on ordered shot identities.
+  if(cinematic&&local.shots.length&&!sameCinematicData(local.shots,cinematic)&&
+    (!revision||cinematic.length!==local.shots.length||cinematic.some((shot,i)=>shot.id!==local.shots[i].id)))
+    throw Error('This map has a different camera timeline. Use a revision with the same shots in the same order, or open a campaign with an empty timeline.');
+  const cameraChanges=cinematic&&local.shots.length?cinematic.flatMap((shot,index)=>
+    sameCinematicData([local.shots[index]],[shot])?[]:[{index,replace:false}]):[];
   const studio={...local,missions,...(cinematic?{shots:cinematic}:{})};
   const errors=validateCreatorStudio(studio);
   if(errors.length)throw Error(errors.join(' '));
@@ -447,7 +459,7 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   }
   const sources=missionMatches(project.quickForge!,missions);
   const matches=revision?matchRevisionTargets(sources,local.missions,missions):sources;
-  return {original:project,studio,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
+  return {original:project,studio,cameraChanges,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
 }
 
 export async function prepareEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){

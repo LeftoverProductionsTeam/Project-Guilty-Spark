@@ -1252,6 +1252,24 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
             <option value="startup">When the map loads</option><option value="manual">Wait for a script</option>
           </select></label>
           <small>Prepare to save launch settings with the map. Import a draft to finish matching later.</small>
+        {!!incoming.cameraChanges.length&&<fieldset disabled={busy}>
+          <legend>Changed camera shots · {incoming.cameraChanges.length}</legend>
+          <small>Keep your shots or select replacements from the ZIP. Named takes keep their shot order.</small>
+          {incoming.cameraChanges.map(({index,replace})=>{
+            const current=project.studio!.shots[index],next=incoming.studio.shots[index];
+            return <details key={next.id}>
+              <summary>{index+1}. {current.name} · {replace?'Use ZIP':'Keep local'}</summary>
+              {[current,next].map((shot,i)=><p key={i}>
+                <strong>{i?'ZIP':'Current'} · {shot.name}</strong> · {shot.durationMs/1000}s · {shot.fov}° · {shot.easing??'linear'}<br/>
+                Position {shot.cameraPosition.join(', ')} · Look at {shot.lookAt.join(', ')} · Roll {shot.roll??0}°
+                {shot.cameraMarker&&<> · Marker {shot.cameraMarker}</>}{shot.subtitle&&<> · {shot.subtitle}</>}
+              </p>)}
+              <label><input type="checkbox" checked={replace} onChange={event=>setIncoming({...incoming,
+                cameraChanges:incoming.cameraChanges.map(row=>row.index===index?{...row,replace:event.target.checked}:row)})}/>
+                Replace shot {index+1} with {next.name} from ZIP</label>
+            </details>;
+          })}
+        </fieldset>}
         {!!incoming.matches.length&&<fieldset><legend>Match to this map</legend>
           {incoming.matches.map(({kind,source,target,choices,scope,context},index)=><label key={(scope??'')+kind+source}>{context&&<strong>{context}</strong>}{kind} · {source}
             <select value={target} onChange={event=>setIncoming({...incoming,matches:incoming.matches.map((row,i)=>

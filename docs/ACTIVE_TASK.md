@@ -3,12 +3,12 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Placement groups XYZ/yaw, pivot + history: 16 tests, 36 Zanzibar poses restored in memory; 4 stale layouts rejected. Installed paired save pending.
-Mission ZIP split local matches: 114 tests, types, JSON reload. CE/MCC landing + evac, revised_caller, 5 scripts/5 globals. Installed pending.
+Mission ZIP split matches + shot selection: 114 tests, types, reload. CE/MCC local + ZIP cameras, retained radio, landing/evac, revised_caller, 6 scripts/5 globals. Installed pending.
 AI start groups: 17 tests + types, shared/mixed frames excluded. Old Mombasa 376 starts (374/1/1) restored byte-exact in memory. Rust parse only. Installed mcc-h2-loadout group save pending.
 Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
 H2 OBJ ffcae454: five Zanzibar variants × three poses, integrity gates, 45 tests and 2048² DXT1 round trip passed. Installed pending.
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP script compare + omitted dialogue retain/remove: 114 tests, types, reload. Retained cue compiled Invader CE/MCC. Installed pending.
-Mission: Jump to objective, pane-only scroll, wrapping labels. Types, CSS, session syntax and isolated focus/scroll passed. Desktop overflow, Add and Jump pending.
+Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff matched Copy. SPARK_QA_ZANZIBAR_SIGN e9e3469e types passed; installed pending.
 CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.

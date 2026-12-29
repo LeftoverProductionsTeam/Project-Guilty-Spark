@@ -575,6 +575,27 @@ it('opens a campaign ZIP as editable objectives and rebuilds a recipient revisio
  await expect(reviewEditableCampaign(recipient,assembleHceekSourcePack(sender,'none',true,undefined,[],source).bytes)).rejects.toThrow(/do not match/);
  recipient.studio!.shots=[{...sender.studio!.shots[0],name:'Original'}];
  await expect(reviewEditableCampaign(recipient,withIntro.bytes)).rejects.toThrow(/different camera/);
+ const {prepareEditableCampaign}=await import('./hceekSourcePack');
+ const first=sender.studio!.shots[0];
+ sender.studio!.shots=[{...first,cameraMarker:'bridge'}, {...first,id:'exit',name:'Exit',cameraMarker:'exit'}];
+ const changes=assembleHceekSourcePack(sender,'none',true,undefined,[],await editableCampaignSource(sender,'none',true));
+ recipient.studio!.missions=structuredClone(sender.studio!.missions);
+ recipient.studio!.shots=[{...first,cameraMarker:'local',durationMs:1500},{...first,id:'exit',cameraMarker:'bridge',durationMs:2000}];
+ recipient.studio!.cameraTakes=[{id:'intro',name:'Intro',firstShotId:'shot',lastShotId:'exit'}];
+ const local=await attachNativeCampaignMission(recipient,'manual',true);
+ const revised=await reviewEditableCampaign(local,changes.bytes,true);
+ expect(revised.cameraChanges).toEqual([{index:0,replace:false},{index:1,replace:false}]);
+ revised.confirmRevision=true;
+ revised.cameraChanges[0].replace=true;
+ await expect(prepareEditableCampaign(local,revised)).rejects.toThrow(/same camera marker/);
+ revised.cameraChanges[0].replace=false;
+ revised.cameraChanges[1].replace=true;
+ const mixed=await prepareEditableCampaign(local,revised);
+ const loaded=JSON.parse(JSON.stringify(mixed));
+ expect((await reviewNativeCampaignMission(loaded)).binding.cinematic).toEqual([recipient.studio!.shots[0],sender.studio!.shots[1]]);
+ expect(loaded.studio.cameraTakes).toEqual(recipient.studio!.cameraTakes);
+ expect(local.studio!.shots[1].durationMs).toBe(2000);
+ await expect(reviewEditableCampaign(local,withIntro.bytes,true)).rejects.toThrow(/different camera/);
 });
 it('includes only selected custom campaign files and protects generated paths',async()=>{
  const {assembleHceekSourcePack,campaignExtras,reviewCampaignScriptImport}=await import('./hceekSourcePack');
