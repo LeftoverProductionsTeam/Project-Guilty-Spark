@@ -6,7 +6,7 @@
 
 **Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. In-game playback and First Contact remain open.
 
-**Living-21** remains open. [Mission and Firefight startup](COMPATIBILITY_MATRIX.md#mission-and-firefight-startup) passed nine archive cases in source. Installed downloads, native dependency rejection and in-game activation remain pending.
+**Living-21** remains open. [Mission and Firefight startup](COMPATIBILITY_MATRIX.md#mission-and-firefight-startup) passed automatic and manual mission compilation on Custom Edition and MCC CE, including native rejection of a missing trigger. Installed mission download and gameplay remain pending.
 
 **Living-15** remains open. [Stock CE rotation export](COMPATIBILITY_MATRIX.md#stock-ce-rotation-export) produced matching standalone and packaged files from two real maps. Installed verification is pending.
 
