@@ -7,7 +7,7 @@ import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
+import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
 import { currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
@@ -92,6 +92,17 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
+  const [overlay,setOverlay]=useState<ReturnType<typeof mccCollisionMesh>>();
+  async function toggleCollision(){
+    if(overlay){setOverlay(undefined);return;}
+    if(busy||collision===undefined)return;
+    setBusy(true);setProblem('');
+    try{
+      const shape=await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision});
+      if(canvas.current)setOverlay(mccCollisionMesh(shape));
+    }catch(error){setProblem(String(error));}
+    finally{setBusy(false);}
+  }
   async function exportBundle(includeCollision=false,ceSource=false){
     if(!result?.asset)return;
     try{
@@ -155,8 +166,11 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     <canvas ref={canvas} hidden={!result||!!result.asset} aria-label={'Image '+(image+1)+' of '+label}/>
     {result?.asset&&<>
       <Suspense fallback={<small>Loading model…</small>}>
-        <RigidPreview data={result.asset.mesh} image={result.decoded}/>
+        <RigidPreview data={result.asset.mesh} image={result.decoded} collision={overlay}/>
       </Suspense>
+      {collision!==undefined&&<button type="button" aria-pressed={!!overlay} disabled={busy} onClick={toggleCollision}>
+        {overlay?'Hide collision':'Show collision'}</button>}
+      {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
       <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
       {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. Assign a CE material in Details. {modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}

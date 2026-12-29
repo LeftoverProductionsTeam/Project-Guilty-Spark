@@ -34,6 +34,7 @@ import type { Bootstrap, MapInspection, MeshData, Project, Settings } from '../t
 import { call, native } from '../api';
 import { formatNumber } from '../editor';
 import { exportMeshObj, linkedCollisionSource } from '../haloObj';
+import { CollisionOverlay, type CollisionShape } from './ImportedMesh';
 import { assetMeshScope } from '../mapDocuments';
 import { exportMeshJms } from '../haloJms';
 import { assembleSourceMeshes } from '../meshAssembly';
@@ -107,6 +108,24 @@ export function Assets({
   const movingAsset = compatible.find(a=>a.id===movingAssetId);
   const displayedAssembly = assembly && assembly.targetId === asset?.id && assembly.movingId === movingAssetId
     ? assembly.result : null;
+  const collisionKey=JSON.stringify([project.id,project.source?.sha256,asset?.id,asset?.sha256]);
+  const [physics,setPhysics]=useState<{key:string;shape?:CollisionShape&{linked:boolean};error?:string}|null>(null);
+  const currentPhysics=physics?.key===collisionKey&&!displayedAssembly?physics:null;
+  const collision=currentPhysics?.shape;
+  const checking=!!currentPhysics&&!collision&&!currentPhysics.error;
+  useEffect(()=>{setPhysics(null);},[collisionKey,displayedAssembly]);
+  async function toggleCollision(){
+    if(!asset||checking)return;
+    if(collision){setPhysics(null);return;}
+    const request={key:collisionKey};
+    setPhysics(request);
+    try{
+      const shape=await call<CollisionShape&{linked:boolean}>('preview_imported_collision',{
+        projectId:project.id,assetId:asset.id,sourceSha256:asset.sha256,scale:[1,1,1],rotation:[0,0,0],
+      });
+      setPhysics(value=>value===request?{...request,shape}:value);
+    }catch(reason){setPhysics(value=>value===request?{...request,error:String(reason)}:value);}
+  }
   function calculateAssembly() {
     try {
       if (!asset || !mesh || !movingAsset) throw new Error('Choose two imported meshes with available geometry');
@@ -183,12 +202,13 @@ export function Assets({
           </div>
           <div className="asset-preview surface">
             {mesh&&activity.graphicsResident ? (
-              <Canvas frameloop={activity.active?'always':'never'} camera={{ position: [8, -8, 8], up: [0, 0, 1], fov: 50 }}>
+              <Canvas frameloop={activity.active?'demand':'never'} camera={{ position: [8, -8, 8], up: [0, 0, 1], fov: 50 }}>
                 <color attach="background" args={['#101820']} />
                 <ambientLight intensity={1.6} />
                 <directionalLight position={[10, -10, 20]} intensity={2} />
                 <Bounds fit clip observe margin={1.5}>
                   <PreviewMesh mesh={displayedAssembly?.mesh ?? mesh} />
+                  {collision&&<CollisionOverlay shape={collision}/>}
                 </Bounds>
                 <OrbitControls makeDefault />
               </Canvas>
@@ -200,6 +220,13 @@ export function Assets({
           <div className="surface asset-details">
             <div className="section-label">Mesh inspection</div>
             <h3>{asset?.name}</h3>
+            {native&&mesh&&!displayedAssembly&&<>
+              <button type="button" disabled={checking} aria-pressed={!!collision} onClick={toggleCollision}>
+                {checking?'Checking collision…':collision?'Hide collision':'Show collision'}
+              </button>
+              {collision&&<small role="status">Gold outline · {collision.linked?'Linked collision':'From visible geometry'} · {collision.indices.length/3} triangles</small>}
+              {currentPhysics?.error&&<small role="alert">{currentPhysics.error}</small>}
+            </>}
             <dl>
               <dt>Vertices</dt>
               <dd>{formatNumber(asset?.vertices ?? 0)}</dd>

@@ -50,6 +50,8 @@ C-001 linked collision placement supersedes the visible-only limitation above. C
 
 C-001 revision handoff. Asset Workshop OBJ export checks the registered source hash and appends parsed collision geometry without copying arbitrary comments. The geometry review and approval paths rebuild the same candidate with baseline collision if an external editor stripped it, without changing the working file. The review warns about alignment. Linked OBJ serialization matched the Zanzibar collision payload in memory. Windows line endings, stripped-comment recovery and native registration have source tests awaiting guarded execution.
 
+C-001 inspection. Show collision draws the same gold outline in the Halo 2 textured preview and Asset Workshop. Workshop requests the hash-checked source shape used by floor snapping, with linked and render-derived sources distinguished. The Zanzibar outline returned 24 edges spanning the 16 source vertices without coordinate changes. Visual and native acceptance remain pending.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

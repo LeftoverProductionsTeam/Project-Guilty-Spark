@@ -1,5 +1,14 @@
-import { Box3, BufferGeometry, Sphere, Uint32BufferAttribute, Vector3 } from 'three';
+import { Box3, BufferGeometry, EdgesGeometry, Float32BufferAttribute, Sphere, Uint32BufferAttribute, Vector3 } from 'three';
 import type { MeshData } from './types';
+
+/** Outline creases without shifting collision relative to its render model. */
+export function collisionEdges(shape:Pick<MeshData,'positions'|'indices'>) {
+  const source=new BufferGeometry();
+  source.setAttribute('position',new Float32BufferAttribute(shape.positions,3));
+  source.setIndex(shape.indices);
+  try{return new EdgesGeometry(source,1);}
+  finally{source.dispose();}
+}
 
 /** Convert cached Halo faces to the renderer's front-face convention. Keep the
  * authored normals, vertex/UV order and triangle slots (material/pick IDs).

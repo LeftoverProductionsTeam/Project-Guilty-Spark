@@ -260,6 +260,7 @@ fn transformed_shape(
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceCollision {
+    pub linked: bool,
     pub positions: Vec<f32>,
     pub indices: Vec<u32>,
 }
@@ -280,12 +281,14 @@ pub fn source_collision(
         return invalid("Source collision identity changed; reload the selected model");
     }
     let source = read_source(asset)?;
+    let linked = source.collision.is_some();
     let imported = match source { assets::ObjImport { collision: Some(h), .. } => *h, other => other };
     let _ = checked_shape(&imported, scale, rotation, &asset.name)?;
     if maps::hash_file(&asset.path)? != asset.sha256 {
         return invalid("Imported OBJ changed while its source collision was checked");
     }
     Ok(SourceCollision {
+        linked,
         positions: imported.mesh.positions,
         indices: imported.mesh.indices,
     })
@@ -1093,6 +1096,9 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         fs::write(path,&source)?;
         let hash=maps::hash_file(path)?;
         p.assets[0].sha256=hash;
+        let preview=source_collision(&p,&p.assets[0].id,&p.assets[0].sha256,[1.;3],[0.;3])?;
+        assert!(preview.linked);
+        assert_eq!(preview.positions,assets::parse_obj(&hull)?.mesh.positions);
         let plan=plan_ce(&p)?;
         let model=&plan.models[0];
         let physics=model.physics.as_ref().unwrap();

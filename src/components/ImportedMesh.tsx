@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { collisionEdges } from '../haloGeometry';
 import { modelFitPosition } from '../modelPreviewCamera';
 import type { DdsImage } from '../haloDds';
 import { Edges, OrbitControls } from '@react-three/drei';
@@ -69,8 +70,19 @@ export default function ImportedMesh({
   );
 }
 
+export type CollisionShape=Pick<MeshData,'positions'|'indices'>;
+
+// Keep the source origin and scale. Fitting each mesh independently hides offsets.
+export function CollisionOverlay({shape}:{shape:CollisionShape}){
+  const edges=useMemo(()=>collisionEdges(shape),[shape]);
+  useEffect(()=>()=>edges.dispose(),[edges]);
+  return <lineSegments geometry={edges} renderOrder={10}>
+    <lineBasicMaterial color="#ffbf49" depthTest={false} depthWrite={false} transparent opacity={0.95} toneMapped={false}/>
+  </lineSegments>;
+}
+
 // Reuse the imported mesh renderer and camera fit for a single selected material.
-export function RigidPreview({data,image}:{data:MeshData;image:DdsImage}) {
+export function RigidPreview({data,image,collision}:{data:MeshData;image:DdsImage;collision?:CollisionShape}) {
   const {center,radius}=useMemo(()=>{
     const box=new THREE.Box3().setFromArray(data.positions);
     const sphere=box.getBoundingSphere(new THREE.Sphere());
@@ -93,6 +105,7 @@ export function RigidPreview({data,image}:{data:MeshData;image:DdsImage}) {
     <Canvas frameloop="demand" dpr={[1,1.5]} camera={camera} fallback={<p>3D preview requires WebGL.</p>}>
       <group position={center}>
         <ImportedMesh data={data} textures={emptyTextures} selected={false} previewTexture={material}/>
+        {collision&&<CollisionOverlay shape={collision}/>}
       </group>
       <OrbitControls makeDefault enableDamping={false} minDistance={radius*.1} maxDistance={radius*20}/>
     </Canvas>

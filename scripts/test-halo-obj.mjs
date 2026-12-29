@@ -28,7 +28,18 @@ if(process.argv.includes('--zanzibar-section')){
   assert.equal(digest(Buffer.from(section.buffer)),'d6db5c04d3bce7cb3817e71efe431697bd87952941c9be5d8d3400218197620e');
   const model=mccRigidMesh(section,'no_swimming');
   if(section.collision){
-    const collision=exportMeshObj(mccCollisionMesh(section.collision));
+    const {collisionEdges}=await import('../src/haloGeometry.ts');
+    const hull=mccCollisionMesh(section.collision);
+    const lines=collisionEdges(hull);
+    const points=lines.getAttribute('position');
+    assert.equal(points.count,48);
+    const expected=new Set(hull.indices.map(i=>hull.positions.slice(3*i,3*i+3).join(',')));
+    const visible=new Set();
+    for(let i=0;i<points.count;i++)visible.add([points.getX(i),points.getY(i),points.getZ(i)].join(','));
+    assert.deepEqual(visible,expected);
+    lines.dispose();
+    console.log('Collision overlay: 24 edges, all 16 vertices in model space');
+    const collision=exportMeshObj(hull);
     const block=mccCollisionSource(section.collision);
     const exported=linkedCollisionSource(mccCollisionMesh(section.collision));
     assert.ok(block.endsWith(exported));
