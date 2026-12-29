@@ -45,7 +45,8 @@ import MaterialBitmapSwap, { materialBitmapFields, materialBitmapRole } from './
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import {BspRouteGizmo, TunnelDimensions} from './BspSourceHandles';
 import {applyBspVertexEdits,extrudeBspFace,applyBspGapFill,selectedBspGap,bspVertexPoint,groupBspSelection,marqueeBspPicks,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
-import useEndToFloor, {importedDropBody} from '../useEndToFloor';
+import { CollisionOverlay, type CollisionShape } from './ImportedMesh';
+import useEndToFloor, {importedDropBody,useSelectionCollision} from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
@@ -458,7 +459,7 @@ function Scene({
   environment,
   sourceAppearance,extraTextures,cameraSkyRegion,onCameraSky,
   onSceneDragStart,onSceneDragEnd,
-  onSnapError, onFloorSnapAction, floorSnapEnabled,
+  onSnapError, onFloorSnapAction, floorSnapEnabled, selectedCollision,
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
   ownedModels,assembly,assemblyPlan,joinedPreview:checkedJoinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
   onObjectLighting,
@@ -494,6 +495,7 @@ function Scene({
   sourceAppearance:SourceAppearance|null;extraTextures:Record<string,THREE.Texture>;
   cameraSkyRegion:CameraSkyRegion|null;onCameraSky:(selection:CameraSkySelection)=>void;
   onSceneDragStart?:()=>void;onSceneDragEnd?:()=>void;
+  selectedCollision?:CollisionShape;
   onSnapError:(message:string)=>void;
   onFloorSnapAction: (action: (() => void) | null) => void;
   floorSnapEnabled: boolean;
@@ -841,6 +843,7 @@ function Scene({
       {chosen?.visible && (
         <>
           <group userData={{assetSurface:true,sceneObjectId:chosen.id,viewportDrawCategory:chosen.kind==="Scenery"?"scenery":"objects"}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();if(onAddSelection&&(event.shiftKey||event.ctrlKey||event.metaKey))onAddSelection(chosen.id);else setSelected(chosen.id);}}>
+            {selectedCollision&&<CollisionOverlay shape={selectedCollision}/>}
             <SceneObjectVisual greenScreen={greenScreen} inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel} shaderMetadata={shaderMetadata} extraTextures={extraTextures} object={chosen} localLighting={nativeLights?.get(chosen.id)}
               onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(chosen.id,shader,true)}
               selected size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}/>
@@ -2292,6 +2295,7 @@ export default function World({
   const currentTextureScopeRef=useRef(textureScope);
   currentTextureScopeRef.current=textureScope;
   const chosen = renderProject.scene.find((o) => o.id === selected);
+  const collisionReadback=useSelectionCollision(native&&activity.active&&viewMode==='collision'&&!cinematic,project,chosen);
   const vrTag=useMemo(()=>{
     const object=project.scene.find(entry=>entry.id===selected&&entry.visible);
     if(!inspection||project.source?.sha256!==inspection.sha256||!object)return undefined;
@@ -3562,6 +3566,7 @@ export default function World({
                     routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:outlinerFrame?.frame === frame ? outlinerFrame.bounds : diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? stagedMapBounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
+                  selectedCollision={collisionReadback?.mesh}
                   onSnapError={notify}
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelected}
@@ -3719,7 +3724,7 @@ export default function World({
             )}
           <div className="viewport-label">
             <span className="live-dot" />
-            {previewMesh?.positions.length || assemblyDonor.preview?.surfaces.length
+            {collisionReadback?collisionReadback.label:previewMesh?.positions.length || assemblyDonor.preview?.surfaces.length
               ? !renderAvailable
                 ? 'Collision view'
                 : debugHint ?? (Object.keys(lightmapTextures).length

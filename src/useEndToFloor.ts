@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box3, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { call } from './api';
 import { isEditingText } from './editorFlight';
@@ -59,6 +59,34 @@ export async function collider(body: DropBody) {
   if (!body.source) return null;
   return loadOwnedCollision(body.source);
 }
+// The selected group already applies the live transform. Load model-local geometry
+// once per source revision, never once per gizmo movement or viewport frame.
+export function useSelectionCollision(enabled:boolean,project:Project,object?:SceneObject){
+  const selected=enabled&&object?.visible?object:undefined;
+  const asset=selected?.assetId?project.assets.find(row=>row.id===selected.assetId&&row.kind==='obj'):undefined;
+  const linked=selected?.sourceModel;
+  const projectId=linked?.projectId??project.id;
+  const hash=asset?.sha256??linked?.sourceSha256??project.source?.sha256;
+  const tagId=linked?.tagId??selected?.tagId;
+  const assetId=asset?.id;
+  const key=hash&&(assetId||tagId!=null)?JSON.stringify([projectId,hash,assetId,tagId]):null;
+  const [result,setResult]=useState<{key:string;mesh?:CollisionMesh;label:string}|null>(null);
+  useEffect(()=>{
+    if(!key||!hash){setResult(null);return;}
+    let active=true;
+    setResult(null);
+    const request=assetId
+      ?call<CollisionMesh>('preview_imported_collision',{projectId,assetId,sourceSha256:hash,scale:[1,1,1],rotation:[0,0,0]})
+      :loadOwnedCollision({projectId,sourceSha256:hash,tagId:tagId!});
+    request.then(mesh=>{
+      if(active)setResult(mesh?.indices.length?{key,mesh,label:'Gold outline · '+mesh.indices.length/3+' collision triangles'}
+        :{key,label:'No readable collision for this object'});
+    }).catch(error=>{if(active)setResult({key,label:'Collision unavailable · '+String(error)});});
+    return ()=>{active=false;};
+  },[key,hash,projectId,assetId,tagId]);
+  return !key?null:result?.key===key?result:{label:'Loading object collision…',mesh:undefined};
+}
+
 export default function useEndToFloor(config: {
   enabled: boolean;
   revision: readonly unknown[];

@@ -464,6 +464,14 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   const details = main.locator('.world-inspector-selection');
   const group = details.getByRole('group', { name: 'CE scenery materials', exact: true });
   await expect(group).toHaveAttribute('data-asset-id', assetId);
+  if(extra?.copiedFrom&&!before){
+    const display=main.getByLabel('Viewport display mode',{exact:true});
+    const previous=await display.inputValue();
+    await display.selectOption('collision');
+    try{
+      await expect(main.locator('.viewport-label').filter({hasText:'Gold outline · 24 collision triangles'})).toBeVisible({timeout:15000});
+    }finally{await display.selectOption(previous);}
+  }
   const choice = group.getByRole('combobox', { name: 'Halo shader for ' + material, exact: true });
   const field = (label: string) => details.getByRole('spinbutton', { name: label, exact: true });
   const near = group.getByRole('combobox', { name:'Near model', exact:true });

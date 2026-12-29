@@ -76,7 +76,7 @@ export type CollisionShape=Pick<MeshData,'positions'|'indices'>;
 export function CollisionOverlay({shape}:{shape:CollisionShape}){
   const edges=useMemo(()=>collisionEdges(shape),[shape]);
   useEffect(()=>()=>edges.dispose(),[edges]);
-  return <lineSegments geometry={edges} renderOrder={10}>
+  return <lineSegments geometry={edges} renderOrder={10} raycast={()=>{}}>
     <lineBasicMaterial color="#ffbf49" depthTest={false} depthWrite={false} transparent opacity={0.95} toneMapped={false}/>
   </lineSegments>;
 }
