@@ -6840,25 +6840,6 @@ try{
       expect(replacement).toBeDefined();
       const display=value=>String(Number(value.toFixed(6)));
       const commit=async(input,value)=>{await input.fill(String(value));await input.press('Enter');await expect(input).toHaveValue(display(value));};
-      if(scenario==='mcc-paired-edits'){
-        const z=field('Z'),beforeZ=await z.inputValue();
-        await button('Move as group').click();
-        await kind.selectOption(h2?'Crate':'Crates');
-        await dialog.locator('.edition-list button').first().click();
-        await expect(button('End group · 2')).toBeVisible();
-        const shifted=Math.fround(Number(beforeZ)+0.5);
-        await commit(z,shifted);
-        await expect(button('Save a copy · 2')).toBeEnabled();
-        await button('Undo').click();
-        await expect(z).toHaveValue(beforeZ);
-        await expect(button('Undo')).toBeDisabled();
-        await button('Redo').click();
-        await expect(z).toHaveValue(display(shifted));
-        await expect(button('Save a copy · 2')).toBeEnabled();
-        await button('Undo').click();
-        await button('End group · 2').click();
-        await select('Scenery');
-      }
       if(h2)await first.selectOption(replacement);
       else await commit(first,replacement);
       const next=h2?replacement:display(replacement);
@@ -6904,6 +6885,32 @@ try{
       await button('Redo').click();
       await expect(y).toHaveValue(display(newY));
       if(pointer)await expect(x).toHaveValue(pointer.newX);
+      let groupZ;
+      if(scenario==='mcc-paired-edits'){
+        await select('Scenery');
+        const beforeZ=await z.inputValue();
+        await button('Move as group').click();
+        await kind.selectOption(h2?'Crate':'Crates');
+        await dialog.locator('.edition-list button').first().click();
+        await expect(button('End group · 2')).toBeVisible();
+        const pivot=dialog.getByLabel('Group pivot',{exact:true});
+        await expect(pivot.locator('option')).toHaveCount(2);
+        const anchor=await pivot.inputValue();
+        await pivot.selectOption({index:1});
+        await expect(y).toHaveValue(display(newY));
+        await pivot.selectOption(anchor);
+        await expect(z).toHaveValue(beforeZ);
+        groupZ=Math.fround(Number(beforeZ)+0.5);
+        await commit(z,groupZ);
+        await expect(save).toBeEnabled();
+        await button('Undo').click();
+        await expect(z).toHaveValue(beforeZ);
+        await expect(save).toBeEnabled();
+        await button('Redo').click();
+        await expect(z).toHaveValue(display(groupZ));
+        await expect(button('End group · 2')).toBeVisible();
+        await expect(save).toBeEnabled();
+      }
       await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
       await save.click();
       const status=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
@@ -6914,6 +6921,10 @@ try{
       expect(savedPath).not.toBe(map);
       await expect(dialog.locator('p[title]')).toHaveAttribute('title',savedPath);
       await expect(button('Save a copy')).toBeDisabled();
+      if(groupZ!==undefined){
+        await expect(dialog.getByLabel('Group pivot',{exact:true}).locator('option')).toHaveCount(2);
+        await button('End group · 2').click();
+      }
       // Save replies use the shortest round-tripping f32 text. Reopen through
       // the catalog for the same six-decimal display as the initial import.
       if(!h2){
@@ -6922,10 +6933,11 @@ try{
         await expect(dialog.locator('p[title]')).toHaveAttribute('title',savedPath);
       }
       await select('Scenery');await expect(first).toHaveValue(next);
+      if(groupZ!==undefined)expect(Math.fround(Number(await z.inputValue()))).toBeCloseTo(groupZ,5);
       await select(h2?'Crate':'Crates');await expect(y).toHaveValue(display(newY));
       if(pointer){
         await expect(x).toHaveValue(pointer.newX);
-        await expect(z).toHaveValue(pointer.height);
+        if(groupZ===undefined)await expect(z).toHaveValue(pointer.height);
       }
       const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:!h2})).map;
       const before=await inspect(map),after=await inspect(savedPath);
@@ -6938,6 +6950,14 @@ try{
       const slot=h2?6:0;
       expect(a.pose[slot]).not.toBe(Number(replacement));expect(b.pose[1]).not.toBe(newY);
       a.pose[slot]=Number(replacement);
+      if(groupZ!==undefined){
+        const dz=groupZ-a.pose[2];
+        const moved=[a,b].map(obj=>after.objects[before.objects.indexOf(obj)].pose[2]);
+        expect(Math.fround(moved[0])).toBe(groupZ);
+        expect(Math.fround(moved[1])).toBe(Math.fround(b.pose[2]+dz));
+        expect(Number(await z.inputValue())).toBeCloseTo(moved[1],5);
+        [a.pose[2],b.pose[2]]=moved;
+      }
       if(pointer){
         // Predict world displacement from the requested screen offset independently
         // of the SVG transform. Allow two CSS pixels for border and rounding.
@@ -6960,7 +6980,7 @@ try{
       expect(after.objects).toHaveLength(before.objects.length);
       for(const [i,obj] of after.objects.entries())expect(obj).toEqual(before.objects[i]);
       expect(after.palettes).toEqual(before.palettes);
-      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,pointer,original,sha,objects:after.objects.length};
+      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,pointer,groupZ,original,sha,objects:after.objects.length};
       await stageCampaign(savedPath,game,file);
       console.log('Paired changes',JSON.stringify(evidence));
       step('Reopened two edits after Undo and Redo',evidence);

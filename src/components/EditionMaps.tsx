@@ -514,6 +514,7 @@ export default function EditionMaps() {
       try{batch=transformPlacements(map.objects,edits,group,next)}
       catch(problem){setError(String(problem));return false}
     }
+    setError('');
     setHistory([...history.slice(0, step),batch]);
     setStep(step + 1);
     setNotice('');
@@ -622,6 +623,12 @@ export default function EditionMaps() {
       });
       if (saved) {
         replace(saved);
+        if(group.length&&saved.game===map.game&&saved.scenario===map.scenario&&
+          saved.objects.length===map.objects.length&&group.every(i=>{
+            const actual=saved.objects[i],prior=map.objects[i],expected=edits.get(i)??prior.pose;
+            return actual?.kind===prior.kind&&actual.pose.length===expected.length&&
+              actual.pose.every((v,k)=>Math.fround(v)===Math.fround(expected[k]));
+          }))setGroup(group);
         select(index);
         setTags(tags);
         selectTag(tagIndex);
@@ -1068,7 +1075,7 @@ export default function EditionMaps() {
                           }}
                         >
                           {map.objects.map((obj, i) => {
-                            if (visible && !visible.has(i)) return null;
+                            if (visible && !visible.has(i)&&!members.has(i)) return null;
                             const [x, y] = edits.get(i) ?? obj.pose;
                             return (
                               <circle
@@ -1110,7 +1117,17 @@ export default function EditionMaps() {
                               onClick={()=>{setGroup(group.length?[]:[index]);setArmed(false)}}>
                               {group.length?'End group · '+group.length:'Move as group'}
                             </button>
-                            {!!group.length&&<small>Click objects to add or remove them. X, Y, Z and yaw move the group around the first selection. Other fields edit only that object.</small>}
+                            {!!group.length&&<small>Click objects to add or remove them. X, Y, Z and yaw move the group. Other fields edit only the pivot.</small>}
+                            {group.length>1&&<label>Pivot
+                              <select aria-label="Group pivot" value={index} disabled={pending}
+                                onChange={event=>{
+                                  const pivot=Number(event.target.value);
+                                  setGroup([pivot,...group.filter(id=>id!==pivot)]);
+                                  select(pivot);setArmed(false);setError('');
+                                }}>
+                                {group.map(id=><option key={id} value={id}>{id+1} · {labels[id]}</option>)}
+                              </select>
+                            </label>}
                           </>}
                           <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>
                             {armed ? 'Cancel move' : 'Move on map'}
