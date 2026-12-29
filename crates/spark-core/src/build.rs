@@ -657,6 +657,14 @@ pub fn native_compile_errors(output: &str) -> Vec<String> {
         line.to_ascii_lowercase().contains("failed to load sound for adding to cache file")
     }).map(|line| line.chars().take(512).collect()).collect()
 }
+// Invader 0.55 can exit successfully after binding an ambiguous reference to
+// the first scenario entry. Treat that diagnostic as a failed build.
+fn ambiguous_script_reference(line: &str) -> bool {
+    let Some((_, warning)) = line.split_once("warning: multiple instances of ") else {
+        return false;
+    };
+    warning.contains(" found (first instance is ")
+}
 impl Runner<'_> {
     pub(crate) fn emit(&self, phase: &str, message: impl Into<String>, progress: u8, severity: &str) {
         (self.event)(JobEvent {
@@ -833,7 +841,13 @@ impl Runner<'_> {
         let mut errors = vec![];
         let mut compile_errors = vec![];
         let mut reasons = Vec::new();
+        let script_compiler = matches!(phase, "scripts" | "logic-script" | "engine-script")
+            || executable.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| stem.eq_ignore_ascii_case("invader-script"));
+        let mut ambiguous_reference = None;
         let mut capture_reason = |line: &str| {
+            if script_compiler && ambiguous_reference.is_none() && ambiguous_script_reference(line) {
+                ambiguous_reference = Some(line.chars().take(1024).collect::<String>());
+            }
             if reasons.len() < 3 && phase == "compile" &&
                 ["FATAL ERROR", "ERROR:", "Failed to find ", "Failed to compile tag "]
                     .iter().any(|prefix| line.starts_with(prefix)) {
@@ -947,6 +961,9 @@ impl Runner<'_> {
         if let Some(budget)=&budget{budget.check()?;}
         if incomplete_output.load(Ordering::Relaxed) {
             return invalid("External tool output was truncated or unreadable. Validation cannot establish success from incomplete diagnostics; build stopped.");
+        }
+        if let Some(reference) = ambiguous_reference {
+            return invalid(format!("Several scenario entries match the same script reference. Give each a unique name, update the script and rebuild. Changing capitalization alone will not resolve the conflict.\n{reference}"));
         }
         if !compile_errors.is_empty() {
             return invalid(format!("Native compiler omitted sound data despite its exit status or success footer. This output is not validated or publishable; repair the source sound format/chunks and rebuild in a new job.\n{}", compile_errors.join("\n")));
@@ -2318,6 +2335,24 @@ mod tests {
         let errors = native_compile_errors("streaming tags...failed to load sound for adding to cache file.\nsuccessfully built cache file.");
         assert_eq!(errors.len(), 1);
         assert!(errors[0].contains("failed to load sound"));
+    }
+    #[test]
+    fn rejects_only_first_match_script_diagnostics() {
+        assert!(ambiguous_script_reference("gs_mission.hsc:11:37: warning: multiple instances of trigger volume 'entry' found (first instance is 0)"));
+        assert!(!ambiguous_script_reference("warning: multiple instances of scenery"));
+        assert!(!ambiguous_script_reference("Successfully compiled scripts"));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn successful_script_exit_does_not_hide_an_ambiguous_binding() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let runner = Runner { id: "duplicate-name", project: "test", cancel: &cancel, event: &|_| {} };
+        let command = "[Console]::Error.WriteLine(\"gs_mission.hsc:11:37: warning: multiple instances of trigger volume 'entry' found (first instance is 0)\"); [Console]::Out.WriteLine('Successfully compiled scripts')";
+        let error = runner.run(Path::new("powershell.exe"), &[
+            "-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), command.into(),
+        ], dir.path(), "logic-script", 0).unwrap_err().to_string();
+        assert!(error.contains("gs_mission.hsc:11:37") && error.contains("unique name"), "{error}");
     }
     #[cfg(windows)]
     #[test]
