@@ -2,7 +2,7 @@ import { call } from './api';
 import { attachAssetImport, prepareAssetImport } from './nativeAssetImport';
 import type { SoundEmitter } from './spatialAudio';
 import { emptySoundScene } from './spatialAudio';
-import type { MapInspection, NativeAssetImport, OpenProject, Project } from './types';
+import type { MapInspection, OpenProject, Project } from './types';
 import {validMissionSoundCue} from './creatorStudio';
 import type {MissionSoundCue} from './creatorStudio';
 
@@ -96,13 +96,7 @@ export function missionSoundUnavailable(project:Project,inspection?:MapInspectio
   if(!project.source||inspection?.sha256!==project.source.sha256||inspection.header.scenarioType!==0||![609,13].includes(inspection.header.version))return 'Recovered mission radio needs the matching CE609 or MCC13 solo source. Open its native campaign first; other formats need their supported conversion.';
   return null;
 }
-/** Bind a replacement without resetting authored timing or caption. */
-export function missionSoundCueForImport(binding:NativeAssetImport,previous?:MissionSoundCue|null,defaultGain=1):MissionSoundCue {
-  if(binding.tagClass!=='snd!')throw Error('Mission radio needs a native one-shot sound import.');
-  return {importId:binding.id,soundPath:binding.nativePath.replaceAll('\\','/'),
-    phase:previous?.phase??'start',gain:previous?.gain??Math.max(0,Math.min(1,defaultGain)),
-    delayMs:previous?.delayMs??0,caption:previous?.caption??''};
-}
+export {missionSoundCueForImport} from './creatorStudio';
 export async function prepareMissionSound(project:Project,selection:SoundEmitter|MissionSoundCue,inspection?:MapInspection|null) {
   const unavailable=missionSoundUnavailable(project,inspection);if(unavailable)throw Error(unavailable);
   const recovered='soundPath' in selection;

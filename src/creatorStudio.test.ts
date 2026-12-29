@@ -350,6 +350,30 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
 });
+it('rebinds ZIP dialogue by explicit recipient selection while keeping cue timing',async()=>{
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,applyEditableCampaign}=await import('./hceekSourcePack');
+ const sender=campaignDraft();sender.quickForge!.name='Radio';
+ const cue={importId:'original',soundPath:'sound/arrival',phase:'complete' as const,gain:.65,delayMs:500,caption:'Landing now'};
+ sender.studio!.missions=[{...addMissionStep([],'radio','timer')[0],soundCue:cue}];
+ const source=await editableCampaignSource(sender,'none',false);
+ const zip=assembleHceekSourcePack(sender,'none',false,undefined,[],source);
+ const receiver=campaignDraft();
+ const local={id:'local',tagClass:'snd!',nativePath:'sound/arrival',tagPath:'sound/arrival',sourceSha256:'a'.repeat(64),sourceProjectId:'local_map',tagId:1,receiptSha256:'b'.repeat(64),fileCount:1};
+ receiver.nativeAssetImports=[local,{...local,id:'alternate',nativePath:'sound/landing'},{...local,id:'music',tagClass:'lsnd'}];
+ const review=await reviewEditableCampaign(receiver,zip.bytes);
+ expect(review.sounds[0].resolved).toBe(false);
+ expect(missionSoundProblems(applyEditableCampaign(receiver,review))).toHaveLength(1);
+ review.sounds[0].target='music';
+ expect(()=>applyEditableCampaign(receiver,review)).toThrow(/one-shot/);
+ review.sounds[0].target='alternate';
+ const next=applyEditableCampaign(receiver,review);
+ expect(next.studio.missions[0].soundCue).toEqual({...cue,importId:'alternate',soundPath:'sound/landing'});
+ expect(missionSoundProblems(next)).toEqual([]);
+ const prepared=await attachNativeCampaignMission(next,'manual');
+ const {module}=await reviewNativeCampaignMission(prepared);
+ expect(module.content).toContain('sound_impulse_start "sound\\landing" none 0.65');
+ expect(review.studio.missions[0].soundCue).toEqual(cue);
+});
 it('matches imported areas, conditions and squads in one undoable transfer',async()=>{
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,applyEditableCampaign}=await import('./hceekSourcePack');
  const sender=campaignDraft();sender.quickForge!.name='Bridge';

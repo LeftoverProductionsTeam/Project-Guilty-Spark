@@ -7,7 +7,7 @@ import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource} from './nativeLogic.ts';
 import { nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
-import { emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
+import { missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { readSourceTree, sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
@@ -305,8 +305,15 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
     names.set(kind+source,target);
   }
   const claimed=new Set<string>();
+  const soundTargets=new Map(review.sounds.map(row=>[row.id,row.target]));
   const missions=review.studio.missions.map(beat=>{
     const next={...beat};
+    const sound=soundTargets.get(beat.id);
+    if(beat.soundCue&&sound){
+      const candidates=project.nativeAssetImports?.filter(row=>row.id===sound);
+      if(candidates?.length!==1)throw Error('Choose a unique included recording for '+beat.title+'.');
+      next.soundCue=missionSoundCueForImport(candidates[0],beat.soundCue);
+    }
     if(beat.conditionVolume)next.conditionVolume=names.get('Area'+beat.conditionVolume)??beat.conditionVolume;
     if(beat.trigger==='triggerVolume'||beat.trigger==='escort')next.triggerRef=names.get('Area'+beat.triggerRef)??beat.triggerRef;
     if(beat.trigger==='deviceActivated')next.triggerRef=names.get('Control'+beat.triggerRef)??beat.triggerRef;
@@ -356,7 +363,11 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
   const studio={...local,missions,...(cinematic?{shots:cinematic}:{})};
   const errors=validateCreatorStudio(studio);
   if(errors.length)throw Error(errors.join(' '));
-  return {original:project,studio,matches:missionMatches(project.quickForge!,missions),activation,intro,shotCount:cinematic?.length??0};
+  const sounds=missions.flatMap(beat=>beat.soundCue?[{
+    id:beat.id,title:beat.title,source:beat.soundCue.soundPath,target:'',
+    resolved:!!missionSoundImport(project,beat.soundCue),
+  }]:[]);
+  return {original:project,studio,sounds,matches:missionMatches(project.quickForge!,missions),activation,intro,shotCount:cinematic?.length??0};
 }
 
 export function assembleHceekSourcePack(

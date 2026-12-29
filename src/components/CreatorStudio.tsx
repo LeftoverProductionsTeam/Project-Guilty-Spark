@@ -655,6 +655,18 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           </label>)}
           {incoming.matches.some(row=>row.kind==='Group'&&row.target)&&<small>Selected groups will wait for their objective instead of spawning at map start.</small>}
         </fieldset>}
+        {!!incoming.sounds.length&&<fieldset><legend>Dialogue and sound cues</legend>
+          {incoming.sounds.map(({id,title,source,target,resolved},index)=><label key={id}>
+            {title} · {source}
+            <select value={target} onChange={event=>setIncoming({...incoming,sounds:incoming.sounds.map((row,i)=>
+              i===index?{...row,target:event.target.value}:row)})}>
+              <option value="">{resolved?'Keep included sound':'Missing · reconnect later'}</option>
+              {project.nativeAssetImports?.filter(row=>row.tagClass==='snd!').map(row=>
+                <option key={row.id} value={row.id}>{row.nativePath} · {row.sourceSha256.slice(0,8)}</option>)}
+            </select>
+          </label>)}
+          <small>Choose a sound already included in this map. Captions, timing and volume stay the same.</small>
+        </fieldset>}
         <p>Check remaining references before building. Custom scripts stay separate and keep their original names.</p>
         <button type="button" onClick={()=>{
           if(latestProject.current!==incoming.original)return;

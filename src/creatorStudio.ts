@@ -89,6 +89,15 @@ export function validMissionSoundCue(cue:MissionSoundCue):boolean {
     Number.isInteger(cue.delayMs)&&cue.delayMs>=0&&cue.delayMs<=60000&&
     typeof cue.caption==='string'&&cue.caption.length<=254&&!/[%\x00-\x1f\x7f]/.test(cue.caption);
 }
+import type {NativeAssetImport} from './types';
+/** Bind a replacement without resetting authored timing or caption. */
+export function missionSoundCueForImport(binding:NativeAssetImport,previous?:MissionSoundCue|null,defaultGain=1):MissionSoundCue {
+  if(binding.tagClass!=='snd!')throw Error('Mission radio needs a native one-shot sound import.');
+  return {importId:binding.id,soundPath:binding.nativePath.replaceAll('\\','/'),
+    phase:previous?.phase??'start',gain:previous?.gain??Math.max(0,Math.min(1,defaultGain)),
+    delayMs:previous?.delayMs??0,caption:previous?.caption??''};
+}
+
 /** A saved cue must resolve to its exact receipt, class and native path. */
 export function missionSoundImport(project:Project,cue:MissionSoundCue) {
   const found=project.nativeAssetImports?.filter(binding=>binding.id===cue.importId)??[];
