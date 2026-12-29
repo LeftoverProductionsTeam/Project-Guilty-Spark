@@ -885,6 +885,12 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   await expect.poll(async()=>(await sample()).gold,{timeout}).toBeLessThan(before.gold+10);
   await action('Next image').click();
   await expect(panel).toContainText('Image 2 of 5',{timeout});
+  const ceBitmap=await readExportPayload(main,action('Export CE bitmap tag'),'shader_e2df00c9_2.bitmap',true);
+  expect(ceBitmap.toString('ascii',36,40)).toBe('bitm');
+  const entry=ceBitmap.length-48;
+  expect([4,6,12,20].map(offset=>ceBitmap.readUInt16BE(entry+offset))).toEqual([128,256,14,6]);
+  const payload=ceBitmap.subarray(172,ceBitmap.length-112);
+  expect(crypto.createHash('sha256').update(payload).digest('hex')).toBe('ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312');
   await action('Copy model, collision & texture for CE').click();
   await expect(panel).toContainText('Includes collision geometry',{timeout});
   await expect(panel).toContainText('_2.dds',{timeout});

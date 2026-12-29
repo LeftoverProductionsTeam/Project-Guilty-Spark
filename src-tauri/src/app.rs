@@ -1679,6 +1679,12 @@ async fn edition_map_bitmap(source: core::edition_maps::Source, sha: String, ind
 }
 
 #[tauri::command]
+async fn edition_ce_bitmap(source: core::edition_maps::Source, sha: String, index: usize, image: usize, payload: String) -> Reply<String> {
+    tauri::async_runtime::spawn_blocking(move || core::edition_maps::edition_ce_bitmap(source, &sha, index, image, &payload).map_err(error))
+        .await.map_err(error)?
+}
+
+#[tauri::command]
 async fn edition_map_collision(source: core::edition_maps::Source, sha: String, index: usize) -> Reply<core::edition_maps::RigidCollision> {
     tauri::async_runtime::spawn_blocking(move || core::edition_maps::rigid_collision(source, &sha, index).map_err(error))
         .await.map_err(error)?
@@ -4867,6 +4873,7 @@ pub fn run() {
             edition_map_model,
             edition_map_collision,
             edition_map_bitmap,
+            edition_ce_bitmap,
             open_built_map,
             import_dialog,
             import_map_sources,

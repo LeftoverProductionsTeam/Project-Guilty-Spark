@@ -1002,7 +1002,28 @@ fn texture_chunks(packed: &[u8], expected: usize) -> Result<Vec<u8>> {
 }
 
 pub fn edition_bitmap(source: Source, expected: &str, index: usize, image: usize) -> Result<EditionBitmap> {
-    use crate::bitmap_preview::{base64, dds_top_mip, flat_mip_span};
+    let (datum,images,levels,dds)=edition_dds(source,expected,index,image)?;
+    Ok(EditionBitmap {datum,images,levels,payload_sha:hash(&dds[128..]),dds:crate::bitmap_preview::base64(&dds)})
+}
+
+pub fn edition_ce_bitmap(source: Source, expected: &str, index: usize, image: usize, payload: &str) -> Result<String> {
+    let (_,_,_,dds)=edition_dds(source,expected,index,image)?;
+    Ok(crate::bitmap_preview::base64(&ce_bitmap_bytes(&dds,payload)?))
+}
+
+fn ce_bitmap_bytes(dds:&[u8],payload:&str)->Result<Vec<u8>> {
+    if dds.len()<=128 || hash(&dds[128..])!=payload {
+        return invalid("The texture changed since preview. Reload the selected image before exporting.");
+    }
+    let tag=crate::native_operations::lightmap_page::scenery_bitmap(dds)?;
+    if tag.get(172..172+dds.len()-128)!=Some(&dds[128..]) {
+        return invalid("The CE bitmap did not preserve all image levels. Export the original DDS instead.");
+    }
+    Ok(tag)
+}
+
+fn edition_dds(source:Source,expected:&str,index:usize,image:usize)->Result<(u32,usize,usize,Vec<u8>)>{
+    use crate::bitmap_preview::{dds_top_mip, flat_mip_span};
     use std::io::{Seek, SeekFrom};
     let path = source.path.parent().ok_or_else(bad)?.join("textures.dat");
     let (layout, decoded) = mcc_asset_source(source, expected)?;
@@ -1057,7 +1078,7 @@ pub fn edition_bitmap(source: Source, expected: &str, index: usize, image: usize
         dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
         dds.extend_from_slice(&pixels[top.size..]);
     }
-    Ok(EditionBitmap { datum: record.datum, images, levels, payload_sha: hash(&pixels), dds: base64(&dds) })
+    Ok((record.datum,images,levels,dds))
 }
 
 fn mcc_asset_source(source: Source, expected: &str) -> Result<(Layout, Vec<u8>)> {
@@ -1589,6 +1610,12 @@ mod tests {
                         let page = edition_bitmap(source.clone(), &doc.sha, bitmap, image).unwrap();
                         assert_eq!((page.images, page.levels), (5, 7));
                         assert_eq!(page.payload_sha, *expected);
+                        use base64::{engine::general_purpose::STANDARD,Engine};
+                        let dds=STANDARD.decode(&page.dds).unwrap();
+                        let tag=ce_bitmap_bytes(&dds,expected).unwrap();
+                        assert_eq!(&tag[172..tag.len()-112],&dds[128..]);
+                        assert_eq!(&tag[tag.len()-28..tag.len()-26],&6u16.to_be_bytes());
+                        assert!(ce_bitmap_bytes(&dds,"stale").is_err());
                     }
                 }
                 assert_eq!(follow(shader, "Shader template"), 0xe1ab429e);

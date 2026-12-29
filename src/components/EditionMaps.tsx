@@ -117,6 +117,22 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
+  async function exportCeBitmap(){
+    if(!result||busy)return;
+    setBusy(true);setProblem('');
+    try{
+      const encoded=await call<string>('edition_ce_bitmap',{source:map.source,sha:map.sha,index,image,payload:result.hash});
+      if(!canvas.current)return;
+      const tag=decodeBoundedBase64(encoded,16*1024*1024+284,284);
+      const digest=await crypto.subtle.digest('SHA-256',tag.subarray(172,tag.length-112));
+      if(!canvas.current)return;
+      if(tag.length!==result.bytes.length+156||Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==result.hash)
+        throw Error('The bitmap differs from the preview. Reload the image or export the original DDS.');
+      const stem=result.asset?'shader_'+result.asset.shader.toString(16):'h2_'+label;
+      downloadLocalBlob(stem+'_'+(image+1)+'.bitmap',new Blob([tag],{type:'application/octet-stream'}));
+    }catch(error){setProblem(String(error));}
+    finally{setBusy(false);}
+  }
   function exportTexture(){
     if(!result)return;
     try{
@@ -190,7 +206,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
       {collision!==undefined&&<>
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
-        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} Build the bitmap tag and assign CE materials before compiling.</small>
+        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} Use Export CE bitmap tag for the original mip levels, then assign CE materials before compiling.</small>
       </>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
@@ -198,6 +214,8 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }}>Copy texture for CE</button>}
     {copied&&<small role="status">Copied {copied.name}. Open a CE material in Shared tag and choose Preview copied texture.
       <button type="button" onClick={()=>copyTexture(null)}>Clear copy</button></small>}
+    {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={exportCeBitmap}
+      title="Save the selected image as a Custom Edition bitmap tag with its original mip levels.">Export CE bitmap tag</button>}
     {tiffSupported&&<button type="button" disabled={busy} onClick={exportTexture}>Export TIFF</button>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
       'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}
