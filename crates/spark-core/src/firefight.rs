@@ -1284,7 +1284,7 @@ pub struct NativeRoundPlan {
     pub hud_source: Option<NativeHudAppendPlan>,
     pub hud_tag_path: Option<String>,
 }
-#[derive(Clone,Debug,Serialize)]
+#[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct NativeRoundHudMessage {pub name:String,pub text:String}
 /// Independent authoring of the documented HMT key=value text format. Invader

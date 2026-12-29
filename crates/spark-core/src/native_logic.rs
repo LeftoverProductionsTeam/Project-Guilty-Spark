@@ -163,6 +163,10 @@ pub struct Source {
     pub content: String,
     pub sha256: String,
     pub regions: Vec<SourceRegion>,
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub hud_messages: Vec<crate::firefight::NativeRoundHudMessage>,
     pub manual: bool,
 }
 
@@ -1191,11 +1195,60 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
         .manual_source
         .clone()
         .unwrap_or_else(|| lines.join("\n") + "\n");
+    let mut refs = std::collections::BTreeSet::<String>::new();
+    let campaign = doc.game_mode == "campaign" && logic.manual_source.is_none();
+    if campaign {
+        if crate::quickforge::campaign_profile(doc).is_some() {
+            refs.insert(format!("starting_profile:{}", crate::quickforge::CAMPAIGN_PROFILE_NAME));
+        }
+        for device in &logic.devices {
+            refs.insert(format!("device:{}", device_name(logic, &device.placement_id)));
+        }
+        for entry in &doc.campaign_encounters {
+            if entry.spawner.as_ref().is_some_and(|s| s.scripted()) {
+                refs.insert(format!("ai_encounter:{}/source_squad", entry.name));
+            }
+        }
+        let area = |id: &str| logic.triggers.iter().find(|t| t.id == id)
+            .map(|t| format!("trigger_volume:{}", trigger_name(t)));
+        let vehicle = |id: &str| doc.placements.iter().find(|p| p.id == id)
+            .and_then(|p| p.native_name.as_ref()).map(|name| format!("vehicle:{name}"));
+        for rule in logic.rules.iter().filter(|r| r.enabled) {
+            match &rule.event {
+                Event::Enter { trigger_id } | Event::Exit { trigger_id } => refs.extend(area(trigger_id)),
+                Event::VehicleOccupied { target_id } | Event::VehicleEmpty { target_id } => refs.extend(vehicle(target_id)),
+                _ => {}
+            }
+            for (step, action) in rule.actions.iter().enumerate() {
+                match action {
+                    Action::WaitForArea { trigger_id } => refs.extend(area(trigger_id)),
+                    Action::AiVehicleLoad { target_id, encounter_name, unload_at, .. } => {
+                        refs.extend(vehicle(target_id));
+                        refs.extend(unload_at.as_deref().and_then(area));
+                        refs.insert(format!("ai_encounter:{encounter_name}"));
+                    }
+                    Action::AiPlace { encounter_name } | Action::WaitForEncounterClear { encounter_name } => {
+                        refs.insert(format!("ai_encounter:{encounter_name}"));
+                    }
+                    Action::TimedEncounter { encounter_name, additional_groups, .. } => {
+                        refs.extend(std::iter::once(encounter_name).chain(additional_groups).map(|n| format!("ai_encounter:{n}")));
+                    }
+                    Action::Objective { .. } => { refs.insert(format!("hud_message:{}", objective_name(rule, step))); }
+                    Action::WakeScript { script_name } => { refs.insert(format!("script:{script_name}")); }
+                    Action::ReleaseSupplies { target_id } => { refs.insert(format!("object:{}", native_name("supply", target_id))); }
+                    Action::FinishMission { next_level: Some(level) } => { refs.insert(format!("map:{level}")); }
+                    _ => {}
+                }
+            }
+        }
+    }
     Ok(Some(Source {
         filename: "gs_logic.hsc".into(),
         sha256: crate::studio_native::digest(content.as_bytes()),
         content,
         regions,
+        dependencies: refs.into_iter().collect(),
+        hud_messages: if campaign { objective_messages(doc) } else { vec![] },
         manual: logic.manual_source.is_some(),
     }))
 }
@@ -1627,6 +1680,8 @@ pub fn source_modules(doc: &QuickForgeDocument) -> Result<Vec<Source>> {
             content: module.content.clone(),
             sha256: crate::studio_native::digest(module.content.as_bytes()),
             regions: vec![],
+            dependencies: vec![],
+            hud_messages: vec![],
             manual: true,
         });
     }

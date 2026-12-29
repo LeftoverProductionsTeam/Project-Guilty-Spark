@@ -125,8 +125,9 @@ export async function withCampaignScripts(review:ScriptReview,ids:string[],repor
     source.regions.length!==ids.length||source.regions.some((region,index)=>region.ruleId!==ids[index])||
     await nativeMissionHash(source.content)!==source.sha256)
     throw Error('Campaign events could not be verified. Review Logic / Events and export again.');
+  if(!source.dependencies||!source.hudMessages)throw Error('Update Spark to include campaign references and objective messages.');
   return {...review,scripts:[...review.scripts,{filename:source.filename,content:source.content,generatedOnly:true,
-    scenarioType:'singleplayer',activation:'startup',dependencies:[],
+    scenarioType:'singleplayer',activation:'startup',dependencies:source.dependencies,hudMessages:source.hudMessages,
     warnings:['Use the matching scenario with its encounters, triggers, devices and named objects. Handwritten modules are separate.']}]};
 }
 

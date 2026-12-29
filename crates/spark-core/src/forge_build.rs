@@ -1201,7 +1201,10 @@ fn native_spawner_variants(){
         {"name":"bravo","actorPath":"enemy","position":[2,0,0],"startActive":true,"spawner":{"group":"a","health":85}}
     ])).unwrap();
     let doc:quickforge::QuickForgeDocument=serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
-    let code=crate::native_logic::generate(&doc).unwrap().unwrap().content;
+    let source=crate::native_logic::generate(&doc).unwrap().unwrap();
+    assert!(source.dependencies.iter().any(|name|name=="ai_encounter:alpha/source_squad"));
+    assert!(!source.dependencies.iter().any(|name|name=="ai_encounter:bravo/source_squad"));
+    let code=source.content;
     assert!(code.contains("(random_range 2 4)") && code.contains("(sleep 450)") && code.matches("(ai_spawn_actor alpha/source_squad)").count()==3);
     prepare_spawners(&doc,&stage,root.path(),&edit,&runner).unwrap();
     assert_eq!(before,fs::read(stage.join("enemy.actor_variant")).unwrap());

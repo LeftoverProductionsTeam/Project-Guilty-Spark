@@ -13,11 +13,22 @@ import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTranspor
  assert.deepEqual(campaignScriptIds({...doc,logic:null}),['spawner-guards']);
  assert.deepEqual(campaignScriptIds({...doc,logic:{manualSource:'custom'}}),[]);
  const content='(script startup gs_logic_init (sleep 1))\n';
- const source={filename:'gs_logic.hsc',content,manual:false,regions:ids.map(ruleId=>({ruleId})),sha256:createHash('sha256').update(content).digest('hex')};
+ const source={filename:'gs_logic.hsc',content,manual:false,dependencies:['ai_encounter:guards/source_squad','hud_message:gs_obj_test_0'],
+   hudMessages:[{name:'gs_obj_test_0',text:'Secure the bridge'}],regions:ids.map(ruleId=>({ruleId})),sha256:createHash('sha256').update(content).digest('hex')};
  const pack=(override={})=>withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},ids,{valid:true,logicPreview:{...source,...override}});
  const zip=unzipSync(creatorScriptZip(await pack()));
  assert.equal(new TextDecoder().decode(zip[source.filename]),content);
  assert.equal(JSON.parse(new TextDecoder().decode(zip['READ_ME_FIRST.json'])).scripts[0].activation,'startup');
+ const decode=bytes=>new TextDecoder('utf-16le').decode(bytes);
+ assert.equal(decode(zip['gs_logic_messages.hmt']),'gs_obj_test_0=Secure the bridge\r\n');
+ assert.deepEqual(JSON.parse(new TextDecoder().decode(zip['gs_logic.hsc.manifest.json'])).dependencies,source.dependencies);
+ const combined=await pack();
+ combined.scripts.push({...combined.scripts[0],filename:'gs_mission.hsc',dependencies:['hud_message:gs_start'],hudMessages:[{name:'gs_start',text:'Deploy'}]});
+ const mixed=unzipSync(creatorScriptZip(combined));
+ assert.deepEqual(Object.keys(mixed).filter(name=>name.endsWith('.hmt')),['gs_scenario_messages.hmt']);
+ assert.equal(decode(mixed['gs_scenario_messages.hmt']),'gs_obj_test_0=Secure the bridge\r\ngs_start=Deploy\r\n');
+ const missing=await pack({hudMessages:[]});
+ assert.throws(()=>creatorScriptZip(missing),/gs_obj_test_0 is missing/);
  for(const change of [{manual:true},{content:content+' '},{regions:[]}])await assert.rejects(pack(change),/could not be verified/);
 }
 const studio=emptyCreatorStudio();

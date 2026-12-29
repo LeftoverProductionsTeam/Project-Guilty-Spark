@@ -60,6 +60,8 @@ export interface NativeLogicDocument {
   handwrittenSources?: { filename: string; content: string }[];
 }
 export interface NativeLogicSource {
+  dependencies?:string[];
+  hudMessages?:import('./firefight').NativeFirefightHudMessage[];
   filename: string;
   content: string;
   sha256: string;

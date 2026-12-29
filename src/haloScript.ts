@@ -1171,6 +1171,7 @@ export function exportPlannedFirefightRound(operation:Extract<NativeOperation,{k
 
 /** Plain JSON contract for creator tool integration. No secrets or local source paths. */
 export function scriptHudFilename(script:ScriptExport) {
+  if(script.filename==='gs_logic.hsc')return 'gs_logic_messages.hmt';
   return script.filename==='gs_mission.hsc'?'gs_mission_messages.hmt':'gs_firefight_messages.hmt';
 }
 
