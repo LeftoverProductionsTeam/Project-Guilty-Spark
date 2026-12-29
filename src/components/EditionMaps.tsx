@@ -7,7 +7,7 @@ import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
+import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
 import { withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
@@ -49,6 +49,7 @@ function ModelImage({map,index}:{map:Layout;index:number}) {
 
 function EditionImage({map,index,model,collision}:{map:Layout;index:number;model?:number;collision?:number}) {
   const [image,setImage]=useState(0);
+  const [impact,setImpact]=useState('');
   const [result,setResult]=useState<{
     encoded:string;bytes:Uint8Array<ArrayBuffer>;levels:number;images:number;hash:string;datum:number;
     decoded:ReturnType<typeof decodeHaloDds>;asset?:RigidAsset;
@@ -126,7 +127,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag);
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,tag?impact:'');
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -215,8 +216,14 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
       {collision!==undefined&&<>
+        {includeTag&&<label>CE impact material
+          <select value={impact} disabled={busy} onChange={e=>setImpact(e.target.value)}>
+            <option value="">Assign later</option>
+            {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>}
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
-        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?'The CE shader uses your selected image with its original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
+        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?'The chosen material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{

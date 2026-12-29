@@ -203,6 +203,15 @@ if(process.argv.includes('--zanzibar-section')){
         assert.equal(shaderTag.toString('ascii',504,-1+shaderTag.length),'bitmaps\\'+manifest.renderMaterials[0]);
         assert.equal(shaderTag.readUInt32BE(40),(~(await import('node:zlib')).crc32(shaderTag.subarray(64)))>>>0);
         assert(!infoTag.pending.includes('CE bitmap tag creation'));
+        assert.deepEqual(infoTag.physicsTags,[]);
+        const withImpact=key=>unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded,frame,key));
+        assert.throws(()=>withImpact('unknown'),/impact material/);
+        const metal=withImpact('metal_thin'),meta=JSON.parse(Buffer.from(metal['source.json']).toString());
+        assert.equal(meta.impactMaterial,'metal_thin');
+        assert.equal(meta.physicsTags.length,2);
+        assert.deepEqual(meta.physicsTags,meta.physicsMaterials.map(name=>'tags/shaders/'+name+'.shader_model'));
+        for(const path of [...meta.physicsTags,meta.shaderTag])assert.equal(Buffer.from(metal[path]).readUInt16BE(98),6);
+        assert(!meta.pending.includes('physics material assignment'));
         frame[frame.length-113]^=1;
         assert.throws(packed,/different image data/);
         frame[frame.length-113]^=1;

@@ -894,6 +894,7 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   const imageLabel=await panel.locator('canvas[aria-label^="Image 2 of "]').getAttribute('aria-label');
   const zipName='h2_'+imageLabel.slice('Image 2 of '.length)+'_2_ce_source.zip';
   const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+  await panel.getByLabel('CE impact material').selectOption('metal_thin');
   const archive=unzipSync(await readExportPayload(main,action('Export Halo CE source ZIP'),zipName,true));
   const manifest=JSON.parse(Buffer.from(archive['source.json']).toString('utf8'));
   expect(manifest.bitmapTag).toBe('tags/bitmaps/'+manifest.renderMaterials[0]+'.bitmap');
@@ -912,13 +913,16 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
       .toEqual(['128','256','dxt1','6']);
   }finally{await fs.unlink(tagPath);}
   expect(manifest.shaderTag).toBe('tags/shaders/'+manifest.renderMaterials[0]+'.shader_model');
+  expect(manifest.impactMaterial).toBe('metal_thin');
+  expect(manifest.physicsTags).toHaveLength(2);
+  for(const name of manifest.physicsTags)expect(Buffer.from(archive[name]).equals(archive[manifest.shaderTag])).toBe(true);
   const shaderFile=tagFile.replace(/\.bitmap$/,'.shader_model');
   const shaderPath=path.join(root,shaderFile);
   await fs.writeFile(shaderPath,archive[manifest.shaderTag],{flag:'wx'});
   try{
     const fields=await runOwned(path.resolve('tools/invader/invader-edit.exe'),
-      ['-t',root,'-V','-G','base_map',shaderFile],{windowsHide:true,timeout:15000});
-    expect(fields.stdout.trim().replaceAll('\\','/').split(/\r?\n/)).toEqual(['matched',manifest.bitmapTag.slice(5)]);
+      ['-t',root,'-V','-G','base_map','-G','material_type',shaderFile],{windowsHide:true,timeout:15000});
+    expect(fields.stdout.trim().replaceAll('\\','/').split(/\r?\n/)).toEqual(['matched',manifest.bitmapTag.slice(5),'metal_thin']);
   }finally{await fs.unlink(shaderPath);}
   expect(Buffer.from(archive[manifest.texture]).subarray(128).equals(payload)).toBe(true);
   await action('Copy model, collision & texture for CE').click();

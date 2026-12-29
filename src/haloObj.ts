@@ -209,7 +209,15 @@ export function verifyCeBitmapLayout(dds:Uint8Array,tag:Uint8Array) {
 
 // Original Spark serializer for a CE v2 shader_model with only a base map.
 // Layout checked against Invader's new-tag output (see COMMUNITY_CREDITS.md).
-function ceBaseShader(material:string) {
+// MaterialType values checked against SnowyMouse/Invader, Aerocatia,
+// 696830ff80af227e84e7237c2ef26eb2301ed110, src/tag/hek/definition/enum.json.
+export const ceImpactMaterials = [
+  ['dirt','Dirt'],['sand','Sand'],['stone','Stone'],['snow','Snow'],['wood','Wood'],
+  ['metal_hollow','Hollow metal'],['metal_thin','Sheet metal'],['metal_thick','Heavy steel'],
+  ['rubber','Rubber'],['glass','Glass'],
+] as const;
+
+function ceBaseShader(material:string,impact=0) {
   const path=new TextEncoder().encode('bitmaps\\'+material);
   const bytes=new Uint8Array(504+path.length+1);
   const view=new DataView(bytes.buffer);
@@ -222,6 +230,7 @@ function ceBaseShader(material:string) {
     view.setUint32(offset,0x6269746d); // bitm
     view.setUint32(offset+12,0xffffffff);
   }
+  view.setUint16(98,impact);
   view.setUint32(236,path.length);
   bytes.set(path,504);
   view.setUint32(40,~crc32(bytes.subarray(64)));
@@ -232,7 +241,7 @@ function ceBaseShader(material:string) {
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
-},collision?:MccCollision,ceSource?:RgbaSource,ceBitmap?:Uint8Array) {
+},collision?:MccCollision,ceSource?:RgbaSource,ceBitmap?:Uint8Array,impact='') {
   const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
   const groups=objSurfaceGroups(mesh);
   if(mesh.source!=='halo2-mcc-rigid'||groups.length!==1||
@@ -249,6 +258,9 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const visual=exportMeshJms(mesh),physics=exportMeshJms(shape);
     if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
+    const impactIndex=ceImpactMaterials.findIndex(([value])=>value===impact);
+    if(impact&&(!ceBitmap||impactIndex<0))throw Error('Choose a CE impact material and an image that supports CE bitmap export.');
+    const physicsTags=impact?physics.materials.map(name=>'tags/shaders/'+name+'.shader_model'):[];
     const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
     const shaderTag=ceBitmap?'tags/shaders/'+visual.materials[0]+'.shader_model':null;
     if(ceBitmap){
@@ -261,12 +273,13 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const includeTiff=haloTiffSize(ceSource)<=SOURCE_FILE_LIMIT&&ceSource.width<=4096&&ceSource.height<=4096;
     const manifest={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
       target:'Halo CE JMS 8200 source',unitsPerWorldUnit:100,collision:collision.datum,
-      collisionMaterialIds:collision.materials,physicsMaterials:physics.materials,
+      collisionMaterialIds:collision.materials,physicsMaterials:physics.materials,physicsTags,impactMaterial:impact||null,
       renderMaterials:visual.materials,texture:stem+'.dds',
       bitmapTag,shaderTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
-      pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),'physics material assignment','native compilation','playtest']};
+      pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),...(impact?[]:['physics material assignment']),'native compilation','playtest']};
     return sourceTreeZip([
-      ...(shaderTag?[{name:shaderTag,contents:ceBaseShader(visual.materials[0])}]:[]),
+      ...physicsTags.map(name=>({name,contents:ceBaseShader(visual.materials[0],impactIndex)})),
+      ...(shaderTag?[{name:shaderTag,contents:ceBaseShader(visual.materials[0],impactIndex<0?0:impactIndex)}]:[]),
       ...(bitmapTag&&ceBitmap?[{name:bitmapTag,contents:ceBitmap}]:[]),
       ...(includeTiff?[{name:bitmap,contents:encodeHaloSourceTiff(ceSource)}]:[]),
       {name:'models/base superhigh.jms',contents:visual.text},
