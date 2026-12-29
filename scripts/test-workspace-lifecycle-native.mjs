@@ -898,6 +898,19 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   const manifest=JSON.parse(Buffer.from(archive['source.json']).toString('utf8'));
   expect(manifest.bitmapTag).toBe('tags/bitmaps/'+manifest.renderMaterials[0]+'.bitmap');
   expect(Buffer.from(archive[manifest.bitmapTag]).equals(ceBitmap)).toBe(true);
+  // Read the actual exported tag with the native kit independently of Spark's parser.
+  const tagFile='sign_'+crypto.randomUUID().slice(0,8)+'.bitmap';
+  const tagPath=path.join(root,tagFile);
+  await fs.writeFile(tagPath,ceBitmap,{flag:'wx'});
+  try{
+    const editor=path.resolve('tools/invader/invader-edit.exe');
+    const read=async(...args)=>(await runOwned(editor,['-t',root,...args,tagFile],
+      {windowsHide:true,timeout:15000})).stdout.trim();
+    expect(await read('-V')).toBe('matched');
+    const fields=['width','height','format','mipmap_count'];
+    expect((await read(...fields.flatMap(key=>['-G','bitmap_data[0].'+key]))).split(/\r?\n/))
+      .toEqual(['128','256','dxt1','6']);
+  }finally{await fs.unlink(tagPath);}
   expect(Buffer.from(archive[manifest.texture]).subarray(128).equals(payload)).toBe(true);
   await action('Copy model, collision & texture for CE').click();
   await expect(panel).toContainText('Includes collision geometry',{timeout});
