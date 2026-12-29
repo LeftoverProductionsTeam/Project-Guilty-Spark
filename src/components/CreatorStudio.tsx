@@ -108,7 +108,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
   const [stepTrigger,setStepTrigger]=useMapState<MissionBeat['trigger']>(project.id,'mission-step-trigger','timer');
   const [stepScope,setStepScope]=useMapState<number>(project.id,'mission-step-scope',0);
-  const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[] }>();
+  const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[]; replacement?:MissionBeat['trigger'] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   useEffect(()=>setScriptActivation('none'),[project.id]);
   const recoveredSource=!project.quickForge||!!project.quickForge.native;
@@ -251,6 +251,14 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(edit({...project,studio:next,quickForge},'Change objective group to '+name)!==false)setError('');
     }catch(error){setError(error instanceof Error?error.message:String(error))}
   }
+  function changeTrigger(beat:MissionBeat,trigger:MissionBeat['trigger']){
+    if(!['escort','encounterCleared'].includes(trigger)&&releasedCampaignGroup(project.quickForge,studio.missions,beat.id)){
+      setRemoval({id:beat.id,missions:studio.missions,replacement:trigger});
+      return;
+    }
+    updateBeat(beat.id,missionTriggerChange(beat,trigger));
+  }
+
   function removeObjective(index: number,spawnAtStart=false) {
     const beat = studio.missions[index];
     if (!beat || usedAsCondition(beat.id)) return;
@@ -261,13 +269,16 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       return;
     }
     setRemoval(undefined);
-    const next={ ...studio, missions: studio.missions.filter(row => row.id !== beat.id) };
-    if(!spawnAtStart)return change(next,'Remove mission beat');
+    const trigger=removal?.id===beat.id&&removal.missions===studio.missions?removal.replacement:undefined;
+    const next={ ...studio, missions: trigger
+      ? studio.missions.map(row=>row===beat?{...beat,...missionTriggerChange(beat,trigger),encounterName:''}:row)
+      : studio.missions.filter(row => row.id !== beat.id) };
+    if(!spawnAtStart)return change(next,trigger?'Change objective trigger':'Remove mission beat');
     if(!released||!project.quickForge)return;
     const issues=validateCreatorStudio(next);
     if(issues.length){setError(issues.join('; '));return}
     const campaignEncounters=project.quickForge.campaignEncounters!.map(row=>row===released?{...row,startActive:true}:row);
-    edit({...project,studio:next,quickForge:{...project.quickForge,campaignEncounters}},'Remove objective and spawn '+released.name+' at map start');
+    edit({...project,studio:next,quickForge:{...project.quickForge,campaignEncounters}},(trigger?'Change trigger and spawn ':'Remove objective and spawn ')+released.name+' at map start');
   }
 
   function reorderObjective(index: number, offset: -1 | 1) {
@@ -750,7 +761,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           {beat.guidance.object!=null?<label>Named native object<select aria-label={'Mission waypoint object '+(i+1)} value={beat.guidance.object} onChange={event=>updateBeat(beat.id,{guidance:{object:event.target.value,height:beat.guidance!.height}})}><option value="">Read source and choose a named object…</option>{beat.guidance.object&&!nativeAreas?.guidanceObjects?.some(object=>object.name===beat.guidance!.object)&&<option value={beat.guidance.object}>{beat.guidance.object} · missing source; read again</option>}{nativeAreas?.guidanceObjects?.map(object=><option key={object.class+':'+object.index} value={object.name}>{object.name} · {object.class} · {object.tagPath}</option>)}</select>{nativeAreas?.guidanceObjectIssue&&<small>{nativeAreas.guidanceObjectIssue}</small>}</label>:<label>Native location flag<select aria-label={'Mission waypoint flag '+(i+1)} value={beat.guidance.flag??''} onChange={event=>updateBeat(beat.id,{guidance:{...beat.guidance!,flag:event.target.value}})}><option value="">Read source and choose a native flag…</option>{beat.guidance.flag&&!nativeAreas?.scenarioFlags?.some(row=>row.name===beat.guidance!.flag)&&<option value={beat.guidance.flag??''}>{beat.guidance.flag} · missing source; read again</option>}{nativeAreas?.scenarioFlags?.map(row=><option key={row.index} value={row.name}>{row.name||'Unnamed flag'} · {row.position.join(', ')}</option>)}</select></label>}<NumberField label={'Waypoint height '+(i+1)} value={beat.guidance.height} min={-100} max={100} step={0.1} onCommit={height=>updateBeat(beat.id,{guidance:{...beat.guidance!,height}})}/></>}
           <small>Forerunner working source. Shared missions show the waypoint to current players. Numbered operations show it to their squad. Author a stable flag in AI & scenario → Objective location flags, accept/build, then Read native Black Echo source. Waypoints follow current participants and clear on objective transition or settlement; native HUD has four total marker slots per viewer. This does not isolate shared HUD/radio or prove game rendering. A stable location remains when another player takes an item. Moving targets need a unique native placement name; guidance waits for the actual object and clears/rebinds if it is replaced. This does not create or respawn the target. An item marker may vanish when someone picks it up.</small>
         </details>
-        <label title={usedAsCondition(beat.id)?'Later objectives use this step. Remove those conditions before changing its trigger.':'Choose what completes this objective after it starts. Use matching native source names for volumes, encounters and controls.'}>Trigger<select aria-label={"Mission trigger "+(i+1)} value={beat.trigger} disabled={usedAsCondition(beat.id)} onChange={e => updateBeat(beat.id, missionTriggerChange(beat,e.target.value as MissionBeat['trigger']))}>
+        <label title={usedAsCondition(beat.id)?'Later objectives use this step. Remove those conditions before changing its trigger.':'Choose what completes this objective after it starts. Use matching native source names for volumes, encounters and controls.'}>Trigger<select aria-label={"Mission trigger "+(i+1)} value={beat.trigger} disabled={usedAsCondition(beat.id)} onChange={e => changeTrigger(beat,e.target.value as MissionBeat['trigger'])}>
           <option value="manual">Manually advanced</option><option value="triggerVolume">Trigger volume (needs scenario binding)</option>
           <option value="weaponOwned">Native weapon collected (actual ownership)</option><option value="forerunnerExtractionSettled" disabled={!forerunnerMission}>Forerunner extraction settled (engine callback)</option><option value="deviceActivated">Terminal activated (native control)</option><option value="encounterCleared">Encounter cleared (needs AI binding)</option><option value="escort">Survivor escort to area (native AI)</option><option value="timer">Timer (automatic delay)</option></select></label>
         {beat.trigger==='encounterCleared' && (project.quickForge?.campaignEncounters?.length??0)>1 &&
@@ -764,21 +775,21 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           </label>}
         <label title="Choose an authored campaign group below or an exact encounter from the imported scenario. This reference alone does not place actors.">Encounter name (optional)<input list={encounterChoices} maxLength={128} value={beat.encounterName} placeholder="scenario encounter reference" onChange={e => updateBeat(beat.id, { encounterName: e.target.value })}/></label><button className="studio-beat-remove" type="button" aria-label={`Remove beat ${i + 1}`} disabled={usedAsCondition(beat.id) || (removal?.id===beat.id && removal.missions===studio.missions)} title={usedAsCondition(beat.id)?'Remove dependent objective conditions first.':'Remove this mission beat'} onClick={() => removeObjective(i)}><Trash2 size={15}/></button></div>
         {removal?.id===beat.id && removal.missions===studio.missions &&
-          <div role="group" aria-label="Review mission script changes" onKeyDown={event=>{
+          <div role="group" aria-label={removal.replacement?"Choose when the group spawns":"Review mission script changes"} onKeyDown={event=>{
             if(event.key==='Escape'){event.stopPropagation();setRemoval(undefined);}
           }}>
-            {studio.missions.slice(i).some(row=>row.trigger==='manual')&&<>
+            {!removal.replacement&&studio.missions.slice(i).some(row=>row.trigger==='manual')&&<>
             <p role="alert">Removing this beat changes HaloScript calls. Update any scripts that use these names before rebuilding.</p>
             <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
               <li key={row.id}>{row.title || 'Untitled beat'} · <code>{manualCallback(row,index+1)}</code>
                 {index===i?' removed':<> → <code>{manualCallback(row,index)}</code></>}</li>)}</ul></>}
-            {pendingGroup&&<p role="alert">Removing this objective leaves {beat.encounterName.split('/')[0]} without an automatic spawn. Keep the group inactive or have it appear when the map starts.</p>}
+            {pendingGroup&&<p role="alert">{removal.replacement?'Changing this trigger leaves':'Removing this objective leaves'} {beat.encounterName.split('/')[0]} without an automatic spawn. Keep the group inactive or have it appear when the map starts.</p>}
             <div className="button-row">
-              <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>Cancel removal</button>
+              <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>{removal.replacement?'Cancel change':'Cancel removal'}</button>
               <button type="button" onClick={()=>removeObjective(i)}>
-                {pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
+                {removal.replacement?'Change and keep inactive':pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
               </button>
-              {pendingGroup&&<button type="button" onClick={()=>removeObjective(i,true)}>Remove and spawn at map start</button>}
+              {pendingGroup&&<button type="button" onClick={()=>removeObjective(i,true)}>{removal.replacement?'Change and spawn at map start':'Remove and spawn at map start'}</button>}
             </div>
           </div>}
         {beat.trigger === 'manual' && <p className="subtle">Mission waits at this beat until another HaloScript trigger calls <code>{manualCallback(beat,i+1)}</code>. Choose Timer to advance automatically after a delay.</p>}
