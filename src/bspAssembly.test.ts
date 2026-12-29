@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assemblyGradeLimit, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { assemblyGradeLimit, switchbackRamp, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -27,6 +27,29 @@ const plan: BspAssembly = {
   tunnelShaderPath: 'fixture/stone',
 };
 describe('Repair a route after clearance review',()=>{
+  it('extends steep crossings to either side with level aligned landings and a flat turning deck',()=>{
+    for(const limit of [.25,.35])for(const side of [-1,1] as const){
+      const ends:BspAssembly['tunnelPoints']=[[10,-20,12],[10,4,0]];
+      const route=switchbackRamp(ends,6,limit,side)!;
+      expect(route).toHaveLength(6);
+      expect(route[0]).toEqual(ends[0]);expect(route[5]).toEqual(ends[1]);
+      expect(route[1][0]).toBe(10);expect(route[4][0]).toBe(10);
+      expect(route.map(p=>p[2])).toEqual([12,12,6,6,0,0]);
+      expect(Math.sign(10-route[2][0])).toBe(side);
+      expect(reviewRouteGrade(route,limit)).toBeNull();
+      const edited=editAssemblyRoutePoints(plan,'primary',route);
+      expect(JSON.parse(JSON.stringify(edited)).tunnelPoints).toEqual(route);
+      expect(edited.tunnelShaderPath).toBe(plan.tunnelShaderPath);
+    }
+  });
+  it('leaves existing bends and legal slopes alone and refuses narrow or out-of-bounds turns',()=>{
+    expect(switchbackRamp([[0,0,0],[20,0,5]],6,.25,1)).toBeNull();
+    expect(switchbackRamp([[0,0,0],[10,0,5],[20,0,10]],6,.25,1)).toBeNull();
+    expect(switchbackRamp([[0,0,0],[10,0,8]],6,.25,1)).toBeNull();
+    expect(switchbackRamp([[0,2047,0],[20,2047,10]],6,.25,1)).toBeNull();
+    expect(switchbackRamp([[0,2047,0],[20,2047,10]],6,.25,-1)).not.toBeNull();
+    expect(switchbackRamp([[0,0,0],[20,0,300]],6,.25,1)).toBeNull();
+  });
   it('fits vehicle grades along a turning route without moving the two switch entrances',()=>{
     const points:BspAssembly['tunnelPoints']=[[0,0,0],[3,0,0],[7,0,3],[7,7,-1],[8,7,2],[12,7,2]];
     const fixed=reviewRouteGrade(points,0.25,true)!.points!;

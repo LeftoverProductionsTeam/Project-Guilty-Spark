@@ -361,6 +361,29 @@ export function reviewRouteGrade(points:Vec3[],limit:number,fixedEnds=false){
   return {issue,points:next};
 }
 
+/** Lengthen a steep straight crossing while keeping level, aligned entrances.
+ * Reserve room for both rail miters on each incline (native tunnel_sides). */
+export function switchbackRamp(points:Vec3[],width:number,limit:number,side:-1|1):Vec3[]|null{
+  if(points.length!==2||!Number.isFinite(width)||width<=0||!(limit===0.25||limit===0.35))return null;
+  const [a,b]=points,dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy),rise=Math.abs(b[2]-a[2]);
+  if(!Number.isFinite(distance+rise)||rise<=distance*limit)return null;
+  const landing=Math.max(width/2+0.51,distance/8);
+  const advance=(distance-4*landing)/2;
+  if(advance<0.51)return null;
+  const incline=rise/(2*(limit-0.001))+width;
+  if(4*landing+2*incline>999.99)return null;
+  const offset=side*Math.sqrt(incline*incline-advance*advance);
+  const mid=(a[2]+b[2])/2;
+  const at=(run:number,lateral:number,z:number):Vec3=>[
+    Math.fround(a[0]+(dx*run-dy*lateral)/distance),
+    Math.fround(a[1]+(dy*run+dx*lateral)/distance),Math.fround(z)];
+  const route=[a,at(landing,0,a[2]),at(distance/2-landing,offset,mid),
+    at(distance/2+landing,offset,mid),at(distance-landing,0,b[2]),b];
+  if(route.some(point=>point.some(value=>!Number.isFinite(value)||Math.abs(value)>2048))||
+     reviewRouteGrade(route,limit))return null;
+  return route;
+}
+
 export function assemblyRouteIssuePoint(error: string): Vec3 | null {
   const xyz = String.raw`(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?![\deE]|\.\d)`;
   const step = new RegExp('Ramp between \\('+xyz+'\\) and \\('+xyz+'\\)','i').exec(error);

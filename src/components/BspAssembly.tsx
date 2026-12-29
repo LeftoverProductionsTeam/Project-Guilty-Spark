@@ -8,7 +8,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, closestEditableRoutePoint, assemblyGradeLimit, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
+import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, closestEditableRoutePoint, assemblyGradeLimit, switchbackRamp, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -528,6 +528,19 @@ export default function BspAssembly({
   const nativePrimary = !!draft?.separateNativeBsps && !secondary;
   const lockedRouteShape = editingRetained && !secondary;
   const gradeReview=routeDraft&&reviewRouteGrade(routeDraft.tunnelPoints,assemblyGradeLimit(draft,routeView),lockedRouteShape);
+  const rampOptions=routeDraft&&draft&&!nativePrimary&&!draft.terrainSeam&&!lockedRouteShape&&
+    (routeDraft.tunnelPoints.length===2||routeDraft.tunnelPoints.length===6)?([-1,1] as const).flatMap(side=>{
+      const points=routeDraft.tunnelPoints;
+      const ramp=switchbackRamp([points[0],points.at(-1)!],routeDraft.tunnelWidth,assemblyGradeLimit(draft,routeView),side);
+      return ramp?[{side,ramp}]:[];
+    }):[];
+  const activeRamp=rampOptions.find(option=>JSON.stringify(option.ramp)===JSON.stringify(routeDraft?.tunnelPoints));
+  function previewRamp(tunnelPoints:Vec3[]){
+    updateRoute({tunnelPoints});
+    setMoveDonorHandle(false);setShowRouteHandles(true);setRoutePointSelection(tunnelPoints.length===2?0:2);
+    setNeedsDragReview(true);setAutoApplyRequest(null);
+    if(draftNow.current)setPreviewRequest(assemblySignature(draftNow.current));
+  }
   const repairPoint=routeDraft&&routeIssue?.signature===draftSignature
     ?closestEditableRoutePoint(routeDraft.tunnelPoints,routeIssue.point,lockedRouteShape):-1;
   const repairBend=draft&&routeDraft&&routeIssue?.signature===draftSignature&&
@@ -1076,6 +1089,13 @@ export default function BspAssembly({
                   onClick={()=>{if(gradeReview.points)updateRoute({tunnelPoints:gradeReview.points});}}>
                   Smooth slope between landings
                 </button>}
+              </div>}
+              {!!rampOptions.length&&(routeDraft?.tunnelPoints.length===2||activeRamp)&&<div className="bsp-actions">
+                <small>Lengthen the climb with two ramps and a level turn. Both entrances stay fixed.</small>
+                {rampOptions.map(({side,ramp})=><button key={side} type="button" disabled={busy||!selectionMatches||activeRamp?.side===side}
+                  onClick={()=>previewRamp(ramp)}>Preview ramp {side===1?'left':'right'}</button>)}
+                {activeRamp&&<button type="button" disabled={busy||!selectionMatches}
+                  onClick={()=>previewRamp([activeRamp.ramp[0],activeRamp.ramp[5]])}>Restore straight route</button>}
               </div>}
               {needsDragReview && !dragReviewReady && selectionMatches && !applied &&
                 <small role="status">{busy ? 'Checking the moved connection…' : 'Preview the moved connection before applying.'}</small>}

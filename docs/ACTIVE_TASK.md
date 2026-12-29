@@ -6,7 +6,7 @@ CE objectives 75e75567: swap/disconnect, CE/MCC 13s timer passed, installed pend
 ZIP 109d1513: area remap, 5→17s exit keeps local IDs, ambiguity blocked.
 Linked exports f1126690: 120 tests + types. Invader CE/MCC ZIP 19→27s test caller, 6 scripts, target dormant void. Rust verifier isolated types only. Installed pending.
 DDS af0499f0: 45 tests + types. Installed pending.
-BSP 1f9a6741: 37 tests + 12 edits. Driving pending.
+BSP ramps: 39 tests + types, 768 rail/grade cases. Native cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.
 Mission ZIP bf1941b9: 114 tests, types, reload. CE/MCC 6 scripts/5 globals. Installed pending.
