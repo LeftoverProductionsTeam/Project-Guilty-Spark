@@ -347,7 +347,14 @@ type Directory = { catalog: Catalog; source: Source };
 type OpenResult = Directory | { map: Layout } | { source: Source; members: string[] };
 const gen3Games = new Set(['Halo 3 · MCC', 'Halo 3: ODST · MCC', 'Halo: Reach · MCC']);
 type Edit = { index: number; after: number[] };
-export function transformPlacements(objects:readonly Pick<Item,'pose'>[],edits:Map<number,number[]>,indices:number[],next:number[]):Edit[]{
+export function canGroupPlacement(item:Pick<Item,'pose'|'ai'>){
+  // A start stores yaw at 3 and optional pitch at 4, followed by palette indices.
+  return item.ai ? item.ai.owners===1 && [4,5].includes(item.ai.axes) &&
+    item.pose.length>=item.ai.axes : item.pose.length>=6;
+}
+export function transformPlacements(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[],next:number[]):Edit[]{
+  if(indices.some(i=>!canGroupPlacement(objects[i])))
+    throw Error('Move shared squad starts separately. They affect more than one squad.');
   const current=(i:number)=>edits.get(i)??objects[i].pose;
   const [x,y,z,yaw]=current(indices[0]);
   const turn=next[3]-yaw,c=Math.cos(turn),s=Math.sin(turn);
@@ -641,12 +648,12 @@ export default function EditionMaps() {
     }
   }
   const choose = (i: number,extend=false) => {
-    if(extend&&map&&(map.objects[i].ai||map.objects[i].pose.length<6)){
-      setError('End group before editing this placement separately.');return;
+    if(extend&&map&&!canGroupPlacement(map.objects[i])){
+      setError(map.objects[i].ai?'This start belongs to multiple squads. End the group to move it separately.':'End group before editing this placement separately.');return;
     }
     setError('');
     if(extend&&map){
-      const prior=group.length?group:item&&!item.ai&&item.pose.length>=6?[index]:[];
+      const prior=group.length?group:item&&canGroupPlacement(item)?[index]:[];
       const updated=prior.includes(i)?prior.filter(id=>id!==i):[...prior,i];
       setGroup(updated);
       select(updated[0]??i);
@@ -1112,12 +1119,12 @@ export default function EditionMaps() {
                       <strong>{labels[index]}</strong>
                       {pose && (
                         <>
-                          {!item?.ai&&pose.length>=6&&<>
+                          {item&&canGroupPlacement(item)&&<>
                             <button disabled={pending} aria-pressed={!!group.length}
                               onClick={()=>{setGroup(group.length?[]:[index]);setArmed(false)}}>
                               {group.length?'End group · '+group.length:'Move as group'}
                             </button>
-                            {!!group.length&&<small>Click objects to add or remove them. X, Y, Z and yaw move the group. Other fields edit only the pivot.</small>}
+                            {!!group.length&&<small>Select objects or AI starts to add or remove them. Position and yaw move the group. Equipment and other settings affect only the pivot.</small>}
                             {group.length>1&&<label>Pivot
                               <select aria-label="Group pivot" value={index} disabled={pending}
                                 onChange={event=>{

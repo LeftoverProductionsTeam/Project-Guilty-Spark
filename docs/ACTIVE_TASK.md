@@ -4,8 +4,9 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Placement groups XYZ/yaw, pivot + history: 16 tests, 36 Zanzibar poses restored in memory; 4 stale layouts rejected. Installed paired save pending.
 Mission ZIP 6f31bc76: 114 tests, types, Undo/Redo and JSON reload. CE/MCC 13s + revised_caller. Installed pending.
-Director reorder/remap + empty mission detach: 114 tests, types, history + JSON reload. Invader CE/MCC 2+3 → 1+2; detach retained startup and relay. Installed pending.
-H2 Spark OBJ ffcae454: five Zanzibar variants × three poses matched Copy after rename; SHA-256 rejected truncation, DDS, impact and pose changes. Types, 45 tests and 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed pending.
+AI start groups: 17 tests + types, pitch/loadouts preserved, shared starts excluded. Installed save pending.
+Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
+H2 OBJ ffcae454: five Zanzibar variants × three poses, integrity gates, 45 tests and 2048² DXT1 round trip passed. Installed pending.
 Area rules all/leave + hold/holdAll and ZIP pickup remap: Rust parse, build/co-op pending. Logic & Events ZIP compare/replace: 114 tests, types, history, JSON reload, duplicate skipped. Invader CE/MCC revised_caller, 5 scripts + 5 globals. Installed pending.
 Mission: Jump to objective, pane-only scroll, wrapping labels. Types, CSS, session syntax and isolated focus/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff matched Copy. SPARK_QA_ZANZIBAR_SIGN e9e3469e types passed; installed pending.

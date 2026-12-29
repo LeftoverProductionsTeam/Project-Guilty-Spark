@@ -4,6 +4,22 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('turns a formation while keeping individual pitch and equipment, excluding shared starts',async()=>{
+    const {transformPlacements,canGroupPlacement}=await import('./components/EditionMaps');
+    for(const axes of [4,5]){
+      const ai={axes,owners:1,choices:[]};
+      const tail=axes===5?[.25,7,-1,2]:[7,-1,2];
+      const objects=[{ai,pose:[1,1,1,0,...tail]},{ai,pose:[3,1,1,0,...tail]}];
+      const edits=new Map([[1,[3,1,1,0,...tail.slice(0,-1),9]]]);
+      const turn=Math.fround(Math.PI/2);
+      const batch=transformPlacements(objects,edits,[0,1],[2,2,3,turn,...tail]);
+      expect(batch[1].after[0]).toBeCloseTo(2);
+      expect(batch[1].after.slice(1)).toEqual([4,3,turn,...edits.get(1)!.slice(4)]);
+      ai.owners=2;
+      expect(canGroupPlacement(objects[0])).toBe(false);
+      expect(()=>transformPlacements(objects,edits,[0,1],objects[0].pose)).toThrow(/shared/);
+    }
+  });
   it('moves and rotates edited placements around the first selection without changing other fields',async()=>{
     const {transformPlacements}=await import('./components/EditionMaps');
     const objects=[{pose:[2,1,0,0,1,2,4]},{pose:[9,8,7,0,0,0]},{pose:[5,1,1,0,.2,.3,12]}];
