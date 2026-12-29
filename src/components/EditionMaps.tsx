@@ -148,7 +148,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash,cePlacement:ceSource?undefined:copiedPlacement(pose,placementMode)},hull,ceSource?result.decoded:undefined,tag,(!ceSource||tag)?impact:'',hull&&(!ceSource||tag&&impact)?collisionOverrides:{});
+        bitmap:result.datum,image,payloadSha:result.hash,cePlacement:ceSource?undefined:copiedPlacement(pose,placementMode)},hull,ceSource?result.decoded:undefined,tag,(!ceSource||tag)?impact:'',hull?collisionOverrides:{});
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -237,7 +237,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       </label>}
         {collision!==undefined&&<details>
           <summary>Collision group materials</summary>
-          <small>Select a group to see its surfaces in gold. Group overrides stay with collision even without the texture. For CE source ZIP overrides, include a CE shader and select a default impact.</small>
+          <small>Select a group to see its surfaces in gold. Group overrides stay with collision even without the texture. For CE source ZIPs, use a CE bitmap and fill all groups or choose a default impact.</small>
           {overlay?.parts?.some(part=>!collisionOverrides[Number(part.name.slice('collision_material_'.length))])&&
             <label>Fill unassigned groups
               <select value="" disabled={busy} onChange={event=>{
@@ -297,7 +297,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       {collision!==undefined&&<>
 
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
-        <small>Model, collision and selected texture only. Halo 2 shader effects and map placement are excluded. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?Object.keys(collisionOverrides).length?'The ZIP includes your group overrides and original mip levels.':'The default material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
+        <small>Model, collision and selected texture only. Halo 2 shader effects and map placement are excluded. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?Object.keys(collisionOverrides).length?'Group choices and original mip levels are preserved.':impact?'The default impact applies to all surfaces. Original mip levels are preserved.':'Original mip levels are preserved. Choose a collision material before compiling.':Object.keys(collisionOverrides).length?'Use Export ZIP with collision to keep your choices, or reset groups for unassigned CE source.':'Create a CE bitmap and assign materials before compiling.'}</small>
       </>}
       </>:!options?.direct&&<small>This texture exceeds the 2 MiB ZIP entry limit. Export the DDS separately.</small>}
     </>}

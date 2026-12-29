@@ -337,9 +337,9 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const visual=exportMeshJms({...mesh,parts:mesh.parts?.map(part=>({...part,name:key+'_v'}))});
     const overrides=Object.entries(collisionOverrides);
     for(const [slot,id] of overrides){
-      if(!impact||!ceBitmap||!Number.isInteger(Number(slot))||String(Number(slot))!==slot||
+      if(!ceBitmap||!Number.isInteger(Number(slot))||String(Number(slot))!==slot||
           Number(slot)<0||Number(slot)>=collision.materials.length||!ceImpactMaterials.some(([key])=>key===id))
-        throw Error('Choose a default CE material and check each collision group before exporting.');
+        throw Error('Use a CE bitmap and check each collision group before exporting. To keep the groups without a CE bitmap, export the ZIP with collision.');
     }
     const collisionImpacts=collision.materials.map((_,i)=>collisionOverrides[i]||impact);
     const collisionMaterialNames=collision.materials.map((_,i)=>{
@@ -353,10 +353,13 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
     if(impact&&(!ceBitmap||impactIndex<0))throw Error('Choose a CE impact material and an image that supports CE bitmap export.');
-    const physicsTags=impact?physics.materials.map(name=>'tags/shaders/'+name+'.shader_model'):[];
+    const assigned=!!impact||overrides.length>0;
+    const physicsTags=assigned?physics.materials.map(name=>'tags/shaders/'+name+'.shader_model'):[];
     const physicsImpacts=physics.materials.map(name=>collisionImpacts[collisionMaterialNames.indexOf(name)]);
     if(overrides.some(([slot])=>!physics.materials.includes(collisionMaterialNames[Number(slot)])))
       throw Error('This collision group has no faces. Reset its material before exporting.');
+    if(assigned&&physicsImpacts.some(id=>!id))
+      throw Error('Fill unassigned groups or choose a default CE impact before exporting.');
     const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
     const shaderTag=ceBitmap?'tags/shaders/'+visual.materials[0]+'.shader_model':null;
     if(ceBitmap){
@@ -377,10 +380,10 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       collisionMaterialIds:collision.materials,
       collisionMaterialNames,
       physicsMaterials:physics.materials,physicsTags,impactMaterial:impact||null,
-      ...(impact?{collisionImpacts,physicsImpacts}:{}),
+      ...(assigned?{collisionImpacts,physicsImpacts}:{}),
       renderMaterials:visual.materials,texture:stem+'.dds',
       bitmapTag,shaderTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
-      pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),...(impact?[]:['physics material assignment']),'native compilation','playtest']};
+      pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),...(assigned?[]:['physics material assignment']),'native compilation','playtest']};
     return sourceTreeZip([
       ...physicsTags.map((name,i)=>{
         const index=ceImpactMaterials.findIndex(([id])=>id===physicsImpacts[i]);

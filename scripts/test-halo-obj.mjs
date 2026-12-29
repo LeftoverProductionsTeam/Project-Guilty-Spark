@@ -229,6 +229,18 @@ if(process.argv.includes('--zanzibar-section')){
         assert.equal(meta.impactMaterial,'metal_thin');
         assert.equal(meta.physicsTags.length,2);
         const grouped=slots=>unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded,frame,'metal_thin',slots));
+        const withoutDefault=slots=>unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded,frame,'',slots));
+        assert.throws(()=>withoutDefault({1:'ice'}),/Fill unassigned groups/);
+        const explicit=withoutDefault(fillCollisionImpacts(mccCollisionMesh(section.collision),{1:'ice'},'stone'));
+        const assigned=JSON.parse(Buffer.from(explicit['source.json']).toString());
+        assert.equal(assigned.impactMaterial,null);
+        assert.equal(assigned.physicsTags.length,2);
+        assert(!assigned.pending.includes('physics material assignment'));
+        for(const [i,path] of assigned.physicsTags.entries()){
+          const slot=assigned.collisionMaterialNames.indexOf(assigned.physicsMaterials[i]);
+          assert.equal(assigned.physicsImpacts[i],slot===1?'ice':'stone');
+          assert.equal(Buffer.from(explicit[path]).readUInt16BE(98),slot===1?31:2);
+        }
         const mixed=grouped({1:'ice'}),info=JSON.parse(Buffer.from(mixed['source.json']).toString());
         assert.equal(info.collisionImpacts[1],'ice');
         assert.throws(()=>grouped({1:'bad'}),/collision group/);
