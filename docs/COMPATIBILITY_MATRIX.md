@@ -1398,3 +1398,8 @@ Harness 308cc845, ce-surface-groups. Only the disposable solo project uses spawn
 
 #### Native ZIP tag readback
 At 308cc845, node scripts/test-hceek-staging.mjs --native-tags passed with the existing Invader tools. The CE finite wave, MCC mixed wave and CE mixed mission ZIPs compiled into disposable scenario tags. Readback confirmed one declaration each for gs_bootstrap, gs_mission and gs_firefight, startup bootstrap, dormant finite and continuous mixed Firefight. Both mixed packs produced matching HUD names and UTF-16 message bytes. Renaming the finite encounter caused compilation to reject gs_w01_g01 without mutating the scenario. 2.595 s, 155 MiB peak job commit, 1492082 logical temporary bytes, disposed. These are minimal scenario tags. No map cache, installed export, or runtime activation was tested here.
+
+#### Workshop Save across startup discovery
+Windows 06ec0a64, installed SHA256 82ac9faa49d97e84cda0a847c846a43f305c3957317ff2eac742364e163312ac. The previous bc1bda56 candidate failed material equality after Redo and was never promoted. After the discovery fix, 20 focused tests and types passed. The gated desktop build verified immediate Save of four brushes, full process restart, Undo and Save, Redo and Save with exact Workshop and material equality. First descriptor b92f20f84d13338608d541890a88f95b03c62170293fccf1fb430d4ca41f5d0f. This does not prove Relay Sweep.
+
+Private NSIS 16.58 MiB, release compilation 421 s, guarded total 471.877 s. Build peak commit 3963 MiB. Peak temporary logical bytes 2255780790, disposed. Latest 73741949 bytes. Source 340009428 bytes excluding protected roots and dependencies. No retained QA target.
