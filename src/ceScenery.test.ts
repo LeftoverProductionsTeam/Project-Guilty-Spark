@@ -31,7 +31,7 @@ const asset: Asset = { id:'stone', name:'stone.obj', kind:'obj', path:'stone.obj
 const project = { id:'ce', history:[], assets:[asset], activeBuildTarget:'target', source:{sha256:'source'},
   buildTargets:[{id:'target',builder:'invader-ce',runtimeId:'haloCustomEdition',ceCompatibleTagset:true,openSauce:false}],
 } as unknown as Project;
-const inspection = { sha256:'source', header:{version:609,scenarioType:1,compressed:false,extended:false} } as MapInspection;
+const inspection = { sha256:'source', tags:[] as MapInspection['tags'], header:{version:609,scenarioType:1,compressed:false,extended:false} } as MapInspection;
 
 it('uses only a matching, standard CE source and leaves QuickForge on its own material path', () => {
   for (const version of [6,7,609]) expect(isCeSourceBuild(project,{...inspection,header:{...inspection.header,version}})).toBe(true);
@@ -129,6 +129,24 @@ it('assigns copied artwork only on a new single-material CE placement',()=>{
   expect(applyCopiedSceneryArtwork(fresh,null,model,mesh,false)).toBe(fresh);
   const changed=assignCeShader(bound,model,'billboard','props/rock');
   expect(applyCopiedSceneryArtwork(changed,inspection,model,mesh,false)).toBe(changed);
+});
+
+it('brings a single embedded texture from an unbound library model into CE without guessing a replacement',()=>{
+  const original={...asset,materials:['sign']},copy={...original,id:'new-sign'};
+  const donor={...project,assets:[original]},target={...project,id:'other',assets:[copy]};
+  const digest='c'.repeat(64),path=savedSceneryPath(digest)!;
+  const transfer=(source=donor,map=inspection)=>transferCeMaterials(target,map,copy,
+    {project:source,inspection:null},original,null,digest);
+  const placed=transfer();
+  expect(placed.ceSceneryMaterials?.[copy.id]).toEqual({sign:path});
+  expect(transfer(assignCeShader(donor,original,'sign','props/rock'))).toBe(target);
+  expect(transfer({...donor,assets:[]})).toBe(target);
+  expect(transfer(donor,{...inspection,tags:[{...mapWithShaders.tags[0],path}]})).toBe(target);
+  const loaded=historyReducer(initialHistory,{type:'load',project:target});
+  const edited=historyReducer(loaded,{type:'edit',project:placed,description:'Copy sign'});
+  const undo=historyReducer(edited,{type:'undo'});
+  expect(undo.current?.ceSceneryMaterials).toBeUndefined();
+  expect(historyReducer(undo,{type:'redo'}).current?.ceSceneryMaterials).toEqual(placed.ceSceneryMaterials);
 });
 
 it('shares saved artwork only across matching OBJ bindings and releases it on undo',()=>{

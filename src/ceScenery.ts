@@ -75,12 +75,14 @@ export function placeImportedScenery(target:Project,latest:Project|undefined,
 // A fresh one-material transfer is unambiguous. Never change a reused model's
 // existing placements, even if its creator deliberately left it unassigned.
 export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspection|null|undefined,
-  asset:Asset,mesh:MeshData,reused:boolean,impact=''):Project {
+  asset:Asset,mesh:Pick<MeshData,'artworkSha256'>,reused:boolean,impact=''):Project {
   const path=savedSceneryPath(mesh.artworkSha256);
   if (!path || reused || !asset.hasUvs || asset.materials.length!==1 ||
       project.ceSceneryMaterials?.[asset.id] || !isCeSourceBuild(project,inspection)) return project;
   const index=ceImpactMaterials.findIndex(([id])=>id===impact);
-  return assignCeShader(project,asset,asset.materials[0],index<0?path:path+'_'+index);
+  const shader=index<0?path:path+'_'+index;
+  if (inspection && ceMapShaders(inspection.tags).has(shader)) return project;
+  return assignCeShader(project,asset,asset.materials[0],shader);
 }
 
 // Only locally bound artwork uses negative renderer IDs. Native tag IDs are unsigned.
@@ -248,10 +250,16 @@ export function transferCeMaterials(
     throw Error('The source detail pair changed during the copy. Refresh the Asset Library and try again.');
   }
   const bindings = source?.project.ceSceneryMaterials?.[original.id];
-  if (!bindings || !source?.inspection || source.project.source?.sha256 !== source.inspection.sha256 ||
-      ![6,7,609].includes(source.inspection.header.version) ||
-      !source.project.assets.some(a => a.id===original.id && a.kind==='obj' && a.sha256===copy.sha256))
+  if (!source?.project.assets.some(a => a.id===original.id && a.kind==='obj' && a.sha256===copy.sha256))
     return target;
+  // A fresh library copy carries its own decoded artwork even when the donor
+  // has no CE tags. Never substitute it for an unresolved authored shader.
+  if (!bindings && copy.id!==original.id && copy.materials.length===1 &&
+      original.materials.length===1 && original.materials[0]===copy.materials[0]) {
+    return applyCopiedSceneryArtwork(target,inspection,copy,{artworkSha256:copiedArtwork??undefined},false);
+  }
+  if (!bindings || !source.inspection || source.project.source?.sha256 !== source.inspection.sha256 ||
+      ![6,7,609].includes(source.inspection.header.version)) return target;
   const donor = ceMapShaders(source.inspection.tags);
   const local = ceMapShaders(inspection.tags);
   const privatePath = savedSceneryPath(copiedArtwork);
