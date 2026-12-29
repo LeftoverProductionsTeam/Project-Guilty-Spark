@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Downlo
 import { hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
-import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, reviseSurvivalRules, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
+import { importSurvivalRules, reviewWaveEvents, exportHaloCeFirefightRound, matchGeneratedFirefightGroups, reviseSurvivalRules, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
 import { sourceZip } from '../sourceZip';
 import {useMapState} from '../mapSession';
 import { call, native } from '../api';
@@ -142,7 +142,7 @@ export default function Firefight({
   const [busy, setBusy] = useState(false);
   const config = project.firefight;
   const rulesFile=useRef<HTMLInputElement>(null);
-  const [review,setReview]=useState<{id:string;before:Project['firefight'];rules:FirefightConfig}|null>(null);
+  const [review,setReview]=useState<{id:string;before:Project['firefight'];rules:FirefightConfig;events:ReturnType<typeof reviewWaveEvents>;logic:unknown}|null>(null);
   useEffect(()=>setReview(null),[project.id,config]);
   async function exportRules(){
     if(!config||busy)return;
@@ -164,7 +164,7 @@ export default function Firefight({
       const rules=await call<FirefightConfig>('firefight_review_rules',{config:input});
       if(activeProject.current!==project.id||latestProject.current.firefight!==config)
         throw Error('The destination changed. Open the rules file again.');
-      setReview({id:project.id,before:config,rules});
+      setReview({id:project.id,before:config,rules,events:reviewWaveEvents(project,rules),logic:project.quickForge?.logic});
     }catch(problem){
       setError(problem instanceof SyntaxError?'Choose a valid Firefight rules JSON file.':String(problem));
     }finally{setBusy(false);}
@@ -172,7 +172,8 @@ export default function Firefight({
   function applyRules(){
     if(!review||review.id!==project.id||review.before!==config)return;
     try{
-      const revision=reviseSurvivalRules(project,review.rules);
+      if(review.logic!==project.quickForge?.logic)throw Error('Map events changed. Reopen the rules file to review them again.');
+      const revision=importSurvivalRules(project,review.rules,new Map(review.events.map(row=>[row.key,row.target])));
       if(edit(revision.project,'Import Firefight rules')===false)throw Error('Return to the editing window to import rules.');
       const match=sources.find(row=>row.sha256&&row.sha256===review.rules.sourceSha256);
       if(match)setSourceId(match.id);
@@ -484,6 +485,20 @@ export default function Firefight({
       {review&&review.id===project.id&&review.before===config&&<section className="forge-field">
         <strong>{review.rules.title} · {review.rules.waves.length} waves · {review.rules.spawnZones.length} spawn zones</strong>
         <small>Replaces wave settings, loadout and zone positions. Map assets stay separate. Check spawn locations in the level editor.</small>
+        {review.events.map(row=>{
+          const choose=(patch:Partial<typeof row.target>)=>setReview({...review,events:review.events.map(item=>item===row?{...row,target:{...row.target,...patch}}:item)});
+          return <fieldset key={row.key}>
+            <legend>{row.names.join(', ')} · Round {row.round}, wave {row.wave} {row.label}</legend>
+            <label>New round<select value={row.target.round} onChange={e=>choose({round:Number(e.target.value)})}>
+              <option value={0}>Choose round</option>
+              {Array.from({length:Math.min(32,review.rules.rounds)},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}
+            </select></label>
+            <label>New wave<select value={row.target.wave} onChange={e=>choose({wave:Number(e.target.value)})}>
+              <option value={0}>Choose wave</option>
+              {review.rules.waves.slice(0,32).map((wave,i)=><option key={wave.id} value={i+1}>{i+1} · {wave.name}</option>)}
+            </select></label>
+          </fieldset>;
+        })}
         <div className="analysis-actions">
           <button disabled={busy||!onSave} onClick={applyRules}>{config?'Replace rules':'Use rules'}</button>
           <button onClick={()=>setReview(null)}>Cancel</button>

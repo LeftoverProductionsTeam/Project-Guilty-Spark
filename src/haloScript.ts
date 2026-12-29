@@ -6,7 +6,7 @@
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
 import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
-import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
+import {copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { editWaveTimeline, isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
@@ -1339,6 +1339,39 @@ export function attachNativeFirefightRound(project: Project): Project {
     throw Error('Duplicate native round source; retain and reconcile each source in Logic / Events.');
   logic.handwrittenSources = existing?sources.map(row=>row===existing?module:row):[...sources,module];
   return {...project, quickForge:{...doc,logic}};
+}
+
+export function reviewWaveEvents(base:Project,next:FirefightConfig){
+  const logic=base.quickForge?.logic;
+  if(!logic)return [];
+  return [...copiedWaveSlots({...logic,omitted:0})].map(([key,{round,wave}])=>{
+    const old=base.firefight?.waves[wave-1];
+    const match=old?next.waves.findIndex(row=>row.id===old.id)+1:0;
+    const names=logic.rules.filter(r=>r.event.kind==='waveCleared'&&r.event.wave===wave&&(r.event.round??1)===round).map(r=>r.name);
+    return {key,round,wave,label:old?.name,names,target:{
+      round:round<=Math.min(32,next.rounds)?round:0,wave:match<=32?match:0}};
+  });
+}
+
+export function importSurvivalRules(base:Project,next:FirefightConfig,targets:WaveTargets){
+  const doc=base.quickForge,logic=doc?.logic;
+  const events=reviewWaveEvents(base,next);
+  if(!doc||!logic||!events.length)return reviseSurvivalRules(base,next);
+  const used=new Set<string>();
+  for(const row of events){
+    const slot=targets.get(row.key);
+    if(!slot||!Number.isInteger(slot.wave)||slot.wave<1||slot.wave>Math.min(32,next.waves.length)||
+       !Number.isInteger(slot.round)||slot.round<1||slot.round>Math.min(32,next.rounds))
+      throw Error('Choose a destination round and wave for '+row.names.join(', ')+'.');
+    if(logic.manualSource!=null&&(slot.wave!==row.wave||slot.round!==row.round))
+      throw Error('Restore generated Logic / Events before moving a wave used by a handwritten script.');
+    const id=slot.round+':'+slot.wave;
+    if(used.has(id))throw Error('Choose separate destinations for events from different waves.');
+    used.add(id);
+  }
+  const {rules}=retargetWaves({...logic,omitted:0},targets);
+  // Events now refer to the incoming timeline. Do not move them a second time by ID.
+  return reviseSurvivalRules({...base,firefight:next,quickForge:{...doc,logic:{...logic,rules}}},next);
 }
 
 /** One edit owns the rule timeline, wave-dependent events and an already generated round.

@@ -7,7 +7,7 @@ import {setWaveSupply,waveSupplyOwners,removeLogicReferences} from './nativeLogi
 import {editWaveTimeline,transformWorkshopZones,nativeZoneAssignments} from './firefight';
 import { describe, expect, it, assert } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
-import { exportHaloCeFirefight, reviseSurvivalRules, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
+import { importSurvivalRules, reviewWaveEvents, exportHaloCeFirefight, reviseSurvivalRules, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
 import { encounterPreset,applyEncounter,wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
@@ -251,6 +251,29 @@ describe('native round attachment to existing source document',()=>{
     assert.equal(doc.logic!.rules.length,0);
     level.logic!.rules[0].actions.unshift({kind:'delay',seconds:2});
     assert.throws(()=>setWaveSupply(scheduled,'d0','first',1,true),/Logic/);
+  });
+  it('matches imported waves explicitly and preserves linked actions through Undo',()=>{
+    const base=project();base.history=[];
+    base.quickForge!.logic!.rules.push(...[1,2].map(wave=>({id:'gate'+wave,name:'Gate '+wave,enabled:true,once:true,
+      event:{kind:'waveCleared' as const,wave},actions:[{kind:'devicePosition' as const,targetId:'door'+wave,value:1 as const}]})));
+    const ready=attachNativeFirefightRound(base);
+    const next=structuredClone(base.firefight!);
+    next.waves.reverse();next.waves[0].id='replacement';
+    const matches=reviewWaveEvents(ready,next);
+    expect(matches.map(row=>row.target.wave)).toEqual([2,0]);
+    const targets=new Map(matches.map(row=>[row.key,row.target]));
+    expect(()=>importSurvivalRules(ready,next,targets)).toThrow(/Gate 2/);
+    targets.set('1:2',{round:1,wave:2});
+    expect(()=>importSurvivalRules(ready,next,targets)).toThrow(/separate/);
+    targets.set('1:2',{round:1,wave:1});
+    const change=importSurvivalRules(ready,next,targets);
+    expect(change.warning).toBeUndefined();
+    const doc=change.project.quickForge!;
+    expect(doc.logic!.rules.map(r=>r.event)).toEqual([2,1].map(wave=>({kind:'waveCleared',wave})));
+    expect(doc.logic!.rules.map(r=>r.actions)).toEqual(ready.quickForge!.logic!.rules.map(r=>r.actions));
+    const history=historyReducer(historyReducer(initialHistory,{type:'load',project:ready}),{type:'edit',project:change.project,description:'Import rules'});
+    expect(historyReducer(history,{type:'undo'}).current).toEqual(ready);
+    expect(JSON.parse(JSON.stringify(change.project)).quickForge.logic.rules).toEqual(doc.logic!.rules);
   });
   it('keeps edited survival rounds, wave events and script order together through invalid drafts and Undo',()=>{
     for(const gameMode of ['firefight','zombie'] as const){
