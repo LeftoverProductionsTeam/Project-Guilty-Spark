@@ -141,6 +141,44 @@ export default function Firefight({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const config = project.firefight;
+  const rulesFile=useRef<HTMLInputElement>(null);
+  const [review,setReview]=useState<{id:string;before:Project['firefight'];rules:FirefightConfig}|null>(null);
+  useEffect(()=>setReview(null),[project.id,config]);
+  async function exportRules(){
+    if(!config||busy)return;
+    setBusy(true);setError('');
+    try{
+      const rules=await call<FirefightConfig>('firefight_review_rules',{config});
+      if(activeProject.current!==project.id||latestProject.current.firefight!==config)
+        throw Error('Rules changed. Export the current rules again.');
+      downloadSource(JSON.stringify(rules,null,2),'firefight-authoring.json','application/json');
+    }catch(problem){setError(String(problem));}
+    finally{setBusy(false);}
+  }
+  async function reviewRules(file:File){
+    setBusy(true);setError('');setReview(null);
+    try{
+      const input=JSON.parse(await file.text());
+      if(input?.schemaVersion!==1||!Array.isArray(input.waves))
+        throw Error('Choose firefight-authoring.json from Export rules or the native source folder.');
+      const rules=await call<FirefightConfig>('firefight_review_rules',{config:input});
+      if(activeProject.current!==project.id||latestProject.current.firefight!==config)
+        throw Error('The destination changed. Open the rules file again.');
+      setReview({id:project.id,before:config,rules});
+    }catch(problem){
+      setError(problem instanceof SyntaxError?'Choose a valid Firefight rules JSON file.':String(problem));
+    }finally{setBusy(false);}
+  }
+  function applyRules(){
+    if(!review||review.id!==project.id||review.before!==config)return;
+    try{
+      const revision=reviseSurvivalRules(project,review.rules);
+      if(edit(revision.project,'Import Firefight rules')===false)throw Error('Return to the editing window to import rules.');
+      const match=sources.find(row=>row.sha256&&row.sha256===review.rules.sourceSha256);
+      if(match)setSourceId(match.id);
+      setTimelineError(revision.warning??'');setReview(null);setError('');
+    }catch(problem){setError(String(problem));}
+  }
   const roundLength = config?.waves.length ?? 0;
   const sets=config?.setCount??1;
   const roundsPerSet=(config?.rounds??1)/sets;
@@ -437,6 +475,20 @@ export default function Firefight({
           ))}
         </select>
       </label>
+      {native&&<div className="analysis-actions">
+        <input type="file" hidden ref={rulesFile} accept=".json" aria-label="Firefight rules file"
+          onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void reviewRules(file);}}/>
+        <button disabled={busy||!onSave} onClick={()=>rulesFile.current?.click()}>Import rules…</button>
+        {config&&<button disabled={busy} onClick={()=>void exportRules()}>Export rules</button>}
+      </div>}
+      {review&&review.id===project.id&&review.before===config&&<section className="forge-field">
+        <strong>{review.rules.title} · {review.rules.waves.length} waves · {review.rules.spawnZones.length} spawn zones</strong>
+        <small>Replaces wave settings, loadout and zone positions. Map assets stay separate. Check spawn locations in the level editor.</small>
+        <div className="analysis-actions">
+          <button disabled={busy||!onSave} onClick={applyRules}>{config?'Replace rules':'Use rules'}</button>
+          <button onClick={()=>setReview(null)}>Cancel</button>
+        </div>
+      </section>}
       {native&&<MapSourceDrop single actorSource disabled={busy} onImported={rows=>{
         const selected=rows.find(row=>row.sha256===config?.sourceSha256)??rows[0];
         setSourceId(selected.id);

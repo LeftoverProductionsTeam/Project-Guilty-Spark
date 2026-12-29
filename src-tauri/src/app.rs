@@ -1430,6 +1430,11 @@ async fn firefight_catalog(app:tauri::AppHandle,source_project_id:String)->Reply
     }).await.map_err(error)?
 }
 #[tauri::command]
+fn firefight_review_rules(config: firefight::FirefightConfig) -> Reply<firefight::FirefightConfig> {
+    firefight::validate_document(&config).map_err(error)?;
+    Ok(config)
+}
+#[tauri::command]
 async fn firefight_validate(app:tauri::AppHandle,config:firefight::FirefightConfig,source_project_id:Option<String>)->Reply<firefight::ValidationReport> {
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();
@@ -4874,6 +4879,7 @@ pub fn run() {
             storage_native::storage_choose_mod_location,
             storage_native::storage_open_mod_location,
             firefight_catalog,
+            firefight_review_rules,
             firefight_validate,
             firefight_preview,
             import_paths,
