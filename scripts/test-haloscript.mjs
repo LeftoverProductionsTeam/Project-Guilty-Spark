@@ -1,3 +1,4 @@
+import {missionPlacesGroup,missionSpawnGroup} from '../src/scenarioBindings.ts';
 import {createHash} from 'node:crypto';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
@@ -123,7 +124,18 @@ const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(
  assert.throws(startup,/automatic creation/);
  await assert.rejects(prepare,/automatic creation/);
  const group=source.quickForge.campaignEncounters[0];
- Object.assign(group,{startActive:false,count:2,difficulty:{normal:1,insane:2}});
+ group.spawner={group:'patrol',minimum:1,respawnSeconds:15,health:2,weapon:'weapons/pistol/pistol'};
+ assert(missionPlacesGroup(source.studio.missions,'guards'));
+ assert(!missionPlacesGroup(source.studio.missions,'guard'));
+ assert.throws(startup,/Let the mission spawn/);
+ const original=structuredClone(group);
+ const transferred=missionSpawnGroup(group);
+ assert.deepEqual(group,original);
+ assert.deepEqual(transferred,{...group,startActive:false,spawner:{group:'patrol',health:2,weapon:'weapons/pistol/pistol'}});
+ Object.assign(group,transferred);
+ await prepare();
+ startup();
+ Object.assign(group,{count:2,difficulty:{normal:1,insane:2}});
  const rescue=source.studio.missions[1];
  Object.assign(rescue,{trigger:'escort',triggerRef:'dock',minimumSurvivors:2,escortFailure:'continue',escortRequiresPlayer:true});
  assert.throws(startup,/Survivor minimum/);

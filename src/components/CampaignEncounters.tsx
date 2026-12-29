@@ -2,6 +2,7 @@ import {call} from '../api';
 import {placeTransferredFight,planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
 import type {MapDocument} from '../mapDocuments';
 import { CampaignDestination } from './CampaignDestination';
+import {missionPlacesGroup,missionSpawnGroup} from '../scenarioBindings';
 import {type FightCopyEdits,customizeFightCopy,campaignPickups,fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
@@ -421,6 +422,16 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   }
   const nameOf=(path:string)=>stockEnemies.find(([,p])=>p===path)?.[0]??path.split(/[\\/]/).pop();
   const scripted=!!(spawn?.minimum||spawn?.respawnSeconds);
+  const missionTransfer=entry&&(entry.startActive||scripted)&&missionPlacesGroup(project.studio?.missions??[],entry.name)&&
+    <div className="studio-wide">
+      <small>The mission already calls for {entry.name}. This turns off map-start spawning{scripted?' and removes random amounts and respawning for this group':''}. Undo restores the previous settings.</small>
+      <button type="button" disabled={placing||importing} onClick={()=>{
+        if(entries.filter(row=>row.name.toLowerCase()===entry.name.toLowerCase()).length!==1){
+          setError('Give this group a unique name before changing who starts it.');return;
+        }
+        commit(entries.map(row=>row===entry?missionSpawnGroup(row):row),'Let the mission spawn '+entry.name);
+      }}>Let the mission spawn this group</button>
+    </div>;
   const spawner=entry&&onPlaceStart&&<section className="forge-spawner" aria-label="AI spawner settings" key={entry.name}>
     <strong>AI spawner · {members.reduce((n,e)=>n+(e.count??1),0)} starts</strong>
     {members.length>1&&<label>Squad group<select aria-label="Squad group" value={entry.name} onChange={e=>openGroup(members.find(m=>m.name===e.target.value)!)}>
@@ -480,6 +491,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
       keep their separate AI &amp; scenario native review workflow.
     </p>:<>
       {spawner}
+      {onPlaceStart&&missionTransfer}
       {!onPlaceStart&&<p className="studio-hint">Import an actor or enter its tag path without the extension. These groups do not start waves or sync across players.</p>}
       {onPlaceStart&&<details onToggle={e=>setChoosing(e.currentTarget.open)}>
         <summary>Bring a squad or fight from another campaign</summary>
@@ -741,6 +753,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         </details>
         <div className="studio-fields">{(['initialState','returnState'] as const).map(key=><label key={key}>{key==='initialState'?'Initial behavior':'Return behavior'}<select aria-label={key==='initialState'?'Campaign initial AI state':'Campaign return AI state'} value={entry.behavior?.[key]??'alert'} onChange={event=>update({behavior:{initialState:entry.behavior?.initialState??'alert',returnState:entry.behavior?.returnState??'alert',[key]:event.target.value as import('../nativeOperations').CampaignAiState}})}>{campaignAiStates.map(state=><option key={state} value={state} disabled={!campaignAiStateReady(state,patrol.length)}>{routeLabel(state)}{campaignAiStateReady(state,patrol.length)?'':' · add patrol points'}</option>)}</select></label>)}</div>
         <p className="studio-hint">Native squad and starting-location states share these settings. Initial applies at creation; return is the authored fallback state. Actor abilities, navigation and scripts determine actual behavior. Moving states require the native patrol points above; native navigation still determines reachability. Reprepare the mission after changing source, then Save and build.</p>
+        {!onPlaceStart&&missionTransfer}
         {!onPlaceStart&&<label><input type="checkbox" disabled={scripted} checked={entry.startActive}
           onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>}
         <p className="studio-hint">Leave initial creation off for mission-controlled encounters.

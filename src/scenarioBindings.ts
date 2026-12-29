@@ -183,6 +183,22 @@ export function waypointIssue(rows:readonly {name:string}[]|null|undefined, name
 }
 
 // Keep exact source spelling, but never resolve an exact hit through a case collision.
+type CampaignGroup=NonNullable<QuickForgeDocument['campaignEncounters']>[number];
+export function missionPlacesGroup(missions:readonly MissionBeat[],name:string){
+  return missions.some(beat=>['escort','encounterCleared'].includes(beat.trigger)&&
+    (beat.encounterName===name||beat.encounterName===name+'/source_squad'));
+}
+
+/** Explicit transfer for one group. Keep its actor overrides and all authored positions. */
+export function missionSpawnGroup(entry:CampaignGroup):CampaignGroup {
+  const next={...entry,startActive:false};
+  if(entry.spawner){
+    const {minimum,respawnSeconds,...settings}=entry.spawner;
+    next.spawner=settings;
+  }
+  return next;
+}
+
 function referenceMatches(candidate:string|null|undefined,name:string){
   return !!name&&candidate?.toLowerCase()===name.toLowerCase();
 }
@@ -276,8 +292,8 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       const found=(source.campaignEncounters??[]).filter(entry=>referenceMatches(entry.name,name));
       const present=extra.length===0&&found.length===1&&found[0].name===name&&(squad===undefined||squad==='source_squad');
       if(found.length>1)return {dependency,status:'absentInAuthoringSource',detail:'Multiple groups use this name. Rename one group. Changing only capital letters won’t resolve the conflict.'};
-      if(present&&found[0].startActive&&missions.some(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name))
-        return {dependency,status:'absentInAuthoringSource',detail:'The mission handles initial actor creation for '+name+'. Turn off automatic creation by clearing “Create actors when the map starts” in Campaign AI encounters.'};
+      if(present&&missionPlacesGroup(missions,name)&&(found[0].startActive||found[0].spawner?.minimum!=null||found[0].spawner?.respawnSeconds!=null))
+        return {dependency,status:'absentInAuthoringSource',detail:'The mission handles initial actor creation for '+name+'. Turn off automatic creation in Campaign AI encounters. Select the group and choose “Let the mission spawn this group”.'};
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?(found[0].startActive?'Authored group starts active; a mission ai_place call needs explicit ownership review. Native/game validation remains required.':
           'Name matches campaign encounter source. Native actor dependencies, compilation and gameplay remain separate checks.'):
