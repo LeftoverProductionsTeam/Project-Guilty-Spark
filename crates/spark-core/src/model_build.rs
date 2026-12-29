@@ -687,23 +687,74 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
     }
     Ok(Plan { document: placements, models, sources })
 }
+// A placement can match several nearby rows. Reassign earlier choices when
+// necessary so Tool's output order cannot turn a valid build into a failure.
+// One bit per compiled row, bounded by the existing 128-placement build limit.
+const fn unmatched_instance(candidates: &[u128]) -> Option<usize> {
+    let mut owners = [usize::MAX;128];
+    let mut assigned = [usize::MAX;128];
+    let mut parent = [usize::MAX;128];
+    let mut free = u128::MAX;
+    let mut i = 0;
+    while i < candidates.len() {
+        let mut pending = 1u128 << i;
+        let mut seen = 0;
+        let mut row = loop {
+            if pending == 0 { return Some(i); }
+            let current = pending.trailing_zeros() as usize;
+            pending &= pending - 1;
+            let mut choices = candidates[current] & !seen;
+            let available = choices & free;
+            if available != 0 {
+                let slot = available.trailing_zeros() as usize;
+                parent[slot] = current;
+                free &= !(1u128 << slot);
+                break slot;
+            }
+            seen |= choices;
+            while choices != 0 {
+                let slot = choices.trailing_zeros() as usize;
+                choices &= choices - 1;
+                parent[slot] = current;
+                pending |= 1u128 << owners[slot];
+            }
+        };
+        // Walk back from the free row, moving each displaced owner once.
+        while row != usize::MAX {
+            let current = parent[row];
+            owners[row] = current;
+            let previous = assigned[current];
+            assigned[current] = row;
+            row = previous;
+        }
+        i += 1;
+    }
+    None
+}
+
 // All CE rotation is baked into JMS. Consume each native row once, even when
 // multiple instances of the same model share an origin.
 fn verify_model_instances(placements: &[ForgePlacement], tag: &str, id: u32, objects: &[maps::SceneObject], ce:bool) -> Result<usize> {
-    let mut actual: Vec<_> = objects.iter().filter(|o| o.tag_id == Some(id)).collect();
+    let expected: Vec<_> = placements.iter().filter(|p| p.tag_path == tag).collect();
+    let actual: Vec<_> = objects.iter().filter(|o| o.tag_id == Some(id)).take(129).collect();
     let count=actual.len();
-    for placement in placements.iter().filter(|p| p.tag_path == tag) {
-        let index = actual.iter().position(|row| {
-            row.kind == "Scenery" && row.rotation == [0.; 3]
+    if count==0 || count>128 || count!=expected.len() {
+        return invalid(format!("Compiled scenery count differs from the placements for {tag}"));
+    }
+    let mut candidates = [0u128;128];
+    for (i,placement) in expected.iter().enumerate() {
+        for (j,row) in actual.iter().enumerate() {
+            if row.kind == "Scenery" && row.rotation == [0.; 3]
                 && row.position.iter().zip(placement.position).all(|(a, b)| {
                     let delta=(a-b).abs();
                     if ce {delta<=0.0002} else {delta<0.001}
-                })
-        }).ok_or_else(|| fail(format!("Missing or changed scenery placement for {}. Check its position and rotation.", placement.name)))?;
-        actual.swap_remove(index);
+                }) {
+                candidates[i] |= 1u128 << j;
+            }
+        }
     }
-    if count==0 || !actual.is_empty() {
-        return invalid(format!("Compiled scenery count differs from the placements for {tag}"));
+    if let Some(i)=unmatched_instance(&candidates[..count]) {
+        return invalid(format!("Missing or changed scenery placement for {}. Check its position and rotation.",expected[i].name));
     }
     Ok(count)
 }
@@ -1544,6 +1595,17 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
     }
 
     #[test]
+    fn instance_matching_handles_full_build_and_missing_rows() {
+        let mut chain = [1u128;128];
+        for (i,mask) in chain.iter_mut().take(127).enumerate() {
+            *mask = 3u128 << i;
+        }
+        assert_eq!(unmatched_instance(&chain), None);
+        assert_eq!(unmatched_instance(&[u128::MAX;128]), None);
+        assert_eq!(unmatched_instance(&[u128::MAX >> 1;128]), Some(127));
+    }
+
+    #[test]
     fn ce_bakes_yaw_and_scale_and_counts_coincident_placements_once_each() {
         let temp = tempfile::tempdir().unwrap();
         let mut p = scene(temp.path());
@@ -1587,6 +1649,16 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             let mut rotated=rows.clone();
             rotated[1].rotation[2]=0.1;
             assert!(verify(&rotated).is_err());
+            let mut close=plan.document.clone();
+            let mut reordered=rows.clone();
+            let tolerance=if ce {0.0002} else {0.001};
+            close[1].position[0]+=tolerance*1.5;
+            reordered[0].position[0]+=tolerance*0.75;
+            let check=|items:&[maps::SceneObject]|verify_model_instances(&close,&model.tag,42,items,ce);
+            assert_eq!(check(&reordered).unwrap(),2);
+            reordered.reverse();
+            assert_eq!(check(&reordered).unwrap(),2);
+            assert!(check(&rows).is_err());
         }
         p.scene[1].scale[0] = 1.;
         assert_eq!(plan_ce(&p).unwrap().models.len(), 2);

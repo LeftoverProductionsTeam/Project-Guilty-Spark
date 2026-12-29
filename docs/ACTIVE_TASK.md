@@ -3,10 +3,10 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 CE shared DDS revision: 45 tests + types, IDs, impacts, history. Installed save/build pending.
-CE variant readiness: isolated Rust types only. 128 rows / 64 models native test pending.
+CE readiness 6d7c9159 isolated types. Rust matcher const checks: 512 graphs + 128 overlap, chain and missing row. Native pending.
 Placement groups: 36 Zanzibar poses restored in memory. Installed save pending.
 Mission ZIP split matches + shot selection: 114 tests, types, reload. CE/MCC local + ZIP cameras, retained radio, landing/evac, revised_caller, 6 scripts/5 globals. Installed pending.
-AI start groups: 17 tests + types, shared/mixed frames excluded. Old Mombasa 376 starts (374/1/1) restored byte-exact in memory. Rust parse only. Installed mcc-h2-loadout group save pending.
+AI groups 411a8a17: 17 tests, Old Mombasa 376 starts restored in memory. Installed mcc-h2-loadout pending.
 Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
 H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels (reconstructed headers). Installed pending.
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP script compare + omitted dialogue retain/remove: 114 tests, types, reload. Retained cue compiled Invader CE/MCC. Installed pending.
