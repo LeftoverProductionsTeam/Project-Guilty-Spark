@@ -9,7 +9,7 @@ import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squad
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
-import { isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
+import { editWaveTimeline, isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
 import type { NativeOperation } from './nativeOperations';
 /** What to set up in the editable scenario, never proof of native tag contents. */
@@ -1337,8 +1337,25 @@ export function attachNativeFirefightRound(project: Project): Project {
   if(existing&&existing.content!==module.content)checkedRoundSource(existing.content);
   if (sources.some(source => source.filename.toLowerCase() === 'gs_firefight.hsc' && source !== existing))
     throw Error('Duplicate native round source; retain and reconcile each source in Logic / Events.');
-  logic.handwrittenSources = [...sources.filter(source => source !== existing),module];
+  logic.handwrittenSources = existing?sources.map(row=>row===existing?module:row):[...sources,module];
   return {...project, quickForge:{...doc,logic}};
+}
+
+/** One edit owns the rule timeline, wave-dependent events and an already generated round.
+ * A temporary invalid draft keeps the last good source until the next valid edit. */
+export function reviseSurvivalRules(base:Project,rules:FirefightConfig):{project:Project;warning?:string}{
+  const project=editWaveTimeline(base,rules);
+  const doc=project.quickForge;
+  if(!doc||doc.native||!isSoloSurvivalMode(doc.gameMode))return {project};
+  const source=doc.logic?.handwrittenSources?.find(row=>row.filename.toLowerCase()==='gs_firefight.hsc');
+  if(!source)return {project};
+  if(!source.content.startsWith(nativeRoundBinding))
+    return {project,warning:'Rules saved as a draft. Your handwritten Firefight script is unchanged.'};
+  try{
+    return {project:attachNativeFirefightRound(project)};
+  }catch(error){
+    return {project,warning:'Round script unchanged. '+(error instanceof Error?error.message:String(error))};
+  }
 }
 
 /** Only refresh rounds the creator has already prepared from the current rules.

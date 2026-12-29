@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import MapSourceDrop from './MapSourceDrop';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
-import { editWaveTimeline, hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
+import { hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
-import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, updatePreparedSurvival, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
+import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, reviseSurvivalRules, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
 import { sourceZip } from '../sourceZip';
 import {useMapState} from '../mapSession';
 import { call, native } from '../api';
@@ -220,17 +220,13 @@ export default function Firefight({
     setEventOffset(0);
   }, [config,sourceId]);
   useEffect(()=>{setActorRemap({});setWeaponRemap({});},[sourceId,config?.sourceSha256]);
-  function change(next: FirefightConfig, description: string, refreshRound=false) {
-    let updated:Project;
-    try { updated=editWaveTimeline(project,next); }
-    catch(problem){ resetWaveInput(v=>v+1);setTimelineError(problem instanceof Error?problem.message:String(problem));return; }
-    if(refreshRound){
-      const revision=updatePreparedSurvival({...project,quickForge:updated.quickForge},next);
+  function change(next: FirefightConfig, description: string) {
+    try {
+      const revision=reviseSurvivalRules(project,next);
       setTimelineError(revision.warning??'');
       edit(revision.project,description);
-    }else{
-      setTimelineError('');
-      edit(updated, description);
+    }catch(problem){
+      resetWaveInput(v=>v+1);setTimelineError(problem instanceof Error?problem.message:String(problem));
     }
   }
   function playerProfile(patch:Partial<NativePlayerProfile>) {
@@ -346,7 +342,9 @@ export default function Firefight({
         throw Error('The project closed or its rules changed during source review. Review again; no old rules were reapplied.');
       if(!review.valid||!review.sourceMatches||review.missingActorVariants.length||review.missingEquipment.length)
         throw Error(['Source review blocked. Keep the existing rules until the selected assets and rules validate.',...review.diagnostics,...review.missingActorVariants,...review.missingEquipment].join(' '));
-      if(edit({...latestProject.current,firefight:candidate},'Reconcile Firefight actor and loadout source')===false)
+      const revision=reviseSurvivalRules(latestProject.current,candidate);
+      setTimelineError(revision.warning??'');
+      if(edit(revision.project,'Reconcile Firefight actor and loadout source')===false)
         throw Error('Return to the editing window to apply these rules.');
     } catch(problem){
       saveFailure=Error('Save stopped because the new Firefight rules could not be applied. Review the selected source and try again.');
@@ -636,7 +634,7 @@ export default function Firefight({
           </div>
           {editableNativeRound&&<><WaveReleases key={project.id} project={project} busy={busy} edit={edit}/>
             <WaveReleases key={project.id+'-doors'} doors project={project} busy={busy} edit={edit}/></>}
-          <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={(next,label)=>change(next,label,true)}/>
+          <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={change}/>
           <div className="wave-plan-counts">
             <label>Waves per round
               <NumberField key={waveInputVersion} label="Waves per round" min={1} max={64} step={1} value={roundLength}
@@ -819,7 +817,7 @@ export default function Firefight({
                     </div>;
                   })}
                 </div>
-                <small>In solo play, the timer starts when all enemies spawn. The break only runs if another wave follows. Prepare again after changes.</small>
+                <small>In solo play, the timer starts when all enemies spawn. The break only runs if another wave follows.</small>
               </details>
               {(config.nativePlayerProfile||wave.resetLoadout)&&<label className="checkbox-label">
                 <input type="checkbox" aria-label={'Reset starting loadout for wave '+(index+1)}
@@ -1016,7 +1014,7 @@ export default function Firefight({
                 value={wave.hudMessage??''} onChange={event=>change({...config,waves:config.waves.map(w=>w===wave?{...w,hudMessage:event.target.value||undefined}:w)},'Edit wave message')}/>
             </label>)}
           </details>}
-          <p className="subtle">For fresh native solo source, Prepare again after changing this option or the round timings. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Verify messages and scoring in the compiled game.</p>
+          <p className="subtle">Prepared solo rounds update with valid rule changes. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Verify messages and scoring in the compiled game.</p>
           <div className="analysis-actions">
             <button disabled={busy} onClick={() => change(nativeSoloFirefightRules(config), 'Use solo native Firefight rules')}
               title="One player, one life, finite rounds, one spawn attempt, bounded preparation/timeouts; no revives, scaling, starting-equipment overrides or preview supply drops. Enemy groups, zones and any selected native player loadout are retained. A fresh profile starts with a pistol, ammunition, health and shields. Undo restores the previous rules.">

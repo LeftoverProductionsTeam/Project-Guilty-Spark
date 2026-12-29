@@ -7,7 +7,7 @@ import {setWaveSupply,waveSupplyOwners,removeLogicReferences} from './nativeLogi
 import {editWaveTimeline,transformWorkshopZones,nativeZoneAssignments} from './firefight';
 import { describe, expect, it, assert } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
-import { exportHaloCeFirefight, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
+import { exportHaloCeFirefight, reviseSurvivalRules, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
 import { encounterPreset,applyEncounter,wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
@@ -251,6 +251,37 @@ describe('native round attachment to existing source document',()=>{
     assert.equal(doc.logic!.rules.length,0);
     level.logic!.rules[0].actions.unshift({kind:'delay',seconds:2});
     assert.throws(()=>setWaveSupply(scheduled,'d0','first',1,true),/Logic/);
+  });
+  it('keeps edited survival rounds, wave events and script order together through invalid drafts and Undo',()=>{
+    for(const gameMode of ['firefight','zombie'] as const){
+      const input=project();input.history=[];input.quickForge!.gameMode=gameMode;
+      const rules=input.firefight!;
+      input.quickForge!.logic!.rules.push({id:'gate',name:'Gate',enabled:true,once:true,
+        event:{kind:'waveCleared',wave:1},actions:[{kind:'devicePosition',targetId:'door',value:1}]});
+      expect(reviseSurvivalRules(input,rules).project.quickForge).toBe(input.quickForge);
+      const ready=attachNativeFirefightRound(input);
+      const modules=(p:Project)=>p.quickForge!.logic!.handwrittenSources!;
+      const source=(p:Project)=>modules(p).find(row=>row.filename==='gs_firefight.hsc')!;
+      modules(ready).push({filename:'after.hsc',content:'; keep after the round'});
+      const draft=reviseSurvivalRules(ready,{...rules,maxSpawnAttempts:2});
+      expect(draft.warning).toMatch(/spawn attempt/);
+      expect(source(draft.project)).toEqual(source(ready));
+      const revised={...rules,countdownMs:3000,waves:[...rules.waves].reverse()};
+      const updated=reviseSurvivalRules(draft.project,revised);
+      expect(updated.warning).toBeUndefined();
+      expect(firefightSourceIssue(source(updated.project).content,revised)).toBeNull();
+      expect(modules(updated.project).at(-1)).toEqual(modules(ready).at(-1));
+      expect(updated.project.quickForge!.logic!.rules.at(-1)?.event).toMatchObject({wave:2});
+      const history=historyReducer({...initialHistory,current:ready},{type:'edit',project:updated.project,description:'Wave edit'});
+      const undo=historyReducer(history,{type:'undo'});
+      expect(undo.current).toEqual(ready);
+      const reopened=JSON.parse(JSON.stringify(historyReducer(undo,{type:'redo'}).current));
+      expect(firefightSourceIssue(source(reopened).content,revised)).toBeNull();
+      source(reopened).content+='; personal note';
+      const locked=reviseSurvivalRules(reopened,rules);
+      expect(locked.warning).toMatch(/manual edits/);
+      expect(source(locked.project).content).toContain('personal note');
+    }
   });
   it('inserts and replaces saved waves without moving existing groups or losing clear actions',()=>{
     const source=nativeRoundFixture();
