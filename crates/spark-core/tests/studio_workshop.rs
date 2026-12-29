@@ -35,6 +35,27 @@ fn separate_brushes_and_transform_axes_merge_and_author_undo_preserves_peers() {
     assert_eq!(merged.workshop.unwrap().brushes[0].position, [1., 2., 0.]);
 }
 #[test]
+fn tiling_undo_preserves_another_authors_face_edits() {
+    let mut base = bsp_workshop::example().unwrap();
+    base.workshop.as_mut().unwrap().brushes[0].world_uv = false;
+    let mut tiled = base.clone();
+    tiled.workshop.as_mut().unwrap().brushes[0].world_uv = true;
+    let mut painted = base.clone();
+    painted.workshop.as_mut().unwrap().brushes[0].faces[0].uv_offset[1] = 0.25;
+    let author = id();
+    let journal = Journal::new(base).unwrap();
+    let first = journal.propose(&id(), &author, 0, tiled).unwrap();
+    let both = first.propose(&id(), &id(), 0, painted.clone()).unwrap();
+    let room = &both.document.workshop.as_ref().unwrap().brushes[0];
+    assert!(room.world_uv);
+    assert_eq!(room.faces[0].uv_offset[1], 0.25);
+    let undone = both.reverse(&id(), &author, false).unwrap();
+    assert_eq!(undone.document, painted);
+    let redone = undone.reverse(&id(), &author, true).unwrap();
+    assert_eq!(redone.document, both.document);
+}
+
+#[test]
 fn topology_is_atomic_and_edit_delete_conflicts_do_not_mutate_accepted_source() {
     let base = bsp_workshop::example().unwrap();
     let mut a = base.clone();

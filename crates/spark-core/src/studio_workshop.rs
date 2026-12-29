@@ -71,6 +71,12 @@ fn brush(base: &Brush, next: &Brush, current: &Brush) -> Result<Brush> {
         out.vertices = next.vertices.clone();
         out.faces = next.faces.clone();
     }
+    out.world_uv = field(
+        &base.world_uv,
+        &next.world_uv,
+        &current.world_uv,
+        &format!("{target}/worldUv"),
+    )?;
     out.name = field(
         &base.name,
         &next.name,

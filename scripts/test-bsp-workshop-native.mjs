@@ -361,6 +361,21 @@ try {
   // Use native evaluated source and real pointer raycasts, never injected React
   // selection/state. The Objects view must hand its selected source face to the
   // existing Workshop and a single Undo must retire the whole extrusion.
+  async function setLocalTiling(source) {
+    const workshop = page.getByLabel('Native BSP Workshop');
+    const brush = source.brushes.at(-1);
+    await expect(workshop).toHaveAttribute('data-selected-brush', brush.id);
+    const tiling = workshop.getByRole('checkbox', {name:'World-sized texture tiling', exact:true});
+    await expect(tiling).toBeChecked();
+    await tiling.uncheck();
+    await expect(tiling).not.toBeChecked();
+    await save();
+    const expected = structuredClone(source);
+    // The native project format omits this flag when local tiling is used.
+    delete expected.brushes.at(-1).worldUv;
+    await expect.poll(async () => (await state()).workshop).toEqual(expected);
+    return expected;
+  }
   async function raiseOuterCorner(source) {
     const workshop = page.getByLabel('Native BSP Workshop');
     const brush = source.brushes.at(-1);
@@ -501,7 +516,7 @@ try {
     await expect(page.locator('.bsp-workshop footer')).toContainText('2 authored portals');
     await save();
     beforeExtrusion = await editClickedSurface();
-    const reshaped = corner ? await raiseOuterCorner(receipt.clickedSurfaceEditing.source) : undefined;
+    const reshaped = corner ? await raiseOuterCorner(await setLocalTiling(receipt.clickedSurfaceEditing.source)) : undefined;
     const started = Date.now();
     await expect(page.getByRole('button', { name: 'Build map', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Build map', exact: true }).click();
@@ -566,9 +581,14 @@ try {
   }
   else beforeExtrusion = await editClickedSurface();
   if (corner) {
-    await page.keyboard.press('Control+z');
-    await save();
-    await expect.poll(async () => (await state()).workshop).toEqual(receipt.clickedSurfaceEditing.source);
+    const tiled = structuredClone(receipt.clickedSurfaceEditing.source);
+    delete tiled.brushes.at(-1).worldUv;
+    for (const expected of [tiled, receipt.clickedSurfaceEditing.source]) {
+      await page.keyboard.press('Control+z');
+      await save();
+      await expect.poll(async () => (await state()).workshop).toEqual(expected);
+    }
+    receipt.corner.tilingSurvivedReopenAndUndo = true;
   }
   await page.keyboard.press('Control+z');
   await save();

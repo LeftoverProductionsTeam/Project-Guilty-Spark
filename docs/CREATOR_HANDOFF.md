@@ -1688,6 +1688,8 @@ Open **Level editor → QuickForge → World Outliner**, choose a terrain tile a
 
 In the next build, select an editable room in **Level editor → BSP Workshop**. Choose **Vertex**, then drag a corner or pick its world position in **Corner**. To raise it one unit, set the grid to 0.5, enter 1 for **Z** under **Move selected vertices by** and click **Move corner**. The **Position** fields move the whole volume.
 
+Leave **World-sized texture tiling** on to keep the size of the pattern consistent as the room grows. Turn it off to attach the texture to the volume as it moves or scales.
+
 A bent wall splits into flat faces that inherit its material and texture settings. Use **Face** to paint one of them. If a fitted portal depends on the wall you are bending, move the entire face instead or detach the portal and check its placement again. **Ctrl+Z** reverses the edit. Save and rebuild a copy before testing collision. This works on Workshop source volumes. Selecting a triangle in an imported map does not turn it into an editable room.
 
 ### Extend and sculpt a playable hill

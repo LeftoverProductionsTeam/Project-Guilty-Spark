@@ -6,7 +6,7 @@ import {mergeForge,portableForge,localForge} from './forgeSession';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
 import type {QuickForgeDocument} from './forge';
-import {workshopExample} from './bspWorkshop';
+import {workshopExample, moveWorkshopVertices, saveVolumePrefab, placeLibrarySection, tunnelDefaults} from './bspWorkshop';
 import {semanticJson} from './semanticJson';
 import {DEFAULT_ENVIRONMENT} from './environment';
 const base:QuickForgeDocument={schemaVersion:1,name:'shared',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,0],rotation:[0,0,0],dimensions:[10,10,10],steps:4,visible:true,locked:false,materialId:'m'}],materials:[{id:'m',name:'Material',shaderPath:null,color:[1,1,1]}],placements:[],spawns:[],objectives:[]};
@@ -36,6 +36,36 @@ it('retains complete pre-Workshop undo snapshots when a peer edits a brush after
   expect(state.current?.quickForge?.workshop?.brushes[0].name).toBe('Peer room');
 });
 describe('shared QuickForge concurrent edits',()=>{
+  it('keeps the selected tiling space through a simultaneous room edit and author Undo',()=>{
+    const source = workshopExample(base);
+    const local = structuredClone(source);
+    local.workshop!.brushes[0].worldUv = false;
+    const peer = structuredClone(source);
+    peer.workshop!.brushes[0] = moveWorkshopVertices(peer.workshop!.brushes[0], [4], [0,0,1]);
+    const merged = mergeForge(source, local, peer);
+    expect(merged.workshop!.brushes[0].worldUv).toBeUndefined();
+    expect(merged.workshop!.brushes[0].faces).toHaveLength(7);
+    expect(mergeForge(source, peer, local)).toEqual(merged);
+    expect(mergeForge(local, source, merged)).toEqual(peer);
+    const legacy = structuredClone(local);
+    delete legacy.workshop!.brushes[0].worldUv;
+    expect(mergeForge(legacy, local, source)).toEqual(source);
+    expect(mergeForge(legacy, source, legacy)).toEqual(source);
+    expect(localForge(portableForge(merged), []).workshop).toEqual(merged.workshop);
+    const prefab = saveVolumePrefab(merged, 'room-a');
+    const saved = JSON.stringify(prefab);
+    const target: QuickForgeDocument = {...base, geometry:[], materials:[{...base.materials[0],id:'local'}],
+      workshop:{schemaVersion:1, brushes:[], portals:[]}};
+    const placed = placeLibrarySection(target, 'prefab:'+prefab.id, [12,0,0], 'local',
+      {prefabs:[prefab], prefabHeading:90, tunnel:tunnelDefaults});
+    const copy = placed.document.workshop!.brushes[0];
+    expect(copy.id).not.toBe(prefab.brush.id);
+    expect(copy.worldUv).toBeUndefined();
+    expect(copy.faces.every(f => f.materialId === 'local')).toBe(true);
+    expect(copy.faces).toHaveLength(7);
+    expect(moveWorkshopVertices(copy,[4],[0,0,-1]).faces).toHaveLength(6);
+    expect(JSON.stringify(prefab)).toBe(saved);
+  });
   it('preserves terrain paint in transport and rebases clearing it without combining competing strokes',()=>{
     const source = structuredClone(base);
     source.geometry[0].kind = 'terrain';

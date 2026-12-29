@@ -51,6 +51,11 @@ export function mergeWorkshop(
         const out = structuredClone(c),
           path = `workshop/brushes/${b.id}`;
         Object.assign(out, field(shape(b), shape(n), shape(c), `${path}/structure`));
+        // The native writer omits false. An older brush without this key
+        // and one explicitly using local tiling have the same projection.
+        const world = field(b.worldUv ?? false, n.worldUv ?? false, c.worldUv ?? false, `${path}/worldUv`);
+        if (world) out.worldUv = true;
+        else delete out.worldUv;
         out.name = field(b.name, n.name, c.name, `${path}/name`);
         for (const key of ['position', 'rotation', 'scale'] as const)
           out[key] = [0, 1, 2].map((axis) =>
