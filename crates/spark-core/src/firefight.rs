@@ -1749,8 +1749,8 @@ fn verify_round_scripts(encounters: &[String], scripts: &[crate::maps::Script]) 
         let Some(script) = matches.next().filter(|_| matches.next().is_none()) else {
             return invalid(format!("Compiled Firefight script is missing or ambiguous: {name}"));
         };
-        if script.script_type != kind {
-            return invalid(format!("Expected {name} to be a {label} script. Prepare the Firefight round again and rebuild."));
+        if script.script_type != kind || script.return_type != 4 {
+            return invalid(format!("Expected {name} to be a {label} void script. Prepare the Firefight round again and rebuild."));
         }
         Ok(())
     };
@@ -1759,11 +1759,19 @@ fn verify_round_scripts(encounters: &[String], scripts: &[crate::maps::Script]) 
     require("gs_ff_bootstrap", 0, "startup")?;
 
     // Several encounter groups can share one generated wave controller.
+    // Older round generators handled cleanup inline. Once split, every group needs its helper.
+    let split_cleanup = encounters.iter().any(|name| {
+        let helper = name.replacen("gs_w", "gs_ff_clean_w", 1);
+        scripts.iter().any(|s| s.name.eq_ignore_ascii_case(&helper))
+    });
     let mut seen = std::collections::BTreeSet::new();
     for encounter in encounters {
         let Some((wave, _)) = encounter.strip_prefix("gs_w").and_then(|s| s.split_once("_g")) else {
             return invalid(format!("Unknown Firefight encounter: {encounter}"));
         };
+        if split_cleanup {
+            require(&encounter.replacen("gs_w", "gs_ff_clean_w", 1), 3, "static")?;
+        }
         if seen.insert(wave) {
             require(&format!("gs_wave_{wave}"), 3, "static")?;
         }
@@ -1790,6 +1798,16 @@ fn compiled_round_requires_all_waves_and_correct_activation() {
         assert!(verify_round_scripts(&encounters, &scripts).is_err());
         scripts[i].script_type = kind;
     }
+    scripts.push(script("gs_ff_clean_workshop", 3));
+    verify_round_scripts(&encounters, &scripts).unwrap();
+    scripts[1].return_type = 5;
+    assert!(verify_round_scripts(&encounters, &scripts).is_err());
+    scripts[1].return_type = 4;
+    scripts.push(script("gs_ff_clean_w01_g01", 3));
+    scripts.push(script("gs_ff_clean_w02_g01", 3));
+    assert!(verify_round_scripts(&encounters, &scripts).is_err());
+    scripts.push(script("gs_ff_clean_w01_g02", 3));
+    verify_round_scripts(&encounters, &scripts).unwrap();
     scripts.push(script("gs_wave_02", 3));
     assert!(verify_round_scripts(&encounters, &scripts).is_err());
 }
