@@ -2,11 +2,12 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-CE shared DDS revision: 45 tests + types, IDs, impacts, history. Installed save/build pending.
-BSP grade: 37 tests, Death Island/Timberland 12 retained edits + infantry baseline in memory. Desktop/driving pending.
+CE manual objective event: 115 tests + types, Invader CE/MCC signal and callback compiled. Installed pending.
+DDS af0499f0: 45 tests + types. Installed pending.
+BSP 1f9a6741: 37 tests + 12 edits. Driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement groups: 36 Zanzibar poses restored in memory. Installed save pending.
-Mission ZIP split matches + shot selection: 114 tests, types, reload. CE/MCC local + ZIP cameras, retained radio, landing/evac, revised_caller, 6 scripts/5 globals. Installed pending.
+Mission ZIP bf1941b9: 114 tests, types, reload. CE/MCC 6 scripts/5 globals. Installed pending.
 AI groups 411a8a17: 17 tests, Old Mombasa 376 starts restored in memory. Installed mcc-h2-loadout pending.
 Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
 H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels (reconstructed headers). Installed pending.

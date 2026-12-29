@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup,CampaignScriptComparison} from './LogicEvents';
@@ -323,6 +323,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     const revision={...project,studio:next,quickForge};
     if(updateCalls)return void applyObjectiveRevision(revision,'Remove objective and update script calls');
     edit(revision,(trigger?'Change trigger and spawn ':'Remove objective and spawn ')+released!.name+' at map start');
+  }
+
+  async function linkObjective(id:string){
+    try{
+      const next=await connectObjectiveEvent(project,id);
+      if(activeProject.current!==project.id)return;
+      if(latestProject.current!==project)throw Error('The mission changed. Review it before linking.');
+      if(next!==project&&edit(next,'Connect objective to Logic / Events')!==false)setError('');
+    }catch(problem){
+      if(activeProject.current===project.id)setError(problem instanceof Error?problem.message:String(problem));
+    }
   }
 
   async function applyObjectiveRevision(next:Project,label:string){
@@ -930,7 +941,14 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               {pendingGroup&&<button type="button" onClick={()=>removeObjective(i,true)}>{removal.replacement?'Change and spawn at map start':'Remove and spawn at map start'}</button>}
             </div>
           </div>}
-        {beat.trigger === 'manual' && <p className="subtle">Mission waits at this beat until another HaloScript trigger calls <code>{manualCallback(beat,i+1)}</code>. Choose Timer to advance automatically after a delay.</p>}
+        {beat.trigger==='manual' && !beat.squadNumber && !recoveredSource && project.quickForge?.gameMode==='campaign' && (()=>{
+          const event=objectiveEvent(project,manualCallback(beat,i+1));
+          return event?<p>In Logic / Events, add <strong>Start dormant script</strong> and select <strong>{event}</strong>. An early signal counts when this objective starts.</p>
+            :!project.quickForge?.logic?.handwrittenSources?.some(file=>file.content.startsWith(nativeMissionBinding))
+              ?<p>Choose Prepare mission for native build to connect this objective to Logic / Events.</p>
+              :<button type="button" disabled={preparingMission} onClick={()=>void linkObjective(beat.id)}>Connect to Logic / Events</button>;
+        })()}
+        {beat.trigger === 'manual' && <details className="subtle"><summary>Script callback</summary>Call <code>{manualCallback(beat,i+1)}</code> to complete this objective.</details>}
         {(beat.trigger==='triggerVolume'||beat.trigger==='escort'||(beat.trigger==='manual'&&beat.triggerRef!=null))&&<div className="studio-arrival-fields">
           <label>{beat.trigger==='manual'?'Reference area · authoring only':beat.trigger==='escort'?'Survivor destination volume':'Scenario trigger-volume identifier'}<input list={volumeChoices} maxLength={31} spellCheck={false} placeholder="gs_entry_volume" value={beat.triggerRef ?? ''} onChange={e => updateBeat(beat.id, {triggerRef:e.target.value})}/></label>
           {beat.trigger==='triggerVolume'&&<label>Arrival source<select aria-label={'Mission arrival source '+(i+1)} value={beat.areaRule??beat.transportInsertion??''} onChange={event=>{

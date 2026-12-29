@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {detachEmptyCampaignMission,refreshPreparedObjectives,missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {connectObjectiveEvent,objectiveEvent,detachEmptyCampaignMission,refreshPreparedObjectives,missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -1310,6 +1310,19 @@ it('detaches an empty campaign only after checking owned source and other script
  const edited=structuredClone(empty);
  edited.quickForge!.logic!.handwrittenSources!.at(-1)!.content+='; changed';
  await expect(detachEmptyCampaignMission(edited)).rejects.toThrow('checksum');
+});
+
+it('links a visual event to a prepared manual objective without replacing custom sources',async()=>{
+ const project=campaignDraft();
+ project.studio!.missions=[{id:'exit',title:'Exit',objective:'Leave',trigger:'manual',encounterName:''}];
+ project.quickForge!.logic!.handwrittenSources![0].content='(script dormant finish_exit (sleep 1))';
+ const prepared=await attachNativeCampaignMission(project,'startup');
+ const linked=await connectObjectiveEvent(prepared,'exit');
+ expect(objectiveEvent(prepared,'gs_complete_1')).toBeUndefined();
+ expect(objectiveEvent(JSON.parse(JSON.stringify(linked)),'gs_complete_1')).toBe('finish_exit_2');
+ expect(await connectObjectiveEvent(linked,'exit')).toBe(linked);
+ linked.studio!.missions[0].title='Revised';
+ await expect(connectObjectiveEvent(linked,'exit')).rejects.toThrow('Prepare');
 });
 
 it('restores objective numbers, calls and the prepared controller together through history and reload',async()=>{

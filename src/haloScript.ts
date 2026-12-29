@@ -6,7 +6,7 @@
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
 import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
-import {copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
+import {addHandwrittenSource, copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { editWaveTimeline, isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
@@ -718,6 +718,35 @@ export interface NativeMissionReview {
   localMissions:NativeMissionBinding['missions'];
   localShots:CameraShot[];
 }
+export function objectiveEvent(project:Project,callback:string){
+  for(const source of project.quickForge?.logic?.handwrittenSources??[]){
+    const match=/^\(script dormant (finish_[a-z0-9_]{1,24})\s+\(([a-z0-9_]+)\)\s*\)\s*$/.exec(source.content);
+    if(match?.[2]===callback)return match[1];
+  }
+}
+
+export async function connectObjectiveEvent(project:Project,id:string):Promise<Project>{
+  const doc=project.quickForge, missions=project.studio?.missions??[];
+  const index=missions.findIndex(row=>row.id===id), beat=missions[index];
+  if(!doc||doc.native||doc.gameMode!=='campaign'||doc.logic?.manualSource!=null||
+    beat?.trigger!=='manual'||beat.squadNumber)throw Error('Choose a manual objective in an editable campaign with visual events enabled.');
+  const {binding,module}=await reviewNativeCampaignMission(project);
+  if(!sameMissionData(binding.missions,missions))throw Error('Prepare the current mission before linking events.');
+  const callback='gs_complete_'+(index+1);
+  if(!haloSourceDeclarations(module.content).some(row=>row.kind==='script'&&row.type==='static'&&row.name===callback))
+    throw Error('Prepare a shared manual objective before connecting it.');
+  if(objectiveEvent(project,callback))return project;
+  const taken=new Set<string>();
+  for(const file of doc.logic?.handwrittenSources??[]){
+    taken.add(file.filename.toLowerCase().replace(/\.hsc$/,''));
+    for(const row of haloSourceDeclarations(file.content))taken.add(row.name.toLowerCase());
+  }
+  const base='finish_'+(beat.title.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,19)||'step');
+  let name=base;
+  for(let n=2;taken.has(name);n++)name=base+'_'+n;
+  return {...project,quickForge:addHandwrittenSource(doc,name+'.hsc','(script dormant '+name+'\n  ('+callback+'))\n')};
+}
+
 export async function reviewNativeCampaignMission(project:Project):Promise<NativeMissionReview> {
   const document=project.quickForge;
   const owned=document?.logic?.handwrittenSources?.filter(source=>source.content.startsWith(nativeMissionBinding))??[];
