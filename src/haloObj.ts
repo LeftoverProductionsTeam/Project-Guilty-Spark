@@ -187,6 +187,26 @@ export function linkedCollisionSource(shape:MeshData){
   return '# spark-collision-v1\n'+obj.text.trimEnd().split('\n').map(row=>'#|'+row).join('\n')+'\n';
 }
 
+/** Check the single-image layout written by scenery_bitmap before either download. */
+export function verifyCeBitmapLayout(dds:Uint8Array,tag:Uint8Array) {
+  const fail=()=>{throw Error('The CE tag does not match this texture. Export the original DDS instead.')};
+  if(dds.length<=128||tag.length!==dds.length+156)fail();
+  const src=new DataView(dds.buffer,dds.byteOffset,dds.byteLength);
+  const view=new DataView(tag.buffer,tag.byteOffset,tag.byteLength);
+  const entry=tag.length-48, fourCC=src.getUint32(84), flags=src.getUint32(80,true);
+  const encoding=fourCC===0x44585431?14:fourCC===0x44585433?15:fourCC===0x44585435?16:
+    fourCC===0&&flags===0x40?10:fourCC===0&&flags===0x41?11:0;
+  if(!encoding||view.getUint32(36)!==0x6269746d||view.getUint32(44)!==64||
+    view.getUint16(56)!==7||view.getUint32(60)!==0x626c616d||
+    view.getUint16(66)!==(encoding>=14?encoding-14:4)||view.getUint16(68)!==1||
+    view.getUint32(112)!==dds.length-128||view.getUint32(148)!==1||view.getUint32(160)!==1||
+    view.getUint32(entry)!==0x6269746d||view.getUint16(entry+4)!==src.getUint32(16,true)||
+    view.getUint16(entry+6)!==src.getUint32(12,true)||view.getUint16(entry+8)!==1||
+    view.getUint16(entry+12)!==encoding||view.getUint16(entry+14)!==(encoding>=14?3:1)||
+    view.getUint16(entry+20)+1!==(src.getUint32(28,true)||1))fail();
+  return {width:src.getUint32(16,true),height:src.getUint32(12,true)};
+}
+
 /** Keep the chosen local image attached through a standard OBJ material library.
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
@@ -210,11 +230,8 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
     const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
     if(ceBitmap){
-      const view=new DataView(ceBitmap.buffer,ceBitmap.byteOffset,ceBitmap.byteLength);
-      const entry=ceBitmap.length-48;
-      if(ceBitmap.length!==dds.length+156||ceBitmap.length<=284||view.getUint32(36)!==0x6269746d||
-          view.getUint16(entry+4)!==ceSource.width||view.getUint16(entry+6)!==ceSource.height||
-          view.getUint16(entry+20)+1!==(new DataView(dds.buffer,dds.byteOffset,dds.byteLength).getUint32(28,true)||1))
+      const size=verifyCeBitmapLayout(dds,ceBitmap);
+      if(size.width!==ceSource.width||size.height!==ceSource.height)
         throw Error('The CE tag does not match this texture. Export the original DDS instead.');
       for(let p=128;p<dds.length;p++)if(dds[p]!==ceBitmap[p+44])
         throw Error('The CE tag has different image data. Reload the preview and try again.');

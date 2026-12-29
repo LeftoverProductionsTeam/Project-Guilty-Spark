@@ -7,7 +7,7 @@ import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
+import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
 import { withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
@@ -110,6 +110,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     if(!(data instanceof ArrayBuffer)||data.byteLength!==snapshot.bytes.length+156)
       throw Error('The bitmap tag is incomplete. Reload the image before exporting.');
     const tag=new Uint8Array(data);
+    verifyCeBitmapLayout(snapshot.bytes,tag);
     const digest=await crypto.subtle.digest('SHA-256',tag.subarray(172,tag.length-112));
     if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==snapshot.hash)
       throw Error('The bitmap differs from the preview. Reload the image or export the original DDS.');

@@ -185,6 +185,10 @@ if(process.argv.includes('--zanzibar-section')){
         assert.equal(manifest.bitmapTag,null);
         // Exercise the archive boundary separately from the installed Rust encoder.
         const frame=Buffer.alloc(bytes.length+156);
+        frame[47]=64;frame[57]=7;frame.write('blam',60);frame[69]=1;
+        frame.writeUInt32BE(bytes.length-128,112);frame[151]=1;frame[163]=1;
+        frame.write('bitm',frame.length-48);frame[frame.length-39]=1;
+        frame[frame.length-35]=14;frame[frame.length-33]=3;
         frame.write('bitm',36);frame.set(bytes.subarray(128),172);
         frame.writeUInt16BE(decoded.width,frame.length-44);
         frame.writeUInt16BE(decoded.height,frame.length-42);
@@ -196,6 +200,10 @@ if(process.argv.includes('--zanzibar-section')){
         assert(!infoTag.pending.includes('CE bitmap tag creation'));
         frame[frame.length-113]^=1;
         assert.throws(packed,/different image data/);
+        frame[frame.length-113]^=1;
+        frame[frame.length-35]=16;
+        assert.throws(packed,/does not match/);
+        frame[frame.length-35]=14;
         frame.writeUInt16BE(0,frame.length-28);
         assert.throws(packed,/does not match/);
         const tiff=Buffer.from(ce[manifest.bitmapSource]);
