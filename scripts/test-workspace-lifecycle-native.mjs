@@ -6673,6 +6673,61 @@ try{
       report.placements.push(evidence);
       step('Placed opening props through Spark and verified the complete saved map',evidence);
     }
+    async function checkZanzibarSign(dialog){
+      const timeout=30000;
+      await dialog.getByRole('button',{name:/^Tags /}).click({timeout});
+      const type=dialog.getByLabel('Tag type');
+      await type.selectOption('rigid-models',{timeout});
+      await dialog.getByLabel('Search this map').fill('no_swimming');
+      const sign=dialog.locator('.edition-list button').filter({hasText:/\\no_swimming\\no_swimming$/i});
+      await expect(sign).toHaveCount(1);
+      await sign.click();
+      const panel=dialog.getByRole('region',{name:'Model preview'});
+      const action=name=>panel.getByRole('button',{name,exact:true});
+      await action('Preview textured model').click();
+      await expect(panel).toContainText('Image 1 of 5',{timeout});
+      const canvas=panel.locator('[aria-label="Textured model"] canvas');
+      // Sample the presented WebView image, not a WebGL draw buffer which
+      // may have been discarded. Keep the pixels in memory only.
+      const sample=async()=>{
+        const png=await canvas.screenshot({type:'png',timeout});
+        return main.evaluate(async encoded=>{
+          const bytes=Uint8Array.from(atob(encoded),v=>v.charCodeAt(0));
+          const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+          const out=document.createElement('canvas');out.width=image.width;out.height=image.height;
+          const ctx=out.getContext('2d');ctx.drawImage(image,0,0);image.close();
+          const data=ctx.getImageData(0,0,out.width,out.height).data;
+          let gold=0;
+          const colors=new Set();
+          for(let i=0;i<data.length;i+=4){
+            const r=data[i],g=data[i+1],b=data[i+2];
+            if(r>200&&g>135&&g<225&&r>g+25&&b<120)gold++;
+            colors.add((r>>4)*256+(g>>4)*16+(b>>4));
+          }
+          return {gold,colors:colors.size};
+        },png.toString('base64'));
+      };
+      await expect.poll(async()=>(await sample()).colors,{timeout}).toBeGreaterThan(8);
+      const before=await sample();
+      await action('Show collision').click();
+      await expect(panel).toContainText('24 triangles',{timeout});
+      await expect.poll(async()=>(await sample()).gold,{timeout}).toBeGreaterThan(before.gold+10);
+      const outlined=await sample();
+      await action('Hide collision').click();
+      await expect.poll(async()=>(await sample()).gold,{timeout}).toBeLessThan(before.gold+10);
+      await action('Next image').click();
+      await expect(panel).toContainText('Image 2 of 5',{timeout});
+      await action('Copy model with collision for CE').click();
+      await expect(panel).toContainText('Includes collision geometry',{timeout});
+      await action('Copy texture for CE').click();
+      await expect(action('Clear copy')).toBeVisible();
+      await action('Clear copy').click();
+      await action('Clear model').click();
+      await expect(action('Clear model')).toHaveCount(0);
+      await type.selectOption('');
+      await dialog.getByRole('button',{name:/^Placements /}).click();
+      step('Zanzibar sign preview, collision overlay, alternate bitmap and in-window copies',{before,outlined});
+    }
     async function checkPair(dialog,map,game,file,original){
       const view=campaign&&campaignView(game);
       if(view)return frameProps(dialog,map,game,file,original,view);
@@ -6814,7 +6869,11 @@ try{
         await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
         if(sequential){await frameProps(dialog,map,game,file,original,campaignView(game,'left'));continue;}
         if(pickups){await checkPickupReferences(dialog,map,original);continue;}
-        if(pair){await checkPair(dialog,map,game,file,original);continue;}
+        if(pair){
+          if(game==='halo2'&&file==='zanzibar'&&original==='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7')
+            await checkZanzibarSign(dialog);
+          await checkPair(dialog,map,game,file,original);continue;
+        }
         const {savedPath,...evidence}=await (loadout?checkH2Loadout:crates?checkMccCrate:checkGen3Placement)(main,file,game);
         if(crates&&!h2)evidence.poseOffset=await changedPose(map,savedPath,evidence.values);
         const sha=await digest(savedPath);
