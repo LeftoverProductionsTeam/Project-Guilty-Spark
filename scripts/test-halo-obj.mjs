@@ -67,6 +67,25 @@ if(process.argv.includes('--zanzibar-section')){
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
       if(section.collision&&image===0){
+        const ce=unzipSync(mccTexturedObj(model,bytes,source,section.collision,true));
+        const manifest=JSON.parse(Buffer.from(ce['source.json']).toString());
+        assert.deepEqual(ce[manifest.texture],bytes);
+        for(const [dir,mesh] of [['models',model],['physics',mccCollisionMesh(section.collision)]]){
+          const rows=Buffer.from(ce[dir+'/base superhigh.jms']).toString().trim().split('\n');
+          assert.equal(rows[0],'8200');
+          let at=12+Number(rows[8])*2;
+          assert.equal(Number(rows[at++]),mesh.positions.length/3);
+          for(let i=0;i<mesh.positions.length/3;i++,at+=8){
+            const xyz=rows[at+1].split('\t').map(Number);
+            for(let k=0;k<3;k++)assert.ok(Math.abs(xyz[k]/100-mesh.positions[i*3+k])<1e-7);
+            if(mesh.uvs)for(let k=0;k<2;k++)assert.ok(Math.abs(Number(rows[at+5+k])-mesh.uvs[i*2+k])<1e-6);
+          }
+          assert.equal(Number(rows[at++]),mesh.indices.length/3);
+          for(let i=0;i<mesh.indices.length;i+=3,at+=3)
+            assert.deepEqual(rows[at+2].split('\t').map(Number),mesh.indices.slice(i,i+3));
+          assert.equal(at,rows.length);
+        }
+        console.log('CE render and collision JMS coordinates, winding, UVs and DDS passed');
         const bundle=unzipSync(mccTexturedObj(model,bytes,source,section.collision));
         assert.equal(JSON.parse(Buffer.from(bundle['source.json']).toString()).collision.datum,0xe2e200cc);
         assert.equal(Buffer.from(bundle['collision.obj']).toString(),exportMeshObj(mccCollisionMesh(section.collision),'collision').text);

@@ -29,7 +29,7 @@ function encodeSourceZip(files: SourceFile[], allowPaths:boolean): Uint8Array {
   const items = files.map((file) => {
     if (typeof file.name !== 'string' || (typeof file.contents !== 'string' && !(file.contents instanceof Uint8Array)) ||
         file.name.length > 240 || !(allowPaths ?
-          file.name.split('/').length<=8 && file.name.split('/').every(part=>part.length<=63 && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(part) && part !== '..') :
+          /^(models|physics)\/base superhigh\.jms$/.test(file.name) || file.name.split('/').length<=8 && file.name.split('/').every(part=>part.length<=63 && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(part) && part !== '..') :
           /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(file.name) && file.name !== '..'))
       throw new Error('Unsafe source filename or contents');
     const name = encoder.encode(file.name), bytes = typeof file.contents === 'string' ? encoder.encode(file.contents) : new Uint8Array(file.contents);

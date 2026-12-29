@@ -89,7 +89,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
-  async function exportBundle(includeCollision=false){
+  async function exportBundle(includeCollision=false,ceSource=false){
     if(!result?.asset)return;
     try{
       setBusy(true);
@@ -97,8 +97,8 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision}):undefined;
       const {mesh,datum,shader}=result.asset;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull);
-      downloadLocalBlob('h2_'+label+'_'+(image+1)+(hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource);
+      downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
@@ -125,6 +125,10 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
+      {collision!==undefined&&<>
+        <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
+        <small>Includes separate model and collision files plus the selected texture. Convert the texture, assign CE materials and compile before playing.</small>
+      </>}
     </>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
       'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}

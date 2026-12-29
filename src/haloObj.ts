@@ -2,7 +2,8 @@
  * No game data is bundled; the caller explicitly selects a local mesh.
  * Shader IDs are diagnostic names, NOT actual decoded game materials.
  */
-import { sourceZip } from './sourceZip.ts';
+import { exportMeshJms } from './haloJms.ts';
+import { sourceTreeZip, sourceZip } from './sourceZip.ts';
 import type { MeshData } from './types';
 import { assertInterchangePrecision } from './haloInterchangePrecision.ts';
 import { objSurfaceGroups, verifyOwnObjSerialization } from './haloObjRoundTrip.ts';
@@ -169,7 +170,7 @@ export function mccCollisionMesh(data:MccCollision):MeshData {
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
-},collision?:MccCollision) {
+},collision?:MccCollision,ceSource=false) {
   const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
   const groups=objSurfaceGroups(mesh);
   if(mesh.source!=='halo2-mcc-rigid'||groups.length!==1||
@@ -180,7 +181,24 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   const obj=exportMeshObj(mesh,stem);
   if(!obj.includesUvs||!obj.includesNormals)throw Error('The model needs UVs and normals for material export.');
   const material=groups[0].material;
-  const hull=collision?exportMeshObj(mccCollisionMesh(collision),'collision'):null;
+  const shape=collision?mccCollisionMesh(collision):null;
+  if(ceSource){
+    if(!shape||!collision)throw Error('CE source export requires a linked collision model.');
+    const visual=exportMeshJms(mesh),physics=exportMeshJms(shape);
+    if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
+    const manifest={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
+      target:'Halo CE JMS 8200 source',unitsPerWorldUnit:100,collision:collision.datum,
+      collisionMaterialIds:collision.materials,physicsMaterials:physics.materials,
+      renderMaterials:visual.materials,texture:stem+'.dds',
+      pending:['CE bitmap conversion','shader and physics material assignment','native compilation','playtest']};
+    return sourceTreeZip([
+      {name:'models/base superhigh.jms',contents:visual.text},
+      {name:'physics/base superhigh.jms',contents:physics.text},
+      {name:stem+'.dds',contents:dds},
+      {name:'source.json',contents:JSON.stringify(manifest,null,2)},
+    ]);
+  }
+  const hull=shape?exportMeshObj(shape,'collision'):null;
   const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj'}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
     coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
     preserved:['positions','normals','UVs','selected DDS mip chain'],

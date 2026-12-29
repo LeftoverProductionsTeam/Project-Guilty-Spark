@@ -38,6 +38,8 @@ The original sign has its front top edge near V = 0.004 in the DDS. Convert V on
 
 C-001 collision update. Export ZIP with collision follows the unique parent model to a local single-node collision tree. The separate collision.obj preserves local positions and material groups. The Zanzibar no_swimming fixture (coll e2e200cc) passed in-memory face reconstruction and ZIP readback with 16 vertices and 24 triangles. Invalid planes, edges, surfaces and vertices were rejected. This supersedes the collision exclusion only for that optional export. Native reader execution, desktop use, CE physics and gameplay remain unverified.
 
+C-001 CE source handoff. Export Halo CE source ZIP uses Spark’s JMS 8200 writer for models/base superhigh.jms and physics/base superhigh.jms. The local Zanzibar sign passed independent in-memory readback of every position and triangle in both files, render UVs and the selected DDS bytes. These are source files only. The CE importer does not automatically bind the DDS or consume this archive as a compiled asset. Bitmap conversion, material binding, native build, placement and gameplay remain open.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.
