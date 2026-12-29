@@ -891,6 +891,14 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   expect([4,6,12,20].map(offset=>ceBitmap.readUInt16BE(entry+offset))).toEqual([128,256,14,6]);
   const payload=ceBitmap.subarray(172,ceBitmap.length-112);
   expect(crypto.createHash('sha256').update(payload).digest('hex')).toBe('ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312');
+  const imageLabel=await panel.locator('canvas[aria-label^="Image 2 of "]').getAttribute('aria-label');
+  const zipName='h2_'+imageLabel.slice('Image 2 of '.length)+'_2_ce_source.zip';
+  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+  const archive=unzipSync(await readExportPayload(main,action('Export Halo CE source ZIP'),zipName,true));
+  const manifest=JSON.parse(Buffer.from(archive['source.json']).toString('utf8'));
+  expect(manifest.bitmapTag).toBe('tags/bitmaps/'+manifest.renderMaterials[0]+'.bitmap');
+  expect(Buffer.from(archive[manifest.bitmapTag]).equals(ceBitmap)).toBe(true);
+  expect(Buffer.from(archive[manifest.texture]).subarray(128).equals(payload)).toBe(true);
   await action('Copy model, collision & texture for CE').click();
   await expect(panel).toContainText('Includes collision geometry',{timeout});
   await expect(panel).toContainText('_2.dds',{timeout});

@@ -2,14 +2,14 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Bootstrap } from './types';
 import { profileEnd, profileStart } from './profiling.ts';
 export const native = isTauri();
-export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function call<T>(command: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string,string>): Promise<T> {
   if (!native)
     throw new Error(
       'This operation needs the Guilty Spark desktop application. The browser preview has no filesystem or Steam access.',
     );
   const started = profileStart();
   try {
-    return await invoke<T>(command, args);
+    return await invoke<T>(command, args, headers ? {headers} : undefined);
   } finally {
     profileEnd('spark.ipc.' + command, started);
   }

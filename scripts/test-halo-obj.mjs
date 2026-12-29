@@ -182,6 +182,22 @@ if(process.argv.includes('--zanzibar-section')){
         const manifest=JSON.parse(Buffer.from(ce['source.json']).toString());
         assert.deepEqual(ce[manifest.texture],bytes);
         assert.equal(manifest.bitmapSource,'bitmaps/'+manifest.renderMaterials[0]+'.tif');
+        assert.equal(manifest.bitmapTag,null);
+        // Exercise the archive boundary separately from the installed Rust encoder.
+        const frame=Buffer.alloc(bytes.length+156);
+        frame.write('bitm',36);frame.set(bytes.subarray(128),172);
+        frame.writeUInt16BE(decoded.width,frame.length-44);
+        frame.writeUInt16BE(decoded.height,frame.length-42);
+        frame.writeUInt16BE(levels.length-1,frame.length-28);
+        const packed=()=>unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded,frame));
+        const included=packed(),infoTag=JSON.parse(Buffer.from(included['source.json']).toString());
+        assert.equal(infoTag.bitmapTag,'tags/bitmaps/'+manifest.renderMaterials[0]+'.bitmap');
+        assert.deepEqual(Buffer.from(included[infoTag.bitmapTag]),frame);
+        assert(!infoTag.pending.includes('CE bitmap tag creation'));
+        frame[frame.length-113]^=1;
+        assert.throws(packed,/different image data/);
+        frame.writeUInt16BE(0,frame.length-28);
+        assert.throws(packed,/does not match/);
         const tiff=Buffer.from(ce[manifest.bitmapSource]);
         assert.equal(tiff.readUInt32LE(0),0x002a4949);
         const fields=new Map();

@@ -1679,8 +1679,19 @@ async fn edition_map_bitmap(source: core::edition_maps::Source, sha: String, ind
 }
 
 #[tauri::command]
-async fn edition_ce_bitmap(source: core::edition_maps::Source, sha: String, index: usize, image: usize, payload: String) -> Reply<String> {
-    tauri::async_runtime::spawn_blocking(move || core::edition_maps::edition_ce_bitmap(source, &sha, index, image, &payload).map_err(error))
+async fn edition_ce_bitmap(request: tauri::ipc::Request<'_>) -> Reply<tauri::ipc::Response> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Reload the image before exporting its bitmap tag.".into());
+    };
+    if !(129..=16*1024*1024).contains(&bytes.len()) {
+        return Err("Choose a flat DDS up to 16 MiB.".into());
+    }
+    let payload = request.headers().get("x-spark-payload").and_then(|v|v.to_str().ok())
+        .filter(|s| s.len()==64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(||"Reload the image to verify its original mip levels.".to_string())?.to_owned();
+    let dds = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || core::edition_maps::ce_bitmap_bytes(&dds, &payload)
+        .map(tauri::ipc::Response::new).map_err(error))
         .await.map_err(error)?
 }
 

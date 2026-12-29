@@ -191,7 +191,7 @@ export function linkedCollisionSource(shape:MeshData){
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
-},collision?:MccCollision,ceSource?:RgbaSource) {
+},collision?:MccCollision,ceSource?:RgbaSource,ceBitmap?:Uint8Array) {
   const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
   const groups=objSurfaceGroups(mesh);
   if(mesh.source!=='halo2-mcc-rigid'||groups.length!==1||
@@ -208,14 +208,26 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const visual=exportMeshJms(mesh),physics=exportMeshJms(shape);
     if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
+    const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
+    if(ceBitmap){
+      const view=new DataView(ceBitmap.buffer,ceBitmap.byteOffset,ceBitmap.byteLength);
+      const entry=ceBitmap.length-48;
+      if(ceBitmap.length!==dds.length+156||ceBitmap.length<=284||view.getUint32(36)!==0x6269746d||
+          view.getUint16(entry+4)!==ceSource.width||view.getUint16(entry+6)!==ceSource.height||
+          view.getUint16(entry+20)+1!==(new DataView(dds.buffer,dds.byteOffset,dds.byteLength).getUint32(28,true)||1))
+        throw Error('The CE tag does not match this texture. Export the original DDS instead.');
+      for(let p=128;p<dds.length;p++)if(dds[p]!==ceBitmap[p+44])
+        throw Error('The CE tag has different image data. Reload the preview and try again.');
+    }
     const includeTiff=haloTiffSize(ceSource)<=SOURCE_FILE_LIMIT&&ceSource.width<=4096&&ceSource.height<=4096;
     const manifest={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
       target:'Halo CE JMS 8200 source',unitsPerWorldUnit:100,collision:collision.datum,
       collisionMaterialIds:collision.materials,physicsMaterials:physics.materials,
       renderMaterials:visual.materials,texture:stem+'.dds',
-      bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
-      pending:['CE bitmap tag creation','shader and physics material assignment','native compilation','playtest']};
+      bitmapTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
+      pending:[...(bitmapTag?[]:['CE bitmap tag creation']),'shader and physics material assignment','native compilation','playtest']};
     return sourceTreeZip([
+      ...(bitmapTag&&ceBitmap?[{name:bitmapTag,contents:ceBitmap}]:[]),
       ...(includeTiff?[{name:bitmap,contents:encodeHaloSourceTiff(ceSource)}]:[]),
       {name:'models/base superhigh.jms',contents:visual.text},
       {name:'physics/base superhigh.jms',contents:physics.text},

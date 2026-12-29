@@ -1006,12 +1006,9 @@ pub fn edition_bitmap(source: Source, expected: &str, index: usize, image: usize
     Ok(EditionBitmap {datum,images,levels,payload_sha:hash(&dds[128..]),dds:crate::bitmap_preview::base64(&dds)})
 }
 
-pub fn edition_ce_bitmap(source: Source, expected: &str, index: usize, image: usize, payload: &str) -> Result<String> {
-    let (_,_,_,dds)=edition_dds(source,expected,index,image)?;
-    Ok(crate::bitmap_preview::base64(&ce_bitmap_bytes(&dds,payload)?))
-}
-
-fn ce_bitmap_bytes(dds:&[u8],payload:&str)->Result<Vec<u8>> {
+/// Export the same immutable DDS snapshot as the preview and DDS download.
+/// No map or textures.dat access is needed once the preview has been verified.
+pub fn ce_bitmap_bytes(dds:&[u8],payload:&str)->Result<Vec<u8>> {
     if dds.len()<=128 || hash(&dds[128..])!=payload {
         return invalid("The texture changed since preview. Reload the selected image before exporting.");
     }

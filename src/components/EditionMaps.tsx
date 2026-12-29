@@ -103,6 +103,18 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
+  const includeTag=!!result&&result.bytes.length+156<=SOURCE_FILE_LIMIT&&
+    [result.decoded.width,result.decoded.height].every(n=>n<=4096&&(n&(n-1))===0);
+  async function bitmapTag(snapshot:NonNullable<typeof result>){
+    const data=await call<ArrayBuffer>('edition_ce_bitmap',snapshot.bytes,{'x-spark-payload':snapshot.hash});
+    if(!(data instanceof ArrayBuffer)||data.byteLength!==snapshot.bytes.length+156)
+      throw Error('The bitmap tag is incomplete. Reload the image before exporting.');
+    const tag=new Uint8Array(data);
+    const digest=await crypto.subtle.digest('SHA-256',tag.subarray(172,tag.length-112));
+    if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==snapshot.hash)
+      throw Error('The bitmap differs from the preview. Reload the image or export the original DDS.');
+    return tag;
+  }
   async function exportBundle(includeCollision=false,ceSource=false){
     if(!result?.asset)return;
     try{
@@ -110,8 +122,10 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const hull=includeCollision&&collision!==undefined?
         await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision}):undefined;
       const {mesh,datum,shader}=result.asset;
+      const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
+      if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined);
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag);
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -121,13 +135,8 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     if(!result||busy)return;
     setBusy(true);setProblem('');
     try{
-      const encoded=await call<string>('edition_ce_bitmap',{source:map.source,sha:map.sha,index,image,payload:result.hash});
+      const tag=await bitmapTag(result);
       if(!canvas.current)return;
-      const tag=decodeBoundedBase64(encoded,16*1024*1024+284,284);
-      const digest=await crypto.subtle.digest('SHA-256',tag.subarray(172,tag.length-112));
-      if(!canvas.current)return;
-      if(tag.length!==result.bytes.length+156||Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==result.hash)
-        throw Error('The bitmap differs from the preview. Reload the image or export the original DDS.');
       const stem=result.asset?'shader_'+result.asset.shader.toString(16):'h2_'+label;
       downloadLocalBlob(stem+'_'+(image+1)+'.bitmap',new Blob([tag],{type:'application/octet-stream'}));
     }catch(error){setProblem(String(error));}
@@ -206,7 +215,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
       {collision!==undefined&&<>
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
-        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} Use Export CE bitmap tag for the original mip levels, then assign CE materials before compiling.</small>
+        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?'The CE bitmap tag includes the original mip levels.':'Create a compatible CE bitmap separately.'} Assign CE materials before compiling.</small>
       </>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
