@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup} from './LogicEvents';
@@ -838,7 +838,20 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       </div>
       <div className="mission-steps" role="region" aria-label="Mission objectives" hidden={missionView==='setup'}>
       <div className="studio-beat-list-tools"><strong>Objectives · {studio.missions.length}</strong>{studio.missions.length>0&&<button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button>}</div>
-      {studio.missions.length === 0 && <p className="studio-empty">No authored mission beats. Add an objective to start a custom campaign flow.</p>}
+      {!studio.missions.length&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
+        project.quickForge.logic?.handwrittenSources?.some(row=>row.content.startsWith(nativeMissionBinding))?
+        <div className="studio-empty">The previous mission is still prepared. Restore it under Native mission build or remove its script to build without objectives.
+          <button type="button" disabled={readOnly||preparingMission} onClick={async()=>{
+            setPreparingMission(true);
+            try{
+              const next=await detachEmptyCampaignMission(project);
+              if(activeProject.current!==project.id)return;
+              if(latestProject.current!==project)throw Error('The campaign changed. Review the mission again.');
+              if(edit(next,'Remove prepared mission')!==false)setError('');
+            }catch(error){if(activeProject.current===project.id)setError(error instanceof Error?error.message:String(error))}
+            finally{setPreparingMission(false)}
+          }}>Remove prepared mission</button>
+        </div>:!studio.missions.length&&<p className="studio-empty">Add an objective to start your mission.</p>}
       <p className="studio-hint">Select a step to edit it. For a destination, place a trigger volume and choose Add objective in the Inspector.</p>
       <div className="studio-objective-grid" ref={objectiveList}>
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" data-objective-id={beat.id} key={beat.id} open={openBeats[beat.id]===true}

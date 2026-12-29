@@ -896,11 +896,35 @@ export async function prepareCampaignPlay(project:Project,intro:boolean):Promise
   return refreshCampaignModule(project,'startup',intro);
 }
 
+/** An empty draft must not silently discard a prepared mission on Build. */
+export async function detachEmptyCampaignMission(project:Project):Promise<Project>{
+  const doc=project.quickForge;
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!doc.logic||!project.studio||project.studio.missions.length)
+    throw Error('Only an empty editable campaign can remove its prepared mission here.');
+  const {module}=await reviewNativeCampaignMission(project);
+  const owned=new Set(haloSourceDeclarations(module.content).map(row=>row.name.toLowerCase()));
+  if(!owned.has('gs_mission'))throw Error('No generated mission controller found. Review the script in Logic & Events.');
+  const remaining=doc.logic.handwrittenSources!.filter(row=>row!==module);
+  const sources=[...remaining];
+  if(doc.logic.manualSource!=null)sources.push({filename:'gs_logic.hsc',content:doc.logic.manualSource});
+  for(const source of sources){
+    let reference='';
+    try{
+      haloSourceDeclarations(source.content,(_start,_end,token)=>{
+        if(!reference&&owned.has(token.toLowerCase()))reference=token;
+      });
+    }catch{throw Error('Could not check '+source.filename+'. Review it in Logic & Events before removing the mission.');}
+    if(reference)throw Error(source.filename+' uses '+reference+'. Remove that reference in Logic & Events first.');
+  }
+  return {...project,quickForge:{...doc,logic:{...doc.logic,handwrittenSources:remaining}}};
+}
+
 /** Build refreshes only attached Spark missions. Never opt a draft into startup. */
 export async function prepareCampaignBuild(project:Project):Promise<Project>{
   const doc=project.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign'||
       !doc.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding)))return project;
+  if(project.studio?.missions.length===0)throw Error('The mission has no objectives. In Mission director, restore the prepared mission or choose Remove prepared mission before building.');
   const {binding}=await reviewNativeCampaignMission(project);
   return refreshCampaignModule(project,binding.activation,binding.cinematicIntro);
 }
