@@ -1439,7 +1439,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let mut roots=std::collections::BTreeSet::from([format!("{}.scenario",scenario_path).replace('\\',"/"),"globals/globals.globals".into()]);
     roots.extend(crate::forge_build::ce_cache_roots(inspection.header.scenario_type)?.into_iter().map(str::to_owned));
     if !scenery.is_empty() {
-        for shader in custom.shader_dependencies(all.files.iter().map(|file| &file.path))? {
+        for shader in custom.ce_shader_roots(&all)? {
             roots.insert(format!("{}.{}", shader.tag_path, shader.tag_class).to_ascii_lowercase());
         }
     }
@@ -1447,6 +1447,11 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     if maps::hash_file(&dependency)?!=dependency_sha256{return invalid("CE dependency tool changed while planning; no source was staged");}
     materials.select(base, &mut selected)?;
     let inventory=crate::native_staging::selected_inventory(&all,&selected)?;
+    if !scenery.is_empty() {
+        // Refuse ambiguous shader filenames in the actual dependency closure
+        // before allocating a job or writing any files.
+        custom.shader_dependencies(inventory.files.iter().map(|file| &file.path))?;
+    }
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
     let import_inputs = ce_import_inputs(project);
     let imports = crate::native_asset_imports::build_inventory(library, &import_inputs, tools, &runner)?;

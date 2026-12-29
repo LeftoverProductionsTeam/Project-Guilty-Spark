@@ -764,6 +764,23 @@ fn verify_saved_shader(fields:&str,path:&str)->Result<()> {
     }
     Ok(())
 }
+impl Plan<Vec<ForgePlacement>> {
+    /// CE stages only the dependency closure. A similarly named tag outside
+    /// that closure cannot compete for the shader when Tool reads the JMS.
+    /// The caller must still check shader_dependencies on the selected files.
+    pub(crate) fn ce_shader_roots(&self, all: &crate::native_staging::Inventory)
+        -> Result<Vec<crate::quickforge::ForgeDependency>>
+    {
+        let wanted = self.models.iter().flat_map(|model| &model.shader_paths)
+            .map(|path| path.to_ascii_lowercase()).collect::<BTreeSet<_>>();
+        let exact = all.files.iter().filter_map(|file| {
+            let (path, _) = file.path.rsplit_once('.')?;
+            wanted.contains(&path.replace('\\', "/").to_ascii_lowercase()).then_some(&file.path)
+        });
+        self.shader_dependencies(exact)
+    }
+}
+
 impl<T: ModelPlacements> Plan<T> {
     pub(crate) fn staged_artwork_bytes(&self)->Result<u64> {
         // Each unique bitmap is written once. Allow for its HEK envelope,
@@ -831,7 +848,10 @@ impl<T: ModelPlacements> Plan<T> {
                 continue;
             }
             let candidates = inventory.get(basename).ok_or_else(|| fail(format!("Missing model shader '{path}'; select its native tag source before compiling")))?;
-            if candidates.len() != 1 { return invalid(format!("Model shader '{path}' has {} JMS basename matches; select a uniquely named native shader", candidates.len())); }
+            if candidates.len() != 1 {
+                let examples = candidates.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                return invalid(format!("The model compiler found {} shaders named '{basename}' ({examples}). Choose a different shader in the model's material settings.", candidates.len()));
+            }
             let file = candidates.first().unwrap();
             let (tag, class) = file.rsplit_once('.').unwrap();
             if tag != normalized || !matches!(class, "shader_model" | "shader_environment") {
@@ -1381,6 +1401,19 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         assert!((model.bounds[1][2] - 0.5).abs() < 0.0001);
         assert_eq!(plan.document[0].rotation, [0.; 3]);
         plan.shader_dependencies(["objects/metal.shader_model"]).unwrap();
+        let inventory = |paths: &[&str]| crate::native_staging::Inventory {
+            files: paths.iter().map(|path| crate::native_staging::File {
+                path: path.to_string(), bytes: 1,
+            }).collect(),
+            bytes: paths.len() as u64,
+        };
+        let all = inventory(&["Objects\\Metal.shader_model", "other/metal.shader_environment"]);
+        let roots = plan.ce_shader_roots(&all).unwrap();
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].tag_path, "objects/metal");
+        assert_eq!(roots[0].tag_class, "shader_model");
+        assert!(plan.ce_shader_roots(&inventory(&["other/metal.shader_model"])).is_err());
+        assert!(plan.ce_shader_roots(&inventory(&["objects/metal.shader_model", "objects/metal.shader_environment"])).is_err());
         assert!(plan.shader_dependencies(["objects/metal.shader_model", "other/metal.shader_environment"]).is_err());
         let mut rows = p.scene.clone();
         for row in &mut rows {
