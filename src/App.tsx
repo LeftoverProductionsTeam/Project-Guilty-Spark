@@ -1534,19 +1534,40 @@ export default function App() {
       setBusy(false);
     }
   }
+  // Keep generated campaign scripts and lighting in the same undoable snapshot.
+  async function prepareBuildRevision(project:Project,current:()=>Project|null|undefined,
+    options:{lighting?:NativeLighting;missionIntro?:boolean}={}){
+    const {lighting,missionIntro}=options;
+    const campaign=project.quickForge?.gameMode==='campaign'&&!project.quickForge.native;
+    if(!lighting&&!campaign&&missionIntro===undefined)return;
+    if(projectMutationPending(project.id)||closingDocuments.current.has(project.id))
+      throw Error('Finish the current map edit before building.');
+    const release=beginProjectMutation(project.id);
+    let failure:Error|undefined;
+    try{
+      let prepared=project;
+      if(campaign||missionIntro!==undefined){
+        const {prepareCampaignPlay,prepareCampaignBuild}=await import('./haloScript');
+        prepared=missionIntro===undefined?await prepareCampaignBuild(project):await prepareCampaignPlay(project,missionIntro);
+      }
+      if(lighting)prepared=prepared.quickForge
+        ? {...prepared,quickForge:{...prepared.quickForge,nativeLighting:lighting,buildQuality:lighting.quality}}
+        : {...prepared,nativeLighting:lighting};
+      if(current()!==project||closingDocuments.current.has(project.id))
+        throw Error('The map changed during preparation. Review your edits and try again.');
+      const description=lighting?'Apply native sky lighting and bake':missionIntro===undefined?'Refresh campaign mission for Build':'Prepare campaign for Play';
+      if(prepared!==project&&!edit(prepared,description))
+        throw Error('Choose Edit here before building this map.');
+    }catch(problem){
+      failure=problem instanceof Error?problem:Error(String(problem));
+      throw failure;
+    }finally{release(failure);}
+  }
   async function bakeProjectLighting(projectId:string, lighting:NativeLighting) {
     const findProject=()=>documentsRef.current.documents.find(document=>document.id===projectId)?.history.current;
     const project=findProject();
     if(!project)throw Error('Open the map again before baking its lighting.');
-    const draft=project.quickForge
-      ? {...project,quickForge:{...project.quickForge,nativeLighting:lighting,buildQuality:lighting.quality}}
-      : {...project,nativeLighting:lighting};
-    const release=beginProjectMutation(projectId);
-    try {
-      if(!edit(draft,'Apply native sky lighting and bake'))throw Error('Choose Edit here before baking this map’s lighting.');
-    } finally {
-      release();
-    }
+    await prepareBuildRevision(project,findProject,{lighting});
     const prepared=findProject();
     await save(true,projectId);
     if(!prepared||findProject()!==prepared)throw Error('The map changed while saving. Confirm its lighting settings and bake again.');
@@ -1561,20 +1582,7 @@ export default function App() {
     if(!project?.quickForge)return;
     if(projectMutationPending(project.id)||closingDocuments.current.has(project.id))
       throw Error('Finish the current map edit before building.');
-    if(project.quickForge.gameMode==='campaign'&&!project.quickForge.native){
-      const release=beginProjectMutation(project.id);
-      let failure:Error|undefined;
-      try{
-        const {prepareCampaignBuild}=await import('./haloScript');
-        const prepared=await prepareCampaignBuild(project);
-        if(historyRef.current.current!==project)throw Error('The map changed while preparing the mission. Choose Build again.');
-        if(prepared!==project&&!edit(prepared,'Refresh campaign mission for Build'))
-          throw Error('Choose Edit here before building this mission.');
-      }catch(problem){
-        failure=problem instanceof Error?problem:Error(String(problem));
-        throw failure;
-      }finally{release(failure);}
-    }
+    await prepareBuildRevision(project,()=>historyRef.current.current);
     const staged=historyRef.current.current;
     if(staged?.id!==project.id||!staged.quickForge||closingDocuments.current.has(project.id))
       throw Error('Return to the map before building.');
@@ -1941,34 +1949,29 @@ export default function App() {
       const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,stockMode:desktop.stockMode,...(desktop.crossingStart?{crossingStart:desktop.crossingStart}:{}),...(desktop.localPair?{localPair:true}:{}),expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
-      checkCurrent();
-      if(desktop?.missionIntro!==undefined){
-        const input=checkCurrent();
-        if(desktop.convertedBuildId||projectMutationPending(projectId))
-          throw Error('Finish editing the campaign before playing this mission.');
+      const input=checkCurrent();
+      if(desktop?.convertedBuildId&&desktop.missionIntro!==undefined)
+        throw Error('Choose a campaign project to play this mission.');
+      if(!desktop?.convertedBuildId&&(desktop?.missionIntro!==undefined||
+          (input.quickForge?.gameMode==='campaign'&&!input.quickForge.native))){
         update('Preparing mission objectives and scenes…');
-        const release=beginProjectMutation(projectId);
-        let failure:Error|undefined;
-        try{
-          const {prepareCampaignPlay}=await import('./haloScript');
-          const prepared=await prepareCampaignPlay(input,desktop.missionIntro);
-          const latest=checkCurrent();
-          if(latest.quickForge!==input.quickForge||latest.studio!==input.studio)
-            throw Error('The mission changed while preparing. Choose Play mission again.');
-          if(prepared!==input&&!edit({...latest,quickForge:prepared.quickForge},'Prepare campaign for Play'))
-            throw Error('Return to the editing window before playing this mission.');
-        }catch(problem){
-          failure=problem instanceof Error?problem:Error(String(problem));
-          throw failure;
-        }finally{release(failure);}
+        await prepareBuildRevision(input,checkCurrent,{missionIntro:desktop?.missionIntro});
       }
+      const staged=checkCurrent();
       update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and checking this map…');
       await save(true,projectId);
-      const project=checkCurrent();
+      const checkRevision=()=>{
+        const current=checkCurrent();
+        if(current.quickForge!==staged.quickForge||current.studio!==staged.studio||
+           projectMutationPending(projectId)||closingDocuments.current.has(projectId))
+          throw Error('The map changed during preparation. Review your edits and choose Play again.');
+        return current;
+      };
+      const project=checkRevision();
       // A converted cache is already built. Never substitute a CE edit plan or original copy.
       const converted=desktop?.convertedBuildId;
       const workingSource=converted?null:await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|{editPlanId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected,checkPickups:desktop?.checkPickups});
-      checkCurrent();
+      checkRevision();
       if(desktop&&!converted&&!project.quickForge&&!project.activeBuildTarget&&project.source?.cacheVersion===609&&
         (!workingSource||!('copyRevision' in workingSource||'verifiedCopyId' in workingSource||'editPlanId' in workingSource))){
         throw Error('This map needs a native build. Choose Custom Edition under Build for in Build & playtest, then check the map and source files.');
@@ -2012,6 +2015,7 @@ export default function App() {
         unsubscribe=await listen<JobEvent>('spark:job',({payload})=>{
           if(payload.projectId===projectId&&payload.progress===100)terminal.set(payload.jobId,payload);
         });
+        checkRevision();
         jobId=workingSource
           ? await call<string>('build_working_tags',{projectId,...workingSource})
           : await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
