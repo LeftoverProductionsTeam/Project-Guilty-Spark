@@ -190,6 +190,11 @@ if(process.argv.includes('--zanzibar-section')){
         assert.equal(manifest.bitmapSource,'bitmaps/'+manifest.renderMaterials[0]+'.tif');
         assert.equal(manifest.bitmapTag,null);
         assert.equal(manifest.shaderTag,null);
+        assert.equal(manifest.renderTriangles,model.indices.length/3);
+        assert.equal(manifest.collisionTriangles,mccCollisionMesh(section.collision).indices.length/3);
+        assert.ok(manifest.excluded.includes('original shader effects'));
+        assert.throws(()=>mccTexturedObj({...model,normals:[]},bytes,source,section.collision,decoded),/UVs and normals/);
+        assert.throws(()=>mccTexturedObj({...model,uvs:[0]},bytes,source,section.collision,decoded),/UVs/);
         // Exercise the archive boundary separately from the installed Rust encoder.
         const frame=Buffer.alloc(bytes.length+156);
         frame[47]=64;frame[57]=7;frame.write('blam',60);frame[69]=1;

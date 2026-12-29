@@ -309,10 +309,10 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       !/^[a-f0-9]{64}$/i.test(source.mapSha)||!/^[a-f0-9]{64}$/i.test(source.payloadSha)||
       ![source.model,source.shader,source.bitmap,source.image].every(v=>Number.isSafeInteger(v)&&v>=0&&v<0xffffffff))
     throw Error('Choose a model and its matching local bitmap again.');
-  const obj=exportMeshObj(mesh,stem);
-  if(!obj.includesUvs||!obj.includesNormals)throw Error('The model needs UVs and normals for material export.');
+  if(!mesh.uvs?.length||!mesh.normals?.length)throw Error('The model needs UVs and normals for material export.');
   const material=groups[0].material;
   if(ceSource){
+    // exportMeshJms validates buffers, topology and target precision. No OBJ is shipped here.
     if(!collision)throw Error('CE source export requires a linked collision model.');
     const impactIndex=ceImpactMaterials.findIndex(([value])=>value===impact);
     // Invader treats final digits as a permutation (SnowyMouse/Invader model.cpp:293,
@@ -355,6 +355,11 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const includeTiff=haloTiffSize(ceSource)<=SOURCE_FILE_LIMIT&&ceSource.width<=4096&&ceSource.height<=4096;
     const manifest={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
       target:'Halo CE JMS 8200 source',unitsPerWorldUnit:100,collision:collision.datum,
+      coordinates:'model local',imageIndexBase:0,
+      preserved:['selected DDS mip chain',...(bitmapTag?['CE bitmap mip payload']:[])],
+      approximate:['JMS geometry and normals','collision surfaces',...(shaderTag?['base color']:[])],
+      excluded:['original shader effects','other images','placement','original physics behavior'],
+      renderTriangles:visual.triangles,collisionTriangles:physics.triangles,
       collisionMaterialIds:collision.materials,
       collisionMaterialNames,
       physicsMaterials:physics.materials,physicsTags,impactMaterial:impact||null,
@@ -377,6 +382,7 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       {name:'source.json',contents:JSON.stringify(manifest,null,2)},
     ]);
   }
+  const obj=exportMeshObj(mesh,stem);
   const hull=collision?exportMeshObj(mccCollisionMesh(collision),'collision'):null;
   const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj'}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
     coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
