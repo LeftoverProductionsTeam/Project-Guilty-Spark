@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {spawn,execFile} from 'node:child_process';
 import {chromium,expect as assertion} from '@playwright/test';
+import {readExportPayload} from './native-qa-export.mjs';
 import {chooseTool,openMissionBeats,openStudioMenu,openDrawer,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 import {assertQaOutputPath,withDevelopmentWorkspace,waitForQaExit,stopQaProcess} from './native-qa-storage.mjs';
 import {nativeStandaloneBaseline,nativeTagPath} from './native-standalone-baseline.mjs';
@@ -136,6 +137,54 @@ if(aiCombatReview&&process.env.SPARK_NATIVE_AI_START_REVIEW!=='1')throw Error('N
 const aiFacingReview=process.env.SPARK_NATIVE_AI_FACING_REVIEW==='1';
 if(aiFacingReview&&process.env.SPARK_NATIVE_AI_START_REVIEW!=='1')throw Error('Native facing review requires the original AI start source workflow');
 const expect=assertion.configure({timeout:60000});
+
+// Reuse the reopened Relay Sweep project and inspect the real downloads in memory.
+async function verifyReopenedRoundExports(page,prepared,rules){
+ const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+ const action=name=>page.getByRole('button',{name,exact:true});
+ const download=async(name,filename)=>unzipSync(await readExportPayload(page,action(name),filename,true));
+ const flat=await download('Export CE script pack','guilty-spark-ce-script-sources.zip');
+ const unpack=(files,path)=>Buffer.from(files[path]).toString('utf8');
+ const body=unpack(flat,'gs_firefight.hsc');
+ const manifest=JSON.parse(unpack(flat,'gs_firefight.hsc.manifest.json'));
+ expect(manifest.activation).toBe('(set gs_ff_start true)');
+ expect(body).toContain('(script continuous gs_firefight');
+ expect(body).not.toContain('(script startup');
+ expect(prepared).toContain('\r\n'+body+'\r\n(script startup gs_ff_bootstrap');
+ const plan=manifest.scenarioPlan;
+ const groups=rules.waves.flatMap(w=>w.groups);
+ expect(plan.encounters.map(g=>[g.actorVariantPath,g.count])).toEqual(groups.map(g=>[
+   rules.enemies.find(enemy=>enemy.id===g.enemyId).actorVariantPath,g.count]));
+ if(rules.nativePlayerProfile)expect(plan.startingProfile.primaryWeapon).toBe(rules.nativePlayerProfile.primaryWeapon);
+ const hud=manifest.hudMessages.sourceFile;
+ expect(Buffer.from(flat[hud]).toString('utf16le')).toContain('gs_ff_victory=');
+ const setup=page.locator('details.studio-handoff');
+ const selection=page.getByRole('combobox',{name:'HCEEK startup selection',exact:true});
+ if(!await selection.isVisible())await setup.locator('summary').click();
+ await expect(selection).toHaveValue('none');
+ for(const mode of ['none','firefight']){
+  await selection.selectOption(mode);
+  const files=await download('Export HCEEK source tree ZIP','guilty-spark-h1a-hceek-staging.zip');
+  const info=JSON.parse(unpack(files,'READ_ME_FIRST.json'));
+  expect(info.activation).toBe(mode);
+  expect(info.startCommand).toBe(mode==='none'?null:manifest.activation);
+  const path=info.scriptDirectory+'/';
+  expect(unpack(files,path+'gs_firefight.hsc')).toBe(body);
+  expect(JSON.parse(unpack(files,'manifests/gs_firefight.hsc.json'))).toEqual(manifest);
+  expect(Buffer.from(files[hud]).equals(Buffer.from(flat[hud]))).toBe(true);
+  const startups=Object.keys(files).filter(name=>name.endsWith('.hsc')).flatMap(name=>
+   unpack(files,name).match(/\(script startup [^\s)]+/g)??[]);
+  expect(startups).toEqual(mode==='none'?[]:['(script startup gs_bootstrap']);
+  if(mode==='firefight'){
+   const startup=unpack(files,path+'gs_bootstrap.hsc');
+   expect(startup.match(/\((?:set|wake) [^)]*\)/g)).toEqual([manifest.activation]);
+  }else expect(files[path+'gs_bootstrap.hsc']).toBeUndefined();
+ }
+ await selection.selectOption('none');
+ await setup.locator('summary').click();
+ return {bodySha256:crypto.createHash('sha256').update(body).digest('hex'),groups:groups.length,
+   hudBytes:flat[hud].length,manual:true,startup:manifest.activation,zipCompiled:false};
+}
 const hash=async file=>{const digest=crypto.createHash('sha256');for await(const b of createReadStream(file))digest.update(b);return digest.digest('hex');};
 await fs.mkdir(await assertQaOutputPath(output));
 const workshopHistory=process.env.SPARK_NATIVE_WORKSHOP_HISTORY==='1';
@@ -1903,6 +1952,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    report.savedRestart=true;report.savedProjectReopenedThroughLibrary=true;
    if(creatorModeReview){
     await chooseTool(page,'Creator Studio');
+    if(!zombieModeReview&&!enhancedZombieReview){
+     const beforeExport=await source();
+     report.scriptExports=await verifyReopenedRoundExports(page,beforeExport,(await state(id)).project.firefight);
+     expect(await source()).toBe(beforeExport);
+    }
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
     await expect(panel.getByRole('textbox',{name:'Rules title',exact:true})).toHaveValue(p.firefight.title);

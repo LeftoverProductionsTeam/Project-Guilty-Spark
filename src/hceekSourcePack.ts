@@ -4,13 +4,14 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from './haloScript.ts';
-import { sourceTreeZip } from './sourceZip.ts';
+import { cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptManifest } from './haloScript.ts';
+import { nativeFirefightHudSource } from './firefight.ts';
+import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
 export interface HceekSourcePack {
   scenarioPath: string;
   scriptDirectory: string;
-  files: {name:string;contents:string}[];
+  files: SourceFile[];
   bytes: Uint8Array;
   bootstrap: Activation;
   gameplayVerified: false;
@@ -22,6 +23,64 @@ export function scenarioSlug(name:string):string {
   if(!slug)throw new Error('QuickForge name has no usable ASCII scenario slug');
   return slug;
 }
+type ScriptProject=Pick<Project,'quickForge'|'studio'|'firefight'>;
+export type ScriptReview={scripts:ScriptExport[];errors:string[];plannedCameras:string[]};
+
+export function projectCinematic(project:ScriptProject):ScriptExport {
+  const studio=project.studio;
+  if(!studio?.shots.length)throw Error('Add at least one cinematic shot.');
+  // New campaigns use the same saved shot indices as native mission preparation.
+  // On recovered scenarios require the actual, explicitly chosen marker names.
+  if(project.quickForge?.gameMode!=='campaign'||project.quickForge.native)return exportHaloCeCinematic(studio);
+  const names=studio.shots.map(cinematicMarker);
+  if(new Set(names.map(name=>name.toLowerCase())).size!==names.length)
+    throw Error('Give each saved shot a unique camera point name.');
+  return exportHaloCeCinematic({...studio,shots:studio.shots.map((shot,i)=>({...shot,cameraMarker:names[i]}))});
+}
+
+/** The review and both pack formats must select the same active scenario systems. */
+export function reviewCreatorScripts(project:ScriptProject,forerunner=false):ScriptReview {
+  const scripts:ScriptExport[]=[],errors:string[]=[];
+  const add=(label:string,generate:()=>ScriptExport)=>{
+    try{scripts.push(generate());}
+    catch(error){errors.push(label+' — '+(error instanceof Error?error.message:String(error)));}
+  };
+  const studio=project.studio;
+  if(studio?.missions.length)add('Mission',()=>exportHaloCeMission(studio,{forerunner}));
+  let plannedCameras:string[]=[];
+  if(studio?.shots.length)add('Cinematic',()=>{
+    const source=projectCinematic(project);
+    if(project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&studio.missions.some(beat=>beat.cinematicCue!=null))
+      plannedCameras=studio.shots.map(cinematicMarker);
+    return source;
+  });
+  if(project.firefight&&project.quickForge?.gameMode!=='campaign')
+    add('Firefight',()=>exportProjectFirefight(project));
+  return {scripts,errors,plannedCameras};
+}
+
+function checkedScripts(review:ScriptReview):ScriptExport[]{
+  if(review.errors.length)throw Error(review.errors.join(' '));
+  if(!review.scripts.length)throw Error('Create a mission, camera timeline or finite Firefight wave configuration first');
+  return review.scripts;
+}
+
+function hudSourceFiles(scripts:ScriptExport[]):SourceFile[]{
+  return scripts.flatMap(script=>script.hudMessages?.length?
+    [{name:'gs_firefight_messages.hmt',contents:nativeFirefightHudSource(script.hudMessages)}]:[]);
+}
+
+export function creatorScriptZip(review:ScriptReview):Uint8Array {
+  const scripts=checkedScripts(review);
+  const metadata={schemaVersion:1,kind:'guilty-spark-h1-authoring-pack',
+    compileStatus:'notCompiled',gameplayVerified:false,gameFilesIncluded:false,
+    scripts:scripts.map(s=>({name:s.filename,activation:s.activation??null,dependencies:s.dependencies,warnings:s.warnings}))};
+  return sourceZip([{name:'READ_ME_FIRST.json',contents:JSON.stringify(metadata,null,2)},...scripts.flatMap(script=>[
+    {name:script.filename,contents:script.content},
+    {name:script.filename+'.manifest.json',contents:scriptManifest(script)},
+  ]),...hudSourceFiles(scripts)]);
+}
+
 export function assembleHceekSourcePack(
   project: Pick<Project,'quickForge'|'studio'|'firefight'|'title'|'id'>,
   activation:Activation='none',
@@ -35,38 +94,41 @@ export function assembleHceekSourcePack(
   const slug=scenarioSlug(forge.name);
   const scriptDirectory=`data/levels/quickforge/${slug}/scripts`;
   const scenarioPath=`levels\\quickforge\\${slug}\\${slug}`;
-  const scripts:ScriptExport[]=[];
-  if(project.studio?.missions.length)scripts.push(exportHaloCeMission(project.studio));
-  if(project.studio?.shots.length)scripts.push(exportHaloCeCinematic(project.studio));
-  if(project.firefight&&forge.gameMode!=='campaign')scripts.push(exportHaloCeFirefight(project.firefight));
-  if(!scripts.length)throw new Error('Create a mission, camera timeline or finite Firefight wave configuration first');
+  const scripts=checkedScripts(reviewCreatorScripts(project));
   if(activation==='mission'&&!scripts.some(s=>s.filename==='gs_mission.hsc'))throw new Error('No mission script to start');
   if(activation==='firefight'&&!scripts.some(s=>s.filename==='gs_firefight.hsc'))throw new Error('Choose Firefight source mode and configured rules before starting its controller; independent campaign source keeps saved Firefight rules inactive');
   if(!['none','mission','firefight'].includes(activation))throw new Error('Invalid script activation mode');
-  const files=scripts.flatMap(script=>[
+  const files:SourceFile[]=scripts.flatMap(script=>[
     {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
     {name:`manifests/${script.filename}.json`,contents:scriptManifest(script)},
   ]);
+  let startCommand:string|null=null;
   if(activation!=='none'){
-    // A single, creator-selected startup path, never two automatic AI missions.
-    const target=activation==='mission'?'gs_mission':'gs_firefight';
+    // Finite sequences sleep until woken. The continuous round waits on a boolean.
+    const selected=scripts.find(s=>s.filename==='gs_'+activation+'.hsc');
+    startCommand=selected?.activation??null;
+    const supported=activation==='mission'?['(wake gs_mission)']:['(wake gs_firefight)','(set gs_ff_start true)'];
+    if(!startCommand||!supported.includes(startCommand))throw Error('Review the selected script before enabling automatic startup.');
     files.push({name:`${scriptDirectory}/gs_bootstrap.hsc`,contents:[
       '; REVIEW: opt-in Guilty Spark singleplayer bootstrap.',
       '; Loaded only when compiled into YOUR editable scenario.',
       '(script startup gs_bootstrap',
       '  (sleep 1)',
-      `  (wake ${target})`,
+      '  '+startCommand,
       ')','',
     ].join('\r\n')});
   }
-  if(scripts.length+(activation==='none'?0:1)>8)
+  const sourceFiles=files.filter(file=>file.name.endsWith('.hsc')).map(file=>file.name.slice(scriptDirectory.length+1));
+  const hudFiles=hudSourceFiles(scripts);
+  files.push(...hudFiles);
+  if(sourceFiles.length>8)
     throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
-    scriptDirectory,activation,sourceFiles:scripts.map(s=>s.filename),
+    scriptDirectory,activation,startCommand,sourceFiles,messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,
     requires:['owner-provided editable tags','valid authored scenario AI encounters/camera points/trigger volumes',
       'Sapien legacy Compile Scripts or H1A auto script compile','actual cache build/game load'],
-    safety:'Archive contains source scripts/manifests only. It never modifies a game or opens firewall ports.'};
+    safety:'Source files and review notes only. This download makes no changes to your game.'};
   files.push({name:'READ_ME_FIRST.json',contents:JSON.stringify(manifest,null,2)});
   files.push({name:'STAGING_INSTRUCTIONS.txt',contents:[
     'GUILTY SPARK - HALO 1 SCRIPT STAGING (SOURCE ONLY)',
@@ -75,10 +137,18 @@ export function assembleHceekSourcePack(
     '1. Review ALL script sources and dependencies. Do not copy into an installed game.',
     '2. In your separate, backed-up Editing Kit workspace, place script files beneath the matching data/ directory.',
     '3. Create the referenced AI encounters, camera points and trigger volumes in the editable scenario first.',
-    '4. This is a source-only archive; make sure the scenario tag is set to a supported campaign/singleplayer type.',
+    ...(scripts.some(script=>script.scenarioPlan)?[
+      '   Check scenarioPlan in manifests/gs_firefight.hsc.json for actors, counts, spawn areas and any required starting loadout.',
+      '   Turn off automatic creation for these encounters. Place each group on navigable ground and check its firing positions.',
+      '   Spawn area centers are placement guides. This ZIP does not create encounters or starting positions.',
+    ]:[]),
+    '4. Use a campaign or single-player scenario. Check for existing startup scripts before adding a new one.',
+    ...(startCommand?['   gs_bootstrap.hsc starts the selected script when the level loads. Do not add a second automatic start.']:
+      ['   Manual activation adds no startup script. See each script manifest for its start command.']),
     '5. Legacy HEK: compile scripts through Sapien File > Compile Scripts; H1A toolset compiles during scenario processing.',
     '6. Run Tool/Invader build against a disposable build workspace, and test only a managed copy.',
     '7. A successful script parse or generated .map is NOT a game test. Preserve original hashes and collect evidence.',
+    ...(hudFiles.length?['Use gs_firefight_messages.hmt to prepare the Firefight messages in the scenario HUD tag. Keep any existing messages.']:[]),
     'HUD-enabled mission scripts need the matching standard message tag from the prepared campaign native build. This script-only archive does not create it.',
     'NOT INCLUDED: scenario/HUD tags, bitmap/shader assets, compiled BSP, runtime, AI syncing or gameplay verification.',
     '',

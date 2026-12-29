@@ -19,13 +19,13 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { attachNativeCampaignMission, cinematicMarker, nativeMissionBinding, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../haloScript';
+import { attachNativeCampaignMission, nativeMissionBinding, exportHaloCeMission, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields} from '../nativeLogic';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
-import { sourceZip } from '../sourceZip';
-import { assembleHceekSourcePack } from '../hceekSourcePack';
+import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
+import { assembleHceekSourcePack, creatorScriptZip, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -50,17 +50,6 @@ const bindingLabels = {
 };
 type Pane = 'modes' | 'mission' | 'cinematic' | 'powerups' | 'server' | 'playtest';
 function freshId(): string { return crypto.randomUUID(); }
-function safeDownload(filename: string, contents: string, mime = 'text/plain;charset=utf-8'): void {
-  const url = URL.createObjectURL(new Blob([contents], { type: mime }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Give the webview time to start the download before releasing the URL.
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 function VectorEditor({ title, value, onChange }: {
   title: string; value: Vec3; onChange: (next: Vec3) => void;
 }) {
@@ -117,6 +106,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
   const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
+  useEffect(()=>setScriptActivation('none'),[project.id]);
   const [missionActivation,setMissionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup',project.quickForge&&!project.quickForge.native?'startup':'manual');
   const [nextCinematic,setNextCinematic]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
   const attachedCinematic=project.quickForge?.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding)&&source.content.split('\n',1)[0].includes('"cinematic":[')&&!source.content.split('\n',1)[0].includes('"cinematicIntro":false'))??false;
@@ -173,13 +163,14 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     {id:'native-source-tree',label:'Export HCEEK source tree…',run:()=>exportHceekTree()},
   ]);
   // Opening/collapsing controls must not regenerate every mission script and binding.
-  const bindingChecks = useMemo(() => {
-    const scripts: ScriptExport[]=[];
-    try { if(studio.missions.length) scripts.push(exportHaloCeMission(studio,{forerunner:forerunnerMission})); } catch { /* incomplete authoring has no safe export yet */ }
-    try { if(studio.shots.length) scripts.push(exportHaloCeCinematic(studio)); } catch { /* unresolved marker */ }
-    try { if(project.firefight&&project.quickForge?.gameMode!=='campaign') scripts.push(exportHaloCeFirefight(project.firefight)); } catch { /* invalid/endless wave authoring */ }
-    return inspectScenarioBindings(scripts,sourceInspection,project.quickForge,studio.missions.some(beat=>beat.cinematicCue!=null)?studio.shots.map(cinematicMarker):[],nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons);
-  },[studio,project.firefight,project.quickForge,sourceInspection,nativeAreas,forerunnerMission]);
+  const scriptReview=useMemo(()=>reviewCreatorScripts({studio,firefight:project.firefight,quickForge:project.quickForge},forerunnerMission),
+    [studio,project.firefight,project.quickForge,forerunnerMission]);
+  const bindingChecks=useMemo(()=>inspectScenarioBindings(scriptReview.scripts,sourceInspection,project.quickForge,
+      scriptReview.plannedCameras,
+      nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons),
+    [scriptReview,sourceInspection,project.quickForge,nativeAreas]);
+  const startupAvailable=scriptActivation==='none'||scriptReview.scripts.some(s=>s.filename==='gs_'+scriptActivation+'.hsc');
+  const needsReview=bindingChecks.filter(item=>!item.status.startsWith('present')).length;
   const change = (next: CreatorStudioDocument, label: string) => {
     const problems = validateCreatorStudio(next);
     if (problems.length) { setError(problems.join('; ')); return; }
@@ -215,44 +206,28 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function exportScript(kind: 'mission' | 'cinematic' | 'firefight', manifest = false) {
     try {
       const exported: ScriptExport = kind === 'mission' ? exportHaloCeMission(studio,{forerunner:forerunnerMission})
-        : kind === 'cinematic' ? exportHaloCeCinematic(studio)
-        : exportHaloCeFirefight(project.firefight ?? (() => { throw new Error('Create Firefight waves first'); })());
+        : kind === 'cinematic' ? projectCinematic(project)
+        : exportProjectFirefight(project);
       if(manifest) safeDownload(exported.filename + '.manifest.json', scriptManifest(exported), 'application/json');
       else safeDownload(exported.filename, exported.content);
       setError('');
-      notify('Authoring source exported; Sapien still needs matching encounter/camera/trigger tags and compilation.', 'success');
+      notify(exported.hudMessages?.length?'Download requested. Use Export waves ZIP to include the HUD messages.':'Download requested. Check the scenario references before compiling.', 'success');
     } catch(e) { setError(String(e)); }
   }
-  function exportSourcePack() {
+  function exportSourcePack(wavesOnly=false) {
     try {
-      const scripts: ScriptExport[] = [];
-      if (studio.missions.length) scripts.push(exportHaloCeMission(studio,{forerunner:forerunnerMission}));
-      if (studio.shots.length) scripts.push(exportHaloCeCinematic(studio));
-      if (project.firefight) scripts.push(exportHaloCeFirefight(project.firefight));
-      if (!scripts.length) throw new Error('Create a mission, cinematic, or finite Firefight configuration first.');
-      const contents = scripts.flatMap(script => [
-        { name:script.filename, contents:script.content },
-        { name:`${script.filename}.manifest.json`, contents:scriptManifest(script) },
-      ]);
-      const metadata = JSON.stringify({schemaVersion:1,kind:'guilty-spark-h1-authoring-pack',
-        compileStatus:'notCompiled',gameplayVerified:false,gameFilesIncluded:false,
-        scripts:scripts.map(s => ({name:s.filename,activation:s.activation ?? null,dependencies:s.dependencies,warnings:s.warnings}))},null,2);
-      const bytes=sourceZip([{name:'READ_ME_FIRST.json',contents:metadata},...contents]);
-      const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
-      const a=document.createElement('a');a.href=url;a.download='guilty-spark-ce-script-sources.zip';
-      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+      const review=wavesOnly?{scripts:[exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
+      const bytes=creatorScriptZip(review);
+      downloadLocalBlob(wavesOnly?'guilty-spark-firefight-sources.zip':'guilty-spark-ce-script-sources.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
       setError('');
-      notify('Source-only script pack exported. It needs manually prepared scenario dependencies and official compilation.', 'success');
+      notify('CE script download requested. The scripts still need a matching scenario and compilation.', 'success');
     } catch(e) {setError(String(e));}
   }
   function exportHceekTree() {
     try {
       const bundle=assembleHceekSourcePack(project,scriptActivation);
-      const bytes=new Uint8Array(bundle.bytes);
-      const url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
-      const link=document.createElement('a');link.href=url;link.download='guilty-spark-h1a-hceek-staging.zip';
-      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
-      setError('');notify('HCEEK data-tree source ZIP exported for review; it has not compiled or modified a scenario.', 'success');
+      downloadLocalBlob('guilty-spark-h1a-hceek-staging.zip',new Blob([new Uint8Array(bundle.bytes)],{type:'application/zip'}));
+      setError('');notify('Editing Kit ZIP requested. Review the files before compiling your scenario.', 'success');
     } catch(error) {setError(String(error));}
   }
   async function prepareNativeMission() {
@@ -408,7 +383,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   return <div className="analysis-page creator-studio">
     <PageTitle
       description="Design game modes, objectives and cutscenes, then build and playtest your map."
-      actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" onClick={exportSourcePack}><Download size={15}/> Export CE script pack</button></div>} />
+      actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" onClick={()=>exportSourcePack()}><Download size={15}/> Export CE script pack</button></div>} />
     <details className="studio-guide" aria-label="Creator Studio quick start"><summary>How to get started</summary>
       <div><strong>Start with one objective</strong><ol><li>Add a mission beat or camera shot.</li><li>Bind existing encounters and areas, or author them below. Prepared intros create their camera points.</li><li>Prepare editable campaign source, Save, then Build & playtest. Use script-pack export for a separate external scenario.</li></ol></div>
       <nav aria-label="HaloScript learning resources"><strong>Learn HaloScript</strong>
@@ -424,21 +399,23 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <div className="studio-fields"><label>Script startup (optional)
         <select aria-label="HCEEK startup selection" value={scriptActivation} onChange={e=>setScriptActivation(e.target.value as Activation)}>
           <option value="none">None — manual activation</option>
-          <option value="mission">Start mission only (review first)</option>
-          <option value="firefight" disabled={project.quickForge?.gameMode==='campaign'}>Start finite Firefight only (review first)</option>
+          <option value="mission" disabled={!studio.missions.length}>Start mission only</option>
+          <option value="firefight" disabled={!project.firefight||project.quickForge?.gameMode==='campaign'}>Start Firefight only</option>
         </select></label></div>
-      {project.quickForge?.gameMode==='campaign'&&scriptActivation==='firefight'&&
-        <p className="studio-hint">Choose manual activation or mission startup for this independent campaign. Saved Firefight rules remain inactive.</p>}
-      <button type="button" disabled={project.quickForge?.gameMode==='campaign'&&scriptActivation==='firefight'}
-        title={project.quickForge?.gameMode==='campaign'&&scriptActivation==='firefight'?'Choose manual activation or mission startup first.':undefined}
+      {!startupAvailable&&<p className="studio-hint">Choose manual activation or prepare the selected script first.</p>}
+      <button type="button" disabled={!startupAvailable}
+        title={!startupAvailable?'Choose manual activation or prepare the selected script first.':undefined}
         onClick={exportHceekTree}><Download size={15}/> Export HCEEK source tree ZIP</button>
-      <small className="studio-hint">This script-only pack excludes scenario and starting-loadout tags. Use the Level Editor native build for those.</small>
+      {scriptReview.scripts.some(script=>script.hudMessages?.length)&&<small className="studio-hint">The ZIPs include the Firefight message source. Keep existing scenario messages when preparing the HUD tag.</small>}
+      <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
       <small className="studio-hint">The official compiler and actual target game must independently validate the scripts, BSP, AI, lighting and network behavior.</small>
     </div></details>
-    {bindingChecks.length>0 && <details className="analysis-card studio-bindings"><summary>Scenario references · {bindingChecks.length} to check</summary>
-      <p>Authored source names and imported cache names are separate evidence. Native compilation and gameplay are still required.</p>
+    {(bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
+      <summary>Scenario references · {scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} names found`}</summary>
+      {scriptReview.errors.map(message=><Notice key={message}>{message}</Notice>)}
+      <p>Check these names in your editable scenario before compiling. A match in the original map alone cannot confirm your edits.</p>
       {bindingChecks.map(check => <div className="squad-row" key={check.dependency}>
-        <span><code>{check.dependency}</code> — {check.detail}</span>
+        <span>{check.label??<code>{check.dependency}</code>} — {check.detail}</span>
         <Pill tone={check.status==='presentInImportedCache'||check.status==='presentInAuthoringSource'||check.status==='presentInNativeSource'?'green':'muted'}>{bindingLabels[check.status]}</Pill>
       </div>)}
     </details>}
@@ -808,8 +785,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     {pane === 'server' && <MultiplayerWorkbench key={project.id} studio={studio} forge={project.quickForge} onChange={change} notify={notify} onError={setError} onOpenRuntimes={onOpenRuntimes} />}
     {pane === 'mission' && project.firefight && <section className="analysis-card">
       <h2><Flag size={18}/> Firefight encounter script</h2>
-      <p>Use Game modes to configure waves and spawn zones. The optional script export below needs matching scenario encounters and omits multiplayer, scoring, revives and infection.</p>
-      <div className="analysis-actions"><button type="button" onClick={()=>{writeMapSession(project.id,'creator.modeSection','rules');setPane('modes');}}>Edit Firefight rules</button><button type="button" onClick={()=>exportScript('firefight')}><Download size={15}/> Export waves .hsc</button><button type="button" onClick={()=>exportScript('firefight',true)}>Export encounter binding list</button></div>
+      {project.quickForge?.gameMode==='campaign'?<p>Saved waves are separate from this campaign. Use the buttons below to export them on their own.</p>:
+      <p>Use Game modes to edit waves and spawn zones. {scriptReview.scripts.some(script=>script.filename==='gs_firefight.hsc'&&script.activation==='(set gs_ff_start true)')?
+        'Export uses the solo round controller. Choose Firefight startup in Export & compile setup to start the round automatically.':
+        'The wave sequence needs matching encounters. Choose Firefight startup in Export & compile setup to run it when the level loads.'}</p>}
+      <div className="analysis-actions"><button type="button" onClick={()=>{writeMapSession(project.id,'creator.modeSection','rules');setPane('modes');}}>Edit Firefight rules</button>
+        <button type="button" onClick={()=>exportSourcePack(true)}><Download size={15}/> Export waves ZIP</button>
+        <button type="button" onClick={()=>exportScript('firefight')}><Download size={15}/> Export waves .hsc</button><button type="button" onClick={()=>exportScript('firefight',true)}>Export encounter binding list</button></div>
     </section>}
     {pane === 'playtest' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><ClipboardCheck size={18}/> Playtest lab</h2><p>Build your latest changes, run the map and record the result.</p></div>

@@ -6,10 +6,17 @@ import type { MapInspection } from './types';
 import type { ScriptExport } from './haloScript';
 import type { QuickForgeDocument } from './forge';
 export type BindingStatus = 'presentInImportedCache'|'absentInImportedCache'|'presentInAuthoringSource'|'absentInAuthoringSource'|'presentInNativeSource'|'absentInNativeSource'|'notInspectable';
-export interface BindingResult { dependency: string; status: BindingStatus; detail: string }
+export interface BindingResult { dependency: string; label?:string; status: BindingStatus; detail: string }
 export function inspectScenarioBindings(scripts: ScriptExport[], inspection: MapInspection | null, source?:QuickForgeDocument|null,plannedCameras:readonly string[]=[],nativeVolumes?:readonly {name:string}[],nativeDevices?:readonly {name:string;class:string}[],nativeSquads?:readonly {encounter:number;encounterName:string;name:string}[],nativeWeapons?:readonly import('./nativeOperations').NativeMissionWeapon[]): BindingResult[] {
   const dependencies=[...new Set(scripts.flatMap(s=>s.dependencies))];
-  return dependencies.map(dependency=>{
+  const plan=scripts.find(s=>s.scenarioPlan)?.scenarioPlan;
+  const plannedGroups=new Map(plan?.encounters.map(group=>[group.name,group]));
+  const checks=dependencies.map<BindingResult>(dependency=>{
+    if(plan?.startingProfile&&dependency==='starting_profile:'+plan.startingProfile.name){
+      const profile=plan.startingProfile;
+      return {dependency,status:'notInspectable',label:'Starting loadout · '+profile.name,
+        detail:[profile.primaryWeapon,profile.secondaryWeapon].filter(Boolean).join(' + ')+'. Check ammo, grenades, health and shields against the exported encounter list.'};
+    }
     if(dependency.startsWith('weapon_object:')){
       const [,name,path]=dependency.split(':'),matches=(nativeWeapons??[]).filter(row=>row.tagPath===path&&!row.startingEquipment).flatMap(row=>(row.objects??[]).filter(object=>object.name===name&&object.notPlacedAutomatically&&!object.createIssue));
       return {dependency,status:matches.length===1?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:matches.length===1?'Unique named source weapon with automatic placement disabled. Native compilation/readback and actual creation/pickup remain separate checks.':'Read current recovered mission source and choose one unique named weapon with automatic placement disabled and no starting-profile grant. Blank-map source currently uses automatic weapon placement.'};
@@ -73,21 +80,36 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     if(dependency.startsWith('hud_message:'))return {dependency,status:'notInspectable' as const,
       detail:'Prepared campaign builds generate this standard HUD message tag. Script-only exports require the matching native HMT asset; compilation/readback still need validation.'};
     if(nativeSquads&&dependency.startsWith('ai_encounter:')){
-      const ref=dependency.slice('ai_encounter:'.length).split(':')[0],parts=ref.split('/'),rows=nativeSquads.filter(row=>row.encounterName===parts[0]&&(!parts[1]||row.name===parts[1]));
-      const present=parts.length<=2&&rows.length>0&&new Set(rows.map(row=>row.encounter)).size===1&&(!parts[1]||rows.length===1);
+      const ref=dependency.slice('ai_encounter:'.length).split(':')[0],parts=ref.split('/');
+      // Resolve the parent first. A unique squad cannot disambiguate two identically named encounters.
+      const parents=nativeSquads.filter(row=>row.encounterName===parts[0]);
+      const present=parts.length<=2&&parts.every(Boolean)&&new Set(parents.map(row=>row.encounter)).size===1&&
+        (parts.length===1||parents.filter(row=>row.name===parts[1]).length===1);
       return {dependency,status:present?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:present?'Encounter/squad read from current native scenario source. Source activation, compilation and gameplay are separate gates.':'Native encounter/squad is missing or ambiguous. Use the existing native encounter editor, then read source again.'};
     }
     if(!inspection) return {dependency,status:'notInspectable' as const,detail:'No imported source map; requires an editable scenario tag.'};
     if(dependency.startsWith('ai_encounter:')) {
       const full=dependency.slice('ai_encounter:'.length).split(':')[0];
       const [encounter,squad,...extras]=full.split('/');
-      const match=extras.length===0 && inspection.encounters.find(e=>e.name===encounter);
-      const present=Boolean(match && (!squad || match.squads.includes(squad)));
+      const matches=inspection.encounters.filter(entry=>entry.name===encounter);
+      const squads=matches.length===1&&squad?matches[0].squads.filter(name=>name===squad):[];
+      const present=!!encounter&&extras.length===0&&matches.length===1&&(squad===undefined||squads.length===1);
       return {dependency,status:present?'presentInImportedCache' as const:'absentInImportedCache' as const,
         detail:present?'Name found in imported cache index; editable scenario binding and compilation still required.':
-          'Name not found in imported cache. Create/rename encounter and squad in your editable scenario before compilation.'};
+          matches.length>1||squads.length>1?'This encounter or squad name is ambiguous. Choose a unique name in the editable scenario.':
+          'Name not found in imported cache. Create or rename the encounter and squad in your editable scenario before compiling.'};
     }
     return {dependency,status:'notInspectable' as const,
       detail:'No native-source inventory is loaded for this reference. Read Recovered scenario areas in Mission director, or use the matching native camera/source editor.'};
   });
+  for(const check of checks){
+    if(!check.dependency.startsWith('ai_encounter:')||!check.dependency.includes(':expectedActors='))continue;
+    const group=plannedGroups.get(check.dependency.split(':')[1]);
+    if(!group)continue;
+    check.label='Wave '+group.wave+' · '+group.name+' · '+group.count+' × '+group.actorVariantPath+
+      (group.faction?' · '+group.faction:'')+(group.zone?' · Zone '+group.zone.number:' · Choose a spawn area');
+    if(check.status==='notInspectable')check.detail='Create this encounter with automatic spawning off. Check its starting positions before compiling.';
+    else if(check.status.startsWith('present'))check.detail='Name found. Check the actor, count and starting positions in the scenario. Turn off automatic spawning.';
+  }
+  return checks;
 }

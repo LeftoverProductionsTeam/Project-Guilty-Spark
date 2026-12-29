@@ -9,6 +9,16 @@ results=inspectScenarioBindings(exports,null);
 assert.equal(results.length,5);assert.ok(results.every(r=>r.status==='notInspectable'));
 results=inspectScenarioBindings([{dependencies:['ai_encounter:test/grunts','ai_encounter:test/grunts']}],inspected);
 assert.equal(results.length,1);
+const encounter=[{dependencies:['ai_encounter:test/grunts']}];
+for(const encounters of [[...inspected.encounters,{name:'test',squads:['other']}],[{name:'test',squads:['grunts','grunts']}]]){
+  const [row]=inspectScenarioBindings(encounter,{encounters});
+  assert.equal(row.status,'absentInImportedCache');assert.match(row.detail,/ambiguous/);
+}
+const rows=[{encounter:1,encounterName:'test',name:'grunts'},{encounter:2,encounterName:'test',name:'other'}];
+const nativeGroup=entries=>inspectScenarioBindings(encounter,inspected,null,[],undefined,undefined,entries)[0].status;
+assert.equal(nativeGroup(rows),'absentInNativeSource');
+assert.equal(nativeGroup([rows[0],rows[0]]),'absentInNativeSource');
+assert.equal(nativeGroup([rows[0]]),'presentInNativeSource');
 console.log('PASS: preview dependency evidence, squad validation, duplicate suppression, no compiled-game claims');
 
 const cameras=[{dependencies:['cutscene_camera_point:gs_cs_001','cutscene_camera_point:missing']}];

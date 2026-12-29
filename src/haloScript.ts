@@ -9,10 +9,19 @@ import { squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaig
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
-import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
+import { isSoloSurvivalMode, nativeZoneAssignments, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
 import type { NativeOperation } from './nativeOperations';
-export interface ScriptExport { filename: string; content: string; dependencies: string[]; warnings: string[]; activation?: string; scenarioType?: 'singleplayer'; generatedOnly: true; hudMessages?:NativeFirefightHudMessage[]; sourceBinding?:{schemaVersion:1;rules:FirefightConfig;sourceSha256:string;encounters:string[][];groups:{name:string;actorVariantPath:string;count:number}[];activation:'manual'|'startup';loadout:'scenario'|'authored-profile';playerProfileName?:string} }
+/** What to set up in the editable scenario, never proof of native tag contents. */
+export interface FirefightScenarioPlan {
+  encounters:{
+    name:string; wave:number; actorVariantPath:string; count:number;
+    faction?:'human'|'covenant'|'flood';
+    zone?:{number:number;position:number[];radius:number;facingDegrees?:number};
+  }[];
+  startingProfile?:NativePlayerProfile & {name:string};
+}
+export interface ScriptExport { scenarioPlan?:FirefightScenarioPlan; filename: string; content: string; dependencies: string[]; warnings: string[]; activation?: string; scenarioType?: 'singleplayer'; generatedOnly: true; hudMessages?:NativeFirefightHudMessage[]; sourceBinding?:{schemaVersion:1;rules:FirefightConfig;sourceSha256:string;encounters:string[][];groups:{name:string;actorVariantPath:string;count:number}[];activation:'manual'|'startup';loadout:'scenario'|'authored-profile';playerProfileName?:string} }
 const ident = /^[A-Za-z_][A-Za-z0-9_]{0,30}$/;
 const tag = /^[A-Za-z_][A-Za-z0-9_/-]{0,30}$/;
 const safeComment = (s: string): string => s.replace(/[\r\n\0]/g,' ').replace(/[^\x20-\x7e]/g,'?').slice(0,110);
@@ -866,6 +875,11 @@ function matchedNativeEncounterRefs(config:FirefightConfig,binding:Pick<NativeRo
     });
   });
 }
+function scenarioTagPath(path:string,extension:string):boolean {
+  return typeof path==='string'&&path.length>0&&path.length<=240&&
+    !/[^\x20-\x7e]|[<>:"|?*]/.test(path)&&!path.toLowerCase().endsWith('.'+extension)&&
+    path.replaceAll('\\','/').split('/').every(part=>!!part.trim()&&part!=='.'&&part!=='..');
+}
 export function exportHaloCeFirefight(config:FirefightConfig,binding?:NativeRoundBindings):ScriptExport {
   if(config.waves.some(wave=>wave.resetLoadout))return exportHaloCeFirefightRound(config,binding);
   return finiteEncounterScript(config,binding);
@@ -929,7 +943,7 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
   const playerProfileName=binding?.playerProfileName??'gs_firefight_start';
   if(player){
     for(const weapon of [player.primaryWeapon,...(player.secondaryWeapon?[player.secondaryWeapon]:[])]){
-      if(typeof weapon!=='string'||!weapon.length||weapon.length>240||/[^\x20-\x7e]/.test(weapon)||/\.weapon$/i.test(weapon)||/^(?:[\/]|[A-Za-z]:)/.test(weapon)||weapon.replaceAll('\\','/').split('/').some(part=>!part||part==='.'||part==='..'))throw Error('Choose native player weapon tag paths without extensions.');
+      if(!scenarioTagPath(weapon,'weapon'))throw Error('Choose native player weapon tag paths without extensions.');
     }
     if(!Number.isFinite(player.health)||player.health<.01||player.health>1||!Number.isFinite(player.shields)||player.shields<0||player.shields>3||
       [player.primaryLoaded,player.primaryReserved,player.secondaryLoaded,player.secondaryReserved].some(n=>!Number.isSafeInteger(n)||n<0||n>32767)||
@@ -1092,7 +1106,7 @@ export function exportPlannedFirefightRound(operation:Extract<NativeOperation,{k
 /** Plain JSON contract for creator tool integration. No secrets or local source paths. */
 export function scriptManifest(out:ScriptExport):string {
   return JSON.stringify({schemaVersion:1,kind:'guilty-spark-h1-script-source',file:out.filename,
-    status:'exportedNotCompiled',gameplayVerified:false,scenarioType:out.scenarioType??null,activation:out.activation ?? null,dependencies:out.dependencies,warnings:out.warnings,...(out.hudMessages?{hudMessages:{sourceFile:'gs_firefight_messages.hmt',encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
+    status:'exportedNotCompiled',gameplayVerified:false,scenarioType:out.scenarioType??null,activation:out.activation ?? null,dependencies:out.dependencies,warnings:out.warnings,...(out.scenarioPlan?{scenarioPlan:out.scenarioPlan}:{}),...(out.hudMessages?{hudMessages:{sourceFile:'gs_firefight_messages.hmt',encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
 }
 
 /** Attach the existing solo controller to an editable level. Configuration is
@@ -1101,8 +1115,7 @@ export function scriptManifest(out:ScriptExport):string {
  * Handwritten changes are retained rather than silently regenerated. */
 export const nativeRoundBinding = '; Spark native Firefight configuration: ';
 const nativeRoundBootstrap = '\r\n(script startup gs_ff_bootstrap\r\n  (sleep 1)\r\n  (set gs_ff_start true)\r\n)\r\n';
-function nativeRoundModule(config: FirefightConfig): string {
-  const source = exportHaloCeFirefightRound(config);
+function nativeRoundModule(config: FirefightConfig, source=exportHaloCeFirefightRound(config)): string {
   const binding = JSON.stringify(config).replace(/[\u007f-\uffff]/g, character =>
     '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
   return nativeRoundBinding + binding + '\r\n' + source.content + nativeRoundBootstrap;
@@ -1123,6 +1136,71 @@ export function firefightSourceIssue(content: string, rules: FirefightConfig): s
     return 'The saved rule binding is unreadable. Preserve the script in Logic / Events before preparing a replacement.';
   }
 }
+function checkedRoundSource(content:string):ScriptExport {
+  const firstEnd=content.indexOf('\r\n');
+  if(!content.startsWith(nativeRoundBinding)||firstEnd<0)
+    throw Error('gs_firefight.hsc is handwritten. Preserve or rename it in Logic / Events before preparing a generated round.');
+  let config:FirefightConfig,source:ScriptExport;
+  try{
+    config=JSON.parse(content.slice(nativeRoundBinding.length,firstEnd));
+    source=exportHaloCeFirefightRound(config);
+  }catch{throw Error('The existing round source has an invalid binding; preserve it in Logic / Events before replacing it.');}
+  if(content!==nativeRoundModule(config,source))
+    throw Error('The round source differs from the current generator; it may contain manual edits or use an older generator. Preserve or rename it in Logic / Events before regenerating.');
+  return source;
+}
+
+/** Keep a script-only handoff useful even when the recipient has no Spark project.
+ * Export only scenario inputs, never the project, source location or private rule fields. */
+export function exportProjectFirefight(project:Pick<Project,'firefight'|'quickForge'>):ScriptExport {
+  const rules=project.firefight;
+  if(!rules)throw Error('Create Firefight waves first.');
+  const script=projectRoundSource(project,rules);
+  const names=generatedEncounterRefs(rules);
+  const assignments=nativeZoneAssignments(rules);
+  const actors=new Map(rules.enemies.map(enemy=>[enemy.id,enemy.actorVariantPath]));
+  if(actors.size!==rules.enemies.length)throw Error('Choose a unique ID for each enemy in Firefight rules.');
+  const plan:FirefightScenarioPlan={encounters:rules.waves.flatMap((wave,w)=>wave.groups.map((group,g)=>{
+    const actorVariantPath=actors.get(group.enemyId);
+    const label='Wave '+(w+1)+', group '+(g+1);
+    if(!actorVariantPath||!scenarioTagPath(actorVariantPath,'actor_variant'))
+      throw Error(label+' needs a relative actor variant tag path without the extension.');
+    const id=assignments[w][g];
+    const matches=id==null?[]:rules.spawnZones.filter(zone=>zone.id===id);
+    if(id!=null&&(matches.length!==1||!matches[0].enabled))
+      throw Error(label+' needs one enabled spawn zone. Choose another zone or Automatic.');
+    const zone=matches[0];
+    if(zone&&(zone.position.length!==3||!zone.position.every(Number.isFinite)||!Number.isFinite(zone.radius)||zone.radius<0||
+      (zone.facingDegrees!=null&&!Number.isFinite(zone.facingDegrees))))
+      throw Error(label+' has an invalid spawn zone. Check its position, radius and facing.');
+    return {name:names[w][g],wave:w+1,actorVariantPath,count:group.count,...(group.faction?{faction:group.faction}:{}),
+      ...(zone?{zone:{number:rules.spawnZones.indexOf(zone)+1,position:[...zone.position],radius:zone.radius,
+        ...(zone.facingDegrees!=null?{facingDegrees:zone.facingDegrees}:{})}}:{})};
+  }))};
+  const profile=rules.nativePlayerProfile;
+  if(profile&&script.dependencies.includes('starting_profile:gs_firefight_start')){
+    const {primaryWeapon,primaryLoaded,primaryReserved,secondaryWeapon,secondaryLoaded,secondaryReserved,
+      health,shields,fragmentationGrenades,plasmaGrenades}=profile;
+    plan.startingProfile={name:'gs_firefight_start',primaryWeapon,primaryLoaded,primaryReserved,
+      secondaryWeapon,secondaryLoaded,secondaryReserved,health,shields,fragmentationGrenades,plasmaGrenades};
+  }
+  return {...script,scenarioPlan:plan};
+}
+
+/** A script pack chooses its own activation. Keep the verified round body and omit the map's startup wrapper. */
+function projectRoundSource(project:Pick<Project,'quickForge'>,rules:FirefightConfig):ScriptExport {
+  const forge=project.quickForge;
+  if(forge&&!forge.native&&isSoloSurvivalMode(forge.gameMode)){
+    const sources=forge.logic?.handwrittenSources?.filter(item=>item.filename.toLowerCase()==='gs_firefight.hsc')??[];
+    if(sources.length>1)throw Error('Keep one gs_firefight.hsc in Logic / Events before exporting.');
+    if(sources.length){
+      const issue=firefightSourceIssue(sources[0].content,rules);
+      if(issue)throw Error(issue);
+      return checkedRoundSource(sources[0].content);
+    }
+  }
+  return rules.nativeHudMessages?exportHaloCeFirefightRound(rules):exportHaloCeFirefight(rules);
+}
 export function attachNativeFirefightRound(project: Project): Project {
   const doc = project.quickForge, config = project.firefight;
   if (!doc || !config || !isSoloSurvivalMode(doc.gameMode) ||
@@ -1135,16 +1213,7 @@ export function attachNativeFirefightRound(project: Project): Project {
   const logic = structuredClone(doc.logic ?? {schemaVersion:1 as const,triggers:[],devices:[],rules:[]});
   const sources = logic.handwrittenSources ?? [];
   const existing = sources.find(source => source.filename.toLowerCase() === module.filename);
-  if (existing && existing.content !== module.content) {
-    const firstEnd = existing.content.indexOf('\r\n');
-    if (!existing.content.startsWith(nativeRoundBinding) || firstEnd < 0)
-      throw Error('gs_firefight.hsc is handwritten. Preserve or rename it in Logic / Events before preparing a generated round.');
-    let original: string;
-    try { original = nativeRoundModule(JSON.parse(existing.content.slice(nativeRoundBinding.length,firstEnd))); }
-    catch { throw Error('The existing round source has an invalid binding; preserve it in Logic / Events before replacing it.'); }
-    if (existing.content !== original)
-      throw Error('The round source differs from the current generator; it may contain manual edits or use an older generator. Preserve or rename it in Logic / Events before regenerating.');
-  }
+  if(existing&&existing.content!==module.content)checkedRoundSource(existing.content);
   if (sources.some(source => source.filename.toLowerCase() === 'gs_firefight.hsc' && source !== existing))
     throw Error('Duplicate native round source; retain and reconcile each source in Logic / Events.');
   logic.handwrittenSources = [...sources.filter(source => source !== existing),module];

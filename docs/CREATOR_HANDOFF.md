@@ -419,6 +419,16 @@ Enter the evidence reference before selecting **Passed**. **Stamp manual test da
 
 Save the project to keep the records. **Export evidence JSON** includes your reported results and notes. Review them for private information before sharing.
 
+## Start a mission or Firefight from an exported script pack
+
+In **Creator Studio**, open **Scenario references**. Check the encounter names, actors, group sizes and spawn areas against your editable scenario. A name match alone cannot confirm the actors or placement. If you changed a prepared round, use **Prepare native solo round** again. Preserve any hand-edited script before replacing it.
+
+- Choose **Export CE script pack** for sources with manual startup. **Export waves ZIP** saves just the waves and their supporting files, even while a campaign is active.
+- For automatic startup, open **Export & compile setup**, choose **Start mission only** or **Start Firefight only**, then **Export HCEEK source tree ZIP**. Leave manual activation selected if another script already starts the encounter.
+- Open the Firefight manifest to check the exact actors, counts, spawn areas and starting equipment. The zone centers guide placement. Give the encounter enough starting positions on walkable ground and turn off automatic spawning. When HUD messages are enabled, keep the included `gs_firefight_messages.hmt` with the source.
+
+These are source exports. For a playable map with scenario tags, use the native build in **Level Editor**. Installed ZIP and in-game startup checks are pending.
+
 ## Prepare a stock Halo CE server rotation
 
 1. Open a project and choose **Creator Studio → Halo server → Multiplayer**. Select **Halo Custom Edition (stock dedicated server)**. Use **Choose installed runtime** if needed, then **Scan installed CE maps**.
