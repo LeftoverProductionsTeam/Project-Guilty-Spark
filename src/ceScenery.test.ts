@@ -1,10 +1,30 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
 import type { Asset, MapInspection, MeshData, Project, SceneObject, Tag } from './types';
+
+it('retains unchanged scenery uploads across slot moves without leaking artwork between revisions or projects',()=>{
+  const a={id:-1,assetId:'a',assetSha256:'one'},b={id:-2,assetId:'b',assetSha256:'two'};
+  const visible=new Set([-1,-2]);
+  const plan=sceneryTexturePlan('map','source',[a,b],visible);
+  const first={},second={};
+  const loaded=new Map([[plan[0].key,first],[plan[1].key,second]]);
+  const moved=sceneryTexturePlan('map','source',[{...b,id:-1}],visible);
+  expect(retainedSceneryTextures(moved,loaded)[-1]).toBe(second);
+  for(const changed of [
+    sceneryTexturePlan('map','source',[{...a,assetSha256:'changed'},b],visible),
+    sceneryTexturePlan('map','source',[a,b],new Set([-2])),
+  ]){
+    const kept=retainedSceneryTextures(changed,loaded);
+    expect(kept[-1]).toBeUndefined();
+    expect(kept[-2]).toBe(second);
+  }
+  for(const [project,source] of [['other','source'],['map','revised']])
+    expect(retainedSceneryTextures(sceneryTexturePlan(project,source,[a,b],visible),loaded)).toEqual({});
+});
 
 const asset: Asset = { id:'stone', name:'stone.obj', kind:'obj', path:'stone.obj', sha256:'a'.repeat(64),
   vertices:8, triangles:12, hasUvs:true, materials:['Trim','trim','__proto__'] };

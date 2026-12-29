@@ -77,6 +77,24 @@ export function savedScenerySlots(assets:Asset[],meshes:Record<string,MeshData>,
   return slots;
 }
 
+// Renderer slot numbers can shift when a binding is removed. Only reuse an
+// upload for the same verified source, library asset and file revision.
+export function sceneryTexturePlan(projectId:string,source:string|undefined,
+  slots:Iterable<{id:number;assetId:string;assetSha256:string}>,visible:ReadonlySet<number>){
+  return [...slots].filter(s=>visible.has(s.id)).map(s=>({
+    ...s,key:JSON.stringify([projectId,source,s.assetId,s.assetSha256]),
+  }));
+}
+
+export function retainedSceneryTextures<T>(plan:readonly {id:number;key:string}[],loaded:ReadonlyMap<string,T>){
+  const result:Record<number,T>={};
+  for(const {id,key} of plan){
+    const image=loaded.get(key);
+    if(image!==undefined)result[id]=image;
+  }
+  return result;
+}
+
 // Keep derived meshes local to one source's tag index. Immutable bindings let
 // placements, Undo and unrelated edits share the same renderer buffers.
 export function cePreviewMeshes(shaders: CeMapShaders, slots = new Map<string,{id:number}>()) {
