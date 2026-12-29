@@ -177,6 +177,13 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
       .toBe('ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312');
     expect(obj).toMatch(/^# Bitmap e2e000ca image 1 payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312$/m);
     expect(obj.match(/^#\|f /gm)).toHaveLength(24);
+    let current='';
+    const counts:Record<string,number>={};
+    for(const line of obj.split('\n')){
+      if(line.startsWith('#|usemtl '))current=line.slice(9);
+      if(line.startsWith('#|f '))counts[current]=(counts[current]??0)+1;
+    }
+    expect(counts).toEqual({collision:12,collision_ice:12});
   }
   if (converted) {
     expect(await fileHash(converted)).toBe(sourceSha256);

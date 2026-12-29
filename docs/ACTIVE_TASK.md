@@ -2,7 +2,7 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-C-001 grouped impacts in ZIP and direct textured placement. Invader matched five Zanzibar image pairs. Direct default and ice groups preserved vertices and faces. Fixed part_collision mismatch, accepted legacy single slot. Types and isolated Rust mapping passed. Installed import, linked_collision_uses_default_and_overridden_materials, compiled collision and gameplay pending.
+C-001 grouped impacts. Native acceptance now requires 12 metal and 12 ice triangles on both Zanzibar builds and compares the exact revised header and unchanged body. Collision-only shader skips DDS. Invader read back ice 31, 504 bytes and valid checksum. Fixture counts passed, Rust mapping and visibility type checked in isolation. Earlier ZIP and direct evidence at 394cf8ae. Installed import, linked_collision_uses_default_and_overridden_materials, compiled collision and gameplay pending.
 33 CE impact choices matched Invader shader bytes, 43 focused tests passed. Run saved_impact_uses_canonical_material_numbers.
 CE Inspector restores missing embedded assignments in one edit. Copied artwork can match by digest without source inspection, stock shaders still require both maps. 43 focused tests and types passed. Installed copy and restore pending.
 Texture revisions now embed the selected slots and impact choices and check returned assignments before placement. 42 focused tests and frontend types passed. Native header helper type checked in isolation. Installed revision still pending.

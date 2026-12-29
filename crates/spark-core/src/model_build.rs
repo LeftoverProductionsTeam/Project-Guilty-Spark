@@ -827,11 +827,21 @@ impl Plan<Vec<ForgePlacement>> {
 }
 
 impl<T: ModelPlacements> Plan<T> {
+    // Collision uses MaterialType directly (Invader model_collision_geometry.json,
+    // same pin as IMPACTS). Only visible shaders require a bitmap dependency.
+    fn visible_shaders(&self)->BTreeSet<&str>{
+        self.models.iter().flat_map(|model|model.expected_materials.iter()
+            .chain(model.near.iter().flat_map(|near|near.expected_materials.iter())))
+            .map(|range|range.shader_path.as_str()).collect()
+    }
     pub(crate) fn staged_artwork_bytes(&self)->Result<u64> {
         // Each unique bitmap is written once. Allow for its HEK envelope,
         // the generated shader, and allocation rounding for both files.
-        Ok(self.private_art()?.values().fold(0u64,|total,model|
-            total.saturating_add(model.artwork_bytes as u64).saturating_add(16*1024)))
+        let visible=self.visible_shaders();
+        Ok(self.private_art()?.iter().fold(0u64,|total,(path,model)|{
+            let payload=if visible.contains(path.as_str()){model.artwork_bytes as u64}else{0};
+            total.saturating_add(payload).saturating_add(16*1024)
+        }))
     }
     fn private_art(&self)->Result<BTreeMap<String,&Model>> {
         let mut result=BTreeMap::new();
@@ -946,7 +956,23 @@ impl<T: ModelPlacements> Plan<T> {
         runner: &Runner<'_>,
     ) -> Result<()> {
         let stage = workspace.join("tags");
+        let visible=self.visible_shaders();
         for (path,model) in self.private_art()? {
+            if !visible.contains(path.as_str()) {
+                let material=saved_impact(&path).ok_or_else(||fail("Choose a collision material again"))?;
+                let shader=stage.join(safe_relative(&format!("{path}.shader_model"))?);
+                crate::reject_links(&shader)?;
+                if shader.try_exists()? {return invalid("Collision material would overwrite an existing shader");}
+                fs::create_dir_all(shader.parent().unwrap())?;
+                let fields=runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),
+                    "-S".into(),"material_type".into(),material.into(),"-G".into(),"material_type".into(),
+                    format!("{}.shader_model",path.replace('/',"\\") )],workspace,"scenery-collision-material",24)?;
+                crate::reject_links(&shader)?;
+                if !shader.is_file() || fields.trim()!=material {
+                    return invalid(format!("Could not verify {material} on the collision model. Check the connected Invader version."));
+                }
+                continue;
+            }
             let text=pinned_obj(&model.source,&model.source_sha256,&model.tag)?;
             let (_,_,_,bytes)=assets::read_artwork(&text)?.ok_or_else(||fail("Missing saved model texture"))?;
             drop(text);
@@ -1073,7 +1099,11 @@ impl<T: ModelPlacements> Plan<T> {
             return invalid("Compiled content changed during custom model verification");
         }
         let mut verified_art=BTreeMap::new();
-        for (path,model) in self.private_art()? {
+        let visible=self.visible_shaders();
+        let private=self.private_art()?;
+        let impact_paths=private.keys().cloned().collect::<BTreeSet<_>>();
+        for (path,model) in private {
+            if !visible.contains(path.as_str()){continue}
             let find=|class:&str| inspection.tags.iter().find(|t| !t.external && t.class==class && t.path.replace('\\',"/").eq_ignore_ascii_case(&path));
             let bitmap=find("bitm").ok_or_else(||fail("Compiled scenery is missing its saved texture"))?;
             let texture=crate::bitmap_preview::validate_scenery_art(&bytes,&inspection.header,
@@ -1131,7 +1161,7 @@ impl<T: ModelPlacements> Plan<T> {
             // Match by surface position, since Tool may split or reorder polygons.
             let physical_ranges=model.physics.as_ref().map_or(&model.expected_materials,|p|&p.expected_materials);
             let mixed=model.shader_paths.len()>1 && physical_ranges.iter().any(|range|
-                verified_art.contains_key(&range.shader_path)&&explicit_impact(&range.shader_path).is_some());
+                impact_paths.contains(&range.shader_path)&&explicit_impact(&range.shader_path).is_some());
             let mut compiled_impacts=Vec::new();
             let collision = crate::render::collision_with_impacts(
                 &bytes,
@@ -1187,15 +1217,17 @@ impl<T: ModelPlacements> Plan<T> {
             // supplies collision, even when a higher-detail visual model exists.
             let physical=model.physics.as_ref().map_or(&model.expected_mesh,|p|&p.expected_mesh);
             let mut checked_faces=0;
+            let mut impact_counts=BTreeMap::<&str,usize>::new();
             let (samples,max_distance)=if mixed {
                 let mut expected=vec![None;physical.indices.len()/3];
                 for range in physical_ranges {
-                    if !verified_art.contains_key(&range.shader_path){continue}
+                    if !impact_paths.contains(&range.shader_path){continue}
                     let Some(id)=explicit_impact(&range.shader_path) else{continue};
                     let start=range.index_start/3;
                     let end=start+range.index_count/3;
                     expected.get_mut(start..end).ok_or_else(||fail("Invalid scenery material range"))?.fill(Some(id));
                     checked_faces+=end-start;
+                    *impact_counts.entry(IMPACTS[id as usize]).or_default()+=end-start;
                 }
                 if checked_faces==0{return invalid("No physical faces use the selected scenery impact materials.");}
                 crate::bsp_clearance::verify_scenery_impacts(physical,&collision,Some((&expected,&compiled_impacts)))?
@@ -1206,7 +1238,10 @@ impl<T: ModelPlacements> Plan<T> {
                 Some(hull)=>serde_json::to_value(hull)?,
                 None=>serde_json::json!({"jmsSha256":model.jms_sha256}),
             };
-            if mixed {row["physics"]["verifiedImpactTriangles"]=checked_faces.into();}
+            if mixed {
+                row["physics"]["verifiedImpactTriangles"]=checked_faces.into();
+                row["physics"]["verifiedSourceTrianglesByImpact"]=serde_json::json!(impact_counts);
+            }
             if let Some(id)=impact_id{
                 row["physics"]["verifiedImpactMaterial"]=IMPACTS[id as usize].into();
             }

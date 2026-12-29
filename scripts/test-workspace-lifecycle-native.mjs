@@ -925,6 +925,15 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
     expect(fields.stdout.trim().replaceAll('\\','/').split(/\r?\n/)).toEqual(['matched',manifest.bitmapTag.slice(5),'metal_thin']);
   }finally{await fs.unlink(shaderPath);}
   expect(Buffer.from(archive[manifest.texture]).subarray(128).equals(payload)).toBe(true);
+  if(retain){
+    await panel.getByText('Collision group materials',{exact:true}).click();
+    await action('Show collision groups').click();
+    await action('Group 2').click();
+    await expect(panel).toContainText('Group 2 · 12 triangles',{timeout});
+    await panel.getByLabel('Impact for group 2',{exact:true}).selectOption('ice');
+    await action('Show all groups').click();
+    await expect(panel).toContainText('24 triangles',{timeout});
+  }
   await action('Copy model, collision & texture for CE').click();
   await expect(panel).toContainText('Includes collision geometry',{timeout});
   await expect(panel).toContainText('_2.dds',{timeout});
@@ -7399,7 +7408,13 @@ try{
             return parts[1];
           };
           expect(saved.assets.find(row=>row.id===sign.assetId).sha256).toBe(sign.assetSha256);
-          expect(await body(assetId,payloadSha256)).toBe(await body(sign.assetId,linked.payloadSha256));
+          const firstBody=await body(sign.assetId,linked.payloadSha256);
+          expect(firstBody.startsWith(origin+'# CE impact metal_thin\n')).toBe(true);
+          // Texture revision changes only the DDS and the assignment header.
+          // Compare the exact remaining source including the complete linked hull.
+          const revisedBody=await body(assetId,payloadSha256);
+          expect(revisedBody).toBe(firstBody.replace(origin+'# CE impact metal_thin\n',
+            origin+'# CE texture metal_thin '+sign.material+'\n'));
           Object.assign(linked,{assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
         };
       }
@@ -7480,7 +7495,11 @@ try{
             expect(inspection.tags.some(t=>t.id===art.bitmapId && t.class==='bitm' && !t.external)).toBe(true);
             native.placement={tagId:row.tagId,position:row.position};
             expect(native.physics.sourceTriangles).toBe(24);
-            expect(native.physics.verifiedImpactMaterial).toBe('metal_thin');
+            expect(native.physics.verifiedImpactTriangles).toBe(24);
+            expect(native.physics.verifiedSourceTrianglesByImpact).toEqual({metal_thin:12,ice:12});
+            // The ice group is physical only. It must not duplicate the visual DDS.
+            const icePath=model.shader.replace(/_6$/,'_31');
+            expect(inspection.tags.some(t=>t.class==='bitm'&&t.path.replaceAll('\\','/')===icePath)).toBe(false);
           }
           expect(native.fidelity.windingPreserved).toBe(true);
           expect(native.fidelity.shaderPaths).toEqual(model.secondSurface?[model.shader,model.secondSurface.shader].sort():[model.shader]);
