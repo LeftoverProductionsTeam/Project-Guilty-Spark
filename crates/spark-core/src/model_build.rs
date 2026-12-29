@@ -717,6 +717,19 @@ impl Model {
 }
 
 const ART_ROOT:&str="scenery/spark_art/";
+
+fn verify_saved_shader(fields:&str,path:&str)->Result<()> {
+    let mut rows=fields.lines().map(str::trim);
+    let expected=format!("{path}.bitmap");
+    let linked=rows.next().is_some_and(|s|s.replace('\\',"/")==expected);
+    // Halo interprets the default zero scales as one.
+    let unit=(0..2).all(|_|rows.next().and_then(|s|s.parse::<f32>().ok())
+        .is_some_and(|scale|scale==0. || scale==1.));
+    if !linked || !unit || rows.next()!=Some("0") || rows.next()!=Some("0") || rows.next().is_some(){
+        return invalid(format!("Invader could not confirm the texture, scale or transparency for {path}. Check the connected Invader version before rebuilding"));
+    }
+    Ok(())
+}
 impl<T: ModelPlacements> Plan<T> {
     pub(crate) fn staged_artwork_bytes(&self)->Result<u64> {
         // Each unique bitmap is written once. Allow for its HEK envelope,
@@ -846,8 +859,12 @@ impl<T: ModelPlacements> Plan<T> {
             std::io::Write::write_all(&mut file,&bitmap)?;
             drop(file);
             let tag=path.replace('/',"\\");
-            runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),"-S".into(),
-                "base_map".into(),format!("{tag}.bitmap"),format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
+            let fields=runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),"-S".into(),
+                "base_map".into(),format!("{tag}.bitmap"),
+                "-G".into(),"base_map".into(),"-G".into(),"map_u_scale".into(),"-G".into(),"map_v_scale".into(),
+                "-G".into(),"shader_model_flags.two_sided".into(),"-G".into(),"shader_model_flags.not_alpha_tested".into(),
+                format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
+            verify_saved_shader(&fields,path)?;
             crate::reject_links(&shader)?;
             if !shader.is_file(){return invalid("Invader did not create the saved texture shader")}
         }
@@ -1129,10 +1146,27 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             if ext=="glb"{previous=Some(imported.mesh.positions.clone());}
             if ext=="gltf"{assert_eq!(Some(&imported.mesh.positions),previous.as_ref());}
             lib.save_explicit(&p,None)?;
+            // Exercise a saved placement revision in the existing glTF pass.
+            // Keep the GLB, FBX and JMS passes on ordinary kit materials.
+            let (placed,material)=if ext=="gltf" {
+                let mut dds=crate::bitmap_preview::dds_top_mip(8,4,"DXT1",&[7;16])?;
+                dds[10]|=2;
+                dds[28]=2;
+                dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
+                dds.extend_from_slice(&[9;8]);
+                let hash=crate::hex_bytes(Sha256::digest(&dds[128..]));
+                let revision=asset_sources::revise_artwork(&asset.path,&asset.sha256,&crate::bitmap_preview::base64(&dds))?;
+                let (mut changed,copy,_)=asset_sources::register(&lib,&id,revision,true)?;
+                let placement=changed.scene.iter_mut().find(|row|row.asset_id.as_ref()==Some(&asset.id)).unwrap();
+                placement.asset_id=Some(copy.id.clone());
+                lib.save_explicit(&changed,None)?;
+                assert_eq!(maps::hash_file(&asset.path)?,asset.sha256);
+                (copy.id,format!("{ART_ROOT}gs_{}_art",&hash[..32]))
+            }else{(asset.id.clone(),"objects/metal".to_owned())};
             drop(lib);
             p=Library::workspace(&library)?.get(&id)?;
             p.source=Some(source.clone());
-            p.ce_scenery_materials.insert(asset.id.clone(),[("metal2".into(),"objects/metal".into())].into());
+            p.ce_scenery_materials.insert(placed,[("metal2".into(),material.clone())].into());
             let plan=plan_ce(&p)?;
             let stage=workspace.join("tags");
             fs::create_dir_all(stage.join("objects"))?;
@@ -1155,7 +1189,13 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             plan.compile(&workspace,&kit,&prefix,&edit,Some(&compiler),&runner)?;
             plan.verify_sources()?;
             let shader=query(&["-G","shaders[0].shader",&format!("{}.gbxmodel",model.tag)])?;
-            assert_eq!(shader.trim().replace('\\',"/"),"objects/metal.shader_model");
+            assert_eq!(shader.trim().replace('\\',"/"),format!("{material}.shader_model"));
+            if ext=="gltf" {
+                let bitmap=format!("{material}.bitmap");
+                assert_eq!(query(&["-V",&bitmap])?.trim(),"matched");
+                let values=query(&["-G","bitmap_data[0].width","-G","bitmap_data[0].height","-G","bitmap_data[0].mipmap_count",&bitmap])?;
+                assert_eq!(values.lines().collect::<Vec<_>>(),["8","4","1"]);
+            }
             let surfaces=query(&["-C","nodes[0].bsps[0].surfaces",&format!("{}.model_collision_geometry",model.tag)])?;
             assert_eq!(surfaces.trim(),"6");
             assert_eq!(maps::hash_file(&file)?,hash);
