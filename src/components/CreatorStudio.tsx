@@ -645,56 +645,6 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             change({...studio,missions},'Add mission objective');revealObjective(id);
           }catch(problem){setError(problem instanceof Error?problem.message:String(problem))}
         }}><Plus size={15}/> Add beat</button></div>
-      {incoming?.original===project&&<fieldset disabled={preparingMission} aria-label="Review imported mission">
-        <strong>{incoming.studio.missions.length} objectives · {incoming.shotCount} camera shots · {incoming.activation==='startup'?'Starts on load':'Manual start'}</strong>
-        <ol style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.studio.missions.map((beat,i)=>
-          <li key={i}>{beat.title} · {beat.objective}</li>)}</ol>
-        {!!incoming.matches.length&&<fieldset><legend>Match to this map</legend>
-          {incoming.matches.map(({kind,source,target,choices},index)=><label key={kind+source}>{kind} · {source}
-            <select value={target} onChange={event=>setIncoming({...incoming,matches:incoming.matches.map((row,i)=>
-              i===index?{...row,target:event.target.value}:row)})}>
-              <option value="">{choices.includes(source)?'Keep name and settings':'Missing · match later'}</option>
-              {choices.map(name=><option key={name} value={name}>{name}{kind==='Group'?' · spawn at objective':''}</option>)}
-            </select>
-          </label>)}
-          {incoming.matches.some(row=>row.kind==='Group'&&row.target)&&<small>Selected groups will wait for their objective instead of spawning at map start.</small>}
-        </fieldset>}
-        {!!incoming.sounds.length&&<fieldset><legend>Dialogue and sound cues</legend>
-          {incoming.sounds.map(({id,title,source,target,resolved},index)=><label key={id}>
-            {title} · {source}
-            <select value={target} onChange={event=>setIncoming({...incoming,sounds:incoming.sounds.map((row,i)=>
-              i===index?{...row,target:event.target.value}:row)})}>
-              <option value="">{resolved?'Keep included sound':'Missing · reconnect later'}</option>
-              {project.nativeAssetImports?.filter(row=>row.tagClass==='snd!').map(row=>
-                <option key={row.id} value={row.id}>{row.nativePath} · {row.sourceSha256.slice(0,8)}</option>)}
-            </select>
-          </label>)}
-          <small>Choose a sound already included in this map. Captions, timing and volume stay the same.</small>
-        </fieldset>}
-        {incoming.scriptIssue&&<p role="alert">Custom files excluded. {incoming.scriptIssue}</p>}
-        {incoming.scripts&&<details>
-          <summary>Custom scripts · {incoming.scripts.added.length} new · {incoming.scripts.skipped.length} already present</summary>
-          {incoming.scripts.added.map(name=><details key={name}><summary>{name}</summary>
-            <pre style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.scripts?.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
-          </details>)}
-          {!!incoming.scripts.added.length&&<label><input type="checkbox" checked={incoming.includeScripts}
-            onChange={event=>setIncoming({...incoming,includeScripts:event.target.checked})}/>Include reviewed scripts. They can run at startup and keep their original map references.</label>}
-        </details>}
-        <label>Mission start<select value={incoming.activation} onChange={event=>setIncoming({...incoming,activation:event.target.value==='startup'?'startup':'manual'})}>
-          <option value="startup">When the map loads</option><option value="manual">Wait for a script</option>
-        </select></label>
-        <p>Prepare to keep launch settings with the map. Import a draft if areas, groups or sounds still need matching.</p>
-        <button type="button" className="primary" onClick={()=>void prepareNativeMission(incoming)}>Import and prepare</button>
-        <button type="button" onClick={()=>{
-          if(latestProject.current!==incoming.original)return;
-          try{
-            if(edit(applyEditableCampaign(project,incoming),'Import campaign objectives')===false)return;
-          }catch(error){setError(String(error));return}
-          setMissionActivation(incoming.activation);setNextCinematic(incoming.intro?'enabled':'disabled');
-          setIncoming(undefined);setError('');
-        }}>Import draft</button>
-        <button type="button" onClick={()=>setIncoming(undefined)}>Cancel</button>
-      </fieldset>}
       <div className="analysis-actions" aria-label="Campaign authoring tools">
         {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&<>
           <button type="button" onClick={()=>missionFile.current?.click()}>Open mission ZIP…</button>
@@ -728,6 +678,15 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           }}/>}
       </div>
       </div>
+      {incoming?.original===project&&<MissionImportReview incoming={incoming} setIncoming={setIncoming}
+        busy={preparingMission} prepare={()=>void prepareNativeMission(incoming)} draft={()=>{
+          if(latestProject.current!==incoming.original)return;
+          try{
+            if(edit(applyEditableCampaign(project,incoming),'Import campaign objectives')===false)return;
+          }catch(error){setError(String(error));return}
+          setMissionActivation(incoming.activation);setNextCinematic(incoming.intro?'enabled':'disabled');
+          setIncoming(undefined);setError('');
+        }}/>}
       <div className="mission-columns">
       <div className="mission-setup">
       {!studio.missions.length&&<details><summary>Black Echo faction &amp; encounters</summary><div className="studio-fields">
@@ -1170,4 +1129,69 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     </section>}
     <p className="studio-foot"><ShieldCheck size={15}/> Creator Studio edits only this Guilty Spark project and exports user-reviewed drafts. No stock map, server or runtime modifications.</p>
   </div>;
+}
+
+type MissionReview=Awaited<ReturnType<typeof reviewEditableCampaign>>;
+export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
+  incoming:MissionReview;setIncoming:(next:MissionReview|undefined)=>void;
+  busy:boolean;prepare:()=>void;draft:()=>void;
+}){
+  const project=incoming.original;
+  const missing=incoming.matches.filter(row=>!row.target&&!row.choices.includes(row.source)).length+
+    incoming.sounds.filter(row=>!row.target&&!row.resolved).length;
+  return <section className="mission-import" aria-label="Review imported mission">
+    <div className="mission-columns">
+      <div className="mission-steps">
+        <strong>{incoming.studio.missions.length} objectives · {incoming.shotCount} camera shots</strong>
+        <ol>{incoming.studio.missions.map((beat,i)=>
+          <li key={i}><strong>{beat.title}</strong>{beat.objective&&<p>{beat.objective}</p>}</li>)}</ol>
+      </div>
+      <div className="mission-setup">
+        <fieldset disabled={busy}>
+          <legend>Launch settings</legend>
+          <label>Mission start<select autoFocus value={incoming.activation} onChange={event=>setIncoming({...incoming,activation:event.target.value==='startup'?'startup':'manual'})}>
+            <option value="startup">When the map loads</option><option value="manual">Wait for a script</option>
+          </select></label>
+          <small>Prepare to save launch settings with the map. Import a draft to finish matching later.</small>
+        {!!incoming.matches.length&&<fieldset><legend>Match to this map</legend>
+          {incoming.matches.map(({kind,source,target,choices},index)=><label key={kind+source}>{kind} · {source}
+            <select value={target} onChange={event=>setIncoming({...incoming,matches:incoming.matches.map((row,i)=>
+              i===index?{...row,target:event.target.value}:row)})}>
+              <option value="">{choices.includes(source)?'Keep name and settings':'Missing · match later'}</option>
+              {choices.map(name=><option key={name} value={name}>{name}{kind==='Group'?' · spawn at objective':''}</option>)}
+            </select>
+          </label>)}
+          {incoming.matches.some(row=>row.kind==='Group'&&row.target)&&<small>Selected groups will wait for their objective instead of spawning at map start.</small>}
+        </fieldset>}
+        {!!incoming.sounds.length&&<fieldset><legend>Dialogue and sound cues</legend>
+          {incoming.sounds.map(({id,title,source,target,resolved},index)=><label key={id}>
+            {title} · {source}
+            <select value={target} onChange={event=>setIncoming({...incoming,sounds:incoming.sounds.map((row,i)=>
+              i===index?{...row,target:event.target.value}:row)})}>
+              <option value="">{resolved?'Keep included sound':'Missing · reconnect later'}</option>
+              {project.nativeAssetImports?.filter(row=>row.tagClass==='snd!').map(row=>
+                <option key={row.id} value={row.id}>{row.nativePath} · {row.sourceSha256.slice(0,8)}</option>)}
+            </select>
+          </label>)}
+          <small>Choose a sound already included in this map. Captions, timing and volume stay the same.</small>
+        </fieldset>}
+        {incoming.scriptIssue&&<p role="alert">Custom files excluded. {incoming.scriptIssue}</p>}
+        {incoming.scripts&&<details>
+          <summary>Custom scripts · {incoming.scripts.added.length} new · {incoming.scripts.skipped.length} already present</summary>
+          {incoming.scripts.added.map(name=><details key={name}><summary>{name}</summary>
+            <pre style={{maxHeight:'10rem',overflow:'auto'}}>{incoming.scripts?.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
+          </details>)}
+          {!!incoming.scripts.added.length&&<label><input type="checkbox" checked={incoming.includeScripts}
+            onChange={event=>setIncoming({...incoming,includeScripts:event.target.checked})}/>Include reviewed scripts. They can run at startup and keep their original map references.</label>}
+        </details>}
+        </fieldset>
+      </div>
+    </div>
+    <div className="analysis-actions" aria-label="Mission import actions">
+      <span role="status">{busy?'Preparing mission…':missing?missing+' still to match':''}</span>
+      <button type="button" className="primary" disabled={busy} onClick={prepare}>Import and prepare</button>
+      <button type="button" disabled={busy} onClick={draft}>Import draft</button>
+      <button type="button" disabled={busy} onClick={()=>setIncoming(undefined)}>Cancel</button>
+    </div>
+  </section>;
 }

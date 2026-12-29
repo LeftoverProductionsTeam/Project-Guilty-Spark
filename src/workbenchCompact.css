@@ -1481,10 +1481,25 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
 .application .mission-setup .studio-fields {grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));align-items:end}
 .application .mission-setup .campaign-new-squad {grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto}
 .application .mission-setup :is(label,input,select,button) {min-width:0;max-width:100%;box-sizing:border-box}
+.application .mission-workspace:has(> .mission-import) > :is(.mission-tools,.mission-columns) {display:none}
+.application .mission-import {display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;flex:1}
+.application .mission-import .mission-columns {grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.application .mission-import .mission-steps {border:0}
+.application .mission-import li {padding:5px 0;border-bottom:1px solid var(--line)}
+.application .mission-import p {margin:3px 0}
+.application .mission-import fieldset {min-inline-size:0;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.application .mission-import fieldset fieldset {grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.application .mission-import select {display:block;width:100%}
+.application .mission-import small {grid-column:1/-1}
+.application .mission-import > .analysis-actions {display:flex;align-items:center;flex-wrap:wrap;gap:5px;flex:none;margin:0}
+.application .mission-import [role=status] {margin-right:auto}
+@container (max-width:760px) {
+  .application .mission-import .mission-columns {grid-template-columns:100%;grid-template-rows:minmax(0,1fr) minmax(0,2fr)}
+}
 .application .mission-columns .studio-hint {margin:4px 0;line-height:1.3}
 .application .mission-steps .studio-beat-list-tools {margin:0}
 @container (max-width:960px) {
-  .application .mission-columns {grid-template-columns:100%;grid-template-rows: minmax(0,1fr) minmax(0,1fr)}
+  .application .mission-workspace > .mission-columns {grid-template-columns:100%;grid-template-rows: minmax(0,1fr) minmax(0,1fr)}
   .application .mission-steps {border-inline-start:0;border-top:1px solid var(--line)}
   .application .mission-setup .campaign-new-squad {grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
   .application .mission-workspace .mission-tools {max-height:25%;overflow:auto}

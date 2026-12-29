@@ -388,7 +388,14 @@ it('matches imported areas, conditions and squads in one undoable transfer',asyn
  recipient.quickForge!.campaignEncounters=[{name:'patrol',actorPath:'characters/guard',startActive:true,position:[1,2,3],count:2}];
  const review=await reviewEditableCampaign(recipient,zip.bytes);
  expect(review.matches.map(row=>row.source)).toEqual(['entry','tower']);
+ const {MissionImportReview}=await import('./components/CreatorStudio');
+ const render=()=>renderToStaticMarkup(createElement(MissionImportReview,{incoming:review,setIncoming:()=>{},busy:false,prepare:()=>{},draft:()=>{}}));
+ expect(render()).toContain('2 still to match');
  for(const row of review.matches)row.target=row.choices[0];
+ const markup=render();
+ expect(markup).not.toContain('still to match');
+ expect(markup).toContain('Import and prepare');
+ expect(markup).toContain('patrol · spawn at objective');
  const matched=applyEditableCampaign(recipient,review);
  expect(matched.studio.missions[0].triggerRef).toBe('landing');
  expect(matched.studio.missions[1]).toMatchObject({conditionVolume:'landing',encounterName:'patrol/source_squad'});
