@@ -406,10 +406,25 @@ fn prepare_model(
     let (positions, normals) =
         transformed_shape(imported, object.scale, object.rotation, &asset.name, near)?;
     let mut jms = String::from("8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n");
-    writeln!(jms, "{}", bindings.len()).unwrap();
+    // Preserve first-use order. Several independently editable OBJ groups can
+    // share one native material without duplicating its JMS definition.
+    if bindings.len() != imported.materials.len() {
+        return invalid("Model material slots changed. Refresh the model and its shader assignments.");
+    }
+    let mut shader_paths = Vec::new();
+    let mut indices = BTreeMap::new();
+    let mut slots = BTreeMap::new();
+    for (name, path) in imported.materials.iter().zip(bindings) {
+        let slot = *indices.entry(path.as_str()).or_insert_with(|| {
+            shader_paths.push(path.clone());
+            shader_paths.len() - 1
+        });
+        slots.insert(name.as_str(), slot);
+    }
+    writeln!(jms, "{}", shader_paths.len()).unwrap();
     let tiled = use_invader || (ce && imported.mesh.uvs.chunks_exact(2)
         .any(|uv| uv[0].abs() > 1. || (1. - uv[1]).abs() > 1.));
-    for shader in bindings {
+    for shader in &shader_paths {
         let name = shader.rsplit('/').next().unwrap();
         // Invader interprets a trailing number as the permutation. Give
         // numbered shader names an explicit default permutation so the
@@ -443,12 +458,15 @@ fn prepare_model(
         .unwrap();
     }
     writeln!(jms, "{}", imported.mesh.indices.len() / 3).unwrap();
-    for (slot, part) in imported.mesh.parts.iter().enumerate() {
-        let slot = imported
-            .materials
-            .iter()
-            .position(|m| m == &part.name)
-            .ok_or_else(|| fail(format!("Unknown OBJ material group {slot}")))?;
+    let mut expected_materials = Vec::with_capacity(imported.mesh.parts.len());
+    for part in &imported.mesh.parts {
+        let &slot = slots.get(part.name.as_str())
+            .ok_or_else(|| fail(format!("Unknown OBJ material group {}", part.name)))?;
+        expected_materials.push(SourceMaterialRange {
+            index_start: part.index_start,
+            index_count: part.index_count,
+            shader_path: shader_paths[slot].clone(),
+        });
         for t in imported.mesh.indices
             [part.index_start..part.index_start + part.index_count]
             .chunks_exact(3)
@@ -466,7 +484,6 @@ fn prepare_model(
     // Compare in cache space, not by accepting either winding/UV layout.
     for triangle in expected_mesh.indices.chunks_exact_mut(3){triangle.swap(1,2);}
     for uv in expected_mesh.uvs.chunks_exact_mut(2){uv[1]=1.-uv[1];}
-    let expected_materials=imported.mesh.parts.iter().map(|part|SourceMaterialRange{index_start:part.index_start,index_count:part.index_count,shader_path:bindings[imported.materials.iter().position(|name|name==&part.name).unwrap()].clone()}).collect();
     Ok(Model {
         near: None,
         physics: None,
@@ -478,7 +495,7 @@ fn prepare_model(
         triangles: imported.mesh.indices.len() / 3,
         radius,
         bounds,
-        shader_paths: bindings.to_vec(),
+        shader_paths,
         artwork_header: imported.artwork_header,
         artwork_bytes: imported.artwork_bytes,
         expected_mesh,
@@ -1320,6 +1337,34 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         assert_eq!(plan.models[0].triangles,4097);
         assert!(plan.models[0].physics.is_some());
         Ok(())
+    }
+
+    #[test]
+    fn ce_shared_shader_preserves_separate_face_ranges() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut project = scene(temp.path());
+        let source = WEDGE.replace("f 1/1 5/2", "usemtl sides\nf 1/1 5/2")
+            .replace("f 2/1 3/2", "usemtl back\nf 2/1 3/2");
+        let parsed = assets::parse_obj(&source).unwrap();
+        let asset = &mut project.assets[0];
+        fs::write(&asset.path, &source).unwrap();
+        asset.sha256 = maps::hash_file(&asset.path).unwrap();
+        asset.vertices = parsed.mesh.positions.len() / 3;
+        asset.materials = parsed.materials;
+        let paths = project.ce_scenery_materials.get_mut(&asset.id).unwrap();
+        paths.insert("sides".into(), "objects/rock".into());
+        paths.insert("back".into(), "objects/metal".into());
+        let plan = plan_ce(&project).unwrap();
+        let model = &plan.models[0];
+        assert_eq!(model.shader_paths.len(), 2);
+        assert_eq!(model.jms.matches("\nmetal\n<none>").count(), 1);
+        let ranges = model.expected_materials.iter().map(|part|
+            (part.index_start, part.index_count, part.shader_path.as_str())).collect::<Vec<_>>();
+        assert_eq!(ranges, [(0, 6, "objects/metal"), (6, 6, "objects/rock"), (12, 12, "objects/metal")]);
+        let lines = model.jms.lines().rev().take(24).collect::<Vec<_>>();
+        for (face, part) in lines.chunks_exact(3).enumerate() {
+            assert_eq!(part[1], if (4..6).contains(&face) { "1" } else { "0" });
+        }
     }
 
     #[test]
