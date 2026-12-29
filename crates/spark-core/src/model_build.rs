@@ -50,6 +50,8 @@ pub struct Model {
 #[serde(rename_all = "camelCase")]
 struct PhysicsSource {
     #[serde(skip)]
+    expected_mesh: maps::MeshData,
+    #[serde(skip)]
     jms: String,
     jms_sha256: String,
     bounds: [[f32;3];2],
@@ -581,7 +583,7 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             if let Some(hull)=imported.collision.as_deref() {
                 let physics=prepare_model(&tag,asset,hull,object,&bindings,forge.is_none(),lod.is_some(),false)?;
                 model.radius=model.radius.max(physics.radius);
-                model.physics=Some(PhysicsSource{jms:physics.jms,jms_sha256:physics.jms_sha256,bounds:physics.bounds});
+                model.physics=Some(PhysicsSource{expected_mesh:physics.expected_mesh,jms:physics.jms,jms_sha256:physics.jms_sha256,bounds:physics.bounds});
             }
             if let Some(lod) = lod {
                 let original = placement_asset(project, &lod.near_asset_id)?;
@@ -1034,7 +1036,13 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let mut row = serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity});
-            if let Some(physics)=&model.physics { row["physics"]=serde_json::to_value(physics)?; }
+            if let Some(physics)=&model.physics {
+                let (samples,max_distance)=crate::bsp_clearance::verify_scenery_collision(&physics.expected_mesh,&collision)?;
+                row["physics"]=serde_json::to_value(physics)?;
+                row["physics"]["sourceTriangles"]=(physics.expected_mesh.indices.len()/3).into();
+                row["physics"]["surfaceSamples"]=samples.into();
+                row["physics"]["maxSurfaceDistance"]=max_distance.into();
+            }
             if let Some(near) = near_evidence { row["near"] = near; }
             evidence.push(row);
         }

@@ -7348,6 +7348,9 @@ try{
             expect(native.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);
+            expect(native.physics.sourceTriangles).toBe(24);
+            expect(native.physics.surfaceSamples).toBe(7*(24+native.collisionTriangles));
+            expect(native.physics.maxSurfaceDistance).toBeLessThanOrEqual(.002);
           }
           expect(native.fidelity.windingPreserved).toBe(true);
           expect(native.fidelity.shaderPaths).toEqual(model.secondSurface?[model.shader,model.secondSurface.shader].sort():[model.shader]);

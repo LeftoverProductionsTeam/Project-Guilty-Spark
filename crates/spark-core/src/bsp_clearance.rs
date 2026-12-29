@@ -100,6 +100,59 @@ fn route_triangles<'a>(mesh: &'a MeshData, indices: &'a [u32]) -> Result<impl It
     }))
 }
 
+/// Tool may split faces or change their diagonals. Compare surfaces in both
+/// directions so a missing panel and an added invisible blocker both fail.
+pub(crate) fn verify_scenery_collision(authored:&MeshData, compiled:&MeshData)->Result<(usize,f64)> {
+    const TOLERANCE:f64=0.002;
+    let original=Index::new(authored,&authored.indices)?;
+    let built=Index::new(compiled,&compiled.indices)?;
+    let mut candidates=Vec::new();
+    let mut count=0;
+    let mut worst=0.0_f64;
+    for (source,target,problem) in [
+        (&original,&built,"missing authored collision"),
+        (&built,&original,"unexpected compiled collision"),
+    ] {
+        for (face,&[a,b,c]) in source.triangles.iter().enumerate() {
+            let (normal,length_squared)=source.planes[face];
+            if length_squared<=0.0 {return invalid(format!("Degenerate collision face {face}"));}
+            for p in [a,b,c,mul(add(a,b),0.5),mul(add(b,c),0.5),mul(add(c,a),0.5),
+                      mul(add(add(a,b),c),1.0/3.0)] {
+                candidates.clear();
+                target.root.query(sub(p,[TOLERANCE;3]),add(p,[TOLERANCE;3]),&mut candidates);
+                let mut best=f64::INFINITY;
+                for &id in &candidates {
+                    let (other,squared)=target.planes[id];
+                    // Corners must match the same plane, not a perpendicular neighbor.
+                    if squared<=0.0 || dot(normal,other).powi(2)<0.99*length_squared*squared {continue;}
+                    let delta=sub(closest(p,target.triangles[id]),p);
+                    best=best.min(dot(delta,delta));
+                    if best==0.0 {break;}
+                }
+                if best>TOLERANCE*TOLERANCE {
+                    return invalid(format!("Scenery has {problem} near {p:?} on face {face}. Check the collision mesh for gaps or overlapping surfaces."));
+                }
+                count+=1;
+                worst=worst.max(best.sqrt());
+            }
+        }
+    }
+    Ok((count,worst))
+}
+
+#[test]
+fn scenery_collision_allows_new_diagonals_but_rejects_same_bounds_with_missing_or_added_faces(){
+    let mesh=|indices:Vec<u32>|MeshData{
+        positions:vec![0.,0.,0.,1.,0.,0.,1.,1.,0.,0.,1.,0.],indices,..Default::default()
+    };
+    let original=mesh(vec![0,1,2,0,2,3]);
+    let flipped=mesh(vec![0,1,3,1,2,3]);
+    let half=mesh(vec![0,1,2]);
+    assert_eq!(verify_scenery_collision(&original,&flipped).unwrap().0,28);
+    assert!(verify_scenery_collision(&original,&half).is_err());
+    assert!(verify_scenery_collision(&half,&original).is_err());
+}
+
 impl Index {
     fn new(mesh: &MeshData, indices: &[u32]) -> Result<Self> {
         // Only faces in the selected native part participate in route queries.
