@@ -752,13 +752,16 @@ fn collision_paths(names:&[String],bindings:&[String],digest:Option<&str>,ce:boo
     let [visual]=bindings else{return invalid("Linked collision requires a single visible material.")};
     names.iter().map(|name|{
         if name=="collision"{return Ok(visual.clone())}
-        let Some(hash)=digest.filter(|hash|ce && hash.len()==64 && hash.bytes().all(|b|b.is_ascii_hexdigit())) else{
-            return invalid("Use a CE map and include the saved texture to build collision group materials.");
-        };
+        if !ce {return invalid("Use a CE map to build collision group materials.");}
         let Some(slot)=name.strip_prefix("collision_").and_then(|id|IMPACTS.iter().position(|&key|key==id)) else{
             return invalid("Choose a supported CE collision group material.");
         };
-        Ok(format!("{ART_ROOT}gs_{}_art_{slot}",&hash[..32]))
+        match digest {
+            None => Ok(format!("{ART_ROOT}gs_collision_art_{slot}")),
+            Some(hash) if hash.len()==64 && hash.bytes().all(|b|b.is_ascii_hexdigit()) =>
+                Ok(format!("{ART_ROOT}gs_{}_art_{slot}",&hash[..32])),
+            _ => invalid("Copy the original CE texture again"),
+        }
     }).collect()
 }
 
@@ -770,7 +773,12 @@ fn linked_collision_uses_default_and_overridden_materials(){
     let paths=collision_paths(&names,&visual,Some(&hash),true).unwrap();
     assert_eq!(paths[0],visual[0]);
     assert_eq!(paths[1],format!("{ART_ROOT}gs_{}_art_31",&hash[..32]));
-    assert!(collision_paths(&names,&visual,None,true).is_err());
+    let bare=collision_paths(&names,&visual,None,true).unwrap();
+    assert_eq!(bare[0],visual[0]);
+    assert_eq!(bare[1],format!("{ART_ROOT}gs_collision_art_31"));
+    assert_eq!(explicit_impact(&bare[1]),Some(31));
+    assert!(collision_paths(&names,&visual,Some("bad"),true).is_err());
+    assert!(collision_paths(&names,&visual,None,false).is_err());
     assert!(collision_paths(&names,&visual,Some(&hash),false).is_err());
     assert!(collision_paths(&["collision_invalid".into()],&visual,Some(&hash),true).is_err());
 }
@@ -845,9 +853,17 @@ impl<T: ModelPlacements> Plan<T> {
     }
     fn private_art(&self)->Result<BTreeMap<String,&Model>> {
         let mut result=BTreeMap::new();
+        let visible=self.visible_shaders();
         for model in &self.models {
             for path in &model.shader_paths {
                 if !T::CE || !path.to_ascii_lowercase().starts_with(ART_ROOT) {continue}
+                if path.starts_with("scenery/spark_art/gs_collision_art_") {
+                    if visible.contains(path.as_str()) || explicit_impact(path).is_none() {
+                        return invalid("Choose a visible shader for the model. Collision materials are for physics only.");
+                    }
+                    result.entry(path.clone()).or_insert(model);
+                    continue;
+                }
                 let digest=model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Copy this model with its texture or choose an existing shader"))?;
                 if digest.len()!=64 || !digest.bytes().all(|b|b.is_ascii_hexdigit()){
                     return invalid("Copy the original CE texture again");

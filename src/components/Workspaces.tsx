@@ -276,7 +276,7 @@ export function Assets({
                 const result=exportMeshObj(mesh,asset.name,includeArtwork?impact?.[0]:undefined,
                   includeArtwork?exportParts:undefined);
                 const name='gs_asset_'+asset.id.slice(0,8);
-                const obj=result.text+(hull?linkedCollisionSource(includeArtwork?hull:{...hull,parts:[]}):"");
+                const obj=result.text+(hull?linkedCollisionSource(hull):"");
                 const output=await workshopModelExport({name,obj},mesh.artworkSha256,
                   includeArtwork?()=>call<string>('asset_linked_artwork',
                     {id:project.id,...assetMeshScope(project,asset)}):undefined);
@@ -291,7 +291,7 @@ export function Assets({
               Export selected mesh JMS source
             </button>
             {exchangeFeedback && <div className="subtle" role="status">{exchangeFeedback}</div>}
-            <p className="subtle">Use Import model in another project to open the OBJ. Spark keeps linked collision in OBJ comments. Shader tags and physics settings are separate.</p>
+            <p className="subtle">Use Import model in another project to open the OBJ. Spark keeps linked collision and group impacts even without the texture. Assign a visible shader after importing an untextured copy.</p>
             <div className="section-label">Mesh-to-mesh snap &amp; seam welding</div>
             <p className="subtle">Select two user-imported source meshes. Face snapping is optional and explicit; welding only accepts matching, opposite-facing <strong>open</strong> edges with compatible UVs/normals.</p>
             <div className="mesh-assembly-controls">

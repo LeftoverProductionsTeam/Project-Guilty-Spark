@@ -184,7 +184,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       const {mesh,datum,shader}=result.asset;
       setBusy(true);
       const physics=withCollision&&collision!==undefined?mccCollisionSource(
-        await readHull(),withTexture&&options?.direct&&impact?collisionOverrides:{}):'';
+        await readHull(),collisionOverrides):'';
       if(!canvas.current)return;
       const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
       const name='h2_'+stem+'_'+datum.toString(16);
@@ -232,9 +232,9 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
           {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
         </select>
       </label>}
-        {collision!==undefined&&options?.direct&&impact&&<details>
+        {collision!==undefined&&<details>
           <summary>Collision group materials</summary>
-          <small>Select a group to see its surfaces in gold. Changes apply to textured CE copies and compatible CE source ZIPs.</small>
+          <small>Select a group to see its surfaces in gold. Group overrides stay with collision even without the texture. For ZIP overrides, include a CE shader and select a default impact.</small>
           {!overlay?<button type="button" disabled={busy} onClick={toggleCollision}>Show collision groups</button>:
             [...new Set(overlay.parts?.map(part=>part.name))].map(name=>{
               const slot=Number(name.slice('collision_material_'.length));
@@ -268,7 +268,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       </button>}
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
       <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
-      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. Textured copies keep the selected group materials.':'Collision must be generated from closed geometry.'}
+      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. Keeps selected group materials.':'Collision must be generated from closed geometry.'}
         <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
       <small>Drag to rotate · Scroll to zoom. Base color only.</small>
       {options?.zip?<><small>The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
