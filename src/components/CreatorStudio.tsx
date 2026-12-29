@@ -861,9 +861,15 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         {beat.trigger === 'manual' && <p className="subtle">Mission waits at this beat until another HaloScript trigger calls <code>{manualCallback(beat,i+1)}</code>. Choose Timer to advance automatically after a delay.</p>}
         {(beat.trigger==='triggerVolume'||beat.trigger==='escort'||(beat.trigger==='manual'&&beat.triggerRef!=null))&&<div className="studio-arrival-fields">
           <label>{beat.trigger==='manual'?'Reference area · authoring only':beat.trigger==='escort'?'Survivor destination volume':'Scenario trigger-volume identifier'}<input list={volumeChoices} maxLength={31} spellCheck={false} placeholder="gs_entry_volume" value={beat.triggerRef ?? ''} onChange={e => updateBeat(beat.id, {triggerRef:e.target.value})}/></label>
-          {beat.trigger==='triggerVolume'&&<label>Arrival source<select aria-label={'Mission arrival source '+(i+1)} value={beat.transportInsertion??''} onChange={event=>updateBeat(beat.id,{transportInsertion:(event.target.value||undefined) as MissionBeat['transportInsertion']})}>
-            <option value="">Any player in the area</option><option value="pelican" disabled={!forerunnerMission||beat.squadNumber!=null}>First Pelican passenger insertion</option><option value="spirit" disabled={!forerunnerMission||beat.squadNumber!=null}>First Spirit passenger insertion</option>
-          </select>{beat.transportInsertion&&<small>Use the transport’s field pad as the scenario volume. Build its passenger tracking first. After disembarkation, this shared objective requires a living former rider inside the grounded craft’s pad.</small>}</label>}
+          {beat.trigger==='triggerVolume'&&<label>Arrival source<select aria-label={'Mission arrival source '+(i+1)} value={beat.areaRule??beat.transportInsertion??''} onChange={event=>{
+            const choice=event.target.value;
+            updateBeat(beat.id,{areaRule:choice==='all'||choice==='leave'?choice:undefined,
+              transportInsertion:choice==='pelican'||choice==='spirit'?choice:undefined});
+          }}>
+            <option value="">Any player in the area</option>
+            <option value="all">All players together in the area</option>
+            <option value="leave">Someone enters, then everyone leaves</option><option value="pelican" disabled={!forerunnerMission||beat.squadNumber!=null}>First Pelican passenger insertion</option><option value="spirit" disabled={!forerunnerMission||beat.squadNumber!=null}>First Spirit passenger insertion</option>
+          </select>{beat.areaRule==='leave'&&<small>Waits for at least one player to enter, then for the area to be empty while players are still present.</small>}{beat.transportInsertion&&<small>Use the transport’s field pad as the scenario volume. Build its passenger tracking first. After disembarkation, this shared objective requires a living former rider inside the grounded craft’s pad.</small>}</label>}
           {onLevelEditor&&<button type="button" disabled={!canSelectMissionArea(beat.triggerRef??'')}
             title="Open this area in the Level Editor to see and adjust its bounds. Read scenario areas first for imported maps."
             onClick={()=>selectMissionArea(beat.triggerRef??'')}>Select objective area in Level Editor</button>}

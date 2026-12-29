@@ -296,7 +296,15 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
           deps.push('transport_arrival:'+beat.transportInsertion+':'+ref);
           scripted.push(...wait('gs_'+beat.transportInsertion+'_player_arrived',1));break;
         }
-        scripted.push(...wait(scope?'(and (> (list_count (players)) 0) (volume_test_objects '+ref+' (players)))':'(volume_test_objects '+ref+' (players))',15));break;
+        const occupied='(volume_test_objects '+ref+' (players))';
+        const withPlayers=(test:string)=>'(and (> (list_count (players)) 0) '+test+')';
+        if(beat.areaRule==='all'){
+          scripted.push(...wait(withPlayers('(volume_test_objects_all '+ref+' (players))'),15));
+        }else if(beat.areaRule==='leave'){
+          // An empty area at startup is not an evacuation. Wait for entry first.
+          scripted.push(...wait(occupied,1),...wait(withPlayers('(not '+occupied+')'),15));
+        }else scripted.push(...wait(scope?withPlayers(occupied):occupied,15));
+        break;
       }
       case 'deviceActivated':{
         const ref=ensureName(beat.triggerRef??undefined,'Beat '+(i+1)+' native control');
@@ -578,7 +586,7 @@ export interface NativeMissionBinding {
 }
 
 // Exhaustive against the saved beat type: new creator fields must remain reviewable.
-const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
+const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,areaRule:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
 export async function nativeMissionHash(body:string):Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))]
     .map(value=>value.toString(16).padStart(2,'0')).join('');
@@ -637,7 +645,7 @@ export async function readNativeMissionModule(module:{filename:string;content:st
 export function sameMissionData(a:NativeMissionBinding['missions'],b:NativeMissionBinding['missions']):boolean {
   const normalize=(values:NativeMissionBinding['missions'])=>values.map(beat=>({...beat,
     squadNumber:beat.squadNumber??null,squadBriefing:beat.squadBriefing===true,allowSharedPresentation:beat.allowSharedPresentation??null,earlyExtraction:beat.earlyExtraction===true,resetOnDeployment:beat.resetOnDeployment===true,guidance:beat.guidance?{flag:beat.guidance.flag??null,object:beat.guidance.object??null,height:beat.guidance.height}:null,
-    transportInsertion:beat.transportInsertion??null,encounterTeam:beat.encounterTeam??null,triggerRef:beat.triggerRef??null,weaponPath:beat.weaponPath??null,createWeaponObject:beat.createWeaponObject??null,timerSeconds:beat.timerSeconds??null,minimumSurvivors:beat.minimumSurvivors??null,escortRequiresPlayer:beat.escortRequiresPlayer===true,escortRoute:beat.escortRoute??null,escortFailure:beat.escortFailure??null,conditionResult:beat.conditionResult??null,
+    areaRule:beat.areaRule??null,transportInsertion:beat.transportInsertion??null,encounterTeam:beat.encounterTeam??null,triggerRef:beat.triggerRef??null,weaponPath:beat.weaponPath??null,createWeaponObject:beat.createWeaponObject??null,timerSeconds:beat.timerSeconds??null,minimumSurvivors:beat.minimumSurvivors??null,escortRequiresPlayer:beat.escortRequiresPlayer===true,escortRoute:beat.escortRoute??null,escortFailure:beat.escortFailure??null,conditionResult:beat.conditionResult??null,
     hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
   return sameJson(normalize(a),normalize(b));
 }

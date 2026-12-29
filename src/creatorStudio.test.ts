@@ -107,6 +107,24 @@ it('keeps CE resource filenames out of linked missions without changing MCC name
 import { missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
+  it('arms area evacuation on entry and requires a nonempty player list for regrouping and exit',()=>{
+    const studio=emptyCreatorStudio();
+    const [step]=addMissionStep([],'rally','triggerVolume');
+    const rally={...step,triggerRef:'rally',areaRule:'all' as const};
+    const leave={...step,id:'leave',triggerRef:'pad',areaRule:'leave' as const};
+    studio.missions=[rally,leave];
+    const restored=JSON.parse(JSON.stringify(studio));
+    const text=exportHaloCeMission(restored).content;
+    expect(text).toContain('(and (> (list_count (players)) 0) (volume_test_objects_all rally (players)))');
+    const entered=text.indexOf('(sleep_until (volume_test_objects pad (players)) 1)');
+    expect(entered).toBeGreaterThan(0);
+    expect(text.indexOf('(and (> (list_count (players)) 0) (not (volume_test_objects pad (players))))')).toBeGreaterThan(entered);
+    expect(sameMissionData([rally],[leave])).toBe(false);
+    expect(sameMissionData([rally],[{...rally,areaRule:undefined}])).toBe(false);
+    expect({...rally,...missionTriggerChange(rally,'escort')}.areaRule).toBeUndefined();
+    expect(()=>exportHaloCeMission({...studio,missions:[{...rally,transportInsertion:'pelican'}]})).toThrow();
+  });
+
   it('keeps compatible destinations but never reuses a terminal as a volume',()=>{
     const [exit]=addMissionStep([],'exit','forerunnerExtractionSettled');
     const area={...exit,...missionTriggerChange(exit,'triggerVolume')};

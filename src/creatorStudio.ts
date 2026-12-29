@@ -150,6 +150,7 @@ export interface MissionBeat {
   /** Explicit runtime team for this encounter only; absent retains legacy behavior. */
   encounterTeam?:'source'|'human'|'covenant'|'flood'|null;
   /** Escort uses delivered NPCs; an area beat can require a real player insertion at its pad. */
+  areaRule?:'all'|'leave'|null;
   transportInsertion?:'pelican'|'spirit'|null;
   triggerRef?: string | null;
   weaponPath?: string | null;
@@ -345,7 +346,7 @@ export function blackEchoMission(nextId:()=>string,options?:BlackEchoOptions):Mi
 export function connectBlackEchoObjectives(project:Project,nextId:()=>string,nativeSource?:NativeTagContext|null,options?:BlackEchoOptions):Project {
  const base=project.studio?.missions.length?project:addBlackEchoDraft(project,nextId,nativeSource,options),studio=base.studio!,beats=studio.missions;
  const insertion=beats[0];
- const starterArea=insertion?.trigger==='triggerVolume'&&insertion.triggerRef==='be_insert'&&insertion.transportInsertion==null;
+ const starterArea=insertion?.trigger==='triggerVolume'&&insertion.triggerRef==='be_insert'&&insertion.areaRule==null&&insertion.transportInsertion==null;
  const terminal=insertion?.trigger==='deviceActivated'&&insertion.triggerRef==='extraction_deploy'&&insertion.transportInsertion==null;
  const authoredArrival=insertion?.trigger==='triggerVolume'&&insertion.transportInsertion!=null&&scriptIdent.test(insertion.triggerRef??'');
  if(beats.length!==7||!(starterArea||terminal||authoredArrival)||beats[1].trigger!=='escort'||beats[1].triggerRef!=='be_survivors'||beats[2].trigger!=='encounterCleared'||beats[4].trigger!=='encounterCleared'||beats[4].encounterName!=='be_flood'||beats[5].trigger!=='encounterCleared'||!['manual','weaponOwned'].includes(beats[3].trigger)||!['manual','forerunnerExtractionSettled'].includes(beats[6].trigger))throw Error('Open the seven-step Black Echo blueprint; preserve other authored missions.');
@@ -484,6 +485,7 @@ export function isCampaignRetryCheckpoint(beat:MissionBeat):boolean {
 export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {
   const groups=new Map<string,{volume:string;firstBeat:MissionBeat;index:number}>();
   for(const [index,beat] of missions.entries()){
+    if(beat.areaRule!=null&&(beat.trigger!=='triggerVolume'||beat.transportInsertion!=null||!['all','leave'].includes(beat.areaRule)))throw Error('Choose a player arrival rule or an aircraft insertion for this area.');
     if(beat.escortFailure!=null&&(beat.trigger!=='escort'||!['stop','continue','retryCheckpoint'].includes(beat.escortFailure)))throw Error('Rescue failure handling requires a survivor escort');
     const extraction=missions.some(row=>row.trigger==='forerunnerExtractionSettled');
     if(beat.nextLevel!=null&&(!(allowDraft&&beat.nextLevel===''||validCampaignLevel(beat.nextLevel))||beat.completeMission!==true||beat.squadNumber!=null||extraction))
@@ -540,7 +542,7 @@ export function missionTriggerChange(beat:MissionBeat,trigger:MissionBeat['trigg
     triggerRef:trigger==='forerunnerExtractionSettled'?'extraction_activate':
       area(trigger)&&area(beat.trigger)?beat.triggerRef:undefined,
     timerSeconds:trigger==='timer'?5:undefined,
-    transportInsertion:undefined, earlyExtraction:undefined, resetOnDeployment:undefined,
+    areaRule:undefined, transportInsertion:undefined, earlyExtraction:undefined, resetOnDeployment:undefined,
     minimumSurvivors:undefined, escortFailure:undefined, escortRequiresPlayer:undefined, escortRoute:undefined,
     weaponPath:undefined, createWeaponObject:undefined,
     encounterTeam:trigger==='escort'||trigger==='encounterCleared'?beat.encounterTeam:undefined,
