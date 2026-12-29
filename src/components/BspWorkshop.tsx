@@ -47,8 +47,7 @@ import {
   moveWorkshopVertices, workshopPartFace,
   finishWorkshopSpaces, type PassageMaterials, joinWorkshopFaces, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
-  workshopPortalSection,
-  addWorkshopPortal,
+  previewWorkshopPortal, applyWorkshopPortal, type WorkshopPortalDraft,
   nextWorkshopName,
   workshopFaceLabel,
   worldFaceNormal,
@@ -694,7 +693,12 @@ export default function BspWorkshop(props: Props) {
     [clipDistance, setClipDistance] = useState(0),
     [offset, setOffset] = useState<Vec3>([0, 0, 0]),
     [portalX, setPortalX] = useState(8);
-  const [portalDraft, setPortalDraft] = useState<{brushId:string; faceId:string; fraction:number} | null>(null);
+  const [portalDraft, setPortalDraft] = useState<WorkshopPortalDraft | null>(null);
+  const doorwayPanel = useRef<HTMLDetailsElement>(null);
+  const portalSlider = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (portalDraft?.moving) portalSlider.current?.focus();
+  }, [portalDraft?.moving]);
   const [materialAction, setMaterialAction] = useState<'select' | 'sample' | 'paint'>('select');
   const shapeViewport=useRef<HTMLDivElement|null>(null),perspectiveDrop=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapePoint=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapeMenu=useRef<HTMLDetailsElement|null>(null);
   const [droppedSquare, setDroppedSquare] = useMapState<Vec3|null>(projectId, 'bsp.dropSquare', null);
@@ -943,12 +947,33 @@ export default function BspWorkshop(props: Props) {
     }
     finally{release(failure);operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
   }
-  const portalPoints = useMemo(() => {
-    const passage = w?.brushes.find(candidate => candidate.id === portalDraft?.brushId);
-    if (!passage || !portalDraft) return null;
-    try { return workshopPortalSection(passage, portalDraft.faceId, portalDraft.fraction); }
-    catch { return null; }
+  const portalPreview = useMemo(() => {
+    if (!w || !portalDraft) return null;
+    try { return {points: previewWorkshopPortal(w, portalDraft).points, error: ''}; }
+    catch (e) { return {points: null, error: e instanceof Error ? e.message : String(e)}; }
   }, [w, portalDraft]);
+  const portalPoints = portalPreview?.points;
+  const portalEditor = portalDraft && <div className="bsp-portal-editor" aria-label="Passage portal preview">
+    <label>Position along passage · {Number((portalDraft.fraction * 100).toFixed(2))}%
+      <input ref={portalSlider} type="range" aria-label="Portal position along passage"
+        min={5} max={95} step={1} value={Math.round(portalDraft.fraction*100)} disabled={disabled}
+        onChange={event=>setPortalDraft({...portalDraft,fraction:Number(event.target.value)/100})}/>
+    </label>
+    {portalPreview?.error && <small role="alert">{portalPreview.error}</small>}
+    <div className="bsp-actions">
+      <button type="button" disabled={disabled || !portalPoints || portalDraft.fraction === portalDraft.moving?.fit?.fraction}
+        onClick={async () => {
+          try {
+            const next = applyWorkshopPortal(doc, portalDraft);
+            if (await apply(next, portalDraft.moving ? 'Move fitted passage portal' : 'Place fitted passage portal'))
+              setPortalDraft(null);
+          } catch (e) { setError(String(e)); }
+        }}>
+        {portalDraft.moving ? 'Apply portal position' : 'Place fitted portal'}
+      </button>
+      <button type="button" disabled={disabled} onClick={()=>setPortalDraft(null)}>Cancel portal</button>
+    </div>
+  </div>;
   function pickMaterialSurface(pick: Selection) {
     setSelection(pick);
     if (disabled) return;
@@ -1562,7 +1587,13 @@ export default function BspWorkshop(props: Props) {
                     (v) => updateBrush({ ...brush, scale: v }, 'Scale BSP brush'),
                     0.1,
                   )}
-                  {linkedCount>0 && <small>{linkedCount} fitted {linkedCount===1?'portal moves':'portals move'} with this volume.</small>}
+                  {linkedCount > 0 && <button type="button" disabled={disabled || !!portalDraft && !portalDraft.moving} onClick={() => {
+                    const panel = doorwayPanel.current;
+                    if (!panel) return;
+                    panel.open = true;
+                    if (portalDraft?.moving) portalSlider.current?.focus();
+                    else panel.querySelector<HTMLElement>('[data-linked="true"] button')?.focus();
+                  }}>Edit fitted portals · {linkedCount}</button>}
                   <label className="bsp-texture-density" title="Keep texture repetitions at a fixed world size when extending or resizing geometry. Older volumes retain their saved local UV layout until you enable this.">
                     <input type="checkbox" checked={brush.worldUv ?? false}
                       onChange={event => updateBrush({...brush, worldUv: event.target.checked}, 'Change BSP texture tiling space')}/>
@@ -1770,18 +1801,7 @@ export default function BspWorkshop(props: Props) {
               {brush?.role === 'space' && face && !portalDraft && <button type="button" disabled={disabled}
                 title="Select an end face of a corridor or tunnel. Preview a cut across the enclosed passage."
                 onClick={()=>setPortalDraft({brushId:brush.id,faceId:face.id,fraction:0.5})}>Fit passage portal</button>}
-              {portalDraft && <div className="bsp-actions" aria-label="Passage portal preview">
-                <label>Position along passage <input type="range" aria-label="Portal position along passage"
-                  min={5} max={95} step={1} value={Math.round(portalDraft.fraction*100)} disabled={disabled}
-                  onChange={event=>setPortalDraft({...portalDraft,fraction:Number(event.target.value)/100})}/></label>
-                <button type="button" disabled={disabled||!portalPoints} onClick={()=>{
-                  if (!portalPoints) return;
-                  void apply(addWorkshopPortal(doc,portalPoints,portalDraft),'Place fitted passage portal').then(saved=>{
-                    if(saved) setPortalDraft(null);
-                  });
-                }}>Place fitted portal</button>
-                <button type="button" disabled={disabled} onClick={()=>setPortalDraft(null)}>Cancel portal</button>
-              </div>}
+              {!portalDraft?.moving && portalEditor}
               <label>
                 {face ? 'Material assigned to this face' : brush ? 'Material assigned to this brush' : 'Material for new surfaces'}
                 <select
@@ -2005,14 +2025,12 @@ export default function BspWorkshop(props: Props) {
                   </div>
                 ))}
               </details>
-              <details>
-                <summary>Doorway portal</summary>
-                <p>
-                  For the two-room example, create exact portal quads at X = 8 and 20. Edges must seal the
-                  evaluated opening; invalid portal edges refuse the edit.
-                </p>
+              <details ref={doorwayPanel}>
+                <summary>Doorway portal · {w.portals.length}</summary>
+                <p>Fit a portal to a passage end to move it with the room. For fixed doors in the two-room example, use X = 8 and 20.</p>
                 <NumberField label="Doorway X" value={portalX} step={1} onCommit={setPortalX} />
                 <button
+                  disabled={disabled || !!portalDraft}
                   onClick={() => {
                     const material = doc.materials.find((m) => m.name === '+exactportal') ?? {
                       id: 'workshop-exactportal',
@@ -2052,18 +2070,28 @@ export default function BspWorkshop(props: Props) {
                 {w.portals.map((p,i) => {
                   const owner=w.brushes.find(b=>b.id===p.fit?.brushId);
                   const fit=!p.fit&&brush?.role==='space'?matchPortalFit(brush,p.points):undefined;
-                  return <div key={p.id} className="bsp-actions">
-                    <span>Portal {i+1} · {owner?.name??'Fixed'}</span>
-                    {(owner||fit)&&<button onClick={()=>void apply({...doc, workshop:{...w,
+                  if (portalDraft?.moving?.id === p.id) return <div key={p.id}>
+                    <strong>Portal {i+1} · {owner?.name ?? 'Fixed'}</strong>{portalEditor}
+                  </div>;
+                  return <div key={p.id} className="bsp-actions" data-linked={!!owner && owner.id===brush?.id}>
+                    <span>Portal {i+1} · {owner?.name??'Fixed'}{p.fit && ' · '+Number((p.fit.fraction*100).toFixed(2))+'%'}</span>
+                    {owner && p.fit && <button type="button" aria-label={'Move portal '+(i+1)}
+                      disabled={disabled || !!portalDraft}
+                      onClick={() => {
+                        setSelection({brushId:owner.id, faceId:p.fit!.faceId});
+                        setPortalDraft({...p.fit!, moving:p});
+                      }}>Move</button>}
+                    {(owner||fit)&&<button type="button" disabled={disabled || !!portalDraft} onClick={()=>void apply({...doc, workshop:{...w,
                       portals:w.portals.map(old=>old===p?{...p,fit}:old)}},
                       owner?'Detach passage portal':'Attach passage portal')}>
                       {owner?'Detach':'Attach to '+brush?.name}
                     </button>}
-                    <button onClick={()=>void apply(
+                    <button type="button" disabled={disabled || !!portalDraft} onClick={()=>void apply(
                       {...doc,workshop:{...w,portals:w.portals.filter(old=>old.id!==p.id)}},
                       'Remove doorway portal')}>Remove portal {i+1}</button>
                   </div>;
                 })}
+                {portalDraft?.moving && !w.portals.some(p=>p.id===portalDraft.moving?.id) && portalEditor}
               </details>
             </fieldset>
           </div>

@@ -1684,6 +1684,12 @@ Open **Level editor → QuickForge → World Outliner**, choose a terrain tile a
 
 **Earlier unpainted crossing.** Installed Windows `216ef97d` passed five checks on `terrain_ridge_crossing`. West was 12 × 12 and east was 12 × 16, turned −90°. After blending an asymmetric edge and raising the middle, both grids went from 8 × 8 to 16 × 16 without moving the original samples. Undo, Redo, Save and reopen passed. The CE609 cache `dcf9a64ae8b79331ab5dbe7134733f28df82ed2bd86bad9a729ab4454ca9d0b7` matched the hash loaded in Forerunner. Nine probes of 2,252 compiled collision triangles included both slopes and a crest at 0.75. One live player walked from X −5 to 5.741 and back to −4.545. The nearest samples on the crossings reached Z 0.670 and 0.689 with full health and shields. This tested a single local Slayer player in a single BSP.
 
+### Move a fitted doorway portal
+
+In the next build, select the passage in **Level editor → BSP Workshop**. Choose **Edit fitted portals**, then **Move** beside the portal. Slide **Position along passage** to preview the cut. The percentage starts at the end face you chose when fitting it. **Apply portal position** keeps the same portal and material. **Cancel portal** leaves the map alone.
+
+To place the first one, select an end face, choose **Fit passage portal**, then **Place fitted portal**. A fixed portal stays in place when you move a room. Select a matching passage and use **Attach** under **Doorway portal** to make it follow the passage. If another editor moved the same portal while you were adjusting it, cancel and reopen it to see their position. Build a map copy to check the result in Halo.
+
 ### Raise a corner of a Workshop room
 
 In the next build, select an editable room in **Level editor → BSP Workshop**. Choose **Vertex**, then drag a corner or pick its world position in **Corner**. To raise it one unit, set the grid to 0.5, enter 1 for **Z** under **Move selected vertices by** and click **Move corner**. The **Position** fields move the whole volume.

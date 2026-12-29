@@ -1,6 +1,6 @@
 import type { QuickForgeDocument } from './forge';
 import type { LibraryEntry } from './types';
-import { mergeWorkshop } from './studioWorkshop';
+import { mergeWorkshop, WorkshopFitConflict } from './studioWorkshop';
 import {sameJson} from './semanticJson';
 type Entity = Record<string, unknown> & { id: string };
 const collections = ['geometry', 'materials', 'placements', 'spawns', 'objectives'];
@@ -44,7 +44,12 @@ export function mergeForge(
     if (key === 'logic' || key === 'nativeLighting' || key === 'startingProfile' || key === 'campaignEncounters') continue; // Optional source recipes merge atomically below, including deletion.
     if (same(b[key], n[key])) continue;
     if (key === 'workshop') {
-      result.workshop = mergeWorkshop(base.workshop, next.workshop, current.workshop, forceRemote);
+      try {
+        result.workshop = mergeWorkshop(base.workshop, next.workshop, current.workshop, forceRemote);
+      } catch (error) {
+        if (forceRemote && error instanceof WorkshopFitConflict) return structuredClone(current);
+        throw error;
+      }
     } else if (key === 'native') {
       if (
         !base.native ||
@@ -165,6 +170,14 @@ export function mergeForge(
     else delete result.campaignEncounters;
   }
   const merged = result as unknown as QuickForgeDocument;
+  if (forceRemote && merged.workshop) {
+    // A snapshot may predate the wall or its surface. Keep the whole
+    // coherent document if a later edit needs something it did not own.
+    const names = new Map(merged.materials.map(m => [m.id, m.name]));
+    if (!merged.workshop.brushes.length || merged.workshop.brushes.some(b => b.faces.some(f => !names.has(f.materialId))) ||
+        merged.workshop.portals.some(p => !['+portal','+exactportal'].includes(names.get(p.materialId) ?? '')))
+      return structuredClone(current);
+  }
   // A remote stroke can arrive after a local refinement or palette addition.
   // Never attach its cells to an older undo grid or invent missing materials.
   if (merged.geometry.some(brush => brush.terrainMaterials?.length)) {

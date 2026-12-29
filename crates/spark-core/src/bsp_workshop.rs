@@ -195,6 +195,77 @@ fn world(b: &Brush, p: V) -> V {
     }
     std::array::from_fn(|k| p[k] + b.position[k])
 }
+/// A Workshop fit is a fraction from a convex end face, not a horizontal
+/// section of a compiled map. Match workshopSection.ts on sloped passages,
+/// non-uniform scale and corner folds. The host validates the merged mesh
+/// independently; a preview from either author alone cannot describe it.
+pub(crate) fn fitted_section(brush: &Brush, fit: &PortalFit) -> Result<Vec<V>> {
+    const INVALID: &str = "The passage changed. Select an end face and fit the portal again.";
+    let Some(face) = brush.faces.iter().find(|f| f.id == fit.face_id) else {
+        return invalid(INVALID);
+    };
+    if brush.role != "space" || brush.id != fit.brush_id || !(0.05..=0.95).contains(&fit.fraction)
+        || !(4..=128).contains(&brush.vertices.len()) || !(4..=128).contains(&brush.faces.len())
+        || brush.faces.iter().any(|f| !(3..=128).contains(&f.vertices.len())
+            || f.vertices.iter().any(|&i| i >= brush.vertices.len()))
+    {
+        return invalid(INVALID);
+    }
+    let points: Vec<_> = brush.vertices.iter().map(|&p| world(brush, p)).collect();
+    let origin = points[face.vertices[0]];
+    let n = normal(origin, points[face.vertices[1]], points[face.vertices[2]]);
+    let distances: Vec<_> = points.iter().map(|&p| dot(sub(p, origin), n)).collect();
+    if !distances.iter().all(|x| x.is_finite()) {
+        return invalid(INVALID);
+    }
+    let depth = distances.iter().copied().fold(f64::INFINITY, f64::min) * fit.fraction;
+    let mut edges = BTreeSet::new();
+    let mut ring = Vec::<V>::new();
+    let mut push = |p: V| {
+        if ring.iter().all(|&q| dot(sub(p, q), sub(p, q)) > 1e-10) {
+            ring.push(p);
+        }
+    };
+    for side in &brush.faces {
+        let indices = &side.vertices;
+        for (&i, &j) in indices.iter().zip(indices.iter().cycle().skip(1)) {
+            if !edges.insert((i.min(j), i.max(j))) {
+                continue;
+            }
+            let (a, b) = (distances[i] - depth, distances[j] - depth);
+            if a.abs() <= 1e-7 {
+                push(points[i]);
+            }
+            if b.abs() <= 1e-7 {
+                push(points[j]);
+            }
+            if a * b < 0. && a.abs() > 1e-7 && b.abs() > 1e-7 {
+                let t = a / (a - b);
+                push(std::array::from_fn(|k| points[i][k] + (points[j][k] - points[i][k]) * t));
+            }
+        }
+    }
+    let count = ring.len();
+    if count < 3 {
+        return invalid(INVALID);
+    }
+    let center: V = std::array::from_fn(|k| ring.iter().map(|p| p[k] / count as f64).sum());
+    let first = sub(ring[0], center);
+    let up = cross(n, first);
+    let bearing = |p: V| dot(sub(p, center), up).atan2(dot(sub(p, center), first));
+    ring.sort_by(|&a, &b| bearing(a).total_cmp(&bearing(b)));
+    let outline: Vec<_> = (0..count).filter_map(|i| {
+        let a = sub(ring[i], ring[(i + count - 1) % count]);
+        let b = sub(ring[(i + 1) % count], ring[i]);
+        let turn = cross(a, b);
+        (dot(turn, turn) > 1e-20 || dot(a, b) <= 0.).then_some(ring[i])
+    }).collect();
+    if !(3..=16).contains(&outline.len()) {
+        return invalid("Choose a simpler passage with at most 16 portal corners.");
+    }
+    Ok(outline)
+}
+
 fn checked(m: Manifold) -> Result<Manifold> {
     if m.status() != Error::NoError || m.is_empty() {
         return invalid("Workshop boolean produced empty or invalid geometry; the previous source remains available through Undo");

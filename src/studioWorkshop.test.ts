@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
-import { workshopExample } from './bspWorkshop';
+import { applyWorkshopPortal, moveWorkshopVertices, previewWorkshopPortal, updateWorkshopVolume,
+  workshopExample, workshopPortalSection, type BspBrush } from './bspWorkshop';
 import { mergeForge, portableForge } from './forgeSession';
 import type { QuickForgeDocument } from './forge';
 const empty: QuickForgeDocument = {
@@ -16,6 +17,72 @@ const empty: QuickForgeDocument = {
   spawns: [],
   objectives: [],
 };
+const halfway = {brushId: 'corridor', faceId: 'face-3', fraction: 0.5};
+const passage = (d: QuickForgeDocument) => d.workshop!.brushes.find(b => b.id === halfway.brushId)!;
+const movePassage = (d: QuickForgeDocument, patch: Partial<BspBrush>) =>
+  ({...d, workshop: updateWorkshopVolume(d.workshop!, {...passage(d), ...patch})});
+const slide = (d: QuickForgeDocument, fraction: number) =>
+  applyWorkshopPortal(d, {...halfway, fraction, moving: d.workshop!.portals[0]});
+
+it('previews and moves the existing portal without replacing its material or editing a stale selection', () => {
+  const source = applyWorkshopPortal(workshopExample(empty), halfway);
+  const original = structuredClone(source);
+  const draft = {...halfway, fraction: .52, moving: source.workshop!.portals[0]};
+  const preview = previewWorkshopPortal(source.workshop!, draft);
+  const moved = applyWorkshopPortal(source, draft);
+  expect(source).toEqual(original);
+  expect(moved.materials).toEqual(source.materials);
+  expect(moved.workshop!.portals).toEqual([{...draft.moving, ...preview}]);
+  expect(preview.points).toHaveLength(4);
+  for (const point of preview.points) expect(point[0]).toBeCloseTo(13.72);
+  expect(() => applyWorkshopPortal(moved, draft)).toThrow(/portal changed/);
+  const removed = structuredClone(source);
+  removed.workshop!.portals = [];
+  expect(() => applyWorkshopPortal(removed, draft)).toThrow(/portal changed/);
+});
+
+it('keeps the portal on the combined passage in either order, including author-specific Undo', () => {
+  const source = workshopExample(empty);
+  const attached = applyWorkshopPortal(source, halfway);
+  const x = movePassage(attached, {position: [1, 0, 0]});
+  const moved = movePassage(source, {position: [1, 0, 0]});
+  expect(mergeForge(source, attached, moved)).toEqual(x);
+  expect(mergeForge(source, moved, attached)).toEqual(x);
+  expect(x.workshop!.portals[0].points.every(p => p[0] === 15)).toBe(true);
+  for (const [left, right] of [
+    [x, movePassage(attached, {position: [0, 1, 0]})],
+    [x, slide(attached, .25)],
+    [movePassage(attached, {scale: [2, 1.4, 1.5]}), movePassage(attached, {rotation: [.1, .2, Math.PI / 2]})],
+    [movePassage(attached, moveWorkshopVertices(passage(attached), [7], [0, 0, -.5])), slide(attached, .63)],
+  ]) {
+    const both = mergeForge(attached, left, right);
+    expect(both).toEqual(mergeForge(attached, right, left));
+    const portal = both.workshop!.portals[0];
+    expect(portal.points).toEqual(workshopPortalSection(passage(both), halfway.faceId, portal.fit!.fraction));
+    expect(mergeForge(left, attached, both)).toEqual(right);
+  }
+});
+
+it('keeps fixed cuts fixed and refuses competing positions, reversed outlines and missing walls', () => {
+  const source = workshopExample(empty);
+  const attached = applyWorkshopPortal(source, halfway);
+  const fixed = structuredClone(attached);
+  delete fixed.workshop!.portals[0].fit;
+  const moved = movePassage(source, {position: [1, 0, 0]});
+  expect(mergeForge(source, fixed, moved).workshop!.portals).toEqual(fixed.workshop!.portals);
+  expect(() => mergeForge(attached, slide(attached, .4), slide(attached, .6))).toThrow(/conflict/);
+  const reversed = structuredClone(attached);
+  reversed.workshop!.portals[0].points.reverse();
+  const shifted = movePassage(attached, {position: [1, 0, 0]});
+  expect(() => mergeForge(attached, reversed, shifted)).toThrow(/wall changed/);
+  expect(() => mergeForge(attached, shifted, reversed)).toThrow(/wall changed/);
+  const missing = structuredClone(source);
+  missing.workshop!.brushes = missing.workshop!.brushes.filter(b => b.id !== halfway.brushId);
+  expect(() => mergeForge(source, attached, missing)).toThrow(/lost its passage/);
+  expect(mergeForge(source, attached, missing, true)).toEqual(missing);
+  expect(mergeForge(attached, slide(attached, .6), source, true)).toEqual(source);
+});
+
 it('reconciles independent Workshop brushes and preserves participant-specific inverse edits', () => {
   const base = workshopExample(empty),
     a = structuredClone(base),

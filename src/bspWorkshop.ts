@@ -4,6 +4,8 @@ import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import { auditCaveExtensions } from './caveSeamRepair';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
 import type { Vec3, NativeAssetImport } from './types';
+import { add, sub, dot, cross, worldVertex, worldFaceNormal, workshopPortalSection, sameWorkshopSection, rotateVertex } from './workshopSection';
+export { add, sub, dot, cross, worldVertex, worldFaceNormal, workshopPortalSection } from './workshopSection';
 export interface BspFace {
   id: string;
   vertices: number[];
@@ -235,29 +237,10 @@ export const viewAxes: Record<Exclude<BspView, 'perspective'>, [number, number, 
 export function snapNumber(v: number, grid: number) {
   return grid > 0 ? Math.round(v / grid) * grid : v;
 }
-export function add(a: Vec3, b: Vec3): Vec3 {
-  return a.map((v, k) => v + b[k]) as Vec3;
-}
-export function sub(a: Vec3, b: Vec3): Vec3 {
-  return a.map((v, k) => v - b[k]) as Vec3;
-}
-export function dot(a: Vec3, b: Vec3) {
-  return a.reduce((s, v, k) => s + v * b[k], 0);
-}
-export function cross(a: Vec3, b: Vec3): Vec3 {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
 export function faceNormal(brush: BspBrush, face: BspFace): Vec3 {
   const [a, b, c] = face.vertices.map((i) => brush.vertices[i]);
   const n = cross(sub(b, a), sub(c, a));
   const length = Math.hypot(...n);
-  if (length < 1e-6) throw Error('Face is degenerate');
-  return n.map((v) => v / length) as Vec3;
-}
-export function worldFaceNormal(brush: BspBrush, face: BspFace): Vec3 {
-  const [a, b, c] = face.vertices.map((i) => worldVertex(brush, brush.vertices[i]));
-  const n = cross(sub(b, a), sub(c, a)),
-    length = Math.hypot(...n);
   if (length < 1e-6) throw Error('Face is degenerate');
   return n.map((v) => v / length) as Vec3;
 }
@@ -439,55 +422,6 @@ function loftPassage(from:BspBrush, a:BspFace, id:string, name:string, points:Ve
     throw Error('The connecting source would exceed Halo Workshop bounds.');
   return result;
 }
-/** Slice a convex playable volume parallel to one of its opening faces. */
-export function workshopPortalSection(brush: BspBrush, faceId: string, fraction: number): Vec3[] {
-  const face = brush.faces.find(candidate => candidate.id === faceId);
-  if (brush.role !== 'space' || !face || !Number.isFinite(fraction) || fraction < 0.05 || fraction > 0.95) {
-    throw Error('Select a passage end face and place the cut inside the passage.');
-  }
-  const vertices = brush.vertices.map(vertex => worldVertex(brush, vertex));
-  const normal = worldFaceNormal(brush, face);
-  const origin = vertices[face.vertices[0]];
-  const distances = vertices.map(vertex => dot(sub(vertex, origin), normal));
-  const depth = Math.min(...distances) * fraction;
-  const edges = new Set<string>();
-  const ring: Vec3[] = [];
-  const push = (point: Vec3) => {
-    if (ring.every(other => Math.hypot(...sub(point, other)) > 1e-5)) ring.push(point);
-  };
-  for (const side of brush.faces) {
-    side.vertices.forEach((first, i) => {
-      const second = side.vertices[(i + 1) % side.vertices.length];
-      const key = first < second ? first + ':' + second : second + ':' + first;
-      if (edges.has(key)) return;
-      edges.add(key);
-      const a = distances[first] - depth;
-      const b = distances[second] - depth;
-      if (Math.abs(a) <= 1e-7) push(vertices[first]);
-      if (Math.abs(b) <= 1e-7) push(vertices[second]);
-      if (a * b < 0 && Math.abs(a) > 1e-7 && Math.abs(b) > 1e-7) {
-        const t = a / (a - b);
-        push(vertices[first].map((n, axis) => n + (vertices[second][axis] - n) * t) as Vec3);
-      }
-    });
-  }
-  if (ring.length < 3) throw Error('Choose a passage with a simple cross-section.');
-  const center = ring.reduce((sum, p) => add(sum, p.map(v => v / ring.length) as Vec3), [0,0,0] as Vec3);
-  const first = sub(ring[0], center);
-  const up = cross(normal, first);
-  const bearing = (p: Vec3) => Math.atan2(dot(sub(p, center), up), dot(sub(p, center), first));
-  ring.sort((a, b) => bearing(a) - bearing(b));
-  // An interior diagonal on coplanar, separately painted faces can cross
-  // the section. Do not export that intersection as a zero-turn corner.
-  const outline = ring.filter((point, i) => {
-    const inbound = sub(point, ring[(i + ring.length - 1) % ring.length]);
-    const outbound = sub(ring[(i + 1) % ring.length], point);
-    return Math.hypot(...cross(inbound, outbound)) > 1e-10 || dot(inbound, outbound) <= 0;
-  });
-  if (outline.length < 3 || outline.length > 16) throw Error('Choose a passage with a simple cross-section.');
-  return outline;
-}
-
 /** Intersect the outward wall rays and join the legs on one vertical miter plane. */
 export function connectWorkshopBend(
   doc:QuickForgeDocument, from:BspBrush, fromFace:string, to:BspBrush, toFace:string,
@@ -634,7 +568,7 @@ export function matchPortalFit(brush:BspBrush, points:Vec3[]):BspPortal['fit'] {
     const fit={brushId:brush.id,faceId:face.id,fraction:Math.max(.05,Math.min(.95,fraction))};
     try{
       const ring=workshopPortalSection(brush,face.id,fit.fraction);
-      if(ring.length===points.length && ring.some((_,i)=>points.every((p,j)=>Math.hypot(...sub(p,ring[(i+j)%ring.length]))<1e-5)))return fit;
+      if(sameWorkshopSection(points,ring))return fit;
     }catch{continue;}
   }
 }
@@ -665,6 +599,33 @@ export function duplicateWorkshopVolume(source:BspWorkshopSource, originalId:str
   return {...source,brushes:[...source.brushes,copy],portals:[...source.portals,...copies]};
 }
 
+export type WorkshopPortalDraft = NonNullable<BspPortal['fit']> & {moving?: BspPortal};
+
+/** A preview has no new identity, material or history entry. Reuse the
+ * existing attachment on a move, even after a simultaneous brush transform. */
+export function previewWorkshopPortal(source: BspWorkshopSource, draft: WorkshopPortalDraft) {
+  const {moving, brushId, faceId, fraction} = draft;
+  const brush = source.brushes.find(b => b.id === brushId);
+  if (!brush) throw Error('The passage is gone. Cancel and select another passage.');
+  if (moving) {
+    const saved = source.portals.find(p => p.id === moving.id);
+    if (!saved?.fit || !moving.fit || saved.materialId !== moving.materialId ||
+        saved.fit.brushId !== brushId || saved.fit.faceId !== faceId ||
+        saved.fit.fraction !== moving.fit.fraction)
+      throw Error('This portal changed. Cancel and reopen it to review its current position.');
+  }
+  return {fit: {brushId, faceId, fraction}, points: workshopPortalSection(brush, faceId, fraction)};
+}
+
+export function applyWorkshopPortal(doc: QuickForgeDocument, draft: WorkshopPortalDraft): QuickForgeDocument {
+  if (!doc.workshop) throw Error('Open a Workshop passage first.');
+  const preview = previewWorkshopPortal(doc.workshop, draft);
+  if (!draft.moving) return addWorkshopPortal(doc, preview.points, preview.fit);
+  const id = draft.moving.id;
+  return {...doc, workshop: {...doc.workshop, portals: doc.workshop.portals.map(p =>
+    p.id === id ? {...p, ...preview} : p)}};
+}
+
 export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[], fit?:BspPortal['fit']): QuickForgeDocument {
   if (!doc.workshop) throw Error('Open an editable BSP Workshop source.');
   const portalMaterial = doc.materials.find(material => material.name === '+exactportal');
@@ -678,31 +639,6 @@ export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[], fit?:
   };
 }
 
-const quarterSine = [0, 1, 0, -1] as const;
-function rotateVertex(p: Vec3, rotation: Vec3, order: readonly number[]): Vec3 {
-  for (const axis of order) {
-    const angle = rotation[axis];
-    if (angle === 0) continue;
-    // QuickForge saves f32 angles. A pair of opposite quarter turns must
-    // still meet on one plane after reopening, even at a long brush edge.
-    const quadrant = Math.round(angle / (Math.PI / 2));
-    const cardinal = Math.abs(quadrant) <= 4 &&
-      Math.fround(angle) === Math.fround(quadrant * (Math.PI / 2));
-    const i = (axis + 1) % 3,
-      j = (axis + 2) % 3,
-      s = cardinal ? quarterSine[quadrant & 3] : Math.sin(angle),
-      c = cardinal ? quarterSine[(quadrant + 1) & 3] : Math.cos(angle),
-      a = p[i],
-      z = p[j];
-    p[i] = a * c - z * s;
-    p[j] = a * s + z * c;
-  }
-  return p;
-}
-export function worldVertex(b: BspBrush, v: Vec3): Vec3 {
-  const scaled = v.map((x, axis) => x * b.scale[axis]) as Vec3;
-  return add(rotateVertex(scaled, b.rotation, [0, 1, 2]), b.position);
-}
 /** World-space selection center shared by perspective and orthographic handles. */
 export function workshopPivot(brush: BspBrush, vertices?: readonly number[]): Vec3 {
   const indices = vertices?.length ? [...new Set(vertices)] : brush.vertices.map((_, index) => index);

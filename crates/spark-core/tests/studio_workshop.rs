@@ -55,6 +55,83 @@ fn tiling_undo_preserves_another_authors_face_edits() {
     assert_eq!(redone.document, both.document);
 }
 
+fn corridor(dx: f64, dy: f64, fraction: Option<f64>) -> spark_core::quickforge::QuickForgeDocument {
+    let mut doc = bsp_workshop::example().unwrap();
+    doc.materials.push(spark_core::quickforge::ForgeMaterial {
+        id: "door".into(),
+        name: "+exactportal".into(),
+        shader_path: None,
+        color: [0., 1., 0.],
+    });
+    let workshop = doc.workshop.as_mut().unwrap();
+    workshop.brushes[1].position = [dx, dy, 0.];
+    if let Some(fraction) = fraction {
+        // The example runs from X=7 to X=21. Face 3 points toward positive X.
+        let x = 21. + dx - 14. * fraction;
+        workshop.portals.push(bsp_workshop::Portal {
+            id: "gate".into(),
+            material_id: "door".into(),
+            fit: Some(bsp_workshop::PortalFit {
+                brush_id: "corridor".into(),
+                face_id: "face-3".into(),
+                fraction,
+            }),
+            points: vec![
+                [x, dy - 2., 0.],
+                [x, dy + 2., 0.],
+                [x, dy + 2., 3.],
+                [x, dy - 2., 3.],
+            ],
+        });
+    }
+    doc
+}
+
+fn assert_corridor(doc: &spark_core::quickforge::QuickForgeDocument, dx: f64, dy: f64, f: f64) {
+    let mut expected = corridor(dx, dy, Some(f));
+    let ring = &mut expected.workshop.as_mut().unwrap().portals[0].points;
+    let first = doc.workshop.as_ref().unwrap().portals[0].points[0];
+    // Changing the first corner is fine. Reversing the portal is not.
+    let index = ring.iter().position(|p| *p == first).unwrap();
+    ring.rotate_left(index);
+    assert_eq!(doc, &expected);
+}
+
+#[test]
+fn attaching_a_portal_and_moving_the_passage_merge_in_either_order() {
+    let base = corridor(0., 0., None);
+    let attached = corridor(0., 0., Some(0.5));
+    let moved = corridor(0.5, 0., None);
+    for (a, b) in [(&attached, &moved), (&moved, &attached)] {
+        assert_corridor(&forge_session::merge(&base, a, b).unwrap(), 0.5, 0., 0.5);
+    }
+    let x = corridor(0.5, 0., Some(0.5));
+    let y = corridor(0., 1., Some(0.5));
+    assert_corridor(&forge_session::merge(&attached, &x, &y).unwrap(), 0.5, 1., 0.5);
+    let mut reversed = attached.clone();
+    reversed.workshop.as_mut().unwrap().portals[0].points.reverse();
+    assert!(forge_session::merge(&attached, &x, &reversed).is_err());
+    assert!(forge_session::merge(&attached, &reversed, &x).is_err());
+}
+
+#[test]
+fn fitted_portal_position_undo_preserves_peer_translation_and_rejects_competing_slides() {
+    let journal = Journal::new(corridor(0., 0., Some(0.5))).unwrap();
+    let author = id();
+    let first = journal
+        .propose(&id(), &author, 0, corridor(0., 0., Some(0.25)))
+        .unwrap();
+    let both = first
+        .propose(&id(), &id(), 0, corridor(0.5, 0., Some(0.5)))
+        .unwrap();
+    assert!(both.propose(&id(), &id(), 0, corridor(0., 0., Some(0.75))).is_err());
+    assert_corridor(&both.document, 0.5, 0., 0.25);
+    let undo = both.reverse(&id(), &author, false).unwrap();
+    assert_corridor(&undo.document, 0.5, 0., 0.5);
+    let redo = undo.reverse(&id(), &author, true).unwrap();
+    assert_corridor(&redo.document, 0.5, 0., 0.25);
+}
+
 #[test]
 fn topology_is_atomic_and_edit_delete_conflicts_do_not_mutate_accepted_source() {
     let base = bsp_workshop::example().unwrap();

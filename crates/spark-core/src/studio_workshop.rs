@@ -1,7 +1,7 @@
 //! Three-way Workshop source merging. A brush's topology/material faces stay
 //! atomic; independent brushes, transforms and portals can be edited together.
 use crate::{
-    bsp_workshop::{Brush, Workshop},
+    bsp_workshop::{fitted_section, Brush, Portal, Workshop},
     invalid, Result,
 };
 use serde::{Deserialize, Serialize};
@@ -131,6 +131,69 @@ fn rows<T: Clone + PartialEq>(
     }
     Ok(out)
 }
+// Attached coordinates are derived from the brush and fit. Detached
+// coordinates remain authored, with the same conflict rules as before.
+fn portal_edits(workshop: &Workshop) -> Vec<Portal> {
+    workshop.portals.iter().cloned().map(|mut p| {
+        if p.fit.is_some() {
+            p.points.clear();
+        }
+        p
+    }).collect()
+}
+
+fn same_section(a: &[[f64; 3]], b: &[[f64; 3]]) -> bool {
+    a.len() == b.len() && (0..b.len()).any(|i| a.iter().enumerate().all(|(j, p)| {
+        let q = b[(i + j) % b.len()];
+        (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f64>() < 1e-10
+    }))
+}
+
+fn project_portals(mut out: Workshop, next: &Workshop, current: &Workshop) -> Result<Workshop> {
+    const CONFLICT: &str = "The portal wall changed. Review the passage and fit the portal again.";
+    for portal in &mut out.portals {
+        let Some(fit) = &portal.fit else { continue };
+        let Some(brush) = out.brushes.iter().find(|b| b.id == fit.brush_id) else {
+            return invalid(CONFLICT);
+        };
+        let Some(anchor) = brush.faces.iter().find(|f| f.id == fit.face_id) else {
+            return invalid(CONFLICT);
+        };
+        let points = fitted_section(brush, fit)?;
+        let mut supported = false;
+        for source in [next, current] {
+            let Some(saved) = source.portals.iter().find(|p| p.id == portal.id && p.fit == portal.fit) else {
+                continue;
+            };
+            let Some(owner) = source.brushes.iter().find(|b| b.id == fit.brush_id) else {
+                continue;
+            };
+            if !owner.faces.iter().any(|f| f.id == fit.face_id && f.vertices == anchor.vertices) {
+                continue;
+            }
+            supported = true;
+            if same_section(&saved.points, &points) {
+                // Also check the other author's outline. The order of
+                // proposals must not decide whether a reversal is accepted.
+                if portal.points.is_empty() {
+                    portal.points = saved.points.clone();
+                }
+                continue;
+            }
+            if !same_section(&saved.points, &fitted_section(owner, fit)?) {
+                return invalid(CONFLICT);
+            }
+        }
+        if !supported {
+            return invalid(CONFLICT);
+        }
+        if portal.points.is_empty() {
+            portal.points = points;
+        }
+    }
+    Ok(out)
+}
+
 pub fn merge(
     base: &Option<Workshop>,
     next: &Option<Workshop>,
@@ -140,7 +203,7 @@ pub fn merge(
         return Ok(current.clone());
     }
     match (base, next, current) {
-        (Some(b), Some(n), Some(c)) => Ok(Some(Workshop {
+        (Some(b), Some(n), Some(c)) => project_portals(Workshop {
             schema_version: field(
                 &b.schema_version,
                 &n.schema_version,
@@ -156,14 +219,14 @@ pub fn merge(
                 "workshop/brushes",
             )?,
             portals: rows(
-                &b.portals,
-                &n.portals,
-                &c.portals,
+                &portal_edits(b),
+                &portal_edits(n),
+                &portal_edits(c),
                 |v| &v.id,
                 |b, n, c| field(b, n, c, &format!("workshop/portals/{}", b.id)),
                 "workshop/portals",
             )?,
-        })),
+        }, n, c).map(Some),
         _ => field(base, next, current, "workshop/schema"),
     }
 }

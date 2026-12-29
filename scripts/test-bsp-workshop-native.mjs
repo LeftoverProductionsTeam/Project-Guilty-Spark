@@ -164,7 +164,7 @@ try {
     await workshop.getByRole('button', {name:'Place fitted portal'}).click();
     await expect(workshop.locator('footer')).toContainText('1 authored portals');
     await save();
-    const authored = (await state()).workshop.portals[0];
+    let authored = (await state()).workshop.portals[0];
     expect(authored.points).toHaveLength(4);
     if(fitted){
       const span = axis => Math.max(...authored.points.map(p=>p[axis]))-Math.min(...authored.points.map(p=>p[axis]));
@@ -176,6 +176,34 @@ try {
     await expect(workshop.locator('footer')).toContainText('0 authored portals');
     await page.keyboard.press('Control+y');
     await expect(workshop.locator('footer')).toContainText('1 authored portals');
+    // Reposition the existing cut, then use that same revision for the
+    // original Save, reopen, CE compilation and portal readback checks.
+    const summary = workshop.locator('summary').filter({hasText:'Doorway portal'});
+    await workshop.getByRole('button',{name:'Edit fitted portals · 1',exact:true}).click();
+    await workshop.getByRole('button',{name:'Move portal 1',exact:true}).click();
+    await expect(along).toHaveValue('51');
+    await along.press('ArrowLeft');
+    await workshop.getByRole('button',{name:'Cancel portal',exact:true}).click();
+    await workshop.getByRole('button',{name:'Move portal 1',exact:true}).click();
+    await expect(along).toHaveValue('51');
+    await along.press('ArrowRight');
+    await workshop.getByRole('button',{name:'Apply portal position',exact:true}).click();
+    await expect(workshop.getByRole('button',{name:'Move portal 1',exact:true})).toBeVisible();
+    await save();
+    const moved = (await state()).workshop.portals;
+    expect(moved).toHaveLength(1);
+    expect(moved[0]).toEqual({...authored, fit:{...authored.fit, fraction:0.52}, points:moved[0].points});
+    expect(moved[0].points).toHaveLength(4);
+    expect(moved[0].points.every(p=>Math.abs(p[0]-(fitted?13.755:13.72))<0.001)).toBe(true);
+    await page.keyboard.press('Control+z');
+    await save();
+    await expect.poll(async () => (await state()).workshop.portals).toEqual([authored]);
+    await page.keyboard.press('Control+y');
+    await save();
+    await expect.poll(async () => (await state()).workshop.portals).toEqual(moved);
+    receipt.portalMove = {id:authored.id, before:authored.fit.fraction, after:moved[0].fit.fraction, undoRedo:true};
+    authored = moved[0];
+    await summary.click();
     const sources = workshop.locator('.bsp-source-fields details')
       .filter({has:page.locator('summary', {hasText:'Halo material paths & player starts'})});
     await sources.locator(':scope > summary').click();

@@ -1189,6 +1189,12 @@ The color change passed. Brightness did not match. The static scenery preview us
 
 Living-17 uses the same installed ce-server restart as Living-15. The pending test records a blocked review, starts an untested repeat and compares both records with the exported report. No play result is implied. The lightweight five-mode checks passed with separate sets of twenty CE and MCC cases, retained existing records and distinct IDs, cleared results on changes and preserved the manual reporting flag through JSON export. Both changed frontend files passed individual source transformation. Full type checking and installed evidence for these changes remain pending after streaming. Human gameplay remains separate.
 
+#### Workshop fitted doorway edits
+
+BSPW-interoperability and Living-08 remain open. A new fit on Corridor stayed at X 14 when another edit moved the passage one unit. The editor now merges attachment and brush changes before calculating the cut. Both orders produced X 15. The same source checks passed for two axes, moving the cut during translation, rotation with nonuniform scale, and a five-corner cut after sculpting. Direct history checks retained two peer translations across Undo and Redo without adding a portal or material to the earlier room. Conflicting slides, reversed outlines in both orders and stale selections were refused. Fixed portals stayed fixed.
+
+This is original Spark work using the existing Workshop section calculation. Seven TypeScript files transformed without warnings. The Rust host and journal cases passed syntax parsing only. No streamed desktop or game session. After streaming, group studioWorkshop.test.ts and forgeSession.test.ts with the corner checks below, including the spark-core studio_workshop journal test. Use SPARK_FITTED_PASSAGE=1 in the separate guarded five-argument CE run of scripts/test-bsp-workshop-native.mjs. Verify Cancel, 51% → 52% on the same doorway, Undo/Redo, Save, reopen and native portal readback. Live peer editing and traversal still need independent confirmation.
+
 #### Workshop corner sculpting
 
 Living-08 remains open. The [earlier Windows wall extension](CONTINUATION_57_MEGAWORLD.md) preserved the render and collision bounds of MCC13 `47d76d8d`. The [sculpted hill](CREATOR_HANDOFF.md#extend-and-sculpt-a-playable-hill) passed a separate infantry crossing on `495df082`. Neither exercised moving one corner of the extended wall.

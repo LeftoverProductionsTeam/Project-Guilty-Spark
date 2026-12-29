@@ -6,7 +6,7 @@ import {mergeForge,portableForge,localForge} from './forgeSession';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
 import type {QuickForgeDocument} from './forge';
-import {workshopExample, moveWorkshopVertices, saveVolumePrefab, placeLibrarySection, tunnelDefaults} from './bspWorkshop';
+import {workshopExample, applyWorkshopPortal, updateWorkshopVolume, moveWorkshopVertices, saveVolumePrefab, placeLibrarySection, tunnelDefaults} from './bspWorkshop';
 import {semanticJson} from './semanticJson';
 import {DEFAULT_ENVIRONMENT} from './environment';
 const base:QuickForgeDocument={schemaVersion:1,name:'shared',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,0],rotation:[0,0,0],dimensions:[10,10,10],steps:4,visible:true,locked:false,materialId:'m'}],materials:[{id:'m',name:'Material',shaderPath:null,color:[1,1,1]}],placements:[],spawns:[],objectives:[]};
@@ -24,6 +24,28 @@ it('does not retrofit unchanged native portal fields into pre-portal history jus
   expect(noOp).toBe(state);
 });
 function project(doc:QuickForgeDocument):Project{return {schemaVersion:1,id:'shared-project',title:'shared',createdAt:'',modifiedAt:'',source:null,provenance:{creator:'',community:'',releaseYear:null,description:'',sourceUrl:'',permissions:''},scene:[],assets:[],tagEdits:[],history:[],builds:[],quickForge:doc};}
+it('refits Undo and Redo to peer passage edits without inventing portals in earlier snapshots', () => {
+  const source = workshopExample(base);
+  const fit = {brushId: 'corridor', faceId: 'face-3', fraction: .5};
+  const attached = applyWorkshopPortal(source, fit);
+  const adjusted = applyWorkshopPortal(attached, {...fit, moving: attached.workshop!.portals[0], fraction: .52});
+  const translated = (d: QuickForgeDocument, x: number) => {
+    const brush = d.workshop!.brushes.find(b => b.id === fit.brushId)!;
+    return {...d, workshop: updateWorkshopVolume(d.workshop!, {...brush, position: [x, 0, 0]})};
+  };
+  let state = historyReducer(initialHistory, {type: 'load', project: project(source)});
+  state = historyReducer(state, {type: 'edit', project: project(attached), description: 'Attach doorway'});
+  state = historyReducer(state, {type: 'edit', project: project(adjusted), description: 'Move doorway'});
+  state = historyReducer(state, {type: 'forge-remote', projectId: 'shared-project', document: translated(adjusted, 1)});
+  state = historyReducer(state, {type: 'undo'});
+  expect(state.current?.quickForge).toEqual(translated(attached, 1));
+  state = historyReducer(state, {type: 'forge-remote', projectId: 'shared-project', document: translated(attached, 2)});
+  state = historyReducer(state, {type: 'redo'});
+  expect(state.current?.quickForge).toEqual(translated(adjusted, 2));
+  state = historyReducer(state, {type: 'undo'});
+  state = historyReducer(state, {type: 'undo'});
+  expect(state.current?.quickForge).toEqual(translated(source, 2));
+});
 it('retains complete pre-Workshop undo snapshots when a peer edits a brush after portal creation',()=>{
   let state=historyReducer(initialHistory,{type:'load',project:project(base)});
   const workshop=workshopExample(base);workshop.materials.push({id:'portal',name:'+exactportal',shaderPath:null,color:[0,1,1]});
