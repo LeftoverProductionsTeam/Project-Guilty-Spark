@@ -1640,7 +1640,7 @@ export default function World({
   const [framedReview, setFramedReview] = useState<{point: BspReviewPoint; frame: number}|null>(null);
   const lastFramedReview = useRef<BspReviewPoint|null>(null);
   useEffect(()=>{
-    if(visibleReviewPoint?.draftSignature&&routeFailure&&visibleReviewPoint.position.every((v,i)=>v===routeFailure[i]))
+    if(visibleReviewPoint?.editPoint||(visibleReviewPoint?.draftSignature&&routeFailure&&visibleReviewPoint.position.every((v,i)=>v===routeFailure[i])))
       setMovingRoute(null);
   },[visibleReviewPoint,routeFailure]);
   const reviewBounds = useMemo(() => {
@@ -3560,7 +3560,7 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    moveDonor:!!donorHandlePoint,movePassage:!!routePivot,routePoints,routeMovingPath:routePivot&&currentRouteDraft?assemblyRoutePoints(currentRouteDraft,routeKey):undefined,routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
+                    moveDonor:!!donorHandlePoint,movePassage:!!routePivot,routePoints,routeMovingPath:routePivot&&currentRouteDraft?assemblyRoutePoints(currentRouteDraft,routeKey):undefined,routeFailure:visibleReviewPoint?.editPoint?routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
                     onSelectDonor:immersiveWritable&&placementDraft&&!moveDonorHandle?selectLevel:undefined,
                     tunnelDimensions:immersiveWritable&&!moveDonorHandle?tunnelHandles.map(({key,label,point,points,size,transform,canResize})=>({
                       route:key,label,point,points,size,transform,canResize,selected:routeKey===key&&selectedRoute===key,

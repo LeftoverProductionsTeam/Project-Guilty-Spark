@@ -8,7 +8,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, closestEditableRoutePoint, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
+import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, closestEditableRoutePoint, routeRepairBend, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -529,6 +529,9 @@ export default function BspAssembly({
   const lockedRouteShape = editingRetained && !secondary;
   const repairPoint=routeDraft&&routeIssue?.signature===draftSignature
     ?closestEditableRoutePoint(routeDraft.tunnelPoints,routeIssue.point,lockedRouteShape):-1;
+  const repairBend=draft&&routeDraft&&routeIssue?.signature===draftSignature&&
+    (!draft.terrainSeam||secondary)&&(!draft.separateNativeBsps||draft.preserveDonorBsp&&!draft.openRoad)
+    ?routeRepairBend(routeDraft.tunnelPoints,routeIssue.point,routeDraft.tunnelWidth,lockedRouteShape):null;
   const minRouteWidth = routeDraft?.openRoad ? (nativePrimary ? 6 : 3) : 0.8;
   const minRouteHeight = routeDraft?.openRoad ? (nativePrimary ? 4 : 3) : 1;
   function updateRoute(change:Partial<Plan>){
@@ -1510,6 +1513,18 @@ export default function BspAssembly({
                 setViewedBsp(bspIndex);
                 setReviewPoint({sourceSha256, bspIndex, draftSignature, position:routeIssue.point});
               }}>Frame clearance issue</button>}
+              {repairBend&&draft&&<button type="button" disabled={busy||!selectionMatches}
+                title="Insert a point along this route without moving the floor. Drag it around the obstruction and preview clearance again."
+                onClick={()=>{
+                  updateRoute({tunnelPoints:repairBend.points});
+                  setMoveDonorHandle(false);
+                  setShowRouteHandles(true);
+                  setRoutePointSelection(repairBend.index);
+                  const bspIndex=draft.baseBspIndex??0;
+                  setViewedBsp(bspIndex);
+                  if(sourceSha256)setReviewPoint({sourceSha256,bspIndex,editPoint:true,
+                    draftSignature:assemblySignature(draftNow.current),position:repairBend.bend});
+                }}>Add bend here on this route</button>}
               {repairPoint>=0&&routeDraft&&<button type="button" disabled={busy||!selectionMatches}
                 title="Select the nearest movable point on the current route. Drag its axes and preview clearance again."
                 onClick={()=>{

@@ -5,6 +5,7 @@ export const BSP_REVIEW_POINT = 'bsp.view.reviewPoint';
 export interface BspReviewPoint {
   sourceSha256: string;
   draftSignature?: string;
+  editPoint?: boolean;
   bspIndex: number;
   position: Vec3;
 }
@@ -328,6 +329,30 @@ export function assemblyRouteIssuePoint(error: string): Vec3 | null {
   const values = match.slice(1).map(Number);
   if (!values.every(value => Number.isFinite(value) && Math.abs(value) <= 2048)) return null;
   return step ? values.slice(0,3).map((v,i)=>(v+values[i+3])/2) as Vec3 : values as Vec3;
+}
+
+/** Split the nearest centerline segment, never the lateral collision sample. */
+export function routeRepairBend(points:Vec3[], issue:Vec3, width:number, fixedEnds:boolean) {
+  if(points.length<2||points.length>=16||!issue.every(Number.isFinite))return null;
+  let distance=Infinity, index=-1;
+  let bend:Vec3|undefined;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1], b=points[i];
+    const delta=b.map((v,k)=>v-a[k]);
+    const length2=delta.reduce((sum,v)=>sum+v*v,0);
+    if(!length2)continue;
+    const t=Math.max(0,Math.min(1,delta.reduce((sum,v,k)=>sum+v*(issue[k]-a[k]),0)/length2));
+    const projected=a.map((v,k)=>Math.fround(v+t*delta[k])) as Vec3;
+    const gap=Math.hypot(...projected.map((v,k)=>v-issue[k]));
+    if(gap<distance){distance=gap;index=i;bend=projected;}
+  }
+  if(!bend||distance>Math.max(0.5,width/2+0.01))return null;
+  if(fixedEnds&&retainedConnectorAnchor(points.length+1,index))return null;
+  for(const end of [points[index-1],points[index]]){
+    const run=Math.hypot(end[0]-bend[0],end[1]-bend[1]);
+    if(run<0.5||Math.abs(end[2]-bend[2])>0.35*run)return null;
+  }
+  return {index,bend,points:[...points.slice(0,index),bend,...points.slice(index)]};
 }
 
 export function closestEditableRoutePoint(points:Vec3[], issue:Vec3, fixedEnds:boolean) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -36,6 +36,18 @@ describe('Repair a route after clearance review',()=>{
     expect(point('Ramp between (-3000, 0, 0) and (3000, 0, 0).')).toBeNull();
     expect(point('near 2, 1, 1e9')).toBeNull();
     expect(point('near 2, 1')).toBeNull();
+  });
+  it('splits the failed segment at floor height and leaves both landings intact',()=>{
+    const repair=routeRepairBend(plan.tunnelPoints,[4,0.8,0],2,false)!;
+    expect(repair.index).toBe(1);
+    expect(repair.points).toEqual([[0,0,0],[4,0,0],[10,0,0],[25,0,0]]);
+    expect(plan.tunnelPoints).toHaveLength(3);
+    expect(routeRepairBend([[0,0,0],[10,0,2]],[5,0,1],2,false)?.bend).toEqual([5,0,1]);
+    expect(routeRepairBend(plan.tunnelPoints,[9.8,0,0],2,false)).toBeNull();
+    expect(routeRepairBend(plan.tunnelPoints,[4,5,0],2,false)).toBeNull();
+    expect(routeRepairBend(plan.tunnelPoints,[4,0,0],2,true)).toBeNull();
+    expect(routeRepairBend([...plan.tunnelPoints,[40,0,0]],[15,0,0],2,true)?.index).toBe(2);
+    expect(routeRepairBend(Array.from({length:16},(_,i)=>[i*2,0,0]),[5,0,0],2,false)).toBeNull();
   });
   it('selects a nearby point without exposing locked switch anchors',()=>{
     expect(closestEditableRoutePoint(plan.tunnelPoints,[9,0,0],false)).toBe(1);
