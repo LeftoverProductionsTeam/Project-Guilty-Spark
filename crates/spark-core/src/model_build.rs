@@ -1083,12 +1083,18 @@ impl<T: ModelPlacements> Plan<T> {
                 [path] if verified_art.contains_key(path)=>explicit_impact(path),
                 _=>None,
             };
-            let collision = crate::render::checked_object_collision_mesh(
+            // Match by surface position, since Tool may split or reorder polygons.
+            // A linked hull has its own topology and uses the uniform check above.
+            let mixed=model.physics.is_none() && model.shader_paths.len()>1 &&
+                model.shader_paths.iter().any(|p|verified_art.contains_key(p)&&explicit_impact(p).is_some());
+            let mut compiled_impacts=Vec::new();
+            let collision = crate::render::collision_with_impacts(
                 &bytes,
                 &inspection.header,
                 &inspection.tags,
                 tag.id,
                 impact_id,
+                mixed.then_some(&mut compiled_impacts),
             )?
             .ok_or_else(|| fail("Compiled custom scenery has no native collision"))?;
             if mesh.indices.len() / 3 != model.triangles || collision.indices.is_empty() {
@@ -1135,11 +1141,27 @@ impl<T: ModelPlacements> Plan<T> {
             // Match staged_sources: absent a linked hull the base model JMS
             // supplies collision, even when a higher-detail visual model exists.
             let physical=model.physics.as_ref().map_or(&model.expected_mesh,|p|&p.expected_mesh);
-            let (samples,max_distance)=crate::bsp_clearance::verify_scenery_collision(physical,&collision)?;
+            let mut checked_faces=0;
+            let (samples,max_distance)=if mixed {
+                let mut expected=vec![None;physical.indices.len()/3];
+                for range in &model.expected_materials {
+                    if !verified_art.contains_key(&range.shader_path){continue}
+                    let Some(id)=explicit_impact(&range.shader_path) else{continue};
+                    let start=range.index_start/3;
+                    let end=start+range.index_count/3;
+                    expected.get_mut(start..end).ok_or_else(||fail("Invalid scenery material range"))?.fill(Some(id));
+                    checked_faces+=end-start;
+                }
+                if checked_faces==0{return invalid("No physical faces use the selected scenery impact materials.");}
+                crate::bsp_clearance::verify_scenery_impacts(physical,&collision,Some((&expected,&compiled_impacts)))?
+            }else{
+                crate::bsp_clearance::verify_scenery_collision(physical,&collision)?
+            };
             row["physics"]=match &model.physics {
                 Some(hull)=>serde_json::to_value(hull)?,
                 None=>serde_json::json!({"jmsSha256":model.jms_sha256}),
             };
+            if mixed {row["physics"]["verifiedImpactTriangles"]=checked_faces.into();}
             if let Some(id)=impact_id{
                 row["physics"]["verifiedImpactMaterial"]=IMPACTS[id as usize].into();
             }

@@ -836,8 +836,13 @@ pub fn object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id
 }
 
 // Collision material layout: SnowyMouse/Invader, Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110,
-// src/tag/hek/definition/model_collision_geometry.json. Only single-material builds request this check.
+// src/tag/hek/definition/model_collision_geometry.json.
 pub(crate) fn checked_object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id:u32,impact:Option<u16>)->Result<Option<MeshData>> {
+    collision_with_impacts(bytes,header,tags,object_id,impact,None)
+}
+
+pub(crate) fn collision_with_impacts(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id:u32,
+    impact:Option<u16>,mut impacts:Option<&mut Vec<u16>>)->Result<Option<MeshData>> {
     let r=Reader(bytes);let region=tag_space(&r,header)?;
     let mut object=tags.iter().find(|t|t.id==object_id&&!t.external).ok_or_else(||crate::SparkError::Invalid("Collision object is unavailable".into()))?;
     if object.class=="itmc" {
@@ -854,6 +859,7 @@ pub(crate) fn checked_object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&
     let tag=tags.iter().find(|t|t.id==id&&t.class=="coll"&&!t.external).ok_or_else(||crate::SparkError::Invalid("Exact collision tag is unavailable".into()))?;
     let at=tag.data_offset.ok_or_else(||crate::SparkError::Invalid("Collision tag body unavailable".into()))?;
     if at<region.begin||at.checked_add(664).is_none_or(|end|end>region.end){return invalid("Collision tag escapes its region");}
+    let mixed=if impacts.is_some(){Some(region.block(&r,at+564,72,32)?)}else{None};
     let materials=if let Some(expected)=impact {
         let (start,count)=region.block(&r,at+564,72,32)?;
         Some((start,count,expected))
@@ -885,6 +891,10 @@ pub(crate) fn checked_object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&
                 }
             }
         }
+        // Preview the default permutation as before. Mixed-material build checks
+        // must account for every compiled collision partition.
+        for partition in 0..if mixed.is_some(){count}else{1} {
+        let bsps=bsps+partition*96;
         let (surfaces,sn)=region.block(&r,bsps+60,12,131072)?;let (edges,en)=region.block(&r,bsps+72,24,262144)?;let (vertices,vn)=region.block(&r,bsps+84,16,131072)?;
         if mesh.positions.len()/3+vn>MAX_MODEL_VERTICES{return invalid("Object collision exceeds vertex budget");}let base=(mesh.positions.len()/3)as u32;
         for v in 0..vn {let at=vertices+v*16;let p=rotate([finite_model_float(&r,at)?,finite_model_float(&r,at+4)?,finite_model_float(&r,at+8)?],rotation);mesh.positions.extend_from_slice(&[p[0]+position[0],p[1]+position[1],p[2]+position[2]]);}
@@ -897,8 +907,15 @@ pub(crate) fn checked_object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&
                 edge=r.u32(at+if left{8}else{12})?as usize;if edge==first{break;}
             }
             if edge!=first{return invalid("Object collision polygon is not closed");}
-            for triangle in crate::maps::source_polygon_triangles(&polygon,&mesh.positions)?{mesh.indices.extend_from_slice(&triangle);}
+            let triangles=crate::maps::source_polygon_triangles(&polygon,&mesh.positions)?;
+            if let (Some((start,len)),Some(out))=(mixed,impacts.as_deref_mut()){
+                let slot=r.u16(surfaces+s*12+10)? as usize;
+                if slot>=len{return invalid("A compiled collision surface has no valid material. Review the scenery shaders and rebuild.");}
+                out.resize(out.len()+triangles.len(),r.u16(start+slot*72+36)?);
+            }
+            for triangle in triangles{mesh.indices.extend_from_slice(&triangle);}
             if mesh.indices.len()>MAX_PREVIEW_INDICES{return invalid("Object collision exceeds triangle budget");}
+        }
         }
     }
     if mesh.indices.is_empty(){return Ok(None);}Ok(Some(mesh))
@@ -1313,6 +1330,9 @@ mod geometry_tests {
         put16(&mut b,0x1900+36,6);
         assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(6)).unwrap().is_some());
         assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(7)).is_err());
+        let mut impacts=Vec::new();
+        let surface=collision_with_impacts(&b,&header,&tags,1,None,Some(&mut impacts)).unwrap().unwrap();
+        assert_eq!(impacts,vec![6;surface.indices.len()/3]);
         put16(&mut b,0x1600+10,1);
         assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(6)).is_err());
         put16(&mut b,0x1600+10,0);

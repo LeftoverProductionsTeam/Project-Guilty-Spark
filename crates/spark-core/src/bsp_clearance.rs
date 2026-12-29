@@ -103,6 +103,16 @@ fn route_triangles<'a>(mesh: &'a MeshData, indices: &'a [u32]) -> Result<impl It
 /// Tool may split faces or change their diagonals. Compare surfaces in both
 /// directions so a missing panel and an added invisible blocker both fail.
 pub(crate) fn verify_scenery_collision(authored:&MeshData, compiled:&MeshData)->Result<(usize,f64)> {
+    verify_scenery_impacts(authored,compiled,None)
+}
+
+pub(crate) fn verify_scenery_impacts(authored:&MeshData, compiled:&MeshData,
+    impacts:Option<(&[Option<u16>],&[u16])>)->Result<(usize,f64)> {
+    if let Some((wanted,actual))=impacts {
+        if wanted.len()!=authored.indices.len()/3 || actual.len()!=compiled.indices.len()/3 {
+            return invalid("Collision material counts differ from the scenery triangles. Review the model and rebuild.");
+        }
+    }
     const TOLERANCE:f64=0.002;
     let original=Index::new(authored,&authored.indices)?;
     let built=Index::new(compiled,&compiled.indices)?;
@@ -121,15 +131,25 @@ pub(crate) fn verify_scenery_collision(authored:&MeshData, compiled:&MeshData)->
                 candidates.clear();
                 target.root.query(sub(p,[TOLERANCE;3]),add(p,[TOLERANCE;3]),&mut candidates);
                 let mut best=f64::INFINITY;
+                let mut wrong_material=false;
                 for &id in &candidates {
                     let (other,squared)=target.planes[id];
                     // Corners must match the same plane, not a perpendicular neighbor.
                     if squared<=0.0 || dot(normal,other).powi(2)<0.99*length_squared*squared {continue;}
                     let delta=sub(closest(p,target.triangles[id]),p);
-                    best=best.min(dot(delta,delta));
+                    let distance=dot(delta,delta);
+                    if let Some((wanted,actual))=impacts {
+                        let (a,b)=if std::ptr::eq(source,&original){(face,id)}else{(id,face)};
+                        if wanted[a].is_some_and(|expected|expected!=actual[b]){
+                            wrong_material|=distance<=TOLERANCE*TOLERANCE;
+                            continue;
+                        }
+                    }
+                    best=best.min(distance);
                     if best==0.0 {break;}
                 }
                 if best>TOLERANCE*TOLERANCE {
+                    if wrong_material{return invalid(format!("Scenery collision near {p:?} has the wrong impact material. Check the material assignments in Details and rebuild."));}
                     return invalid(format!("Scenery has {problem} near {p:?} on face {face}. Check the collision mesh for gaps or overlapping surfaces."));
                 }
                 count+=1;
@@ -148,6 +168,11 @@ fn scenery_collision_allows_new_diagonals_but_rejects_same_bounds_with_missing_o
     let original=mesh(vec![0,1,2,0,2,3]);
     let flipped=mesh(vec![0,1,3,1,2,3]);
     let half=mesh(vec![0,1,2]);
+    let wanted=[Some(9),Some(6)];
+    assert!(verify_scenery_impacts(&original,&original,Some((&wanted,&[9,6]))).is_ok());
+    assert!(verify_scenery_impacts(&original,&original,Some((&wanted,&[6,9]))).is_err());
+    assert!(verify_scenery_impacts(&original,&original,Some((&[None,Some(6)],&[4,6]))).is_ok());
+    assert!(verify_scenery_impacts(&original,&original,Some((&wanted,&[9]))).is_err());
     assert_eq!(verify_scenery_collision(&original,&flipped).unwrap().0,28);
     assert!(verify_scenery_collision(&original,&half).is_err());
     assert!(verify_scenery_collision(&half,&original).is_err());
