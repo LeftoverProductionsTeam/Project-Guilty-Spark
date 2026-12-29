@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { copyTexture } from '../haloDds';
-import type { Asset, Tag } from '../types';
+import type { Asset, Tag, Project } from '../types';
 import CeSceneryMaterials from './CeSceneryMaterials';
 
 const asset: Asset = {
@@ -32,6 +32,22 @@ it('offers copied artwork only for resolved map materials and keeps the preview 
     expect(load).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
   } finally { copyTexture(null); }
+});
+
+it('shows the exact shared bitmap for native review only with an active preview and eligible source',()=>{
+  const shader={id:22,class:'soso',path:'sign',fields:[
+    {kind:'reference',key:'shader-base-bitmap',targetClass:'bitm',value:33}
+  ]} as Tag;
+  const bitmap={id:33,class:'bitm',path:'signs/blue'} as Tag;
+  const review={project:{id:'ce',tagEdits:[]} as unknown as Project,tags:[shader,bitmap],dirty:false,epoch:1};
+  const image=new File([new Uint8Array(128)],'sign.dds');
+  const panel=(eligible:boolean,file?:File)=>renderToStaticMarkup(<CeSceneryMaterials {...props}
+    shaders={new Map([['sign',shader]])} paths={{Rock:'sign'}}
+    nativeReview={eligible?review:undefined} localPreview={()=>({file,load:vi.fn(),clear:vi.fn()})}/>);
+  expect(panel(true,image)).toContain('Shared bitmap · signs/blue');
+  expect(panel(true,image)).toContain('Replace artwork in native build');
+  expect(panel(false,image)).not.toContain('Replace artwork in native build');
+  expect(panel(true)).not.toContain('Replace artwork in native build');
 });
 
 it('offers an explicit copy for oversized CE scenery without starting the reduction', () => {

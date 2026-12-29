@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import type { Project, Tag } from '../types';
 import { bitmapChoices } from '../tagRenames';
 import { firstPersonClipSource } from '../editor';
-import { modelTextureChanges } from './MaterialBitmapSwap';
+import { modelTextureChanges, sceneryArtworkTarget } from './MaterialBitmapSwap';
 import TagFields from './TagFields';
 
 const model = (id: number, path: string): Tag => ({
@@ -87,6 +87,11 @@ it('matches only the displayed mesh and compatible slots, including staged first
   const all=[source,surface(11),surface(12,'senv'),surface(13),{...surface(14),external:true},
     ...[20,21,22,23].map(id=>({...model(id,'image'),class:'bitm'}))];
   const edited={...project,tagEdits:[{tagId:10,fieldKey:'shader-base-bitmap',value:23}]};
+  expect(sceneryArtworkTarget(project,all,source)?.id).toBe(20);
+  expect(sceneryArtworkTarget(edited,all,source)?.id).toBe(23);
+  expect(sceneryArtworkTarget(edited,all,{...source})).toBeUndefined();
+  expect(sceneryArtworkTarget(edited,all.map(t=>t.id===23?{...t,external:true}:t),source)).toBeUndefined();
+  expect(sceneryArtworkTarget(edited,all.filter(t=>t.id!==23),source)).toBeUndefined();
   const copy=(ids:number[],layers:boolean)=>modelTextureChanges(edited,all,source,ids,layers)
     .otherSurfaces.map(({material,changes})=>[material.id,...changes.map(c=>c.value)]);
   expect(copy([10,11,11,12,14,99],true)).toEqual([[11,23,21],[12,23]]);

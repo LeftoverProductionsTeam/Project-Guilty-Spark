@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
 import { currentTexture, subscribeTexture } from '../haloDds';
-import type { LocalBitmapPreview } from './MaterialBitmapSwap';
-import type { Asset, CeSceneryLod, Tag } from '../types';
+import { ArtworkReview, sceneryArtworkTarget, type LocalBitmapPreview } from './MaterialBitmapSwap';
+import type { Asset, CeSceneryLod, Project, Tag } from '../types';
 import { Notice, NumberField } from './ui';
 
 type ReduceScenery = (targetTriangles: number, maxError: number, signal: AbortSignal) => Promise<void>;
@@ -185,7 +185,8 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview }: {
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview }: {
+  nativeReview?:{project:Project;tags:Tag[];dirty:boolean;epoch:number};
   localPreview?:(shader:Tag)=>LocalBitmapPreview|undefined;
   asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;
   lod?: DetailOptions;
@@ -222,9 +223,18 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
         : !asset.hasUvs ? 'Add UVs to preview this material.'
         : !textured ? 'Switch to Textured to preview.'
         : textures[tag.id] ? 'Map texture ready' : 'Map texture unavailable or loading';
-      return <ShaderField key={JSON.stringify([asset.id,name,path])} material={name} value={path}
-        choices={choices} assign={value => assign(name,value)} shaderId={tag?.id}
-        preview={preview} onOpenShader={onOpenShader} artwork={tag?localPreview?.(tag):undefined}/>;
+      const artwork=tag?localPreview?.(tag):undefined;
+      const bitmap=nativeReview&&tag&&artwork?.file?sceneryArtworkTarget(nativeReview.project,nativeReview.tags,tag):undefined;
+      return <div key={JSON.stringify([asset.id,name,path])} style={{minWidth:0}}>
+        <ShaderField material={name} value={path} choices={choices} assign={value => assign(name,value)}
+          shaderId={tag?.id} preview={preview} onOpenShader={onOpenShader} artwork={artwork}/>
+        {nativeReview&&artwork?.file&&(bitmap?<div style={{display:'grid',minWidth:0}}>
+          <small style={{overflowWrap:'anywhere'}}>Shared bitmap · {bitmap.path}</small>
+          <ArtworkReview key={JSON.stringify([nativeReview.project.id,nativeReview.project.source?.sha256,
+            nativeReview.epoch,tag?.id,bitmap.id])} project={nativeReview.project}
+            bitmap={bitmap} dirty={nativeReview.dirty} file={artwork.file}/>
+        </div>:<small>To replace artwork, choose a shader with a local base bitmap.</small>)}
+      </div>;
     })}
     <small>Use a model or environment shader with a unique filename in your editable tags. The build checks the shader sources, UVs and closed collision mesh.</small>
   </fieldset>;

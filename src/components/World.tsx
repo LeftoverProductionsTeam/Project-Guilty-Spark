@@ -4692,6 +4692,8 @@ export default function World({
                     library.onReduceModel!(project.id,chosen.id,sceneryAsset.id,target,error,signal) : undefined}
                   textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}
                   localPreview={inspectorBitmapPreview}
+                  nativeReview={native&&immersiveWritable&&inspection.header.version===609&&inspection.sha256===project.source?.sha256
+                    ?{project,tags:inspection.tags,dirty:nativeSourceDirty,epoch:nativeSourceEpoch}:undefined}
                   paths={project.ceSceneryMaterials?.[sceneryAsset.id]} assign={changeSceneryShader}
                   disabled={!immersiveWritable} setupRequired={previewTarget.hekFlavor!=='h1aEk'||!previewTarget.hekDirectory||
                     !previewTarget.invaderDirectory||!previewTarget.tagsDirectory}/>)}

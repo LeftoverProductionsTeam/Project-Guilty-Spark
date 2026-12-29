@@ -152,7 +152,15 @@ export default function MaterialBitmapSwap({
   </section>;
 }
 
-function ArtworkReview({project,bitmap,dirty,file}:{
+export function sceneryArtworkTarget(project:Project,tags:Tag[],shader:Tag){
+  if(shader.external||lookupTag(tags,shader.id)!==shader)return;
+  const fields=materialBitmapFields(shader).filter(f=>f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
+  if(fields.length!==1)return;
+  const bitmap=lookupTag(tags,fieldValue(project,shader,fields[0]));
+  return bitmap?.class==='bitm'&&!bitmap.external?bitmap:undefined;
+}
+
+export function ArtworkReview({project,bitmap,dirty,file}:{
   project:Project; bitmap:{id:number;path:string}; dirty:boolean; file?:File;
 }) {
   const [review,setReview]=useState<{file?:File}|null>(null);
