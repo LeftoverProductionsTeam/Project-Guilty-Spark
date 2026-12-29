@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup} from './LogicEvents';
@@ -320,14 +320,28 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     const quickForge={...project.quickForge};
     if(updateCalls&&savedCalls?.updated)quickForge.logic=savedCalls.updated;
     if(spawnAtStart)quickForge.campaignEncounters=quickForge.campaignEncounters!.map(row=>row===released?{...row,startActive:true}:row);
-    edit({...project,studio:next,quickForge},updateCalls?'Remove objective and update script calls':
-      (trigger?'Change trigger and spawn ':'Remove objective and spawn ')+released!.name+' at map start');
+    const revision={...project,studio:next,quickForge};
+    if(updateCalls)return void applyObjectiveRevision(revision,'Remove objective and update script calls');
+    edit(revision,(trigger?'Change trigger and spawn ':'Remove objective and spawn ')+released!.name+' at map start');
+  }
+
+  async function applyObjectiveRevision(next:Project,label:string){
+    try{
+      const issues=validateCreatorStudio(next.studio!);
+      if(issues.length)throw Error(issues.join(' '));
+      const revision=await refreshPreparedObjectives(project,next);
+      if(activeProject.current!==project.id)return;
+      if(latestProject.current!==project)throw Error('The mission changed. Review the objectives again.');
+      if(edit(revision,label)!==false)setError('');
+    }catch(problem){
+      if(activeProject.current===project.id)setError(problem instanceof Error?problem.message:String(problem));
+    }
   }
 
   function reorderObjective(index: number, offset: -1 | 1) {
     try {
       const missions = moveMissionObjective(studio.missions, index, offset);
-      if (missions !== studio.missions) change({ ...studio, missions }, 'Reorder mission objective');
+      if (missions !== studio.missions) void applyObjectiveRevision({...project,studio:{...studio,missions}},'Reorder mission objective');
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : String(problem));
     }

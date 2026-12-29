@@ -862,10 +862,16 @@ export async function reorderCampaignMission(project:Project,id:string,direction
   const next={...project,studio:{...studio,missions}};
   const issues=validateCreatorStudio(next.studio);
   if(issues.length)throw Error(issues.join(' '));
-  if(!quickForge.logic?.handwrittenSources?.some(source=>
+  return refreshPreparedObjectives(project,next);
+}
+
+export async function refreshPreparedObjectives(project:Project,next:Project):Promise<Project>{
+  if(project.id!==next.id)throw Error('Return to the original map before changing objectives.');
+  const doc=project.quickForge;
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!doc.logic?.handwrittenSources?.some(source=>
     source.filename.toLowerCase()==='gs_mission.hsc'||source.content.startsWith(nativeMissionBinding)))return next;
   const {binding}=await reviewNativeCampaignMission(project);
-  return attachNativeCampaignMission(next,binding.activation);
+  return attachNativeCampaignMission(next,binding.activation,binding.cinematicIntro);
 }
 
 /** Keep automatic campaign exports and native preparation on the same objective references. */

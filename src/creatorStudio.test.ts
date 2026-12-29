@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {refreshPreparedObjectives,missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -1190,6 +1190,31 @@ it('refuses corrupted unknown or incompatible recovered mission data without rep
  const unknown=module.content.replace('"id":"end"','"id":"end","futureUnreviewedField":true');await expect(reviewRecoveredCampaignMission(project,{...module,content:unknown,sha256:await hash(unknown)},'gbx-custom')).rejects.toThrow(/unsupported beat fields/);
  const changed=module.content+'; manual change\n';await expect(reviewRecoveredCampaignMission(project,{...module,content:changed,sha256:await hash(changed)},'gbx-custom')).rejects.toThrow(/edited/);
  const wrong=module.content.replace('"shots":[]','"shots":[{"id":"shot","unknownCameraField":true}]');await expect(reviewRecoveredCampaignMission(project,{...module,content:wrong,sha256:await hash(wrong)},'gbx-custom')).rejects.toThrow();expect(JSON.stringify(project)).toBe(before);
+});
+
+it('restores objective numbers, calls and the prepared controller together through history and reload',async()=>{
+ const project=campaignDraft();project.history=[];
+ const first={id:'arrival',title:'Arrival',objective:'Land',trigger:'timer',timerSeconds:2,encounterName:''} as const;
+ project.studio!.missions=[first,{id:'exit',title:'Exit',objective:'Leave',trigger:'manual',encounterName:''}];
+ project.quickForge!.logic!.handwrittenSources![0].content='(script dormant relay (gs_complete_2))';
+ const prepared=await attachNativeCampaignMission(project,'manual');
+ const next=structuredClone(prepared);
+ next.studio!.missions.shift();
+ const logic=next.quickForge!.logic!;
+ const review=missionCallbackUsers(logic.handwrittenSources!,['gs_complete_2'],new Map([['gs_complete_2','gs_complete_1']]));
+ expect(review.revised).toBeDefined();
+ logic.handwrittenSources=review.revised;
+ const revision=await refreshPreparedObjectives(prepared,next);
+ const history=historyReducer({...initialHistory,current:prepared},{type:'edit',project:revision,description:'Remove and update calls'});
+ const back=historyReducer(history,{type:'undo'});
+ expect(back.current).toEqual(prepared);
+ const reopened=JSON.parse(JSON.stringify(historyReducer(back,{type:'redo'}).current));
+ const {binding,module}=await reviewNativeCampaignMission(reopened);
+ expect(binding.activation).toBe('manual');
+ expect(binding.missions).toEqual(reopened.studio.missions);
+ expect(module.content).toContain('gs_complete_1');
+ expect(module.content).not.toContain('gs_complete_2');
+ expect(reopened.quickForge.logic.handwrittenSources[0].content).toBe('(script dormant relay (gs_complete_1))');
 });
 
 it('renumbers calls once and refuses ambiguous or incomplete script changes',()=>{
