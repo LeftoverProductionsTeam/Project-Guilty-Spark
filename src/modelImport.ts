@@ -66,6 +66,11 @@ export async function workshopModelExport(model:CopiedModel,payloadHash:string|u
   const encoded=await readArtwork();
   return withModelArtwork(model,encoded,payloadHash);
 }
+export function copiedModelName(label:string,datum:number){
+  const stem=label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
+  return 'h2_'+stem+'_'+datum.toString(16);
+}
+
 /** Open Spark's flat Halo 2 model package in memory. Native OBJ and DDS validation
  * still runs before registration. Never follow paths from the material library. */
 export async function readModelPackage(file:Blob):Promise<CopiedModel>{
@@ -82,7 +87,7 @@ export async function readModelPackage(file:Blob):Promise<CopiedModel>{
   const info=JSON.parse(text('source.json'));
   const datum=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<0xffffffff;
   const hash=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/i.test(s);
-  if(info?.schemaVersion!==1||info.game!=='Halo 2'||info.edition!=='MCC'||info.imageIndexBase!==0||
+  if(typeof info?.modelLabel!=='string'||info.schemaVersion!==1||info.game!=='Halo 2'||info.edition!=='MCC'||info.imageIndexBase!==0||
      ![info.model,info.shader,info.bitmap,info.image].every(datum)||info.image>65535||
      !hash(info.payloadSha)||!hash(info.mapSha))throw invalid();
   const name='h2_'+info.model.toString(16)+'_'+(info.image+1);
@@ -103,7 +108,10 @@ export async function readModelPackage(file:Blob):Promise<CopiedModel>{
   const origin=['# Halo 2 MCC map SHA-256 '+info.mapSha,
     '# Render model '+info.model.toString(16)+' shader '+info.shader.toString(16),
     '# Bitmap '+info.bitmap.toString(16)+' image '+info.image+' payload SHA-256 '+payload];
-  return withModelArtwork({name,obj:[...origin,obj.slice(obj.indexOf('\n')+1)].join('\n')},btoa(chunks.join('')),payload);
+  // Match the direct-copy object header so both routes reuse the same native source.
+  const copyName=copiedModelName(info.modelLabel,info.model);
+  const body=obj.slice(obj.indexOf('\n')+1).replace(/^o [^\n]+$/m,'o '+copyName.slice(0,60));
+  return withModelArtwork({name:copyName,obj:[...origin,body].join('\n')},btoa(chunks.join('')),payload);
 }
 
 let selection:CopiedModel|null=null;

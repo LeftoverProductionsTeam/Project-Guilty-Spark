@@ -8,7 +8,7 @@ import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
-import { copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
+import { copiedModelName, copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
@@ -148,7 +148,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,tag?impact:'',hull&&(!ceSource||tag&&impact)?collisionOverrides:{});
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,(!ceSource||tag)?impact:'',hull&&(!ceSource||tag&&impact)?collisionOverrides:{});
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -186,8 +186,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       const physics=withCollision&&collision!==undefined?mccCollisionSource(
         await readHull(),collisionOverrides):'';
       if(!canvas.current)return;
-      const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
-      const name='h2_'+stem+'_'+datum.toString(16);
+      const name=copiedModelName(mesh.label,datum);
       const obj=exportMeshObj(mesh,name);
       const selected=withTexture&&options?.direct?impact:'';
       const model={name,placement:copiedPlacement(pose,placementMode),obj:[

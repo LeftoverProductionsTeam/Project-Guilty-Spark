@@ -385,7 +385,7 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       {name:'source.json',contents:JSON.stringify(manifest,null,2)},
     ]);
   }
-  const obj=exportMeshObj(mesh,stem);
+  const obj=exportMeshObj(mesh,stem,impact);
   const shape=collision?mccCollisionMesh(collision):null;
   const hull=shape?exportMeshObj(shape,'collision'):null;
   const linkable=shape&&shape.indices.length<=4096*3&&shape.positions.length<=65535*3;

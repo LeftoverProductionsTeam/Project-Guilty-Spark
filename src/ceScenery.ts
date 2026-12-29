@@ -106,7 +106,12 @@ export function placeImportedScenery(target:Project,latest:Project|undefined,
   result:Pick<AssetResult,'project'|'asset'|'mesh'>,inspection:MapInspection|null|undefined,
   position?:Vec3,reuse=false,impact='',placement?:import('./modelImport').CopiedModel['placement']){
   const {object,project:placed}=importedPlacement(target,latest,result,position,reuse,placement);
-  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,reuse,impact||result.mesh.artworkImpact);
+  // Undo keeps the registered source but rolls back its first material binding.
+  // Only restore a dormant copy. Never change a placed or paired model on reuse.
+  const id=result.asset.id;
+  const inUse=reuse&&(latest?.scene.some(row=>row.assetId===id)||
+    !!latest?.ceSceneryLods?.[id]||Object.values(latest?.ceSceneryLods??{}).some(lod=>lod.nearAssetId===id));
+  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,inUse,impact||result.mesh.artworkImpact);
   return {object,project,assignedArtwork:project!==placed};
 }
 

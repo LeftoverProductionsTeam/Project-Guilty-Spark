@@ -73,7 +73,7 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
-  const {readModelPackage,setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
+  const {copiedModelName,readModelPackage,setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
   const changes=[];
   const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
   setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
@@ -285,9 +285,14 @@ if(process.argv.includes('--zanzibar-section')){
         const readMain=files=>Buffer.from(files[main]).toString();
         assert(readMain(bundle).endsWith(mccCollisionSource(section.collision)));
         const overrides={1:'ice'};
-        const packedObj=mccTexturedObj(model,bytes,source,section.collision,undefined,undefined,'',overrides);
+        const packedObj=mccTexturedObj(model,bytes,source,section.collision,undefined,undefined,'metal_thin',overrides);
         const mixedObj=unzipSync(packedObj);
         const reopened=await readModelPackage(new Blob([packedObj]));
+        const directName=copiedModelName(model.label,source.model);
+        const direct=withModelArtwork({name:directName,obj:transferOrigin+'# CE impact metal_thin\n'+
+          exportMeshObj(model,directName).text+mccCollisionSource(section.collision,overrides)},encoded,source.payloadSha);
+        assert.equal(reopened.name,direct.name);
+        assert.equal(digest(Buffer.from(reopened.obj)),digest(Buffer.from(direct.obj)));
         assert(reopened.obj.endsWith(mccCollisionSource(section.collision,overrides)));
         assert(reopened.obj.startsWith('# spark-dds-v1 '+source.payloadSha+'\n'));
         assert(!reopened.obj.includes('mtllib '));

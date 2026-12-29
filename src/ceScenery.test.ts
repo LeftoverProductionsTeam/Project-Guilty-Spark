@@ -150,6 +150,23 @@ it('restores embedded artwork on file placement and preserves later shader choic
   expect(workshopImpact(steel.project,model,'d'.repeat(64))).toBeUndefined();
   const recipient=placeImportedScenery(base,base,{...file,mesh:{...mesh,artworkImpact:'metal_thin'}},inspection);
   expect(recipient.project.ceSceneryMaterials).toEqual(steel.project.ceSceneryMaterials);
+  const loaded=historyReducer(initialHistory,{type:'load',project:base});
+  const registered=historyReducer(loaded,{type:'assets',project:file.project});
+  const placed=historyReducer(registered,{type:'edit',project:steel.project,description:'Place sign'});
+  const undone=historyReducer(placed,{type:'undo'});
+  const dormant=undone.current!;
+  expect(dormant.assets).toHaveLength(1);
+  expect(dormant.ceSceneryMaterials).toBeUndefined();
+  const againFromZip=placeImportedScenery(dormant,dormant,{...file,project:dormant,
+    mesh:{...mesh,artworkImpact:'metal_thin'}},inspection,[7,8,9],true);
+  expect(againFromZip.project.ceSceneryMaterials).toEqual(steel.project.ceSceneryMaterials);
+  const repeated=historyReducer(undone,{type:'edit',project:againFromZip.project,description:'Reimport sign'});
+  const redone=historyReducer(historyReducer(repeated,{type:'undo'}),{type:'redo'});
+  expect(redone.current?.assets).toHaveLength(1);
+  expect(redone.current?.scene.map(row=>row.position)).toEqual([[7,8,9]]);
+  expect(redone.current?.ceSceneryMaterials).toEqual(steel.project.ceSceneryMaterials);
+  const cleared=assignCeShader(steel.project,model,'billboard','');
+  expect(placeImportedScenery(cleared,cleared,{...file,project:cleared},inspection,undefined,true).assignedArtwork).toBe(false);
   const bindings=steel.project.ceSceneryMaterials;
   expect(bindings?.stone?.billboard).toBe(savedSceneryPath(mesh.artworkSha256)+'_6');
   expect(savedScenerySlots([model],{stone:mesh},bindings).size).toBe(1);

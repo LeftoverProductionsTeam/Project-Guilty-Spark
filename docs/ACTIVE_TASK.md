@@ -2,7 +2,7 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-Asset Library → Import model ZIP reads H2 Spark ZIPs in memory via readSourceTree and copied placement. Five Zanzibar variants passed linked/default + ice and bare, DDS equality, corruption rejection. Installed placement pending.
+Asset Library → Import model ZIP reads H2 Spark ZIPs in memory via readSourceTree and copied placement. Five Zanzibar variants matched direct and ZIP source hashes with metal/ice, DDS equality and corruption rejection. 44 tests and types passed incl. Undo → reuse → Redo. Installed placement pending.
 CE linked hull group impacts now travel without DDS via Copy and Workshop OBJ. Zanzibar default/ice export preserved faces and vertices. Types and isolated Rust mapping check passed. Pending native compile, installed transfer and impact readback.
 World and Workshop snap use linked hull bounds and recheck OBJ collision. Eight tests, types and isolated Rust bounds passed. Pending linked_collision_keeps_separate_transformed_physics_and_hash and installed snap.
 Firefight Import rules and Export rules reuse firefight-authoring.json, validate_document and the undoable wave revision. Round/wave remapping reuses clipboard event targets. 84 tests passed, including missing/duplicate destinations, Undo and map-zone reuse through encounter export. Lifecycle test now covers invalid retries, automatic recovery, native source import, Cancel, replace, Undo/Redo, Save and controller readback. Desktop execution pending.
