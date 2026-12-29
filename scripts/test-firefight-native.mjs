@@ -154,6 +154,21 @@ async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
  const info=JSON.parse(text('READ_ME_FIRST.json'));
  const mission=text(info.scriptDirectory+'/gs_mission.hsc');
  const manifest=JSON.parse(text('manifests/gs_mission.hsc.json'));
+ const hud=manifest.hudMessages;
+ expect(info.messageSources).toEqual(['gs_mission_messages.hmt']);
+ expect(hud.sourceFile).toBe(info.messageSources[0]);
+ const entries=hud.messages;
+ for(const [index,beat] of studio.missions.entries()){
+  if(beat.hudObjective)expect(entries).toContainEqual({name:'gs_mission_obj_'+(index+1),text:beat.hudText});
+  if(beat.soundCue?.caption)expect(entries).toContainEqual({name:'gs_mission_cue_'+(index+1),text:beat.soundCue.caption});
+ }
+ expect(entries).toContainEqual({name:'gs_mission_fail_2',text:'Rescue failed: not enough survivors. Continuing the operation.'});
+ expect(Buffer.from(files[hud.sourceFile])).toEqual(Buffer.from('\ufeff'+entries.map(row=>row.name+'='+row.text+'\r\n').join(''),'utf16le'));
+ const standalone=unzipSync(await readExportPayload(page,page.getByRole('button',{name:'Export mission ZIP',exact:true}),
+   'guilty-spark-mission-sources.zip',true));
+ expect(standalone[hud.sourceFile]).toEqual(files[hud.sourceFile]);
+ expect(standalone['gs_mission.hsc']).toEqual(files[info.scriptDirectory+'/gs_mission.hsc']);
+ expect(JSON.parse(Buffer.from(standalone['gs_mission.hsc.manifest.json']).toString('utf8'))).toEqual(manifest);
  expect(info.startCommand).toBe('(wake gs_mission)');
  expect(info.sourceFiles.includes('gs_cinematic.hsc')).toBe(!hasIntro);
  expect(manifest.playsIntro===true).toBe(hasIntro);
@@ -169,6 +184,7 @@ async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
   expect(point.fovRadians*180/Math.PI).toBeCloseTo(shot.fov,4);
  }
  return {sha256:crypto.createHash('sha256').update(bytes).digest('hex'),intro:hasIntro,scenes:hasScenes,
+   hudNames:entries.map(row=>row.name),hudTextSha256:crypto.createHash('sha256').update(entries.map(row=>row.text+'\0').join(''),'utf16le').digest('hex'),
    cameraCount:manifest.cameraPoints.length,zipCompiled:false,gameplayVerified:false};
 }
 
@@ -2454,6 +2470,17 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     const globals=(await read('globals[*].name')).split(/\r?\n/),scripts=(await read('scripts[*].name')).split(/\r?\n/);for(const name of ['gs_result_2_done','gs_result_2_failed','gs_branch_1_ready','gs_branch_1_inside'])expect(globals).toContain(name);for(const name of ['gs_mission','gs_mission_bootstrap','gs_complete_4','gs_complete_7'])expect(scripts).toContain(name);
     const hud=(await read('hud_messages')).replaceAll('\\','/');await run(path.join(invader,'invader-extract.exe'),['-s',hud,'-t',folder,map]);const names=(await run(path.join(invader,'invader-edit.exe'),['-t',folder,'-G','messages[*].name',hud])).stdout.trim().split(/\r?\n/);for(const name of ['gs_mission_fail_2',...Array.from({length:8},(_,i)=>'gs_mission_obj_'+(i+1))])expect(names).toContain(name);
+    if(blackEchoStoryReview){
+     // This new campaign has no stock HUD rows. Compare the exported strings
+     // with the separately built scenario's extracted HUD, not a second ZIP.
+     const tag=await fs.readFile(path.join(folder,nativeTagPath(hud)));
+     expect(tag.toString('ascii',36,40)).toBe('hmt ');
+     const length=tag.readUInt32BE(64);
+     expect(length).toBeGreaterThan(0);expect(length).toBeLessThanOrEqual(65536);
+     expect(names).toEqual(record.storyZip.hudNames);
+     expect(crypto.createHash('sha256').update(tag.subarray(192,192+length)).digest('hex')).toBe(record.storyZip.hudTextSha256);
+     record.storyZip.matchesIndependentHud=true;
+    }
     if(blackEchoCameraReview){
      record.stage='independent camera and mission readback';const camera=record.nativeCamera={complete:false,gameplayVerified:false,launchTested:false};
      let meta,metaFile,cameraNames;

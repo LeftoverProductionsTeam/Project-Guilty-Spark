@@ -194,6 +194,9 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
   }))];
   const plan=scripts.find(s=>s.scenarioPlan)?.scenarioPlan;
   const cameraPoints=scripts.flatMap(script=>script.cameraPoints??[]);
+  const messageText=new Map<string,string|null>();
+  for(const script of scripts)for(const {name,text} of script.hudMessages??[])
+    messageText.set(name,messageText.has(name)?null:text);
   const plannedGroups=new Map(plan?.encounters.map(group=>[group.name,group]));
   const playerStarts=!plan?[]:scenario?scenario.scenarioPlayerStarts??[]:
     nativeSquads?[]:inspection?.objects?.filter(object=>object.kind==='Player spawn')??[];
@@ -299,8 +302,13 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     if(dependency.startsWith('cutscene_flag:'))return {dependency,status:'notInspectable' as const,detail:'Read current CE609 working source. Mission preparation requires one native location flag; compilation checks its binding. A flag is not an automatically authored trigger.'};
     if(dependency.startsWith('sound:'))return {dependency,status:'notInspectable' as const,
       detail:'Mission preparation checks the exact included one-shot sound; native staging rechecks its owned import receipt and compiled tag. Game playback, sound class and multiplayer delivery need separate testing.'};
-    if(dependency.startsWith('hud_message:'))return {dependency,status:'notInspectable' as const,
-      detail:'Prepared campaign builds generate this standard HUD message tag. Script-only exports require the matching native HMT asset; compilation/readback still need validation.'};
+    if(kind==='hud_message'){
+      const text=messageText.get(name);
+      const role=/^gs_mission_(obj|fail|cue)_(\d+)$/.exec(name);
+      const label=role?'Objective '+role[2]+' · '+(role[1]==='cue'?'Radio caption':role[1]==='fail'?'Rescue failure':'HUD message'):'HUD message';
+      return text?{dependency,label,status:'presentInAuthoringSource',detail:text+' (Message source only)'}:
+        {dependency,label,...review('Check the message for '+name+'. The script needs one matching HUD entry before compilation.')};
+    }
     if(nativeSquads&&dependency.startsWith('ai_encounter:')){
       const ref=dependency.slice('ai_encounter:'.length).split(':')[0],parts=ref.split('/');
       // Resolve the parent first. A unique squad cannot disambiguate two identically named encounters.

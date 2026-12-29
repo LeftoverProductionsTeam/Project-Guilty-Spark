@@ -189,8 +189,23 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
    {id:'terminal',title:'Restore communications',objective:'Native syntax only',trigger:'deviceActivated',encounterName:'',triggerRef:'extraction_activate'},
    {id:'rescue_success',title:'Success path',objective:'Native syntax only',trigger:'manual',encounterName:'',conditionVolume:'radio_area',conditionGroup:'native_route',conditionResult:{beatId:'escort',failed:false}},
    {id:'rescue_failure',title:'Failure path',objective:'Native syntax only',trigger:'manual',encounterName:'',conditionResult:{beatId:'escort',failed:true}}];
-  const source=exportHaloCeMission(native).content;await fs.writeFile(path.join(data,path.dirname(scenario),'scripts/gs_mission.hsc'),source);
-  await fs.writeFile(path.join(data,'levels/radio_messages.hmt'),Buffer.concat([Buffer.from([255,254]),Buffer.from('gs_mission_cue_1=Radio: native cue.\r\ngs_mission_fail_2=Rescue failed: not enough survivors. Continuing the operation.\r\n','utf16le')]));
+  // Compile the bytes a creator receives. Expectations below never supply compiler inputs.
+  const review=reviewCreatorScripts({studio:native});assert.deepEqual(review.errors,[]);
+  const exported=unzipSync(creatorScriptZip(review)),hudFile='gs_mission_messages.hmt';
+  const source=Buffer.from(exported['gs_mission.hsc']),hudSource=Buffer.from(exported[hudFile]);
+  const manifest=JSON.parse(Buffer.from(exported['gs_mission.hsc.manifest.json']).toString('utf8'));
+  const expectedMessages=[
+   {name:'gs_mission_cue_1',text:'Radio: native cue.'},
+   {name:'gs_mission_fail_2',text:'Rescue failed: not enough survivors. Continuing the operation.'},
+  ];
+  assert.deepEqual(JSON.parse(Buffer.from(exported['READ_ME_FIRST.json']).toString('utf8')).messageSources,[hudFile]);
+  assert.equal(manifest.hudMessages.sourceFile,hudFile);
+  assert.deepEqual(manifest.hudMessages.messages,expectedMessages);
+  assert.equal(hudSource.readUInt16LE(0),0xfeff);
+  assert.deepEqual(hudSource.subarray(2).toString('utf16le').split('\r\n'),[...expectedMessages.map(({name,text})=>name+'='+text),'']);
+  for(const {name} of expectedMessages)assert.ok(source.includes(name),'Mission script missing '+name);
+  await fs.writeFile(path.join(data,path.dirname(scenario),'scripts/gs_mission.hsc'),source);
+  await fs.writeFile(path.join(data,'levels/radio_messages.hmt'),hudSource);
   await run('invader-string',['-d',data,'-T','hud_message_text','levels/radio_messages']);
   await run('invader-edit',['-S','hud_messages','levels/radio_messages.hud_message_text',scenario+'.scenario']);
   const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex'),results=[];
@@ -262,10 +277,22 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
   console.log(JSON.stringify({nativeObjectiveSceneSyntax:'pass',sourceSha256:crypto.createHash('sha256').update(sceneSource).digest('hex'),sceneResults,cacheBuilt:false,gameplayVerified:false}));
   console.log(JSON.stringify({nativePreparedCinematicSyntax:'pass',introSourceSha256:crypto.createHash('sha256').update(introSource).digest('hex'),introResults,cacheBuilt:false,gameplayVerified:false}));
   const controlName=await run('invader-edit',['-G','object_names['+activationNameIndex+'].name','-G','controls['+activationControlIndex+'].name',scenario+'.scenario'],true);assert.deepEqual(controlName.split(/\r?\n/),['extraction_activate',String(activationNameIndex)]);
-  const caption=await run('invader-edit',['-G','messages[0].name','levels/radio_messages.hud_message_text'],true);assert.equal(caption,'gs_mission_cue_1');
-  const failure=await run('invader-edit',['-G','messages[1].name','levels/radio_messages.hud_message_text'],true);assert.equal(failure,'gs_mission_fail_2');
+  const hudTag='levels/radio_messages.hud_message_text',nativeHud=await fs.readFile(path.join(tags,hudTag));
+  // Halo 1 loose HMT has a 64-byte tag header, a 128-byte root and the UTF-16 blob.
+  const textStart=192;
+  assert.equal(nativeHud.readUInt32BE(64),expectedMessages.reduce((sum,m)=>sum+2*(m.text.length+1),0));
+  const readMessage=async index=>{
+   const field='messages['+index+'].',expected=expectedMessages[index];
+   const [name,start]=(await run('invader-edit',['-G',field+'name','-G',field+'start_index_into_text_blob',hudTag],true)).split(/\r?\n/);
+   assert.equal(name,expected.name);
+   assert.equal(Number(start),index===0?0:expectedMessages[0].text.length+1);
+   const offset=textStart+2*Number(start);
+   assert.equal(nativeHud.toString('utf16le',offset,offset+2*(expected.text.length+1)),expected.text+'\0',name);
+   return name;
+  };
+  const caption=await readMessage(0),failure=await readMessage(1);
   assert.equal(crypto.createHash('sha256').update(await fs.readFile(template)).digest('hex'),templateHash);
-  console.log(JSON.stringify({templateHash,nativeMissionAudioSyntax:'pass',nativeEscortSyntax:'pass',nativeTerminalSyntax:'pass',nativeSharedBranchSyntax:'pass',nativeRescueOutcomeSyntax:'pass',controlName,failure,sourceSha256:crypto.createHash('sha256').update(source).digest('hex'),soundSha256:await hash(path.join(tags,'sound/radio.sound')),hudSha256:await hash(path.join(tags,'levels/radio_messages.hud_message_text')),caption,results,cacheBuilt:false,gameplayVerified:false}));
+  console.log(JSON.stringify({templateHash,nativeMissionAudioSyntax:'pass',nativeEscortSyntax:'pass',nativeTerminalSyntax:'pass',nativeSharedBranchSyntax:'pass',nativeRescueOutcomeSyntax:'pass',controlName,failure,sourceSha256:crypto.createHash('sha256').update(source).digest('hex'),hudSourceSha256:crypto.createHash('sha256').update(hudSource).digest('hex'),soundSha256:await hash(path.join(tags,'sound/radio.sound')),hudSha256:await hash(path.join(tags,hudTag)),caption,results,cacheBuilt:false,gameplayVerified:false}));
  },{reservationBytes:32*1024*1024});
 }
 

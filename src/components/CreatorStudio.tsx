@@ -224,14 +224,14 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(manifest) safeDownload(exported.filename + '.manifest.json', scriptManifest(exported), 'application/json');
       else safeDownload(exported.filename, exported.content);
       setError('');
-      notify(exported.hudMessages?.length?'Download requested. Use Export waves ZIP to include the HUD messages.':'Download requested. Check the scenario references before compiling.', 'success');
+      notify(exported.hudMessages?.length?'Use '+(kind==='mission'?'Export mission ZIP':'Export waves ZIP')+' to include the HUD messages.':'Download requested. Check the scenario references before compiling.', 'success');
     } catch(e) { setError(String(e)); }
   }
-  function exportSourcePack(wavesOnly=false) {
+  function exportSourcePack(only?:'mission'|'firefight') {
     try {
-      const review=wavesOnly?{scripts:[exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
+      const review=only?{scripts:[only==='mission'?projectMission(project,forerunnerMission,missionCinematic):exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
       const bytes=creatorScriptZip(review);
-      downloadLocalBlob(wavesOnly?'guilty-spark-firefight-sources.zip':'guilty-spark-ce-script-sources.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
+      downloadLocalBlob(only?'guilty-spark-'+only+'-sources.zip':'guilty-spark-ce-script-sources.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
       setError('');
       notify('CE script download requested. The scripts still need a matching scenario and compilation.', 'success');
     } catch(e) {setError(String(e));}
@@ -425,7 +425,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         title={!startupAvailable?'Choose manual activation or prepare the selected script first.':undefined}
         onClick={exportHceekTree}><Download size={15}/> Export HCEEK source tree ZIP</button>
       {scriptReview.scripts.some(script=>script.playsIntro)&&<small className="studio-hint">The mission file includes the intro. Choose Start mission only to play it when the map opens.</small>}
-      {scriptReview.scripts.some(script=>script.hudMessages?.length)&&<small className="studio-hint">The ZIPs include the Firefight message source. Keep existing scenario messages when preparing the HUD tag.</small>}
+      {scriptReview.scripts.some(script=>script.hudMessages?.length)&&<small className="studio-hint">The ZIP includes one file with the on-screen messages for these scripts. Keep existing messages when updating the map’s HUD.</small>}
       <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
       <small className="studio-hint">The official compiler and actual target game must independently validate the scripts, BSP, AI, lighting and network behavior.</small>
     </div></details>
@@ -495,6 +495,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         title={studio.missions.length?'Use an empty mission in a separate project to preserve this operation.':recoveredSource?'Read native scenario areas first. Uses existing Black Echo areas and script-created encounters; native source is not replaced.':'Use editable Campaign / scripted solo source. Adds objectives and selectable areas; does not deploy gameplay.'}
         onClick={()=>{try{edit(addBlackEchoDraft(project,freshId,nativeAreas,blackEchoOptions),'Create Operation Black Echo blueprint');setError('');notify(recoveredSource?'Black Echo objectives use the inspected existing native areas and encounters. Original tags and scripts are unchanged; review, Save and prepare source before compiling.':'Black Echo objectives and five areas added. Move markers onto playable terrain and bind be_marines, enemies and your audio. Native rescue needs gameplay testing; collection, inventory settlement and squad behavior need actual runtime logic.','info');}catch(error){setError(String(error));}}}>Create Black Echo draft</button>
         <button type="button" disabled={!forerunnerMission||readingNativeAreas} title="Bind Black Echo to its insertion trigger, native weapon ownership and Forerunner's settled-survivor callback. Passenger arrival needs the matching reviewed Pelican or Spirit controller." onClick={()=>{try{const connected=connectBlackEchoObjectives(project,freshId,nativeAreas,blackEchoOptions);edit(connected,'Connect Black Echo native objectives');setError('');const arrival=connected.studio?.missions[0].transportInsertion;notify(arrival?'Native objectives configured. Build the matching transport with Confirm player insertion enabled, then select the technology weapon and prepare recovered mission source.':'Native objectives configured. Select the technology weapon and verify the deployment, activation, hub and field bindings before preparing.','info');}catch(problem){setError(String(problem));}}}>Connect Forerunner Black Echo objectives</button>
+        {scriptReview.scripts.some(script=>script.filename==='gs_mission.hsc'&&script.hudMessages?.length)&&
+          <button type="button" onClick={()=>exportSourcePack('mission')}><Download size={15}/> Export mission ZIP</button>}
         <button type="button" onClick={()=>exportScript('mission')}><Download size={15}/> Export mission .hsc</button><button type="button" onClick={()=>exportScript('mission',true)}>Export required tags list</button></div>
       <details className="studio-handoff">
         <summary>Native mission build</summary>
@@ -849,7 +851,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         'Export uses the solo round controller. Choose Firefight startup in Export & compile setup to start the round automatically.':
         'The wave sequence needs matching encounters. Choose Firefight startup in Export & compile setup to run it when the level loads.'}</p>}
       <div className="analysis-actions"><button type="button" onClick={()=>{writeMapSession(project.id,'creator.modeSection','rules');setPane('modes');}}>Edit Firefight rules</button>
-        <button type="button" onClick={()=>exportSourcePack(true)}><Download size={15}/> Export waves ZIP</button>
+        <button type="button" onClick={()=>exportSourcePack('firefight')}><Download size={15}/> Export waves ZIP</button>
         <button type="button" onClick={()=>exportScript('firefight')}><Download size={15}/> Export waves .hsc</button><button type="button" onClick={()=>exportScript('firefight',true)}>Export encounter binding list</button></div>
     </section>}
     {pane === 'playtest' && <section className="analysis-card">

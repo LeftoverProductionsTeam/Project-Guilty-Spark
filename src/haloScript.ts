@@ -53,8 +53,30 @@ function namespaceMission(source:string,scope:number,dependencies:string[]):stri
  for(const edit of edits.reverse())source=source.slice(0,edit.start)+edit.value+source.slice(edit.end);
  return source;
 }
-/** Same mission writer for shared and independent native squad operations. */
+/** Preserve creative::mission_hud_messages order and global objective numbers.
+ * The squad writer partitions the script, but all squads share a scenario HUD. */
 export function exportHaloCeMission(studio:CreatorStudioDocument,options:MissionExportOptions={}):ScriptExport{
+ const exported=missionScripts(studio,options);
+ const hudMessages:NativeFirefightHudMessage[]=[];
+ for(const [index,beat] of studio.missions.entries()){
+  if(beat.squadBriefing&&beat.squadNumber!=null){
+   const team='sq'+String(beat.squadNumber).padStart(2,'0');
+   hudMessages.push({name:team+'_title',text:beat.title},{name:team+'_brief',text:beat.objective});
+  }
+  if(beat.trigger==='escort'){
+   const text=beat.escortFailure==='continue'?'Rescue failed: not enough survivors. Continuing the operation.':
+    beat.escortFailure==='retryCheckpoint'?'Rescue failed. Returning to the last safe checkpoint.':
+    'Rescue failed: not enough survivors. Restart or revise the operation.';
+   hudMessages.push({name:'gs_mission_fail_'+(index+1),text});
+  }
+  if(beat.soundCue?.caption)hudMessages.push({name:'gs_mission_cue_'+(index+1),text:beat.soundCue.caption});
+  if(beat.hudObjective)hudMessages.push({name:'gs_mission_obj_'+(index+1),text:beat.hudText??''});
+ }
+ return hudMessages.length?{...exported,hudMessages}:exported;
+}
+
+/** Same mission writer for shared and independent native squad operations. */
+function missionScripts(studio:CreatorStudioDocument,options:MissionExportOptions):ScriptExport{
  const errors=validateCreatorStudio(studio);if(errors.length)throw Error(errors.join('; '));
  for(const [i,beat] of studio.missions.entries()){
    const problem=squadBriefingIssue(beat);
@@ -1130,11 +1152,15 @@ export function exportPlannedFirefightRound(operation:Extract<NativeOperation,{k
 }
 
 /** Plain JSON contract for creator tool integration. No secrets or local source paths. */
-export function scriptManifest(out:ScriptExport):string {
+export function scriptHudFilename(script:ScriptExport) {
+  return script.filename==='gs_mission.hsc'?'gs_mission_messages.hmt':'gs_firefight_messages.hmt';
+}
+
+export function scriptManifest(out:ScriptExport,hudFile:string=scriptHudFilename(out)):string {
   return JSON.stringify({schemaVersion:1,kind:'guilty-spark-h1-script-source',file:out.filename,
     status:'exportedNotCompiled',gameplayVerified:false,scenarioType:out.scenarioType??null,activation:out.activation ?? null,dependencies:out.dependencies,warnings:out.warnings,
     ...(out.cameraPoints?{cameraPoints:out.cameraPoints}:{}),...(out.playsIntro?{playsIntro:true}:{}),
-    ...(out.scenarioPlan?{scenarioPlan:out.scenarioPlan}:{}),...(out.hudMessages?{hudMessages:{sourceFile:'gs_firefight_messages.hmt',encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
+    ...(out.scenarioPlan?{scenarioPlan:out.scenarioPlan}:{}),...(out.hudMessages?.length?{hudMessages:{sourceFile:hudFile,encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
 }
 
 /** Attach the existing solo controller to an editable level. Configuration is

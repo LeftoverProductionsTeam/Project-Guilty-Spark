@@ -4,9 +4,9 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptManifest } from './haloScript.ts';
+import { nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
-import { nativeFirefightHudSource } from './firefight.ts';
+import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
 export interface HceekSourcePack {
@@ -89,6 +89,8 @@ export function reviewCreatorScripts(project:ScriptProject,forerunner=false,incl
     ?studio.shots.map(cinematicMarker):[];
   if(project.firefight&&project.quickForge?.gameMode!=='campaign')
     add('Firefight',()=>exportProjectFirefight(project));
+  try{validateScenarioHud(scripts.flatMap(script=>script.hudMessages??[]));}
+  catch(error){errors.push(error instanceof Error?error.message:String(error));}
   return {scripts,errors,plannedCameras};
 }
 
@@ -98,20 +100,30 @@ function checkedScripts(review:ScriptReview):ScriptExport[]{
   return review.scripts;
 }
 
+// Halo 1 scenarios reference one HUD tag. The files handed to both exporters
+// must contain all generated lines, without copying an original scenario tag.
 function hudSourceFiles(scripts:ScriptExport[]):SourceFile[]{
-  return scripts.flatMap(script=>script.hudMessages?.length?
-    [{name:'gs_firefight_messages.hmt',contents:nativeFirefightHudSource(script.hudMessages)}]:[]);
+  const withMessages=scripts.filter(script=>script.hudMessages?.length);
+  const messages=withMessages.flatMap(script=>script.hudMessages??[]);
+  const included=new Set(messages.map(row=>row.name));
+  for(const script of scripts)for(const ref of script.dependencies)
+    if(ref.startsWith('hud_message:')&&!included.has(ref.slice('hud_message:'.length)))
+      throw Error('HUD message '+ref.slice('hud_message:'.length)+' is missing. Check the objective and export again.');
+  if(!messages.length)return [];
+  const name=withMessages.length===1?scriptHudFilename(withMessages[0]):'gs_scenario_messages.hmt';
+  return [{name,contents:nativeFirefightHudSource(messages)}];
 }
 
 export function creatorScriptZip(review:ScriptReview):Uint8Array {
   const scripts=checkedScripts(review);
+  const hudFiles=hudSourceFiles(scripts);
   const metadata={schemaVersion:1,kind:'guilty-spark-h1-authoring-pack',
-    compileStatus:'notCompiled',gameplayVerified:false,gameFilesIncluded:false,
+    compileStatus:'notCompiled',gameplayVerified:false,gameFilesIncluded:false,messageSources:hudFiles.map(file=>file.name),
     scripts:scripts.map(s=>({name:s.filename,activation:s.activation??null,dependencies:s.dependencies,warnings:s.warnings}))};
   return sourceZip([{name:'READ_ME_FIRST.json',contents:JSON.stringify(metadata,null,2)},...scripts.flatMap(script=>[
     {name:script.filename,contents:script.content},
-    {name:script.filename+'.manifest.json',contents:scriptManifest(script)},
-  ]),...hudSourceFiles(scripts)]);
+    {name:script.filename+'.manifest.json',contents:scriptManifest(script,hudFiles[0]?.name)},
+  ]),...hudFiles]);
 }
 
 export function assembleHceekSourcePack(
@@ -132,9 +144,10 @@ export function assembleHceekSourcePack(
   if(activation==='mission'&&!scripts.some(s=>s.filename==='gs_mission.hsc'))throw new Error('No mission script to start');
   if(activation==='firefight'&&!scripts.some(s=>s.filename==='gs_firefight.hsc'))throw new Error('Choose Firefight source mode and configured rules before starting its controller; independent campaign source keeps saved Firefight rules inactive');
   if(!['none','mission','firefight'].includes(activation))throw new Error('Invalid script activation mode');
+  const hudFiles=hudSourceFiles(scripts);
   const files:SourceFile[]=scripts.flatMap(script=>[
     {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
-    {name:`manifests/${script.filename}.json`,contents:scriptManifest(script)},
+    {name:`manifests/${script.filename}.json`,contents:scriptManifest(script,hudFiles[0]?.name)},
   ]);
   let startCommand:string|null=null;
   if(activation!=='none'){
@@ -153,7 +166,6 @@ export function assembleHceekSourcePack(
     ].join('\r\n')});
   }
   const sourceFiles=files.filter(file=>file.name.endsWith('.hsc')).map(file=>file.name.slice(scriptDirectory.length+1));
-  const hudFiles=hudSourceFiles(scripts);
   files.push(...hudFiles);
   if(sourceFiles.length>8)
     throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
@@ -181,14 +193,13 @@ export function assembleHceekSourcePack(
       '   Turn off automatic creation for these encounters. Place each group on navigable ground and check its firing positions.',
       '   Spawn area centers are placement guides. This ZIP does not create encounters or starting positions.',
     ]:[]),
+    ...(hudFiles.length?['   Include '+hudFiles[0].name+' in the scenario HUD before compiling. Preserve existing messages and their order. Resolve any name conflicts first.']:[]),
     '4. Use a campaign or single-player scenario. Check for existing startup scripts before adding a new one.',
     ...(startCommand?['   gs_bootstrap.hsc starts the selected script when the level loads. Do not add a second automatic start.']:
       ['   Manual activation adds no startup script. See each script manifest for its start command.']),
     '5. Legacy HEK: compile scripts through Sapien File > Compile Scripts; H1A toolset compiles during scenario processing.',
     '6. Run Tool/Invader build against a disposable build workspace, and test only a managed copy.',
     '7. A successful script parse or generated .map is NOT a game test. Preserve original hashes and collect evidence.',
-    ...(hudFiles.length?['Use gs_firefight_messages.hmt to prepare the Firefight messages in the scenario HUD tag. Keep any existing messages.']:[]),
-    'HUD-enabled mission scripts need the matching standard message tag from the prepared campaign native build. This script-only archive does not create it.',
     'NOT INCLUDED: scenario/HUD tags, bitmap/shader assets, compiled BSP, runtime, AI syncing or gameplay verification.',
     '',
   ].join('\r\n')});

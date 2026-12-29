@@ -229,7 +229,26 @@ export function nativeFirefightHudMessages(config:FirefightConfig):NativeFirefig
     throw Error('Native HUD messages exceed the standard tag limits. Reduce finite rounds/waves or leave HUD generation off; the rules were retained.');
   return messages;
 }
+/** Generated plain text uses one native text panel per message. Match the
+ * tag writer's UTF-16 and name checks even when two scripts share the tag. */
+export function validateScenarioHud(messages:readonly NativeFirefightHudMessage[]) {
+  const names=new Set<string>();
+  let units=0;
+  for(const {name,text} of messages){
+    const key=name.toLowerCase();
+    if(!/^[a-z0-9_]{1,31}$/i.test(name)||names.has(key))
+      throw Error('Each HUD message needs a unique name. Check '+name+'.');
+    if(!text||text.length>254||/[%\x00-\x1f\x7f-\x9f]/.test(text)||/[\ud800-\udfff]/u.test(text))
+      throw Error('Check '+name+'. Use 1–254 characters without percent signs, broken characters or control codes.');
+    units+=text.length+1;
+    names.add(key);
+  }
+  if(names.size>1024||units*2>65536)
+    throw Error('The combined HUD exceeds Halo’s message limit. Shorten the messages or reduce the number of objectives or waves.');
+}
+
 export function nativeFirefightHudSource(messages:NativeFirefightHudMessage[]):Uint8Array {
+  validateScenarioHud(messages);
   const text=messages.map(message=>message.name+'='+message.text+'\r\n').join('');
   const bytes=new Uint8Array(2+text.length*2);bytes[0]=255;bytes[1]=254;
   const view=new DataView(bytes.buffer);for(let i=0;i<text.length;i++)view.setUint16(2+i*2,text.charCodeAt(i),true);

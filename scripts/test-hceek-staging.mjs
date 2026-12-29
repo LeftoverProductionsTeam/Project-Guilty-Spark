@@ -6,6 +6,16 @@ import {defaultNativePlayerProfile} from '../src/firefight.ts';
 import { assembleHceekSourcePack,scenarioSlug,creatorScriptZip,reviewCreatorScripts } from '../src/hceekSourcePack.ts';
 import { sourceZip,sourceTreeZip } from '../src/sourceZip.ts';
 import { emptyCreatorStudio } from '../src/creatorStudio.ts';
+// The optional native check runs this file once inside Spark's existing
+// capped, low-priority Windows job. No SDK, original tags or game process.
+const nativeTags=process.argv.includes('--native-tags');
+if(nativeTags&&!process.env.SPARK_BUILD_WORKSPACE){
+  const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
+  await withDevelopmentWorkspace('native-tag-check',context=>
+    runDevelopmentCommand(process.execPath,['--single-threaded',process.argv[1],'--native-tags'],context),
+    {reservationBytes:16*1024*1024});
+  process.exit(0);
+}
 assert.equal(scenarioSlug('First Contact'), 'first_contact');
 assert.equal(scenarioSlug('X😀Y'), 'x_y', 'Unicode codepoints follow Rust source slug logic');
 assert.equal(scenarioSlug('ABC...' + 'X'.repeat(80)).length,31);
@@ -75,6 +85,79 @@ for(const [input,continuous] of [[finite,false],[prepared,true],[withReset,true]
       assert.deepEqual(JSON.parse(read(flat,'gs_firefight.hsc.manifest.json')),manifest);
     }
   }
+}
+// A scenario has a single HUD reference even when a campaign and a wave
+// controller run together. Compare both exports to the native writer contract.
+{
+  const objective='Rally at the east door = Δ';
+  const caption='Pilot ready. Proceed to extraction.';
+  const escort={id:'rescue',title:'Rescue',objective:'Private notes',trigger:'escort',triggerRef:'rally',
+    encounterName:'survivors',escortFailure:'continue',hudObjective:true,hudText:objective,
+    soundCue:{importId:'radio',soundPath:'sound/radio',gain:1,delayMs:0,phase:'start',caption}};
+  const story={...studio,missions:[studio.missions[0],escort]};
+  const expected=[
+    {name:'gs_mission_fail_2',text:'Rescue failed: not enough survivors. Continuing the operation.'},
+    {name:'gs_mission_cue_2',text:caption},
+    {name:'gs_mission_obj_2',text:objective},
+  ];
+  const hudBytes=rows=>Buffer.from('\ufeff'+rows.map(row=>row.name+'='+row.text+'\r\n').join(''),'utf16le');
+  for(const mixed of [false,true]){
+    const authored={...(mixed?withReset:project),studio:story};
+    const snapshot=JSON.stringify(authored);
+    const review=reviewCreatorScripts(authored);
+    assert.deepEqual(review.errors,[]);
+    const mission=review.scripts.find(row=>row.filename==='gs_mission.hsc');
+    assert.deepEqual(mission.hudMessages,expected);
+    const refs=inspectScenarioBindings(review.scripts,null).filter(row=>row.dependency.startsWith('hud_message:'));
+    assert.equal(refs.length,3);
+    assert(refs.every(row=>row.status==='presentInAuthoringSource'));
+    const name=mixed?'gs_scenario_messages.hmt':'gs_mission_messages.hmt';
+    const waves=review.scripts.find(script=>script.filename==='gs_firefight.hsc')?.hudMessages??[];
+    const entries=[...expected,...waves];
+    assert.equal(mixed,waves.length>0);
+    for(const [pack,tool] of [[creatorScriptZip(review),false],[assembleHceekSourcePack(authored,'mission').bytes,true]]){
+      const zip=unzipSync(pack),info=JSON.parse(read(zip,'READ_ME_FIRST.json'));
+      assert.deepEqual(info.messageSources,[name]);
+      assert.deepEqual(Object.keys(zip).filter(file=>file.endsWith('.hmt')),[name]);
+      assert.deepEqual(Buffer.from(zip[name]),hudBytes(entries));
+      for(const script of review.scripts){
+        const manifest=JSON.parse(read(zip,tool?'manifests/'+script.filename+'.json':script.filename+'.manifest.json'));
+        assert.equal(manifest.hudMessages.sourceFile,name);
+        assert.deepEqual(manifest.hudMessages.messages,script.hudMessages);
+        const hsc=read(zip,(tool?info.scriptDirectory+'/':'')+script.filename);
+        for(const [,key] of hsc.matchAll(/\(hud_set_(?:objective|help)_text\s+([a-z0-9_]+)\)/gi)){
+          if(key!=='none')assert.equal(entries.filter(row=>row.name===key).length,1,key);
+        }
+      }
+    }
+    assert.equal(JSON.stringify(authored),snapshot);
+    const bad=messages=>creatorScriptZip({...review,scripts:[{...mission,hudMessages:messages}]});
+    assert.throws(()=>bad(expected.slice(1)),/missing/);
+    assert.throws(()=>bad([...expected,{...expected[0],name:expected[0].name.toUpperCase()}]),/unique/);
+    for(const text of ['injected\r\nname=bad','%a','\ud800','\u0085','a'.repeat(255)])
+      assert.throws(()=>bad([{...expected[0],text},...expected.slice(1)]),/Check gs_mission_fail_2/);
+    assert.throws(()=>bad([...expected,...Array.from({length:129},(_,i)=>({name:'line_'+i,text:'a'.repeat(254)}))]),/combined HUD/);
+  }
+  const retry={...story,missions:[{...story.missions[0],trigger:'timer',timerSeconds:1,checkpoint:true},
+    {...escort,escortFailure:'retryCheckpoint'}]};
+  const rescued=reviewCreatorScripts({...project,studio:retry});
+  assert.deepEqual(rescued.errors,[]);
+  assert.equal(rescued.scripts[0].hudMessages[0].text,'Rescue failed. Returning to the last safe checkpoint.');
+  const numbered={...studio,missions:[
+    {id:'deploy',title:'Launch',objective:'Reach the gate',trigger:'deviceActivated',triggerRef:'extraction_deploy',encounterName:'',squadBriefing:true,squadNumber:1},
+    {...studio.missions[0],hudObjective:true,hudText:'Shared orders'},
+    {...escort,squadNumber:1,allowSharedPresentation:true},
+    {id:'return',title:'Extract',objective:'Return',trigger:'forerunnerExtractionSettled',triggerRef:'extraction_activate',encounterName:'',squadNumber:1}]};
+  const squads=reviewCreatorScripts({...project,studio:numbered},true);
+  assert.deepEqual(squads.errors,[]);
+  assert.deepEqual(squads.scripts[0].hudMessages,[
+    {name:'sq01_title',text:'Launch'},{name:'sq01_brief',text:'Reach the gate'},
+    {name:'gs_mission_obj_2',text:'Shared orders'},...expected.map(row=>({...row,name:row.name.replace('_2','_3')}))]);
+  assert(creatorScriptZip(squads).length>0);
+  const silent=unzipSync(creatorScriptZip(reviewCreatorScripts(project)));
+  assert.deepEqual(JSON.parse(read(silent,'READ_ME_FIRST.json')).messageSources,[]);
+  assert(!Object.keys(silent).some(name=>name.endsWith('.hmt')));
+  console.log('PASS: shared campaign and Firefight HUD source, radio captions, squad numbering and rescue outcomes in both ZIP formats');
 }
 assert.equal(JSON.stringify(prepared),initial);
 const routed={...finite,firefight:{...rules,nativeHudMessages:true,
@@ -179,3 +262,75 @@ assert.match(missing.errors.join(' '),/cutscene camera point/);
 assert.throws(()=>creatorScriptZip(missing),/cutscene camera point/);
 console.log('PASS: manual, mission and wave startup for finite, prepared and reset rounds, HMT bytes, campaign isolation and stale source protection');
 console.log('PASS: HCEEK scenario data-tree handoff, review-only startup, deterministic ZIP and path-traversal defense');
+
+if(nativeTags){
+  const {withDevelopmentWorkspace}=await import('./native-qa-storage.mjs');
+  const fs=await import('node:fs/promises'),path=await import('node:path');
+  const {createHash}=await import('node:crypto'),{promisify}=await import('node:util');
+  const exec=promisify((await import('node:child_process')).execFile);
+  const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const tools=path.resolve(process.env.SPARK_QA_INVADER??'tools/invader');
+  await withDevelopmentWorkspace('native-tag-check',async context=>{
+    const work=await fs.mkdtemp(path.join(context.directory,'script-tags-'));
+    const run=async(tool,args,root)=>{
+      const {stdout,stderr}=await exec(path.join(tools,'invader-'+tool+'.exe'),['-t',path.join(root,'tags'),...args],
+        {cwd:root,windowsHide:true,timeout:20000,maxBuffer:1024*1024});
+      assert.doesNotMatch(stdout+'\n'+stderr,/ERROR:|Failed to/i);
+      return stdout.trim();
+    };
+    const message='Reach the gate = Δ';
+    const mixed={...withReset,studio:{...studio,missions:[{...studio.missions[0],trigger:'timer',timerSeconds:1,
+      hudObjective:true,hudText:message}]}};
+    const receipts=[];
+    for(const [authoring,start,engine] of [[finite,'firefight','gbx-custom'],[mixed,'firefight','mcc-cea'],[mixed,'mission','gbx-custom']]){
+      const root=path.join(work,String(receipts.length)),data=path.join(root,'data');
+      const pack=assembleHceekSourcePack(authoring,start);
+      const files=unzipSync(pack.bytes),meta=JSON.parse(read(files,'READ_ME_FIRST.json'));
+      const scenario='levels/quickforge/first_contact/first_contact',tag=scenario+'.scenario';
+      assert.equal(meta.scenarioPath.replaceAll('\\','/'),scenario);
+      const scriptDir=path.join(data,path.dirname(scenario),'scripts');
+      await fs.mkdir(scriptDir,{recursive:true});
+      await fs.mkdir(path.join(root,'tags',path.dirname(scenario)),{recursive:true});
+      assert.deepEqual(meta.sourceFiles.sort(),['gs_bootstrap.hsc','gs_firefight.hsc','gs_mission.hsc']);
+      for(const file of meta.sourceFiles)await fs.writeFile(path.join(scriptDir,file),
+        files['data/levels/quickforge/first_contact/scripts/'+file],{flag:'wx'});
+      const create=['-N','-S','type','singleplayer','-I','encounters','1','end','-S','encounters[0].name','gs_w01_g01'];
+      const edit=(...args)=>run('edit',[...args,tag],root);
+      let hud;
+      if(authoring===mixed){
+        const name='gs_scenario_messages';
+        assert.deepEqual(meta.messageSources,[name+'.hmt']);
+        const hmt=files[name+'.hmt'];
+        await fs.writeFile(path.join(data,name+'.hmt'),hmt,{flag:'wx'});
+        await run('string',['-d',data,'-T','hud_message_text',name],root);
+        const ref=name+'.hud_message_text';
+        const messages=['gs_mission','gs_firefight'].flatMap(id=>JSON.parse(read(files,'manifests/'+id+'.hsc.json')).hudMessages.messages);
+        assert.equal(messages[0].text,message);
+        const names=await run('edit',['-G','messages[*].name',ref],root);
+        assert.deepEqual(names.split(/\r?\n/),messages.map(m=>m.name));
+        const bytes=await fs.readFile(path.join(root,'tags',ref));
+        const text=Buffer.from(messages.map(m=>m.text+'\0').join(''),'utf16le');
+        assert.equal(bytes.readUInt32BE(64),text.length);
+        assert.deepEqual(bytes.subarray(192,192+text.length),text);
+        hud={messages:messages.length,source:sha(hmt),tag:sha(bytes)};
+        create.push('-S','hud_messages',ref,'-I','player_starting_profile','1','end','-S','player_starting_profile[0].name','gs_firefight_start');
+      }
+      await edit(...create);
+      const compile=()=>run('script',['-d',data,'-E','-g',engine,scenario],root);
+      await compile();
+      const names=(await edit('-G','scripts[*].name')).split(/\r?\n/);
+      for(const id of ['gs_mission','gs_firefight','gs_bootstrap'])assert.equal(names.filter(n=>n===id).length,1,id);
+      assert.equal(await edit('-G','scripts['+names.indexOf('gs_bootstrap')+'].script_type'),'startup');
+      assert.equal(await edit('-G','scripts['+names.indexOf('gs_firefight')+'].script_type'),authoring===mixed?'continuous':'dormant');
+      const source=path.join(root,'tags',tag);
+      receipts.push({engine,start,zip:sha(pack.bytes),scenario:sha(await fs.readFile(source)),hud});
+      if(authoring===finite){
+        await edit('-S','encounters[0].name','different_group');
+        const before=sha(await fs.readFile(source));
+        await assert.rejects(compile,error=>Number.isInteger(error.code)&&error.code!==0&&/gs_w01_g01/i.test(error.stderr+error.stdout));
+        assert.equal(sha(await fs.readFile(source)),before);
+      }
+    }
+    console.log(JSON.stringify({exportedScriptTags:receipts,missingGroupRejected:true,cacheBuilt:false,gameplayVerified:false}));
+  });
+}

@@ -1236,6 +1236,14 @@ These retained results cover persistent authoring in one project using seeded ge
 
 **Queued after streaming** — Group the Rust actor and starting profile tests with frontend types, the escort UI case, the existing two-grunt append and the routed Relay Sweep run (`SPARK_NATIVE_WAVE_ZONES=1`). Compare the installed working-scenario rows against that same build’s imported map, then verify the independent ZIP compilation and startup checks below. No installed, native or gameplay pass is claimed here.
 
+#### Mission and wave HUD exports
+
+**Living-21 · source only** — Mission and Firefight exports use the existing UTF-16LE message writer. Mission entries follow Spark’s `creative::mission_hud_messages` naming, order and rescue wording. The mission and wave manifests refer to the same file when both supply text. The exporter validates generated names, references, text and combined native capacity. A scenario may already contain other messages. The existing native merge still enforces ownership and total capacity. No original tag is included or replaced.
+
+**Passed** — `test-hceek-staging.mjs` unpacked both export formats and compared the actual messages, including non-ASCII objective text, a radio caption, interleaved squad numbering, rescue failure outcomes and a combined wave controller. Missing entries, duplicate names, invalid text and oversized combined payloads were refused. `test-haloscript.mjs` and `test-scenario-bindings.mjs` passed in source mode. Five frontend source files transformed successfully. These are local Spark changes using existing project code.
+
+**After streaming** — Run `node scripts/test-hceek-staging.mjs --native-tags` once under the shared guard. Its single admission attempt stopped before any writer ran with 9,607 MiB free RAM and 5,046 MiB available commit against the 5,632 MiB minimum. Check the actual mixed and finite ZIP sources with Invader, read back script types and HUD text, and confirm rejection of a missing encounter. The existing native radio check now uses the ZIP script and message bytes. The installed Black Echo story case compares Mission ZIP and Editing Kit downloads with the independently compiled map’s HUD. Type checking, installed controls, native readback, launch and in-game display remain unverified.
+
 #### Mission and Firefight startup
 
 Living-21 remains incomplete. Creator Studio now checks a prepared solo round against its saved rules and generated body before exporting. Manual handoff omits the startup script. A mission starts with `(wake gs_mission)`, a finite sequence uses `(wake gs_firefight)`, and the continuous controller requires `(set gs_ff_start true)`. The wave manifest lists intended actors, counts, zone centers and any required profile. Existing scenario names do not verify actor fields, navigation or spawn counts.
