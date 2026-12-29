@@ -214,26 +214,28 @@ async function verifyReopenedRoundExports(page,prepared,rules,modules){
  await expect(selection).toHaveValue('none');
  for(const mode of ['none','firefight']){
   await selection.selectOption(mode);
-  const files=await download('Export HCEEK source tree ZIP','guilty-spark-h1a-hceek-staging.zip');
+  const bytes=await readExportPayload(page,action('Export HCEEK source tree ZIP'),'guilty-spark-h1a-hceek-staging.zip',true);
+  const files=unzipSync(bytes);
+  if(mode==='none'&&process.env.SPARK_NATIVE_MANUAL_ZIP==='1')await fs.writeFile(path.join(output,'manual.zip'),bytes,{flag:'wx'});
   const info=JSON.parse(unpack(files,'READ_ME_FIRST.json'));
   expect(info.activation).toBe(mode);
   expect(info.startCommand).toBe(mode==='none'?null:manifest.activation);
-  const path=info.scriptDirectory+'/';
-  expect(unpack(files,path+'gs_firefight.hsc')).toBe(body);
+  const prefix=info.scriptDirectory+'/';
+  expect(unpack(files,prefix+'gs_firefight.hsc')).toBe(body);
   expect(JSON.parse(unpack(files,'manifests/gs_firefight.hsc.json'))).toEqual(manifest);
   expect(Buffer.from(files[hud]).equals(Buffer.from(flat[hud]))).toBe(true);
   const startups=Object.keys(files).filter(name=>name.endsWith('.hsc')).flatMap(name=>
    unpack(files,name).match(/\(script startup [^\s)]+/g)??[]);
   expect(startups).toEqual(mode==='none'?[]:['(script startup gs_ff_bootstrap']);
   if(mode==='firefight'){
-   const startup=unpack(files,path+'gs_bootstrap.hsc');
+   const startup=unpack(files,prefix+'gs_bootstrap.hsc');
    expect(prepared.endsWith(startup)).toBe(true);
    if(modules){
     expect([...info.sourceFiles].sort()).toEqual(['gs_bootstrap.hsc','gs_firefight.hsc']);
-    for(const name of info.sourceFiles)modules.set(name,files[path+name]);
+    for(const name of info.sourceFiles)modules.set(name,files[prefix+name]);
    }
    expect(startup.match(/\((?:set|wake) [^)]*\)/g)).toEqual([manifest.activation]);
-  }else expect(files[path+'gs_bootstrap.hsc']).toBeUndefined();
+  }else expect(files[prefix+'gs_bootstrap.hsc']).toBeUndefined();
  }
  await selection.selectOption('none');
  await setup.locator('summary').click();
