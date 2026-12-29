@@ -126,12 +126,13 @@ function SceneryArtwork({preview}:{preview:LocalBitmapPreview}) {
   </div>;
 }
 
-function ShaderField({ material, value, choices, assign, shaderId, preview, onOpenShader, artwork }: {
+function ShaderField({ material, value, choices, assign, shaderId, preview, onOpenShader, artwork, privatePath }: {
+  privatePath?:string;
   artwork?:LocalBitmapPreview;
   shaderId?: number; preview: string; onOpenShader?: (id: number) => void;
   material: string; value: string; choices: ReturnType<typeof ceShaderChoices>; assign: (path: string) => void;
 }) {
-  const [custom, setCustom] = useState(!!value && !choices.some(([path]) => path === value));
+  const [custom, setCustom] = useState(!!value && value !== privatePath && !choices.some(([path]) => path === value));
   const [error, setError] = useState('');
   return <div style={{display:'grid',gap:4,minWidth:0}}>
     <label style={{overflowWrap:'anywhere'}}>{material}
@@ -144,6 +145,7 @@ function ShaderField({ material, value, choices, assign, shaderId, preview, onOp
           if (path !== '__custom__') assign(path);
         }}>
         <option value="">Unassigned</option>
+        {privatePath && <option value={privatePath}>Saved model texture · Separate CE material</option>}
         <option value="__custom__">Enter a source tag path…</option>
         {choices.map(([path, kind]) => <option key={path} value={path}>{path} · {kind === 'soso' ? 'Model' : 'Environment'}</option>)}
       </select>
@@ -258,7 +260,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
       const artwork=tag?localPreview?.(tag):undefined;
       const bitmap=nativeReview&&tag&&artwork?.file?sceneryArtworkTarget(nativeReview.project,nativeReview.tags,tag):undefined;
       return <div key={JSON.stringify([asset.id,name,path])} style={{minWidth:0}}>
-        <ShaderField material={name} value={path} choices={choices} assign={value => assign(name,value)}
+        <ShaderField material={name} privatePath={privatePath} value={path} choices={choices} assign={value => assign(name,value)}
           shaderId={tag?.id} preview={preview} onOpenShader={onOpenShader} artwork={artwork}/>
         {privatePath && <button type="button" disabled={path===privatePath}
           title="Build a separate CE material with the saved DXT texture. Shared artwork stays unchanged."

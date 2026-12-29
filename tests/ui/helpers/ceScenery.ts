@@ -13,6 +13,7 @@ const padMaterial = 'example_tutorial_metal_floor';
 type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
+const signShader = 'scenery/spark_art/gs_ccc6e114425f0928768a4e69cc9e8f8d_art';
 const secondPad = {material:padMaterial.replaceAll('_',' '), shader:'scenery/rocks/boulder/shaders/boulder'};
 // Only the single-player recorded-view fixture needs a repeatable random spawn.
 // Derive heading and position from the original CE inspection, never the edited scene.
@@ -208,7 +209,8 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     expect(project.ceSceneryMaterials?.[original.id]).toEqual({ [material]: shader });
     expect(project.scene.some(o => o.assetId === original.id)).toBe(false);
   }
-  expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: shader,
+  const selectedShader=extra?.copiedFrom ? signShader : shader;
+  expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: selectedShader,
     ...(grouped ? {[secondPad.material]:secondPad.shader} : {}) });
   const pair = lod ? {nearAssetId:original.id, nearSha256:originalSha256, farSha256:asset.sha256, switchPixels} : undefined;
   if (pair) expect(project.ceSceneryLods).toEqual({[asset.id]:pair});
@@ -232,7 +234,7 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
       expect(saved.rotation).toEqual((reference ?? start).rotation);
     }
   }
-  return { projectId, assetId: asset.id, objectId: object.id, assetSha256:asset.sha256, material, shader, triangles:asset.triangles, platform,
+  return { projectId, assetId: asset.id, objectId: object.id, assetSha256:asset.sha256, material, shader:selectedShader, triangles:asset.triangles, platform,
     ...(pair ? {lod:pair} : {}),
     reduction: reduced ? {originalAssetId:original.id,originalSha256,originalTriangles,targetTriangles,
       ...(glbPath ? {sourceSha256} : {})} : undefined,
@@ -584,6 +586,14 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await expect(clear).toBeVisible();
     await clear.click();
     await expect(clear).toHaveCount(0);
+    const useSaved=group.getByRole('button',{name:'Use saved texture in CE build',exact:true});
+    await revealPagedControl(useSaved);
+    await useSaved.click();
+    await expect(choice).toHaveValue(signShader);
+    await main.keyboard.press('Control+z');
+    await expect(choice).toHaveValue(shader);
+    await main.keyboard.press('Control+y');
+    await expect(choice).toHaveValue(signShader);
   }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
@@ -649,6 +659,12 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   expected.position.forEach((axis, i) => expect(Math.abs(row.position[i] - axis)).toBeLessThan(0.001));
   const surface = inspection.tags.find(t => t.class === 'soso' && !t.external && normalize(t.path) === expected.shader);
   if (!surface) throw Error('Missing compiled OBJ shader ' + expected.shader);
+  if(expected.shader===signShader){
+    const field=surface.fields.find(f=>f.key==='shader-base-bitmap');
+    const local=inspection.tags.filter(t=>!t.external && t.class==='bitm' && normalize(t.path)===signShader);
+    expect(local).toHaveLength(1);
+    expect(field?.value).toBe(local[0].id);
+  }
   if (expected.artwork) {
     const field = surface.fields.find(f=>f.key===expected.artwork!.fieldKey);
     const bitmap = inspection.tags.find(t=>t.id===field?.value && t.class==='bitm');

@@ -60,6 +60,8 @@ it('keeps saved artwork available without reading or applying it during selectio
   const assigned=renderToStaticMarkup(<CeSceneryMaterials {...props} artworkDigest={'a'.repeat(64)}
     paths={Object.fromEntries(props.asset.materials.map(name=>[name,'scenery/spark_art/gs_'+'a'.repeat(32)+'_art']))}/>);
   expect(assigned).toContain('Using saved texture');
+  expect(assigned).toContain('selected="">Saved model texture · Separate CE material');
+  expect(assigned).not.toContain('Shader path for Rock');
   expect(read).not.toHaveBeenCalled();
   expect(renderToStaticMarkup(<CeSceneryMaterials {...props}/>)).not.toContain('Copy saved model texture');
 });

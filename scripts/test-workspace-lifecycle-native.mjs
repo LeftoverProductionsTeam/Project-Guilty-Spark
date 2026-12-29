@@ -7480,11 +7480,19 @@ try{
             await outliner.locator('.object-row[data-object-id="'+item.objectId+'"] button.object-name').click();
             await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
             const details=main.getByRole('group',{name:'CE scenery materials',exact:true});
+            const choice=details.getByRole('combobox',{name:'Halo shader for '+item.material,exact:true});
+            await expect(choice).toHaveValue(item.shader);
+            await expect(details.getByRole('button',{name:'Using saved texture',exact:true})).toBeDisabled();
+            const originalShader='scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
+            await choice.selectOption(originalShader);
+            await expect(choice).toHaveValue(originalShader);
             const preview=details.getByRole('button',{name:'Preview copied texture',exact:true});
             await expect(preview).toHaveCount(0);
             await details.getByRole('button',{name:'Copy saved model texture',exact:true}).click();
             await preview.click();
             await details.getByRole('button',{name:'Clear preview',exact:true}).click();
+            await main.keyboard.press('Control+z');
+            await expect(choice).toHaveValue(item.shader);
             await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
           }
         }
