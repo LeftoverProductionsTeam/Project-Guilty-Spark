@@ -1874,7 +1874,7 @@ pub(crate) fn compile(
     for entry in std::fs::read_dir(path.parent().unwrap())? {
         let p = entry?.path();
         crate::reject_links(&p)?;
-        if p.extension().is_some_and(|x| x == "hsc") {
+        if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("hsc")) {
             count += 1;
             if std::fs::metadata(&p)?.len() > source_limit {
                 return invalid("A HaloScript source exceeds the bounded source-file size");
@@ -1997,14 +1997,63 @@ pub fn verify_compiled(doc: &QuickForgeDocument, map: &crate::maps::MapInspectio
             }
         }
     }
+    verify_script_activation(&source, &map.scripts)?;
+    Ok(read)
+}
+
+#[test]
+fn campaign_activation_uses_names_and_rejects_wrong_or_duplicate_entries() {
+    let mut doc = crate::quickforge::create_arena("Activation", "smallIndoorArena").unwrap();
+    doc.game_mode = "campaign".into();
+    doc.campaign_encounters = serde_json::from_value(serde_json::json!([
+        {"name":"alpha","actorPath":"enemy","position":[0,0,0],"count":3,"startActive":true,
+         "spawner":{"group":"a","minimum":2,"respawnSeconds":15}}
+    ])).unwrap();
+    let source = generate(&doc).unwrap().unwrap();
+    assert!(source.content.contains("(script continuous gs_spawn_0"));
+    let script = |name: &str, script_type| crate::maps::Script {
+        name: name.into(), script_type, return_type: 4,
+    };
+    let mut entries = vec![script("gs_spawn_0", 2), script("gs_logic_init", 0)];
+    verify_script_activation(&source, &entries).unwrap();
+    entries[0].script_type = 0;
+    assert!(verify_script_activation(&source, &entries).is_err());
+    entries[0].script_type = 2;
+    entries[1].script_type = 1;
+    assert!(verify_script_activation(&source, &entries).is_err());
+    entries[1].script_type = 0;
+    entries.push(script("gs_spawn_0", 2));
+    assert!(verify_script_activation(&source, &entries).is_err());
+}
+
+// Native compilers may reorder files. Match each generated entry by name and
+// activation instead of assuming that source indices survive compilation.
+fn verify_script_activation(source: &Source, scripts: &[crate::maps::Script]) -> Result<()> {
+    let mut expected = std::collections::BTreeMap::new();
+    if !source.manual {
+        for line in source.content.lines() {
+            if let Some(name) = line.strip_prefix("(script startup ") {
+                expected.insert(name.trim(), (0, "startup"));
+            } else if let Some(name) = line.strip_prefix("(script continuous ") {
+                expected.insert(name.trim(), (2, "continuous"));
+            }
+        }
+    }
     for name in std::iter::once("gs_logic_init")
         .chain(source.regions.iter().map(|r| r.native_name.as_str()))
     {
-        if !map.scripts.iter().any(|script| script.name == name) {
-            return invalid(format!(
-                "Compiled native cache omits required Logic / Events script {name}"
-            ));
+        let mut matches = scripts.iter().filter(|script| script.name == name);
+        let Some(script) = matches.next() else {
+            return invalid(format!("Compiled native cache omits required Logic / Events script {name}"));
+        };
+        if matches.next().is_some() {
+            return invalid(format!("More than one compiled script is named {name}. Check Logic / Events for duplicate names."));
+        }
+        if let Some(&(kind, label)) = expected.get(name) {
+            if script.script_type != kind {
+                return invalid(format!("The compiled script {name} must be {label}. Check its repeat setting in Logic / Events and rebuild."));
+            }
         }
     }
-    Ok(read)
+    Ok(())
 }

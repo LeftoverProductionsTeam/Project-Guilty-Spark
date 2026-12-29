@@ -1200,6 +1200,13 @@ fn native_spawner_variants(){
         {"name":"alpha","actorPath":"enemy","position":[0,0,0],"count":3,"startActive":true,"spawner":{"group":"a","health":135,"weapon":"rifle","minimum":2,"respawnSeconds":15}},
         {"name":"bravo","actorPath":"enemy","position":[2,0,0],"startActive":true,"spawner":{"group":"a","health":85}}
     ])).unwrap();
+    doc.logic=Some(serde_json::from_value(serde_json::json!({
+        "schemaVersion":1,"triggers":[],"devices":[],"rules":[],
+        "handwrittenSources":[
+            {"filename":"zz_target.hsc","content":"(script dormant gs_target (sleep 1))\n"},
+            {"filename":"aa_caller.hsc","content":"(script dormant gs_caller (wake gs_target))\n"}
+        ]
+    })).unwrap());
     let doc:quickforge::QuickForgeDocument=serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
     let source=crate::native_logic::generate(&doc).unwrap().unwrap();
     assert!(source.dependencies.iter().any(|name|name=="ai_encounter:alpha/source_squad"));
@@ -1220,4 +1227,9 @@ fn native_spawner_variants(){
     crate::native_logic::compile(&doc,root.path(),"test",&edit,"gbx-custom",&runner).unwrap();
     let compiled=runner.run(&edit,&list,root.path(),"compiled",0).unwrap();
     assert!(compiled.contains("gs_spawn_0") && compiled.contains("gs_logic_init"));
+    let names=runner.run(&edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-G".into(),
+        "scripts[*].name".into(),"test.scenario".into()],root.path(),"script-order",0).unwrap();
+    for name in ["gs_logic_init","gs_target","gs_caller"] {
+        assert_eq!(names.lines().filter(|line|line.trim()==name).count(),1);
+    }
 }
