@@ -1882,20 +1882,38 @@ async fn update_project(app:tauri::AppHandle, window:tauri::WebviewWindow, proje
 fn update_project_document(state:&AppState,window:&tauri::WebviewWindow,mut project:Project,persist:bool)->Reply<LibraryEntry>{
     let mut history_guard=lock(&state.window_history)?;
     check_document_owner(&state,&project.id,window.label())?;
-    if lock(&state.library)?.is_preview(&project.id).map_err(error)?{return Err("This is a read-only background preview. Open the source map before editing or saving a project.".into());}
-    let existing = lock(&state.library)?.get(&project.id).map_err(error)?;
-    project.source = existing.source;
-    project.assets = existing.assets;
-    project.builds = existing.builds;
-    project.created_at = existing.created_at;
-    if project.source.is_some() {
-        project::validate_edits(&project, &*inspect(&state, &project)?).map_err(error)?;
+    let library=lock(&state.library)?;
+    if library.is_preview(&project.id).map_err(error)?{return Err("This is a read-only background preview. Open the source map before editing or saving a project.".into());}
+    // Keep map inspection outside the library lock. An asset import or build
+    // may finish while the map is being inspected, even in the same window.
+    let existing=library.get(&project.id).map_err(error)?;
+    if project.source.as_ref().map(|s|&s.sha256)!=existing.source.as_ref().map(|s|&s.sha256) {
+        return Err("The source map changed. Reopen it before saving these edits.".into());
     }
+    let (library,existing)=if existing.source.is_some() {
+        drop(library);
+        project.source=existing.source;
+        project.assets=existing.assets;
+        project.builds=existing.builds;
+        let inspection=inspect(state,&project)?;
+        project::validate_edits(&project,&inspection).map_err(error)?;
+        check_document_owner(state,&project.id,window.label())?;
+        let library=lock(&state.library)?;
+        if library.is_preview(&project.id).map_err(error)?{return Err("Open this map for editing before saving it.".into());}
+        let current=library.get(&project.id).map_err(error)?;
+        let source=current.source.as_ref().ok_or("The source map changed. Reopen it before saving these edits.")?;
+        core::source_identity::validate(source,&inspection).map_err(error)?;
+        (library,current)
+    }else{(library,existing)};
+    project.source=existing.source;
+    project.assets=existing.assets;
+    project.builds=existing.builds;
+    project.created_at=existing.created_at;
     project.modified_at = chrono::Utc::now().to_rfc3339();
     let entry=if persist{
-        let library=lock(&state.library)?;
         library.save_with_history(&mut history_guard,&project).map_err(error)?
-    }else{lock(&state.library)?.save(&project,None).map_err(error)?};
+    }else{library.save(&project,None).map_err(error)?};
+    drop(library);
     // Disk/history work must finish before dispatching back to a WebView.
     // Never hold the journal lock across a UI-thread callback.
     drop(history_guard);
