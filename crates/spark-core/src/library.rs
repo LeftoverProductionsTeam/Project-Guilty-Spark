@@ -880,6 +880,16 @@ impl Library {
         p.upgrade_source_scene(&native_scene);
         drop(native_scene);
         p.forge_sidecar=incoming.forge_sidecar;
+        // A descriptor can describe the intended runtime, never select local
+        // executables or attest to the recipient's replacement tag set.
+        p.build_targets=incoming.build_targets;
+        p.active_build_target=incoming.active_build_target;
+        for target in &mut p.build_targets {
+            target.hek_directory=None;
+            target.tags_directory=None;
+            target.invader_directory=None;
+            target.ce_compatible_tagset=false;
+        }
         p.tag_edits = incoming.tag_edits;
         p.tag_duplicates=incoming.tag_duplicates;
         p.tag_renames=incoming.tag_renames;
@@ -1200,10 +1210,19 @@ mod import_ownership_tests {
         incoming.scenario_script_draft=Some(project::ScenarioScriptDraft{
             source_key:"fixture".into(),filename:"mission.hsc".into(),content:"(global short points 37)".into(),
             file_sha256:"a".repeat(64),replace_existing:false});
+        assert!(incoming.bind_compiled_mcc_tags("synthetic/sdk".into(),"synthetic/job/tags".into(),Some("synthetic/invader".into()))?);
+        incoming.build_targets[0].ce_compatible_tagset=true;
         let file=root.path().join("paired.gsproject");
         project::save_project(&file,&incoming)?;
         let imported=library.import_project(&file)?;
         let saved=project::load_project(&library.project_dir(&imported.id)?.join("project.gsproject"))?;
+        let target=&saved.build_targets[0];
+        assert_eq!(saved.active_build_target,incoming.active_build_target);
+        assert_eq!(target.name,incoming.build_targets[0].name);
+        assert_eq!(target.runtime_id,incoming.build_targets[0].runtime_id);
+        assert_eq!(target.builder,"h1a-tool");
+        assert!(target.hek_directory.is_none() && target.tags_directory.is_none()
+            && target.invader_directory.is_none() && !target.ce_compatible_tagset);
         assert_eq!(saved.extraction_passenger_fares[0].price,37);
         assert_eq!(saved.scenario_script_draft.as_ref().unwrap().content,"(global short points 37)");
         let far=&saved.assets[1].id;

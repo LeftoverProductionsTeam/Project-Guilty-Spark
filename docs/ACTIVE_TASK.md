@@ -7,9 +7,8 @@ DDS af0499f0: 45 tests. OBJ f4020271/89956f4b: 78 + types. Save 2b36ed34, import
 BSP bends: 42 tests + types, 768 routes, 3840 closed pick shells. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.
-Mission ZIP bf1941b9: 114 tests, types, reload. CE/MCC 6 scripts/5 globals. Installed pending.
-AI 411a8a17: 17 tests, 376 starts. Installed mcc-h2-loadout pending.
-Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
+bf1941b9 ZIP 114 tests, 6fa6d976/b5017d3a CE/MCC remap/detach, 411a8a17 376 starts. Install pending.
+P08-002 profile path reset: isolated types. Export warning, reopen and recipient checks pending.
 H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels (reconstructed headers). Installed pending.
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP dialogue 114 tests, CE/MCC compiled. Installed pending.
 Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.

@@ -1929,6 +1929,27 @@ async fn export_project(app: tauri::AppHandle, id: String) -> Reply<Option<PathB
         let p = lock(&state.library)?.get(&id).map_err(error)?;
         p
     };
+    let mut dependencies=Vec::new();
+    if p.bsp_assembly.is_some() || !p.inherited_bsp_connections.is_empty() {
+        dependencies.push("BSP assemblies and connections need their original projects.");
+    }
+    if !p.native_asset_imports.is_empty() {
+        dependencies.push("Import cross-map tags again from their source maps.");
+    }
+    if !p.animations.is_empty() || !p.animation_assignments.is_empty() {
+        dependencies.push("Import and assign animation clips again.");
+    }
+    if p.build_targets.iter().any(|t|t.hek_directory.is_some() || t.invader_directory.is_some()
+        || t.tags_directory.is_some() || t.ce_compatible_tagset) {
+        dependencies.push("Reconnect tools and tags in Build targets and check tag compatibility.");
+    }
+    if !dependencies.is_empty() {
+        let answer=rfd::AsyncMessageDialog::new()
+            .set_title("Export a project with local dependencies?")
+            .set_description(format!("Keep the original project. Opening this file requires the original maps and assets.\n\n{}",dependencies.join("\n")))
+            .set_buttons(rfd::MessageButtons::OkCancel).show().await;
+        if !matches!(answer,rfd::MessageDialogResult::Ok){return Ok(None);}
+    }
     let chosen = rfd::AsyncFileDialog::new()
         .set_title("Export project descriptor")
         .set_file_name(format!(
