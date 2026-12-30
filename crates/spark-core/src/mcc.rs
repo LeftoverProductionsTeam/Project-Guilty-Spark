@@ -764,31 +764,53 @@ fn owned_mcc_update() -> Result<()> {
         "ModVersion":version,"MinAppVersion":version,"MaxAppVersion":version});
     fs::write(template.join("ModInfo.json"), info.to_string())?;
     fs::write(template.join("multiplayer/fixture.json"), serde_json::json!({"Scenario":inspection.scenario_path}).to_string())?;
-    let record = |p: &mut Project| -> Result<String> {
+    let record = |p: &mut Project, output: &Path| -> Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
         p.builds.push(crate::project::BuildRecord {
             id:id.clone(), timestamp:chrono::Utc::now().to_rfc3339(), status:"validated".into(),
-            target:"mcc-direct".into(), output:Some(map.clone()), sha256:Some(inspection.sha256.clone()),
+            target:"mcc-direct".into(), output:Some(output.to_owned()), sha256:Some(maps::hash_file(output)?),
             message:"package fixture".into(), project_fingerprint:p.fingerprint()?,
         });
         Ok(id)
     };
-    let first = record(&mut project)?;
+    let first = record(&mut project,&map)?;
     let current = package(&root,&template,&map,&project,&first)?;
     let original = project.clone();
     let manifest = temp.path().join("local.txt");
-    assert!(project.bind_compiled_mcc_tags("fixture/kit".into(),"fixture/tags".into(),None)?);
-    let next = record(&mut project)?;
+    let scenario = inspection.tags.iter().find(|t| t.class=="scnr" && t.path==inspection.scenario_path).unwrap();
+    let field = scenario.fields.iter().find(|f| f.key.starts_with(maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX)
+        && f.label.to_ascii_lowercase().contains("warthog")).unwrap();
+    let revised_flags = field.value.as_u64().unwrap() ^ 1;
+    project.tag_edits.push(crate::project::TagEdit {
+        tag_id:scenario.id, field_key:field.key.clone(), value:serde_json::json!(revised_flags),
+    });
+    let plan = crate::smart_edit::analyze(&project,&inspection)?;
+    assert!(plan.direct_blockers.is_empty(), "{:?}",plan.direct_blockers);
+    let source = crate::smart_edit::read_direct_source(&project)?;
+    let bytes = crate::smart_edit::apply(&source,&plan.cells)?;
+    assert_eq!(crate::smart_edit::verify_footprint(&source,&bytes,&plan.cells)?,1);
+    let revised = temp.path().join("bloodgulch.map");
+    fs::write(&revised,bytes)?;
+    drop(source);
+    let next = record(&mut project,&revised)?;
+    assert!(update_package(&root,&template,&map,&project,&next,&manifest).is_err());
+    assert!(!manifest.exists());
     assert!(verify_package(&root,&project).is_err());
     fs::write(&manifest,[255,0,255])?;
-    assert!(update_package(&root,&template,&map,&project,&next,&manifest).is_err());
+    assert!(update_package(&root,&template,&revised,&project,&next,&manifest).is_err());
     assert_eq!(verify_package(&root,&original)?.build_id,first);
     let error = swap_package(&current,&temp.path().join("missing"),&temp.path().join("prior")).unwrap_err();
     assert!(error.to_string().contains("Previous package restored"));
     assert_eq!(verify_package(&root,&original)?.build_id,first);
     fs::write(&manifest,"D:/OtherMods\n")?;
-    assert_eq!(update_package(&root,&template,&map,&project,&next,&manifest)?,current);
+    assert_eq!(update_package(&root,&template,&revised,&project,&next,&manifest)?,current);
     assert_eq!(verify_package(&root,&project)?.build_id,next);
+    let installed = maps::inspect_map(&current.join("maps").join(package_map_name(&inspection.scenario_path)?),None)?;
+    assert_eq!(installed.sha256,maps::hash_file(&revised)?);
+    assert_eq!(maps::hash_file(&map)?,inspection.sha256);
+    let changed = installed.tags.iter().find(|t| t.id==scenario.id).unwrap()
+        .fields.iter().find(|f| f.key==field.key).unwrap();
+    assert_eq!(changed.value.as_u64(),Some(revised_flags));
     assert!(fs::read_to_string(manifest)?.contains("D:/OtherMods"));
     assert!(!fs::read_dir(&root.root)?.any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".package-")));
     Ok(())
