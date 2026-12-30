@@ -176,7 +176,15 @@
   height: auto;
 }
 
-.edition-fields .edition-image {
+.edition-columns > section:last-child > .edition-image {
+  grid-column: 1 / -1;
+}
+.edition-image > * {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.edition-map .edition-image {
   flex: none;
   grid-template-columns: minmax(0, 1fr);
   display: grid;
