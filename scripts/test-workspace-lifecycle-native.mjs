@@ -7483,7 +7483,9 @@ try{
           return zip;
         };
         await verifySource();
+        console.log('Verified Zanzibar source, opening the scenery placement');
         const {modelZip,modelObj}=await copySign(false);
+        console.log('Copied Zanzibar sign and returned to the CE project');
         expect(Buffer.isBuffer(modelObj)).toBe(true);
         expect(Buffer.isBuffer(modelZip)).toBe(true);
         const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
@@ -12974,7 +12976,16 @@ try{
   }
   if(worldTracing)expect(report.tracedPlay).toHaveLength(process.env.SPARK_QA_REVISE_PLAY==='1'?2:1);
   expect(report.errors).toEqual([]);report.complete=true;
-}catch(error){report.errors.push(String(error));report.failureStack=error.stack;process.exitCode=1;if(browser){
+}catch(error){report.errors.push(String(error));report.failureStack=error.stack;process.exitCode=1;
+  if(ceScenery){
+    const lines=String(error.stack??error).replace(/\x1b\[[0-9;]*m/g,'').split('\n').map(s=>s.trim());
+    console.error('CE scenery failure',JSON.stringify({
+      reason:lines[0],control:lines.find(s=>/waiting for (?:locator|getBy)|locator resolved to/.test(s)),
+      blockedBy:lines.find(s=>s.includes('intercepts pointer events')),
+      location:lines.filter(s=>s.startsWith('at ')&&/lifecycle-native|helpers\//.test(s)).slice(0,3),
+    }));
+  }
+  if(browser){
   report.failureWindows=await Promise.all(pages().map(async(page,i)=>{await page.screenshot({path:path.join(root,`failure-window-${i}.png`)}).catch(()=>{});return{url:page.url(),label:await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label).catch(()=>null),workspace:await page.locator('.gs-workspace-shell').getAttribute('data-workspace').catch(()=>null),body:(await page.locator('body').innerText().catch(()=>'')).slice(0,2500),tail:(await page.locator('body').innerText().catch(()=>'')).slice(-4000)};}));
 }
   report.nativeFailureLogs=main&&!main.isClosed()?await Promise.race([invoke(main,'bootstrap').then(value=>value.logs.filter(row=>!report.megaWorldCreation?.projectId||row.projectId===report.megaWorldCreation.projectId).slice(-500)).catch(()=>[]),new Promise(resolve=>setTimeout(()=>resolve([]),3000))]):[];
