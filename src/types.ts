@@ -437,6 +437,7 @@ export interface Readiness {
   steamAvailable: boolean;
   packageValid: boolean;
   packageRemovable?: boolean;
+  modsEmpty?: boolean;
   packageProblem?: string | null;
   registered: boolean;
   running: boolean;

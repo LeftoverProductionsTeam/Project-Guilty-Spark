@@ -6690,6 +6690,10 @@ try{
       await action('Install local package');
       expect(await digest(installed)).toBe(copy);
       const registration=await digest(manifest);
+      await fs.writeFile(manifest,'');
+      await main.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
+      await local.getByRole('button',{name:'Reconnect package to MCC'}).click();
+      await expect.poll(()=>digest(manifest)).toBe(registration);
       await chooseTool(main,'Level editor');
       const revision=await editVehicleModes(main,opened,true,vehicle.id);
       await reopen();
@@ -6710,7 +6714,10 @@ try{
       await expect.poll(()=>fs.readdir(mods)).toEqual([]);
       expect(await digest(manifest)).toBe(registration);
       expect(await digest(file)).toBe(original);
-      Object.assign(report.spawnCopy,{replacement:updated.sha256,removed:true});
+      await main.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
+      await local.getByRole('button',{name:'Disconnect empty folder from MCC'}).click();
+      await expect.poll(()=>fs.readFile(manifest,'utf8')).toBe('');
+      Object.assign(report.spawnCopy,{replacement:updated.sha256,removed:true,reconnected:true,disconnected:true});
     }
     step('Read back separate MCC13 vehicle flags and pickup row without a compiler',report.spawnCopy);
   }

@@ -176,6 +176,24 @@ pub fn manifest_contains(manifest: &Path, root: &Path) -> Result<bool> {
         .any(|s| normalized_path(s) == normalized_path(&path)))
 }
 pub fn register_root(manifest: &Path, root: &Path) -> Result<Option<PathBuf>> {
+    edit_registration(manifest, root, true)
+}
+
+pub fn unregister_empty_root(manifest: &Path, managed: &ManagedRoot) -> Result<Option<PathBuf>> {
+    if crate::steam::is_mcc_running() {
+        return invalid("Close MCC before disconnecting the local mods folder");
+    }
+    let install = managed.root.parent().and_then(Path::parent)
+        .ok_or_else(|| SparkError::Invalid("Missing MCC installation".into()))?;
+    let owned = inspect_managed_root(install)?
+        .ok_or_else(|| SparkError::Invalid("Spark's local mods folder is missing".into()))?;
+    if owned.root != managed.root || owned.mods != managed.mods {
+        return invalid("The local mods folder changed. Refresh checks before disconnecting.");
+    }
+    edit_registration(manifest, &owned.mods, false)
+}
+
+fn edit_registration(manifest: &Path, root: &Path, register: bool) -> Result<Option<PathBuf>> {
     reject_links(manifest)?;
     reject_links(root)?;
     let value = manifest_path_spelling(&fs::canonicalize(root)?.to_string_lossy());
@@ -195,24 +213,20 @@ pub fn register_root(manifest: &Path, root: &Path) -> Result<Option<PathBuf>> {
             vec![]
         };
         let (mut text, utf16, bom) = decode_manifest(&original)?;
-        if text
-            .lines()
-            .any(|s| normalized_path(s) == normalized_path(&value))
-        {
+        let key = normalized_path(&value);
+        if text.lines().any(|s| normalized_path(s) == key) == register {
             return Ok(None);
         }
-        let newline = if text.contains("\r\n") {
-            "\r\n"
-        } else if text.contains('\n') {
-            "\n"
-        } else {
-            "\r\n"
-        };
-        if !text.is_empty() && !text.ends_with('\n') {
+        if register {
+            let newline = if text.contains("\r\n") || !text.contains('\n') { "\r\n" } else { "\n" };
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push_str(newline);
+            }
+            text.push_str(&value);
             text.push_str(newline);
+        } else {
+            text = text.split_inclusive('\n').filter(|line| normalized_path(line) != key).collect();
         }
-        text.push_str(&value);
-        text.push_str(newline);
         let bytes = if utf16 {
             let mut out = vec![0xff, 0xfe];
             for v in text.encode_utf16() {
@@ -232,6 +246,12 @@ pub fn register_root(manifest: &Path, root: &Path) -> Result<Option<PathBuf>> {
         if current != original {
             return invalid("ModManifest changed during registration; retry to preserve the other writer's entries");
         }
+        if bytes.len() > 1024 * 1024 {
+            return invalid("Adding this folder would exceed MCC's 1 MiB manifest limit. No changes made.");
+        }
+        if !register && fs::read_dir(root)?.next().transpose()?.is_some() {
+            return invalid("Other files are still in the local mods folder. Remove its packages before disconnecting.");
+        }
         let backup = atomic_write(manifest, &bytes, true)?;
         let readback = match read_bounded(manifest, 1024 * 1024) {
             Ok(readback) => readback,
@@ -242,7 +262,7 @@ pub fn register_root(manifest: &Path, root: &Path) -> Result<Option<PathBuf>> {
         }
         let verified = decode_manifest(&readback).map(|(text, _, _)| {
             text.lines()
-                .any(|line| normalized_path(line) == normalized_path(&value))
+                .any(|line| normalized_path(line) == key) == register
         });
         if !matches!(verified, Ok(true)) {
             let restored = if backup.is_some() {
@@ -897,6 +917,34 @@ pub fn remove_package(root: &ManagedRoot, project: &Project) -> Result<()> {
     }
     fs::remove_file(package.join(".guilty-spark-owned.json"))?;
     fs::remove_dir(package)?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn disconnect_only_empty_owned_mods() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    fs::create_dir_all(temp.path().join("halo1/maps"))?;
+    let root = initialize(temp.path())?;
+    let manifest = temp.path().join("ModManifest.txt");
+    let other = "D:/Other Mods\r\nD:/Other Mods/extra\n";
+    let original: Vec<u8> = [0xff,0xfe].into_iter().chain(other.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    fs::write(&manifest, &original)?;
+    register_root(&manifest, &root.mods)?;
+    let registered = fs::read(&manifest)?;
+    let sibling = root.mods.join("other.map");
+    fs::write(&sibling, b"unrelated")?;
+    assert!(unregister_empty_root(&manifest,&root).is_err());
+    assert_eq!(fs::read(&manifest)?,registered);
+    fs::remove_file(sibling)?;
+    let backup = unregister_empty_root(&manifest,&root)?.unwrap();
+    assert_eq!(fs::read(backup)?,registered);
+    assert_eq!(fs::read(&manifest)?,original);
+    assert!(unregister_empty_root(&manifest,&root)?.is_none());
+    assert!(root.mods.is_dir());
+    fs::write(&manifest,vec![b'x';1024*1024])?;
+    assert!(register_root(&manifest,&root.mods).is_err());
+    assert_eq!(fs::read(&manifest)?,vec![b'x';1024*1024]);
     Ok(())
 }
 

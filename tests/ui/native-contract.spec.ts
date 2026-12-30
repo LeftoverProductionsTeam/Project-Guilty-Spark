@@ -5261,6 +5261,19 @@ test('MCC permits removal of an older owned copy but protects changed packages',
   await page.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
   await expect(panel).toContainText('The installed file list changed.');
   await expect(remove).toBeDisabled();
+  await expect(panel.getByText('Disconnect empty folder from MCC')).toHaveCount(0);
+  await page.evaluate(()=>{
+    const api=(window as any).__TAURI_INTERNALS__,invoke=api.invoke;
+    api.invoke=(command:string,args:unknown)=>command==='launch_readiness'
+      ? Promise.resolve({packageValid:!!(window as any).__reconnect,modsEmpty:!(window as any).__reconnect,
+          running:false,registered:!(window as any).__reconnect})
+      : invoke(command,args);
+  });
+  await page.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
+  await expect(panel.getByRole('button',{name:'Disconnect empty folder from MCC'})).toBeEnabled();
+  await page.evaluate(()=>{(window as any).__reconnect=true;});
+  await page.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
+  await expect(panel.getByRole('button',{name:'Reconnect package to MCC'})).toBeEnabled();
 });
 test('cancelled descriptor export has no success notice and all readiness failures are visible', async ({
   page,

@@ -463,6 +463,17 @@ export default function Build({
                 <Trash2 size={13} />
                 Remove owned package
               </button>
+              {readiness && (readiness.modsEmpty || (readiness.packageValid && !readiness.registered)) && (
+                <button className="small-button" disabled={checking || !!activeJob || readiness.running || dirty}
+                  onClick={() => void onAction(
+                    () => call('set_mcc_mod_registration', { id: project.id, register: !readiness.registered }),
+                    readiness.registered
+                      ? 'Disconnected the empty folder. Installing a package reconnects it.'
+                      : 'MCC can find your local package again.',
+                  )}>
+                  {readiness.registered ? 'Disconnect empty folder from MCC' : 'Reconnect package to MCC'}
+                </button>
+              )}
             </div>
           </section>
           <section className="surface launch-panel" aria-label="Playtest readiness">

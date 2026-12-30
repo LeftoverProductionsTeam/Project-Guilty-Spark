@@ -84,7 +84,7 @@ async function validateAndPromote(context, releaseDir, verification) {
       ],{...context,env:{...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...options}});
       const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
       const copy=result.spawnCopy;
-      if(mccEdits==='package'&&(!copy?.replacement||copy.replacement===copy.copy||!copy.removed))
+      if(mccEdits==='package'&&(!copy?.replacement||copy.replacement===copy.copy||!copy.removed||!copy.reconnected||!copy.disconnected))
         throw Error('Missing desktop package replacement evidence');
       if(!result.complete||result.appSha256!==exported.files[0].sha256||result.scope!==suite||
         (pair?result.placements?.length!==3||result.placements[0].original!==sign:
