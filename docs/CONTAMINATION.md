@@ -70,6 +70,8 @@ C-001 native readback after 4e4d66e0. Guarded spark-core edition_maps::tests::in
 
 C-001 private Windows 8fbe381c. The fixture hash matched the pinned Zanzibar source. checkZanzibarSign reached cleanup after preview, collision overlay, image 2 standalone bitmap and matching CE source ZIP, Invader checksum and edit/readback (128 × 256 DXT1, six additional mips, all bytes retained), shader and in-window copy assertions. The suite failed at line 1002 on an undefined filter handle and the GPU guard reported 100%. Reset now targets Tag type and verifies empty search. Full paired session and release acceptance open. Build 407 s, job peak 4019 MiB, temporary peak 2,217,577,798 bytes, disposed.
 
+C-001 follow-up, private Windows 6a4c5891. The [paired editor run](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy) passed all five cases including the sign assertions and complete filter reset. This verifies desktop export and Invader readback, not CE gameplay or installed Latest.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.

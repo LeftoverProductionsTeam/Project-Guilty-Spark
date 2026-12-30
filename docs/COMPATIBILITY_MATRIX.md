@@ -102,6 +102,16 @@ Set `SPARK_QA_CLICK_PLACEMENT=1` for `node scripts/test-workspace-lifecycle-nati
 
 ### Edit two objects in one MCC copy
 
+Private Windows 6a4c5891b759d9913c42eabda3fcda4bada4fbff, executable SHA-256 721bde62f811b961337ceee54f9b05cc4ea94dbb1dd84a7f3279a232ae267c96. SPARK_QA_MCC_EDITS=paired, desktop playtest --verify-only. Each pair passed group movement, Undo/Redo, Save a copy, reopening and independent placement comparison. Original hashes unchanged. No runtime launch in this batch.
+
+| Map | Original SHA-256 | Edited SHA-256 |
+| --- | --- | --- |
+| Zanzibar | 563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7 | 36b7c233670f931d5e820bab68ca1e987909c866ff851cc511bf12284ea12c5b |
+| Salvation | b986213a4c89df56b6f4b8db0e3936be0d656a16c61823aa52618a025c360224 | b7ff95bf72b691f21b8c4d5fe0c360d32c8743ea927c9a2d9ada2820abc0930d |
+| SC100 | 284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263 | aa0ee01f38bfc2545b20ecdbd2b5907fd895b4dbd9fb8b19cea09c2627ac900d |
+
+Build 400.5 s, job peak 4032 MiB, total guarded run 427.2 s. Temporary peak 2,349,577,116 logical bytes, output disposed. No promotion.
+
 Installed Spark f8367908 edited scenery and a crate in one copy each of MCC Halo 2 Zanzibar, Halo 3 Salvation and ODST SC100. Two Undo and two Redo steps, Save a copy, automatic reopen and a fresh read of 438 / 187 / 466 placements passed. Original hashes and decoded palettes stayed unchanged. The [SC100 copy reached solo gameplay](#play-the-edited-odst-tayari-plaza-copy) in a private runtime check. The Zanzibar and Salvation edits still lack play evidence.
 
 The installed check `mcc-paired-edits` changed the first scenery object and moved the first crate a quarter unit along negative Y. Halo 2 used an existing scenery palette slot. Halo 3 and ODST moved scenery half a unit along positive X. After undoing both edits the Save button was disabled. Redo restored one pending object and then two. The check compared every decoded placement, including the name derived from Halo 2’s selected scenery slot.
