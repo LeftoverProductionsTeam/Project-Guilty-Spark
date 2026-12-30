@@ -2600,7 +2600,13 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
       console.log(trace.split(/\r?\n/).filter(l=>/cannot|failed|error|network test: (actors |tick )|Custom Edition map/i.test(l)).slice(-6));
     }
     const debug=await fs.readFile(path.join(cwd,'logs','debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
-    return await fs.readFile(file,'utf8')+'\n'+debug;
+    const output=await fs.readFile(file,'utf8');
+    // Both streams can contain the same complete simulation, starting again at tick zero.
+    if(build.commandPoints&&output.includes('network test: actor ')){
+      // Map admission may be written only to debug.txt. Keep its metadata, never its duplicate positions.
+      return output+'\n'+debug.split(/\r?\n/).filter(line=>!line.includes('network test: actor ')).join('\n');
+    }
+    return output+'\n'+debug;
   })).finally(()=>{garageOutput=endObserver?.();});
   for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
   for(const result of runs)if(result.status==='rejected')throw result.reason;
@@ -2838,25 +2844,30 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
     assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
     assertion(ticks.some(t=>t>=90)).toBe(true);
     const [start,mid,end]=build.commandPoints;
-    const rows=actorRows.map(m=>({tick:+m[1],id:m[2],type:m[3],pos:m.slice(4,7).map(Number),alive:+m[7]>0&&m[9]==='0'}));
-    console.log('Patrol samples',JSON.stringify(rows.filter((_,i)=>i%30===0).slice(0,16)));
+    const samples=actorRows.map(m=>({tick:+m[1],id:m[2],type:m[3],pos:m.slice(4,7).map(Number),alive:+m[7]>0&&m[9]==='0'}));
+    const controlled=[...log.matchAll(/network test: ai control (\d+) ([0-9a-f]{8}) [^\r\n]*? encounter 0\b/g)];
+    const ids=new Set(controlled.map(m=>m[2]));
+    console.log('Patrol samples',JSON.stringify({ids:[...ids],points:build.commandPoints,rows:samples.filter((_,i)=>i%30===0).slice(0,16)}));
     const close=(row,point)=>Math.hypot(...point.map((v,i)=>v-row.pos[i]))<0.45;
+    // The runtime interleaves all world bipeds. Follow one native encounter unit, including death samples.
+    const actor=samples.find(row=>ids.has(row.id)&&row.tick<=90&&row.alive&&close(row,start));
+    const rows=samples.filter(row=>row.id===actor?.id);
     const first=rows.findIndex(row=>row.tick<=90&&row.alive&&close(row,start));
     assertion(first,'Missing living actor at the authored start').toBeGreaterThanOrEqual(0);
     let middle=false;
     for(let i=first+1;i<rows.length;i++){
       const prev=rows[i-1],row=rows[i];
-      assertion(row.alive&&row.id===prev.id&&row.type===prev.type&&row.tick>prev.tick&&row.tick-prev.tick<=7).toBe(true);
+      if(row.tick===prev.tick&&row.alive&&row.type===prev.type&&row.pos.every((v,j)=>v===prev.pos[j]))continue;
+      assertion(row.alive&&row.type===prev.type&&row.tick>prev.tick&&row.tick-prev.tick<=7,JSON.stringify({prev,row})).toBe(true);
       assertion(Math.hypot(...row.pos.map((v,j)=>v-prev.pos[j]))).toBeLessThan(.7);
       if(close(row,mid))middle=true;
       if(middle&&close(row,end)){
-        const controlled=[...log.matchAll(/network test: ai control (\d+) ([0-9a-f]{8}) [^\r\n]*? encounter 0\b/g)];
-        assertion(controlled.some(m=>m[2]===row.id),'Missing native encounter ownership').toBe(true);
+        assertion(ids.has(row.id),'Missing native encounter ownership').toBe(true);
         console.log('PATROL_PLAY',JSON.stringify({runtime,sha256:build.sha256,actor:row.id,first:rows[first],end:row,samples:i-first+1}));
         return;
       }
     }
-    throw Error('Actor did not follow both legs of the revised command route');
+    throw Error('Patrol missed '+(middle?'endpoint':'midpoint')+' '+JSON.stringify({last:rows.at(-1),nearest:build.commandPoints.map(point=>Math.min(...rows.map(row=>Math.hypot(...point.map((v,i)=>v-row.pos[i])))))}));
   }
   const groups=[build.starts.slice(0,2).flat(),build.starts.slice(2).flat()];
   // Compare both groups at the same early simulation instant, before traversal could mimic a duplicate.

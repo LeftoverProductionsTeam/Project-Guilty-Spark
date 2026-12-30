@@ -238,6 +238,13 @@ mod tests{
    for phase in 0..2 {let before=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);let current=source(&before).unwrap();let mut new=NativeCommandList{index:current.lists.len() as u16,name:format!("pilot_route_{phase}"),flags:[false,false,false,false,false,supplied],bsp:if supplied{0}else{-1},points:vec![[1.,2.,3.],[4.,5.,6.]],commands:vec![NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:0,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1},NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:1,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1}]};
     let endpoint=if let Some(points)=grounded.filter(|_|supplied){
      new.points=points[..2].to_vec();
+     if phase==1 && std::env::var_os("SPARK_ROUTE_ACTOR").is_some() {
+      // The actor spawns at point zero. Set a walk arrival radius before the two legs.
+      let radius=&mut new.commands[0];
+      radius.atom="set_radius".into();
+      radius.point1=-1;
+      radius.parameters[0]=0.3;
+     }
      points[2]
     }else{[7.,8.,9.]};
     let operation=Operation::CommandList{list:new.clone(),append:true,source_sha256:crate::maps::hash_file(&file).unwrap()};let args=operation.arguments_with_fields(&tags,"scnr",&tag,&before).unwrap();for batch in operation.argument_batches(args,false).unwrap(){run(batch);}
@@ -254,7 +261,7 @@ mod tests{
      }
     };
     check_endpoint(&after,new.points[1]);
-    let mut extended=new.clone();extended.points.push(endpoint);let mut command=extended.commands.last().unwrap().clone();command.point1=2;extended.commands.push(command);extended.commands[0].modifier=1;
+    let mut extended=new.clone();extended.points.push(endpoint);let mut command=extended.commands.last().unwrap().clone();command.point1=2;extended.commands.push(command);if extended.commands[0].atom=="go_to"{extended.commands[0].modifier=1;}
     let edit=Operation::CommandList{list:extended.clone(),append:false,source_sha256:crate::maps::hash_file(&file).unwrap()};for batch in edit.argument_batches(edit.arguments_with_fields(&tags,"scnr",&tag,&after).unwrap(),false).unwrap(){run(batch);}
     let updated=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);reviewed_difference(&after,&updated,&edit).unwrap();let mut read=String::new();for batch in edit.argument_batches(edit.readback_arguments(&tags,"scnr",&tag,&after).unwrap().unwrap(),true).unwrap(){read+=&run(batch);}edit.verify_readback(&tags,"scnr",&tag,&after,&read).unwrap();
     check_endpoint(&updated,endpoint);
