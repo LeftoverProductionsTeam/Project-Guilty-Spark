@@ -823,9 +823,14 @@ async function launchNative(library='library',profile='webview'){
   }
   const server=net.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));
   debugPort=port;
-  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,...(process.env.SPARK_QA_LOCAL_PACKAGE==='1'?{USERPROFILE:root}:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}${adapterFlags}`}});
+  const packageProfile=process.env.SPARK_QA_LOCAL_PACKAGE==='1'?path.join(root,'recipient'):null;
+  if(packageProfile)for(const dir of ['Local','Roaming','LocalLow/MCC/Config'])
+    await fs.mkdir(path.join(packageProfile,'AppData',dir),{recursive:true});
+  child=spawn(app,[],{windowsHide:true,stdio:packageProfile?['ignore','ignore','inherit']:'ignore',env:{...process.env,...(packageProfile?{USERPROFILE:packageProfile}:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}${adapterFlags}`}});
   await finishStorage.trackProcess(child);
-  await expect.poll(()=>fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false)).toBe(true);browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  await expect.poll(()=>child.exitCode===null?fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false):true).toBe(true);
+  if(child.exitCode!==null)throw Error('Desktop exited before WebView connection: '+child.exitCode);
+  browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   try{await expect.poll(()=>pages().length).toBeGreaterThan(0);}
   catch(error){report.startupPages=await Promise.all(browser.contexts().flatMap(context=>context.pages()).map(async page=>({url:page.url(),title:await page.title().catch(()=>''),body:(await page.locator('body').innerText().catch(()=>'')).slice(0,1200)})));throw error;}
   main=pages()[0];main.on('pageerror',error=>report.errors.push(String(error)));
@@ -6655,7 +6660,7 @@ try{
       pickup:await verifyCopiedPickup(build.output,pickup)};
     if(process.env.SPARK_QA_LOCAL_PACKAGE==='1'){
       const mccDirectory=path.join(root,'local-mcc'),metadataTemplateDirectory=path.join(root,'metadata');
-      const manifest=path.join(root,'AppData/LocalLow/MCC/Config/ModManifest.txt');
+      const manifest=path.join(root,'recipient/AppData/LocalLow/MCC/Config/ModManifest.txt');
       const mods=path.join(mccDirectory,'halo1/GuiltySpark/Mods');
       await fs.mkdir(path.join(mccDirectory,'halo1/maps'),{recursive:true});
       await fs.mkdir(path.join(metadataTemplateDirectory,'multiplayer'),{recursive:true});

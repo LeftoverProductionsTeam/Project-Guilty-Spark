@@ -4638,9 +4638,10 @@ async fn steam_session_probe(app:tauri::AppHandle)->Reply<crate::steam_bridge::R
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let root = std::env::var_os("GUILTY_SPARK_DATA_DIR")
-                .map(PathBuf::from)
-                .unwrap_or(app.path().app_local_data_dir()?);
+            let root = match std::env::var_os("GUILTY_SPARK_DATA_DIR") {
+                Some(directory) => PathBuf::from(directory),
+                None => app.path().app_local_data_dir()?,
+            };
             let library = Library::workspace(&root)?;
             let settings: Settings = library.setting("preferences")?;
             let installation = steam::Installation::default();
