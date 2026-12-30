@@ -498,12 +498,49 @@ fn solid(b: &Brush, slots: &mut Vec<(String, String, String)>) -> Result<Manifol
 
 // Lofted corridor ends share a ring in reverse order. Remove only exact
 // matches before triangulation so opposite fans cannot leave internal faces.
-fn joins(a: &Brush, b: &Brush) -> bool {
-    let Some(end) = a.faces.iter().find(|f| f.id == "end") else { return false };
-    let Some(base) = b.faces.iter().find(|f| f.id == "base") else { return false };
-    end.vertices.len() == base.vertices.len() &&
-        end.vertices.iter().zip(base.vertices.iter().rev()).all(|(&i, &j)|
-            world(a, a.vertices[i]) == world(b, b.vertices[j]))
+fn space_chains(w: &Workshop) -> Vec<Vec<&Brush>> {
+    let spaces: Vec<_> = w.brushes.iter().filter(|b| b.role == "space").collect();
+    // Match cyclic rings in world space, independent of brush list order.
+    // Keep exact coordinates and reject ambiguous pairings from the fast path.
+    let mut rings = BTreeMap::new();
+    for (index, brush) in spaces.iter().enumerate() {
+        for face in brush.faces.iter().filter(|f| matches!(f.id.as_str(), "base" | "end")) {
+            let mut key: Vec<_> = face.vertices.iter().map(|&v| {
+                world(brush, brush.vertices[v]).map(|x| if x == 0. { 0 } else { x.to_bits() })
+            }).collect();
+            let base = face.id == "base";
+            if base { key.reverse(); }
+            let start = key.iter().enumerate().min_by_key(|(_, p)| *p).unwrap().0;
+            key.rotate_left(start);
+            rings.entry(key).or_insert_with(Vec::new).push((index, base));
+        }
+    }
+    let mut next = vec![None; spaces.len()];
+    let mut has_previous = vec![false; spaces.len()];
+    for matches in rings.values() {
+        if let &[(a, false), (b, true)] | &[(b, true), (a, false)] = matches.as_slice() {
+            next[a] = Some(b);
+            has_previous[b] = true;
+        }
+    }
+    let mut chains = Vec::new();
+    let mut used = vec![false; spaces.len()];
+    for i in 0..spaces.len() {
+        if has_previous[i] { continue; }
+        let mut chain = Vec::new();
+        let mut cursor = Some(i);
+        while let Some(k) = cursor {
+            used[k] = true;
+            chain.push(spaces[k]);
+            cursor = next[k];
+        }
+        chains.push(chain);
+    }
+    // Closed loops have no exposed ends. Leave them to the normal boolean path.
+    for (i, brush) in spaces.into_iter().enumerate() {
+        if !used[i] { chains.push(vec![brush]); }
+    }
+    chains
 }
 
 fn joined_space(chain: &[&Brush], slots: &mut Vec<(String, String, String)>) -> Result<Manifold> {
@@ -687,12 +724,7 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
     let w = doc.workshop.as_ref().unwrap();
     let mut slots = vec![];
     let mut space: Option<Manifold> = None;
-    let mut spaces = w.brushes.iter().filter(|b| b.role == "space").peekable();
-    while let Some(b) = spaces.next() {
-        let mut chain = vec![b];
-        while let Some(next) = spaces.next_if(|next| joins(chain.last().unwrap(), next)) {
-            chain.push(next);
-        }
+    for chain in space_chains(w) {
         let next = joined_space(&chain, &mut slots)?;
         space = Some(match space {
             None => next,
@@ -1314,16 +1346,28 @@ mod angled_join {
         let mut doc = bend();
         let route = std::env::var("SPARK_PASSAGE_ARCH").ok().map(|json| {
             let (workshop, landing, height): (Workshop, f32, f32) = serde_json::from_str(&json).unwrap();
-            assert_eq!(workshop.brushes.len(), 6);
+            assert!(matches!(workshop.brushes.len(), 6 | 7));
+            let returning = workshop.brushes.len() == 7;
             assert_eq!(workshop.portals.len(), 2);
             assert!(landing > 0. && landing < 20. && height > 0. && height < 5.);
             doc.materials.last_mut().unwrap().id = workshop.portals[0].material_id.clone();
+            let mut workshop = workshop;
+            workshop.brushes[2..].reverse();
+            for brush in &mut workshop.brushes[2..] {
+                brush.faces.iter_mut().find(|f| f.id == "base").unwrap().vertices.rotate_left(1);
+            }
             doc.workshop = Some(workshop);
             for spawn in &mut doc.spawns[2..] {
-                spawn.position[1] += 6.;
-                spawn.position[2] += 5.;
+                if returning {
+                    spawn.position[0] -= 26.;
+                    spawn.position[1] -= 8.;
+                    spawn.position[2] += 4.;
+                } else {
+                    spawn.position[1] += 6.;
+                    spawn.position[2] += 5.;
+                }
             }
-            (landing, height)
+            (landing, height, returning)
         });
         let report = quickforge::validate(&doc).unwrap();
         assert!(report.valid, "{:?}", report.issues);
@@ -1364,6 +1408,13 @@ mod angled_join {
             invader_directory: Some(path("SPARK_PASSAGE_INVADER")),
             ce_compatible_tagset: true, open_sauce: false,
         });
+        let saved = root.path().join("bend.gsproject");
+        crate::project::save_project(&saved, &project).unwrap();
+        let project = crate::project::load_project(&saved).unwrap();
+        if route.is_some() {
+            let workshop = project.quick_forge.as_ref().unwrap().workshop.as_ref().unwrap();
+            assert_eq!(space_chains(workshop).iter().map(Vec::len).collect::<Vec<_>>(), [1,1,workshop.brushes.len()-2]);
+        }
         let tools = forge_build::tools_for_target(&project, Default::default()).unwrap();
         let receipt = forge_build::run_job(
             &project, &tools, &root.path().join("jobs"), &uuid::Uuid::new_v4().to_string(),
@@ -1390,16 +1441,27 @@ mod angled_join {
         let (collision, _) = maps::collision_source(&file, &map).unwrap();
         let checker = crate::bsp_clearance::RouteChecker::new(&collision).unwrap();
         let mut samples = 0;
-        for axis in 0..2 {
-            let end = if axis == 1 && route.is_some() { 34 } else { 28 };
+        let returning = route.is_some_and(|(_, _, back)| back);
+        for leg in 0..if returning { 3 } else { 2 } {
+            let axis = leg % 2;
+            let end = if returning { [24, 20, 18][leg] }
+                else if axis == 1 && route.is_some() { 34 } else { 28 };
             for i in 0..=end*4 {
                 let d = i as f32 * 0.25;
-                let z = match route {
-                    None => 0.,
-                    Some((landing, h)) if axis == 0 => h*((d-8.)/(20.-landing)).clamp(0.,1.),
-                    Some((landing, h)) => h+(5.-h)*((d-landing)/(26.-landing)).clamp(0.,1.),
+                let [x, y, z] = match route {
+                    Some((landing, h, true)) => match leg {
+                        0 => [d, 0., h*((d-8.)/(16.-landing)).clamp(0.,1.)],
+                        1 => [24., d, h],
+                        _ => [24.-d, 20., h+(4.-h)*((d-landing)/(12.-landing)).clamp(0.,1.)],
+                    },
+                    _ => {
+                        let (landing, h, _) = route.unwrap_or_default();
+                        if axis == 0 { [d, 0., h*((d-8.)/(20.-landing)).clamp(0.,1.)] }
+                        else if route.is_none() { [28., d, 0.] }
+                        else { [28., d, h+(5.-h)*((d-landing)/(26.-landing)).clamp(0.,1.)] }
+                    }
                 };
-                let point = if axis == 0 { [d,0.,z+1.] } else { [28.,d,z+1.] };
+                let point = [x, y, z+1.];
                 assert!(tree.cluster_at(point).is_some(), "Blocked bend at {point:?}");
                 for offset in [-1., 0., 1.] {
                     let mut floor = point.map(f64::from);

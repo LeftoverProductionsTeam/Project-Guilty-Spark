@@ -501,13 +501,16 @@ export function connectWorkshopBend(
   const section=(center:Vec3,across:Vec3,floor=corner[2]):Vec3[]=>profile.map(([side,level])=>[
     center[0]+side*width/2*across[0],center[1]+side*width/2*across[1],floor+level*height,
   ]);
-  const cap=(end:typeof start)=>sub(end.center,end.normal.map(v=>v*overlap) as Vec3);
+  // A ramp extended into a room pierces its level floor. Terminate
+  // exactly on the wall so the native union has a single sill.
+  const embed=sloped?0:overlap;
+  const cap=(end:typeof start)=>sub(end.center,end.normal.map(v=>v*embed) as Vec3);
   const joint=section(corner,miter);
   const farCorner=returning?add(corner,middle.map(v=>v*spanAcross) as Vec3):corner;
   const farJoint=returning?section(farCorner,cross(up,add(middle,outgoing))):joint;
   const exitAcross=cross(up,outgoing);
-  const entry=section(cap(start),start.across,start.floor-grade*overlap);
-  const exit=section(cap(finish),exitAcross,sloped?finish.floor+grade*overlap:start.floor);
+  const entry=section(cap(start),start.across,start.floor);
+  const exit=section(cap(finish),exitAcross,sloped?finish.floor:start.floor);
   const before=sloped?section(sub(corner,incoming.map(v=>v*landing) as Vec3),start.across):joint;
   const after=sloped?section(add(farCorner,outgoing.map(v=>v*landing) as Vec3),exitAcross):farJoint;
   const ends:[BspBrush,BspBrush]=[
@@ -524,9 +527,9 @@ export function connectWorkshopBend(
     const faceId=i===0?'base':'end';
     // Portal fractions measure to the farthest vertex, but the cut must
     // stay inside the shortest edge to span the entire profile.
-    const span=overlap+runs[i]+(sloped?0:setback);
+    const span=embed+runs[i]+(sloped?0:setback);
     const clear=runs[i]-(sloped?0:setback);
-    const fraction=Math.max(0.05,(overlap+clear/8)/span);
+    const fraction=Math.max(0.05,(embed+clear/8)/span);
     if(fraction*span>=overlap+clear-1e-5)
       throw Error('Move the rooms apart or turn off automatic portals for this short bend.');
     document=addWorkshopPortal(document,workshopPortalSection(brush,faceId,fraction),{brushId:brush.id,faceId,fraction});
@@ -1463,9 +1466,13 @@ export function reviewWorkshopPassage(source:BspWorkshopSource,segments:BspBrush
     return add(a,delta.map(x=>x*overlap/depth) as Vec3);
   };
   const end=route.length-1;
-  const start=trim(segments[0],'base',route[0],route[1]);
-  route[end]=trim(last,'end',route[end],route[end-1]);
-  route[0]=start;
+  // Sloped turns meet each room exactly. Straight ramps and level
+  // bends still extend into the rooms and need their overlap trimmed.
+  if(segments.length<4 || route[0][2]===route[end][2]){
+    const start=trim(segments[0],'base',route[0],route[1]);
+    route[end]=trim(last,'end',route[end],route[end-1]);
+    route[0]=start;
+  }
   // Diagonal ramps rise normal to the room wall. Probe along the floor
   // edges, expanding the wall span to preserve width across the travel axis.
   const edge=segments.length===1?sub(last.vertices[1],last.vertices[0]):undefined;

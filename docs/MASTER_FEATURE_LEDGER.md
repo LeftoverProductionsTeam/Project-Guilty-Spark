@@ -76,7 +76,7 @@
 
 **C51-008 · Verified original texture precedence.** The [C51 Demo check](fixtures/c51-system-repair.json) refused an ambiguous reflection. The [C52 packaged reader and editor](fixtures/c52-engine-intelligence.json) closed the remaining CE first-load gap, including 121 images and 12 cubes. [C60](fixtures/c60-release-maintenance.json) independently shows the same Blood Gulch source 81764a45 with 159 source shaders, zero compatible substitutions and 15 lightmaps. The [reader checks](CONTINUATION_52_ENGINEERING.md) reject wrong hashes, slots, paths and invalid image ranges. This covers resource identity and preview priority only.
 
-**C32-bsp · Sloped arch** — CE609 5e5dafe5 passed native compilation, two portal checks and 750 floor probes. See COMPATIBILITY_MATRIX.md. Gameplay traversal remains open.
+**C32-bsp · Sloped arch** — CE609 457b9cd4 and ad26b142 passed reordered descriptor Save/reopen, native compilation, two portal checks each and 1503 combined floor probes. See COMPATIBILITY_MATRIX.md. Gameplay traversal remains open.
 
 **[Co-op patrol and team settings](BSP_WORKSHOP.md#co-op-patrol-and-team-settings) · BSPW-source, C32-bsp, C32-multiplayer, C34-ai-authority and C36-ai-sync**. Installed Spark f8367908 and Forerunner f7dfe566, CE609 f2aa9bfa. Reopened reversed fitted corridor with five saved patrol points and a visual player–Marine alliance. Host and guest tracked encounter 3 Marine e2720003 through both doors and back at tick 1944. Maximum position error 0.022184 over 2578 shared ticks. One PC, private D3D11 pair. Earlier unallied and short runs retained. The broader requirements remain open.
 

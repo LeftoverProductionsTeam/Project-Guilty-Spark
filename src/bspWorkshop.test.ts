@@ -476,6 +476,10 @@ describe('editable Workshop source', () => {
         assert.equal(result.length,48);
         assert.equal(result.angleDegrees,180);
         assert.equal(brushes.length,rise?5:3);
+        if(rise){
+          assert.equal(brushes[0].vertices[0][2],reverse?rise:0);
+          assert.equal(brushes.at(-1)!.vertices[brushes.at(-1)!.vertices.length/2][2],reverse?0:rise);
+        }
         assert.equal(doc.workshop!.brushes.length,2);
         assert.ok(Math.abs(grade-(reverse?-rise:rise)/(28-2*landing))<1e-8);
         for(const [i,brush] of brushes.entries()){
