@@ -6,6 +6,29 @@ import { useEffect, useId, useState } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import type { EngineBuildTarget, Project, RuntimeId, RuntimeRegistration, Settings } from '../types';
+function CopyToolPaths({target,defaults,update}:{target:EngineBuildTarget;defaults:Settings;
+  update:(target:EngineBuildTarget,change:Partial<EngineBuildTarget>)=>void}){
+  const change=compatibleToolPaths(target,defaults);
+  const names=[change.hekDirectory&&'kit',change.tagsDirectory&&'tags',change.invaderDirectory&&'Invader'].filter(Boolean);
+  if(!names.length)return null;
+  return <button className="small-button" onClick={()=>update(target,change)}>
+    Copy defaults for {names.join(', ')}
+  </button>;
+}
+export function compatibleToolPaths(t:EngineBuildTarget, defaults?:Settings) {
+  const change:Partial<EngineBuildTarget>={};
+  if(defaults?.invaderDirectory && defaults.invaderDirectory!==t.invaderDirectory)
+    change.invaderDirectory=defaults.invaderDirectory;
+  if(t.hekFlavor && defaults?.hekFlavor===t.hekFlavor){
+    if(defaults.hekDirectory && defaults.hekDirectory!==t.hekDirectory)
+      change.hekDirectory=defaults.hekDirectory;
+    // A CE campaign can use H1A Tool, but the MCC tag folder is not a CE source.
+    const tagsMatch=t.runtimeId==='mccSteam'?t.hekFlavor==='h1aEk':t.hekFlavor==='legacyHek';
+    if(tagsMatch && defaults.hekTagsDirectory && defaults.hekTagsDirectory!==t.tagsDirectory)
+      change.tagsDirectory=defaults.hekTagsDirectory;
+  }
+  return change;
+}
 function isEditableCampaign(project:Project){
   return project.quickForge?.gameMode==='campaign'&&!project.quickForge.native;
 }
@@ -179,7 +202,7 @@ export default function BuildTargets({
               Authoring kit generation
               <select
                 value={t.hekFlavor ?? ''}
-                onChange={(e) => update(t, { hekFlavor: e.target.value as EngineBuildTarget['hekFlavor'] })}
+                onChange={(e) => update(t, { hekFlavor: (e.target.value || null) as EngineBuildTarget['hekFlavor'] })}
               >
                 <option value="">Choose a compatible authoring kit</option>
                 <option value="h1aEk">MCC H1A kit</option>
@@ -243,21 +266,7 @@ export default function BuildTargets({
             >
               Use this target
             </button>
-            {defaults && (
-              <button
-                className="small-button"
-                disabled={defaults.hekFlavor !== t.hekFlavor}
-                onClick={() =>
-                  update(t, {
-                    hekDirectory: defaults.hekDirectory ?? null,
-                    tagsDirectory: defaults.hekTagsDirectory ?? null,
-                    invaderDirectory: defaults.invaderDirectory ?? null,
-                  })
-                }
-              >
-                Copy default tools into this profile
-              </button>
-            )}
+            {defaults && <CopyToolPaths target={t} defaults={defaults} update={update}/>}
             <button
               className="small-button"
               onClick={() =>

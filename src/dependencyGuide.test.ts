@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBuildTarget } from './components/BuildTargets';
+import { addBuildTarget, compatibleToolPaths } from './components/BuildTargets';
 import { reviseBuildTarget, dependencyContextMatches, mergeDependencyChoice } from './dependencyGuide';
 import type { EngineBuildTarget, OpenProject, Project } from './types';
 
@@ -61,6 +61,17 @@ describe('dependency picker integration', () => {
     expect(result.buildTargets?.at(-1)).toMatchObject({runtimeId:'haloCustomEdition',builder:'invader-ce',
       hekDirectory:'H:/kit',tagsDirectory:null,ceCompatibleTagset:false});
     expect(before.quickForge.runtimeId).toBe('mccSteam');
+  });
+  it('reconnects imported targets without borrowing MCC tags or clearing configured paths',()=>{
+    const mcc={...project().buildTargets![0],hekDirectory:null,tagsDirectory:null,invaderDirectory:null};
+    const defaults={hekFlavor:'h1aEk',hekDirectory:'H:/kit',hekTagsDirectory:'H:/MCC',invaderDirectory:'H:/invader'} as import('./types').Settings;
+    const ce={...mcc,runtimeId:'haloCustomEdition' as const,builder:'invader-ce' as const};
+    expect(compatibleToolPaths(mcc,defaults)).toEqual({hekDirectory:'H:/kit',tagsDirectory:'H:/MCC',invaderDirectory:'H:/invader'});
+    expect(compatibleToolPaths(ce,defaults)).toEqual({hekDirectory:'H:/kit',invaderDirectory:'H:/invader'});
+    expect(compatibleToolPaths({...ce,hekFlavor:'legacyHek'},defaults)).toEqual({invaderDirectory:'H:/invader'});
+    const reviewed={...ce,tagsDirectory:'H:/CE',ceCompatibleTagset:true};
+    expect(reviseBuildTarget(reviewed,compatibleToolPaths(reviewed,defaults))).toMatchObject({tagsDirectory:'H:/CE',ceCompatibleTagset:true});
+    expect(compatibleToolPaths(project().buildTargets![0],{...defaults,hekDirectory:null,hekTagsDirectory:null,invaderDirectory:null})).toEqual({});
   });
   it('ties CE review to the current tag folder across setup and direct changes',()=>{
     const before=project();
