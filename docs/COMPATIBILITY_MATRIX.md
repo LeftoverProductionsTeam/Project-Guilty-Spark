@@ -1345,6 +1345,10 @@ All three workspaces were disposed. The original sprite test omitted the require
 
 #### CE platform lighting after ground sampling
 
+Installed Windows dcbf5ccb2c7c6bd09fe81332b1df24098193a036 passed all four `--installed ce-surface-view` checks after Build Latest. Both compiled CE revisions loaded and matched the private comparison below, including both gains and all six channel errors. Guarded 335.946 s, peak job commit 5752 MiB, temporary peak 2,594,872,666 logical bytes, disposed.
+
+Build Latest.bat --no-pause with SPARK_PRIVATE_NSIS_EXPORT=:verify passed real startup, artifact verification and promotion. Installed executable SHA-256 dead84c3328c67dc2a959b2ca215f24a103003c04f49ccec544cd065a43a7b08. Launcher matched scripts/update-latest.bat. Disposable NSIS setup 17,586,108 bytes SHA-256 3c1ebf1961c1b61a1ca5f78b2911a3196bf989318dd74bf42c6d3fd03b64c7ce, packaging only. Build 436.934 s, overall 446.574 s, peak build commit 3980 MiB, temporary peak 2,232,981,195 bytes. Changed frontend suites 419 passed plus types. Core 891 passed, 78 ignored. Notices verified 626 packages and 27 upstream pins, maath and stats-gl lack package-specific texts. Post-test QA storage empty. Checkout logical size excluding links 30,769,221,738 bytes including 26,231,138,192 protected runtime bytes. Remaining 4,538,083,546 bytes include Latest 74,719,374 and node_modules 305,313,487. No compiler target retained.
+
 Private Windows c48afe6e6ac05323486f25000ab236b625477f1e (SHA-256 600bb72bf53980009508e7222a1d309d74b3c664e8aaf7adad56f930675ecfae) passed four cases with `node scripts/test-workspace-lifecycle-native.mjs --candidate ce-surface-view`. Installed 4961c2c0 loaded the red map but predates verifiedPlacements, so it could not satisfy the current check. The private build verified placements and collision for both revisions. Each had two scenery lighting samples. Against [84d702c3](#edited-ce-platform-at-a-matched-camera), 3,387 matched rays per revision yielded these absolute errors and reductions on a 0–255 scale.
 
 | Artwork | Mean absolute error R / G / B | Mean channel error reduction | Brightness error reduction |
