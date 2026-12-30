@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {call,native} from '../api';
-import {movementActions} from '../nativeOperations';
+import {movementActions,patrolGroundRepairs} from '../nativeOperations';
 import type {NativeCommandGeometryReview,NativeCommandList,NativeTagContext} from '../nativeOperations';
 import {Notice,NumberField} from './ui';
 export interface LandingFootprint {
@@ -22,7 +22,7 @@ export function landingFootprintPoints(footprint:LandingFootprint):[number,numbe
 }
 
 /** Compiled reference and explicit coordinate-draft corrections; native writes stay in source review. */
-export default function NativeBspPointCheck({context,points,manualBsp,disabled,label,subject,onSelect,onGround,selectionKey,commandRoute,mountOffset,controlMountTag,onMountOffset,landingFootprint,wallYaw,onWall,allowGroundHeadroom=false}:{context:NativeTagContext;points:[number,number,number][];manualBsp?:number;disabled:boolean;label:string;subject?:string;onSelect?:(index:number)=>void;onGround?:(index:number,point:[number,number,number])=>void;selectionKey?:string;commandRoute?:NativeCommandList;mountOffset?:number;controlMountTag?:string;onMountOffset?:(offset:number)=>void;landingFootprint?:LandingFootprint;wallYaw?:number;onWall?:(point:[number,number,number])=>void;allowGroundHeadroom?:boolean}){
+export default function NativeBspPointCheck({context,points,manualBsp,disabled,label,subject,onSelect,onGround,onPatrolGround,selectionKey,commandRoute,mountOffset,controlMountTag,onMountOffset,landingFootprint,wallYaw,onWall,allowGroundHeadroom=false}:{context:NativeTagContext;points:[number,number,number][];manualBsp?:number;disabled:boolean;label:string;subject?:string;onSelect?:(index:number)=>void;onGround?:(index:number,point:[number,number,number])=>void;onPatrolGround?:(points:NativeCommandList['points'],first:number)=>void;selectionKey?:string;commandRoute?:NativeCommandList;mountOffset?:number;controlMountTag?:string;onMountOffset?:(offset:number)=>void;landingFootprint?:LandingFootprint;wallYaw?:number;onWall?:(point:[number,number,number])=>void;allowGroundHeadroom?:boolean}){
  const [findGround,setFindGround]=useState(mountOffset!==undefined),[drop,setDrop]=useState(16);
  const groundDrop=landingFootprint?16:findGround&&onGround?drop:undefined;
  const offset=mountOffset??0;
@@ -158,6 +158,15 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
       if(!disabled&&latest.current===review?.key&&current.controlMount?.wall)onWall?.(current.controlMount.wall.position);
     }}>Use wall position</button></>:<Notice>{current.controlMount.issue}</Notice>}
  </div>}
+ {current&&onPatrolGround&&commandRoute&&findGround&&patrolGroundRepairs(points,current,manualBsp).map(repair=>
+   <details key={repair.bsp}><summary>Ground patrol · adjust {repair.changed.length} {repair.changed.length===1?'point':'points'} in BSP {repair.bsp}</summary>
+    <p>For walking routes only. This moves unsupported points just above the ground. Keep intentional flight heights unchanged by skipping this step.</p>
+    <ul>{repair.changed.map(i=><li key={i}>Point {i} · Z {points[i][2].toFixed(3)} → {repair.points[i][2].toFixed(3)}</li>)}</ul>
+    <button type="button" disabled={disabled||checking} onClick={()=>{
+      if(disabled||checking||latest.current!==review?.key)return;
+      generation.current++;setReview(null);onPatrolGround(repair.points,repair.changed[0]);
+    }}>Apply to draft</button> Check the route again before accepting.
+   </details>)}
  {wallYaw===undefined&&current&&!survey&&<>{headroom>0&&<small>Nearby surface and collision results describe the raised probe. Applying ground changes only the control's Z.</small>}<p>{common.length?'Common nearby-surface BSP: '+common.join(', '):'No single BSP has a nearby surface for every selected point.'}</p><ul aria-label="Native BSP point results">{current.points.map((row,index)=>{const surfaces=row.supports.filter(s=>manualBsp===undefined||s.bsp===manualBsp),inside=manualBsp===undefined?row.bsps.length>0:row.bsps.includes(manualBsp);return <li key={index}>{onSelect?<button type="button" onClick={()=>onSelect(index)}>Point {index}</button>:<strong>{headroom>0?"Raised ground probe":subject??("Point "+index)}</strong>} — {surfaces.length?surfaces.map(s=>'surface BSP '+s.bsp+' at Z '+Number(s.z.toFixed(5))).join('; '):'No collision surface within ±0.5'}; {inside?'inside collision space':'outside collision space'}{row.nearPartition?' · near partition plane':''}
  {current?.controlMount&&<div className="button-row">
   {current.controlMount.offset===null

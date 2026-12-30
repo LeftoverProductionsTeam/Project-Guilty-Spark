@@ -1,6 +1,20 @@
-import {nativePatrolIssue,nativePatrolEqual} from './nativeOperations';
+import {patrolGroundRepairs,nativePatrolIssue,nativePatrolEqual} from './nativeOperations';
 import type {NativeSourcePatrolRoute,NativeSquadBehavior} from './nativeOperations';
 import {expect,it} from 'vitest';
+
+it('repairs unsupported patrol points only on one reviewed BSP without mutating the route',()=>{
+ const points:[number,number,number][]=[[1,2,4],[2,2,9],[3,2,8]];
+ const review={buildId:'a',tagSha256:'b',outputSha256:'c',groundDrop:10,
+  points:points.map((point,i)=>({point,bsps:[0],nearPartition:false,supports:i?[]:[{bsp:0,z:3.9}],
+    ground:i?[{bsp:0,z:0.7496674},{bsp:1,z:2}]:[]}))};
+ expect(patrolGroundRepairs(points,review)).toEqual([{bsp:0,changed:[1,2],points:[[1,2,4],[2,2,0.85],[3,2,0.85]]}]);
+ expect(points[1][2]).toBe(9);
+ expect(patrolGroundRepairs(points,review,1)).toEqual([]);
+ expect(patrolGroundRepairs(points,{...review,groundDrop:1})).toEqual([]);
+ expect(patrolGroundRepairs([[5,2,4],points[1],points[2]],review)).toEqual([]);
+ review.points[2].ground.shift();
+ expect(patrolGroundRepairs(points,review)).toEqual([]);
+});
 import {nativeAiStartMatches,nativeAiStartPosition,nativeAiStartDragValues,nativeAiStartKey,nativeAiStartFacing,nativeAiFacingDegrees,nativeAiFacingClose,nativeAiStartDragFacing} from './nativeAiStart';
 import type {NativeAiStartView} from './nativeAiStart';
 import type {NativeTagContext} from './nativeOperations';

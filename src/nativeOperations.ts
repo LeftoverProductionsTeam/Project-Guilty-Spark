@@ -27,6 +27,30 @@ export function appendRoutePoint(list:NativeCommandList,point:number):NativeComm
  const start=list.points[point]??[0,0,0];
  return {...list,points:[...list.points,[...start]],commands:[...list.commands,nativeRouteCommand(list.points.length)]};
 }
+/** Ground patrols only. Keep every already supported point and require a
+ * single BSP to support the complete route, including unchanged points. */
+export function patrolGroundRepairs(points:NativeCommandList['points'],review:NativeCommandGeometryReview,manualBsp?:number){
+ const rows=review.points,drop=review.groundDrop;
+ if(!points.length||points.length!==rows.length||drop==null||!Number.isFinite(drop)||drop<0.5||drop>64||
+    rows.some((row,i)=>row.point.some((v,k)=>Math.fround(v)!==Math.fround(points[i][k]))))return [];
+ const candidates=manualBsp===undefined?Array.from({length:16},(_,i)=>i):[manualBsp];
+ return candidates.flatMap(bsp=>{
+  const changed:number[]=[];
+  const next:NativeCommandList['points']=[];
+  for(const [index,row] of rows.entries()){
+   const [x,y,z]=points[index];
+   if(row.bsps.includes(bsp)&&row.supports.some(s=>s.bsp===bsp&&Math.abs(z-s.z)<=0.5)){
+    next.push(points[index]);continue;
+   }
+   const floor=row.ground?.find(s=>s.bsp===bsp);
+   if(!floor||!Number.isFinite(floor.z)||floor.z>Math.fround(z)||z-floor.z>drop+0.0001)return [];
+   const height=Math.round((floor.z+0.1)*1000)/1000;
+   if(Math.abs(height)>1e6||Math.fround(height)===Math.fround(z))return [];
+   next.push([x,y,height]);changed.push(index);
+  }
+  return changed.length?[{bsp,changed,points:next}]:[];
+ });
+}
 export function movementActions(list:NativeCommandList):number[] {
  return list.commands.flatMap((command,index)=>command.atom==='go_to'||command.atom==='go_to_and_face'?[index]:[]);
 }
