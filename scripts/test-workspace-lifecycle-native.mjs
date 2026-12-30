@@ -122,9 +122,9 @@ if(source==='--route-play'){
 // Run installed acceptance without rebuilding or retaining a second application.
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
-if(privateCandidate&&!patrol&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+if(privateCandidate&&!patrol&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
-  throw Error('Private candidate acceptance requires the MCC spawn copy, CE split surface or Zanzibar sign fixture.');
+  throw Error('Private candidate acceptance requires the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
