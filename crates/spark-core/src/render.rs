@@ -841,8 +841,22 @@ pub(crate) fn checked_object_collision_mesh(bytes:&[u8],header:&MapHeader,tags:&
     collision_with_impacts(bytes,header,tags,object_id,impact,None)
 }
 
+#[derive(Default)]
+pub(crate) struct CollisionImpacts {
+    pub triangles: Vec<u16>,
+    // Native surface numbers restart in each node and partition.
+    pub partitions: Vec<ImpactPartition>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct ImpactPartition {
+    node: usize,
+    partition: usize,
+    materials: Vec<u16>,
+}
+
 pub(crate) fn collision_with_impacts(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id:u32,
-    impact:Option<u16>,mut impacts:Option<&mut Vec<u16>>)->Result<Option<MeshData>> {
+    impact:Option<u16>,mut impacts:Option<&mut CollisionImpacts>)->Result<Option<MeshData>> {
     let r=Reader(bytes);let region=tag_space(&r,header)?;
     let mut object=tags.iter().find(|t|t.id==object_id&&!t.external).ok_or_else(||crate::SparkError::Invalid("Collision object is unavailable".into()))?;
     if object.class=="itmc" {
@@ -895,6 +909,9 @@ pub(crate) fn collision_with_impacts(bytes:&[u8],header:&MapHeader,tags:&[Tag],o
         // must account for every compiled collision partition.
         for partition in 0..if mixed.is_some(){count}else{1} {
         let bsps=bsps+partition*96;
+        if let Some(out)=impacts.as_deref_mut(){
+            out.partitions.push(ImpactPartition{node:i,partition,materials:Vec::new()});
+        }
         let (surfaces,sn)=region.block(&r,bsps+60,12,131072)?;let (edges,en)=region.block(&r,bsps+72,24,262144)?;let (vertices,vn)=region.block(&r,bsps+84,16,131072)?;
         if mesh.positions.len()/3+vn>MAX_MODEL_VERTICES{return invalid("Object collision exceeds vertex budget");}let base=(mesh.positions.len()/3)as u32;
         for v in 0..vn {let at=vertices+v*16;let p=rotate([finite_model_float(&r,at)?,finite_model_float(&r,at+4)?,finite_model_float(&r,at+8)?],rotation);mesh.positions.extend_from_slice(&[p[0]+position[0],p[1]+position[1],p[2]+position[2]]);}
@@ -911,7 +928,9 @@ pub(crate) fn collision_with_impacts(bytes:&[u8],header:&MapHeader,tags:&[Tag],o
             if let (Some((start,len)),Some(out))=(mixed,impacts.as_deref_mut()){
                 let slot=r.u16(surfaces+s*12+10)? as usize;
                 if slot>=len{return invalid("A compiled collision surface has no valid material. Review the scenery shaders and rebuild.");}
-                out.resize(out.len()+triangles.len(),r.u16(start+slot*72+36)?);
+                let material=r.u16(start+slot*72+36)?;
+                out.partitions.last_mut().unwrap().materials.push(material);
+                out.triangles.resize(out.triangles.len()+triangles.len(),material);
             }
             for triangle in triangles{mesh.indices.extend_from_slice(&triangle);}
             if mesh.indices.len()>MAX_PREVIEW_INDICES{return invalid("Object collision exceeds triangle budget");}
@@ -1330,9 +1349,11 @@ mod geometry_tests {
         put16(&mut b,0x1900+36,6);
         assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(6)).unwrap().is_some());
         assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(7)).is_err());
-        let mut impacts=Vec::new();
+        let mut impacts=CollisionImpacts::default();
         let surface=collision_with_impacts(&b,&header,&tags,1,None,Some(&mut impacts)).unwrap().unwrap();
-        assert_eq!(impacts,vec![6;surface.indices.len()/3]);
+        assert_eq!(impacts.triangles,vec![6;surface.indices.len()/3]);
+        assert_eq!(serde_json::to_value(impacts.partitions).unwrap(),
+            serde_json::json!([{"node":0,"partition":0,"materials":[6]}]));
         put16(&mut b,0x1600+10,1);
         assert!(checked_object_collision_mesh(&b,&header,&tags,1,Some(6)).is_err());
         put16(&mut b,0x1600+10,0);

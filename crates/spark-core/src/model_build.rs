@@ -1303,7 +1303,7 @@ impl<T: ModelPlacements> Plan<T> {
             let physical_ranges=model.physics.as_ref().map_or(&model.expected_materials,|p|&p.expected_materials);
             let mixed=model.shader_paths.len()>1 && physical_ranges.iter().any(|range|
                 impact_paths.contains(&range.shader_path)&&explicit_impact(&range.shader_path).is_some());
-            let mut compiled_impacts=Vec::new();
+            let mut compiled_impacts=crate::render::CollisionImpacts::default();
             let collision = crate::render::collision_with_impacts(
                 &bytes,
                 &inspection.header,
@@ -1371,7 +1371,7 @@ impl<T: ModelPlacements> Plan<T> {
                     *impact_counts.entry(IMPACTS[id as usize]).or_default()+=end-start;
                 }
                 if checked_faces==0{return invalid("No physical faces use the selected scenery impact materials.");}
-                crate::bsp_clearance::verify_scenery_impacts(physical,&collision,Some((&expected,&compiled_impacts)))?
+                crate::bsp_clearance::verify_scenery_impacts(physical,&collision,Some((&expected,&compiled_impacts.triangles)))?
             }else{
                 crate::bsp_clearance::verify_scenery_collision(physical,&collision)?
             };
@@ -1381,6 +1381,7 @@ impl<T: ModelPlacements> Plan<T> {
             };
             if mixed {
                 row["physics"]["verifiedImpactTriangles"]=checked_faces.into();
+                row["physics"]["compiledSurfaceMaterials"]=serde_json::json!(compiled_impacts.partitions);
                 row["physics"]["verifiedSourceTrianglesByImpact"]=serde_json::json!(impact_counts);
             }
             if let Some(id)=impact_id{

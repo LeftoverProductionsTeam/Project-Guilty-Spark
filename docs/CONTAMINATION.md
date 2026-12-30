@@ -119,6 +119,8 @@ Private Spark aa69be1d, Forerunner 400da259, SPARK_QA_SIGN_PAIR=1 with SPARK_QA_
 
 Both logs placed guest slot 1 at X 66.699 under forward input, with a common interval from tick 211 through 301. The host moved past the sign in the parallel lane to X 68.024 in the host sample and 68.073 in the guest sample. This confirms same-PC network contact on the first artwork revision. Independent machines, projectile effects and other models remain open. Guarded 771.5 s, desktop 347.5 s / 7005 MiB peak commit, temporary peak 4,674,504,455 logical bytes disposed. No installed changes.
 
+Mixed CE build reports now retain compiledSurfaceMaterials by collision node and partition. Index materials by zero-based native surface, never by source triangle. The guarded collision reader test passed (68.5 s, 555,544,048 temporary logical bytes peak, disposed). The sign check now requires one populated partition with both material IDs. That assertion awaits a fresh desktop build. Projectile response remains pending a Forerunner build with scenery-impact output. Existing paired contact evidence stands.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.

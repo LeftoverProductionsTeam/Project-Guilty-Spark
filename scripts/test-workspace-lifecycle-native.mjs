@@ -7857,6 +7857,10 @@ try{
             expect(native.physics.sourceTriangles).toBe(24);
             expect(native.physics.verifiedImpactTriangles).toBe(24);
             expect(native.physics.verifiedSourceTrianglesByImpact).toEqual({metal_thin:12,ice:12});
+            // A runtime surface number alone must identify one material on this sign.
+            const partitions=native.physics.compiledSurfaceMaterials.filter(p=>p.materials.length);
+            expect(partitions).toHaveLength(1);
+            expect([...new Set(partitions[0].materials)].sort((a,b)=>a-b)).toEqual([6,31]);
             // The ice group is physical only. It must not duplicate the visual DDS.
             const icePath=model.shader.replace(/_6$/,'_31');
             expect(inspection.tags.some(t=>t.class==='bitm'&&t.path.replaceAll('\\','/')===icePath)).toBe(false);
