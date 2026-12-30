@@ -1,4 +1,5 @@
 import { describe, it, expect, assert } from 'vitest';
+import type { Vec3 } from './types';
 import {connectDoor,setDevicePositionControl,addCampaignFight,readCampaignFight,combatStages,workshopFightItems} from './nativeLogic';
 import {backAndForthOrders,plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
 import {
@@ -983,6 +984,7 @@ it('finds off-center obstructions between probes and respects overlapping openin
   const check=()=>reviewWorkshopPatrol(src,points,false,1,2,.25);
   const [hit]=check();
   assert.equal(hit.reason,'Blocked by Bracket');
+  assert.equal(hit.brushId,'post');
   assert.closeTo(hit.distance,3.99,.001);
   const lower=boxBrush('lower','cut',[-1,-1,0],[1,1,.52],'m');
   src.brushes.push(lower);
@@ -993,6 +995,23 @@ it('finds off-center obstructions between probes and respects overlapping openin
   post.rotation=[0,0,.25];
   assert.equal(check().length,1);
   post.position=[2,1,0];
+  assert.deepEqual(check(),[]);
+});
+
+it('finds an off-center low ceiling between room sections and accepts a flush repair',()=>{
+  const space=(id:string,lo:Vec3,hi:Vec3)=>boxBrush(id,'space',lo,hi,'m');
+  const source={schemaVersion:1 as const,portals:[],brushes:[
+    space('main',[-5,-2,0],[5,2,1.7]),
+    space('left',[-5,-2,1.7],[5,.21,3]),space('right',[-5,.24,1.7],[5,2,3]),
+    space('before',[-5,.21,1.7],[1,.24,3]),space('after',[1.1,.21,1.7],[5,.24,3]),
+  ]};
+  const route:Vec3[]=[[-4,0,.1],[4,0,.1]];
+  const check=()=>reviewWorkshopPatrol(source,route,false,1,2,.25);
+  const [hit]=check();
+  assert.equal(hit.reason,'Outside the room or passage');
+  assert.closeTo(hit.distance,5,.001);
+  assert.deepEqual(reviewWorkshopPatrol(source,route,false,1,1.6,.25),[]);
+  source.brushes.push(space('repair',[1,.21,1.7],[1.1,.24,3]));
   assert.deepEqual(check(),[]);
 });
 
@@ -1024,6 +1043,7 @@ it('checks patrol clearance through cuts, across gaps and back to the first poin
   const hits=reviewWorkshopPatrol(src,points,false,1,2,.25);
   assert.equal(hits.length,1);
   assert.ok(hits[0].reason.includes('Fence'));
+  assert.equal(hits[0].brushId,'w');
   const door=boxBrush('door','cut',[-1,-1,-1],[1,1,1.8],'m');
   const passage={...src,brushes:[room,thin,door]};
   assert.deepEqual(reviewWorkshopPatrol(passage,points,false,1,1,.25),[]);

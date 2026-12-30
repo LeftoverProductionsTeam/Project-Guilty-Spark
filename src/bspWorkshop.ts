@@ -1524,7 +1524,7 @@ export function reviewSquadPatrol(source:BspWorkshopSource,squad:NativeEncounter
   return probeWorkshopRoute(source,points,loop,width,height,drop,undefined,starts);
 }
 
-export type PatrolConflict={startIndex?:number;from:number;to:number;part:string;reason:string;distance:number};
+export type PatrolConflict={brushId?:string;startIndex?:number;from:number;to:number;part:string;reason:string;distance:number};
 
 /** Clip each probe against the authored half-spaces once per brush. Walk
  * the ordered boundaries with the same space / solid / cut precedence as
@@ -1572,7 +1572,7 @@ function routeObstacles(source:BspWorkshopSource){
     const limits:[Vec3,number,number][]=[
       [left,-width/2,width/2],[forward,0,depth],[up,0,height],
     ];
-    let first:{t:number;reason:string}|undefined;
+    let first:{t:number;reason:string;brushId?:string}|undefined;
     // At the allowed drop, any open air under the footprint is a gap.
     // Subtract all supporting solids, restoring holes cut through them.
     const low=add(a,[0,0,-drop]);
@@ -1602,24 +1602,24 @@ function routeObstacles(source:BspWorkshopSource){
       gap(below,0);
       for(const cut of cuts)gap(intersect(below,cut),supports.length);
     }
-    function inspect(b:BspBrush,index:number){
+    // Find the first part left after subtracting a union of convex volumes.
+    // Cuts remove obstacles. Rooms remove the supported part of the sweep.
+    function inspect(b:BspBrush,index:number,volumes:typeof rooms,reason:string,brushId?:string){
       const t=Math.max(0,Math.min(...b.vertices.map(p=>dot(forward,sub(p,a))/depth)));
       if(first && t>=first.t)return;
-      for(let i=index;i<cuts.length;i++){
-        const planes=cuts[i];
-        // A wholly disjoint cut removes nothing. Otherwise partition the
-        // solid into outside fragments, discarding just the cut interior.
+      for(let i=index;i<volumes.length;i++){
+        const planes=volumes[i];
         if(planes.some(({n,d})=>b.vertices.every(p=>dot(n,p)>=d)))continue;
         let inside:BspBrush|undefined=b;
         for(const {n,d} of planes){
           if(!inside)break;
           const outside=clip(inside,scale(n,-1),-d);
-          if(outside)inspect(outside,i+1);
+          if(outside)inspect(outside,i+1,volumes,reason,brushId);
           inside=clip(inside,n,d);
         }
         return;
       }
-      first={t,reason:'Blocked by '+b.name};
+      first={t,reason,brushId};
     }
     for(const solid of solids){
       let part:BspBrush|undefined=solid;
@@ -1630,8 +1630,15 @@ function routeObstacles(source:BspWorkshopSource){
         part=clip(part,scale(n,-1),-origin-lo-1e-5);
         if(!part)break;
       }
-      if(part)inspect(part,0);
+      if(part)inspect(part,0,cuts,'Blocked by '+solid.name,solid.id);
     }
+    // A recess between sample lines can interrupt the route even when
+    // there is no solid brush. Check the whole upright, sheared prism.
+    const sweep=boxBrush('route','space',[0,0,0],[1,1,1],'route');
+    sweep.vertices=sweep.vertices.map(([x,y,z])=>
+      add(add(add(a,scale(delta,x)),scale(side,2*y-1)),[0,0,z*height]));
+    if(!rooms.some(room=>room.every(({n,d})=>sweep.vertices.every(p=>dot(p,n)<=d+1e-8))))
+      inspect(sweep,0,rooms,'Outside the room or passage');
     return first;
   };
 }
@@ -1667,8 +1674,11 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
       if(next-t>1e-9){
         const solid=inside.solid.size>0&&!inside.cut.size;
         const open=inside.space.size>0&&!solid;
-        if(open===below)return {t,reason:below?'Open space below the route':
-          !inside.space.size?'Outside the room or passage':'Blocked by '+[...inside.solid][0].name};
+        if(open===below){
+          const blocker=inside.space.size&&solid?[...inside.solid][0]:undefined;
+          return {t,brushId:blocker?.id,reason:below?'Open space below the route':
+            blocker?'Blocked by '+blocker.name:'Outside the room or passage'};
+        }
       }
       if(event){
         if(event.enter)inside[event.brush.role].add(event.brush);
@@ -1700,14 +1710,14 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
         const offset:Vec3=[across[0]/span*width*side/2,across[1]/span*width*side/2,z];
         const hit=probe(add(a,offset),add(b,offset),z<0);
         if(hit&&(!first||hit.t*length<first.distance))first={
-          ...indices,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
+          ...indices,brushId:hit.brushId,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
           reason:hit.reason,distance:hit.t*length};
       }
     }
     if(!stationary){
       const hit=obstruction(a,delta,left,[across[0]/span,across[1]/span,0],width,height,drop);
       if(hit&&(!first||hit.t*length+1e-5<first.distance))
-        first={...indices,part:hit.reason==='Open space below the route'?'Floor gap':'Passage clearance',reason:hit.reason,distance:hit.t*length};
+        first={...indices,brushId:hit.brushId,part:hit.reason==='Open space below the route'?'Floor gap':'Passage clearance',reason:hit.reason,distance:hit.t*length};
     }
     if(first)results.push(first);
   }

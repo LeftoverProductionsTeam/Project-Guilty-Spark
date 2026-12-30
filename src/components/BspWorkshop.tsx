@@ -1065,19 +1065,20 @@ export default function BspWorkshop(props: Props) {
     const widenIssue=widenTo&&joinInfo&&!joinInfo.issue?preview(widenTo)?.issue:undefined;
     return {joinInfo,widenIssue};
   },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,returning,returnDepth,doc,pairedPortals,widenTo]);
-  const [pathReport,setPathReport]=useState<{preview:typeof joinInfo;width:number;height:number;message:string}>();
+  const [pathReport,setPathReport]=useState<{preview:typeof joinInfo;width:number;height:number;message:string;blocker?:string}>();
   function checkPassage(){
     if(!w||!joinInfo?.segments)return;
-    let message:string;
+    let message:string,blocker:string|undefined;
     try{
       const result=reviewWorkshopPassage(w,joinInfo.segments,clearWidth,headroom);
+      blocker=result.conflicts.find(hit=>hit.brushId)?.brushId;
       message=result.conflicts.map(hit=>'Section '+(hit.from+1)+' · '+hit.reason+' · '+hit.part+
         ', '+Number(hit.distance.toFixed(2))+' units in.').join(' ')||
         'No obstacles found across the selected width and height. Check turning room in play.';
       if(result.conflicts.some(hit=>hit.reason==='Open space below the route'))
         message+=' Extend the floor across the opening or move the passage onto supported ground.';
     }catch(error){message=error instanceof Error?error.message:String(error);}
-    setPathReport({preview:joinInfo,width:clearWidth,height:headroom,message});
+    setPathReport({preview:joinInfo,width:clearWidth,height:headroom,message,blocker});
   }
   function chooseTool(next: BspTool) {
     setTool(next);
@@ -1736,7 +1737,10 @@ export default function BspWorkshop(props: Props) {
                           <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>
                           <button type="button" onClick={checkPassage} disabled={!joinInfo?.segments||!clearance}>Check path before joining</button>
                           {pathReport&&pathReport.preview===joinInfo&&pathReport.width===clearWidth&&pathReport.height===headroom&&
-                            <small role="status">{pathReport.message}</small>}
+                            <><small role="status">{pathReport.message}</small>
+                              {pathReport.blocker&&<button type="button" onClick={()=>{
+                                if(pathReport.blocker){setSelection({brushId:pathReport.blocker});setTool('move');}
+                              }}>Select blocking object</button>}</>}
                           <small role="status">{joinInfo?.issue??(joinInfo?.turn!==undefined?
                             Math.round(joinInfo.turn)+'° bend · '+joinInfo.length.toFixed(2)+' units long'+
                             (joinInfo.bendGrade?' · Level turn · '+Math.round(joinInfo.bendGrade*100)+'% ramp grade'+
