@@ -174,6 +174,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<O
         };
         if let Some((index,name))=material {
             slots=view.material_slots(index,name,&mut section)?;
+            material_names(&mut file,size,&h,&mut slots)?;
             (String::new(),Vec::new())
         } else {
             let objects = view.objects(&mut section)?;
@@ -354,9 +355,41 @@ fn valid_pose(pose: &[f32]) -> bool {
 #[derive(Serialize, Debug)]
 pub struct MaterialSlot {
     pub slot: usize,
+    #[serde(skip)]
+    usage_id:u32,
+    pub usage:Option<String>,
     pub datum: u32,
     pub path: String,
     pub transform: Option<[f32; 4]>,
+}
+
+// MCC Halo 3 stores namespace sizes, not absolute indices. Ordinary shader
+// strings follow the fixed namespace ranges. Leave unfamiliar IDs unlabeled.
+fn material_names(file:&mut File,size:u64,h:&[u8],slots:&mut [MaterialSlot])->Result<()> {
+    if slots.is_empty(){return Ok(());}
+    let physical=|at|word(h,at).wrapping_add(word(h,1228)) as u64;
+    let count=word(h,48);
+    let bytes=word(h,56) as usize;
+    let groups=word(h,64) as usize;
+    if !(1..=256).contains(&groups) {return Err(bad());}
+    let sizes=read(file,size,physical(68),groups*4)?;
+    let fixed=sizes.chunks_exact(4).skip(1).try_fold(0u32,|n,row|n.checked_add(word(row,0))).ok_or_else(bad)?;
+    if word(&sizes,0).checked_add(fixed).is_none_or(|n|n>count){return Err(bad());}
+    for slot in slots {
+        let id=slot.usage_id;
+        if id>=1<<19 {continue;}
+        let index=if id<word(&sizes,0) {id} else {id.checked_add(fixed).ok_or_else(bad)?};
+        if index>=count {continue;}
+        let entry=read(file,size,physical(60)+u64::from(index)*4,4)?;
+        let offset=word(&entry,0) as usize;
+        if offset>=bytes {continue;}
+        let raw=read(file,size,physical(52)+offset as u64,(bytes-offset).min(1024))?;
+        let label=name(&raw)?;
+        if !label.is_empty() && label.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_') {
+            slot.usage=Some(label);
+        }
+    }
+    Ok(())
 }
 
 pub fn material(path: &Path, index: usize, name: &str) -> Result<Vec<MaterialSlot>> {
@@ -382,6 +415,17 @@ impl Placements<'_> {
         let count=word(&props,16) as usize;
         if count==0 {return Ok(Vec::new());}
         if count>65536 {return Err(bad());}
+        // Reclaimer Halo3/RenderMethodTemplateTag.cs, Usages at 108.
+        // Resolve the complete template datum before following its string IDs.
+        let template=word(&props,12);
+        if &props[..4]!=b"2tmr" {return Err(bad());}
+        self.tag(template,"rmt2")?;
+        let entry=(template as usize & 0xffff)*8;
+        let layout=section(self.expanded(word(self.entries,entry+4))?,120)?;
+        if word(&layout,108) as usize!=count {
+            return invalid("The shader template and texture list disagree. Check the matching map version.");
+        }
+        let usages=section(self.expanded(word(&layout,112))?,count*4)?;
         let slots=section(self.expanded(word(&props,20))?,count*28)?;
         let vectors=word(&props,28) as usize;
         slots.chunks_exact(28).enumerate().filter(|(_,slot)|word(slot,12)!=u32::MAX).map(|(number,slot)|{
@@ -396,7 +440,7 @@ impl Placements<'_> {
                 if !values.iter().all(|f|f.is_finite()) {return Err(bad());}
                 Some(values)
             };
-            Ok(MaterialSlot{slot:number,datum,path,transform})
+            Ok(MaterialSlot{slot:number,datum,path,transform,usage_id:word(&usages,number*4),usage:None})
         }).collect()
     }
 }

@@ -316,7 +316,12 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
 
 type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
 
-type ShaderTexture = {slot:number; datum:number; path:string; transform:number[] | null};
+const textureRoles:Readonly<Record<string,string>>={
+  base_map:'Base color',detail_map:'Detail',detail_map2:'Second detail',bump_map:'Bump map',
+  self_illum_map:'Self-illumination',alpha_test_map:'Cutout mask',specular_mask_texture:'Specular mask',
+  environment_map:'Environment',height_map:'Height map',bump_detail_map:'Bump detail',
+};
+type ShaderTexture = {slot:number; usage:string | null; datum:number; path:string; transform:number[] | null};
 
 function MaterialTextures({source,index,name}:{source:Source;index:number;name:string}) {
   const [status,setStatus]=useState('');
@@ -339,7 +344,7 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
     {expanded && <div role="status">
       {loading?'Reading textures…':status || (slots?.length===0?'No bitmap references.':null)}
       {slots?.map(row=><p key={row.slot}>
-        <strong>Slot {row.slot+1}</strong> · {row.path}<br/>
+        <strong title={row.usage??undefined}>Slot {row.slot+1}{row.usage && <> · {Object.hasOwn(textureRoles,row.usage)?textureRoles[row.usage]:row.usage.replaceAll('_',' ')}</>}</strong> · {row.path}<br/>
         {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}
       </p>)}
     </div>}

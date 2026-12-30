@@ -7395,7 +7395,8 @@ try{
     const root=path.resolve(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY);
     await chooseTool(main,'Map library');
     report.directories=[];
-    for(const [game,file] of [['halo3','guardian'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
+    const guardianOnly=process.env.SPARK_QA_GUARDIAN_MATERIAL==='1';
+    for(const [game,file] of guardianOnly?[['halo3','guardian']]:[['halo3','005_intro'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
       const dir=path.join(root,game,'maps');
       await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
@@ -7405,23 +7406,31 @@ try{
       };
       await open('shared');
       await expect(dialog.getByRole('alert')).toContainText('resource file');
-      await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'});
-      if(game==='halo3'){
+      if(guardianOnly)await open(file);
+      else await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'});
+      if(guardianOnly){
         await dialog.getByLabel('Map tag class').selectOption('rmsh',{timeout:12000});
         await dialog.getByLabel('Search map tags').fill('sky_guardian_treebark_a');
         const row=dialog.locator('tbody tr').filter({hasText:'sky_guardian_treebark_a'});
         await row.getByRole('button',{name:'Show textures'}).click();
-        await expect(row.getByRole('status')).toContainText('Scale 5 × 2.5');
-        await expect(row.getByRole('status')).toContainText('Scale 10 × 5');
+        await expect(row.locator('p').filter({hasText:'Base color'})).toContainText('Scale 5 × 2.5');
+        await expect(row.locator('p').filter({hasText:'Detail'})).toContainText('Scale 10 × 5');
         await expect(row.locator('p').filter({hasText:'guardian_sky_tree_a'})).toHaveCount(2);
         await row.getByRole('button',{name:'Hide textures'}).click();
         await expect(row.getByRole('status')).toHaveCount(0);
+        await dialog.getByLabel('Search map tags').fill('koth_shield_generator');
+        const shield=dialog.locator('tbody tr').filter({hasText:'koth_shield_generator'});
+        await shield.getByRole('button',{name:'Show textures'}).click();
+        await expect(shield.getByRole('status')).toContainText('Bump map');
+        await expect(shield.getByRole('status')).toContainText('Self-illumination');
+        report.guardianTextures=true;
       }
       await dialog.getByLabel('Map tag class').selectOption('scnr',{timeout:12000});
       await dialog.getByLabel('Search map tags').fill(file);
       await expect(dialog.locator('tbody')).toContainText(file);
       await expect(dialog.getByRole('button',{name:/Save/})).toHaveCount(0);
       await dialog.getByLabel('Close map editor').click();
+      if(guardianOnly)break;
       let levels=1,tags=0;
       for(const name of (await fs.readdir(dir)).filter(f=>f.endsWith('.map')&&!['shared.map','campaign.map',file+'.map'].includes(f))){
         const {catalog}=await invoke(main,'edition_map_open',{source:{path:path.join(dir,name),member:null}});

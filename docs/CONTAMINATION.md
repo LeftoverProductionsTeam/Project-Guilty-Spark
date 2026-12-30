@@ -127,6 +127,8 @@ Installed C-001, dcbf5ccb and Forerunner 400da259, SPARK_QA_SIGN_VIEW=1 and SPAR
 
 Source parsing only. Guarded guardian_material_tiling passed on MCC Guardian edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504. Shader 106 sky_guardian_treebark_a uses bitmap e1e4006e twice with scales (5, 2.5) and (10, 5), both offsets zero. Independent byte inspection agreed. Wrong class and name rejected. Map hash unchanged. 77.406 s, 3872 MiB peak commit, scratch disposed. The source UI adds Show textures on Halo 3 rmsh rows. Desktop verification, bitmap extraction, semantic mapping, CE conversion, compilation and runtime acceptance remain open.
 
+The same Guardian core check now resolves template roles, including separate base and detail uses of the same bitmap at different scales. Shader 164 resolves base, detail, bump and self-illumination. References at the same pin by Gravemind2401: [RenderMethodTemplateTag.cs](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/Halo3/RenderMethodTemplateTag.cs), [MCC header](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHalo3/CacheFileU6.cs) and [namespace metadata](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Resources/MccHalo3Strings.xml). No implementation copied.
+
 Layout research only, [Gravemind2401, Reclaimer ShaderTag.cs](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/Halo3/ShaderTag.cs), GPL-3.0, commit 36224d7a4581f2a1f255099bf706aa56be9f6e21. Independent Spark reader. No source or assets bundled.
 
 ## Reference review

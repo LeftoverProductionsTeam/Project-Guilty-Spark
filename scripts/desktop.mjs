@@ -63,6 +63,24 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if(context.env.SPARK_QA_GUARDIAN_MATERIAL==='1'){
+    const mcc=path.resolve(context.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection');
+    const directory=path.join(context.directory,'guardian-material');
+    const file=path.join(mcc,'halo3/maps/guardian.map');
+    const hash=async()=>{const h=(await import('node:crypto')).createHash('sha256');
+      for await(const part of (await import('node:fs')).createReadStream(file))h.update(part);
+      return h.digest('hex');};
+    const before=await hash();
+    if(before!=='edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504')throw Error('Expected reviewed Guardian MCC revision');
+    await context.beginRendering('editor');
+    await runDevelopmentCommand(process.execPath,[
+      'scripts/test-workspace-lifecycle-native.mjs',executable,directory,path.join(mcc,'halo1/maps/bloodgulch.map'),
+    ],{...context,env:{...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',SPARK_LIFECYCLE_MCC_DIRECTORY:mcc}});
+    const report=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(!report.complete||report.appSha256!==exported.files[0].sha256||!report.guardianTextures||await hash()!==before)
+      throw Error('Missing Guardian texture evidence or source changed');
+    console.log('Guardian materials verified',exported.sourceCommit,before);
+  }
   const mccEdits=context.env.SPARK_QA_MCC_EDITS;
   if (mccEdits) {
     if(!['1','paired','package'].includes(mccEdits))throw Error('Choose 1, paired or package for SPARK_QA_MCC_EDITS');
