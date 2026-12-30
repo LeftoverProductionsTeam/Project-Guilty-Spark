@@ -268,7 +268,7 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
       const saved = shifted.find(o => o.id === start.id);
       if (!saved) throw Error('Missing player start ' + start.id);
       const team = pairSource?.readUInt16LE(start.sourceOffset!+16);
-      expect(saved.position.slice(0, 2)).toEqual(pairSource ? [66,team===1?-150:-120] : (reference ?? start).position.slice(0, 2));
+      expect(saved.position.slice(0, 2)).toEqual(pairSource ? [66,team===0?-150:-120] : (reference ?? start).position.slice(0, 2));
       expect(saved.position[2]).toBeCloseTo(pairSource||process.env.SPARK_QA_SIGN_VIEW==='1'?7:start.position[2] + 6, 4);
       expect(saved.rotation).toEqual((reference ?? start).rotation);
     }

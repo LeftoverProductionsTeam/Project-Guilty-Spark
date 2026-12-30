@@ -7394,11 +7394,13 @@ try{
       console.log('Private pad camera start',reference.id,x,y,reference.rotation);
     }
     if(signView){
+      // Blood Gulch blue flag (40.24,-79.12) is nearer the sign.
+      // Red (95.69,-159.45) is nearer the clear lane. CTF rejects reversed starts.
       const bytes=signPair?await fs.readFile(map):null;
       for(const row of project.scene)if(row.kind==='Player spawn'){
         if(bytes)expect(Number.isInteger(row.sourceOffset)).toBe(true);
         const team=bytes?.readUInt16LE(row.sourceOffset+16);
-        Object.assign(row,{position:[66,team===1?-150:-120,1],rotation:[0,0,0]});
+        Object.assign(row,{position:[66,team===0?-150:-120,1],rotation:[0,0,0]});
       }
     }
     let signFixture,transferFixture,tagDonor,tagRoundtrip,splitFixture;
