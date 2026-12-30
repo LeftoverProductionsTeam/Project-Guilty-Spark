@@ -11,6 +11,29 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn disconnect_local_tools(project: &mut Project) {
+    for target in &mut project.build_targets {
+        target.hek_directory = None;
+        target.tags_directory = None;
+        target.invader_directory = None;
+        target.ce_compatible_tagset = false;
+    }
+}
+
+/// Consume a detached snapshot. Managed saves retain their local connections.
+pub fn export_descriptor(root: &Path, path: &Path, mut snapshot: Project) -> Result<()> {
+    crate::reject_links(path)?;
+    let Some(parent) = path.parent() else { return invalid("Choose a file outside the project library"); };
+    let destination = fs::canonicalize(parent)?;
+    let projects = fs::canonicalize(root)?.join("projects");
+    if destination.starts_with(&projects) || (cfg!(windows) &&
+        Path::new(&destination.to_string_lossy().to_lowercase()).starts_with(projects.to_string_lossy().to_lowercase())) {
+        return invalid("Export outside the project library to keep your local build settings.");
+    }
+    disconnect_local_tools(&mut snapshot);
+    project::save_project(path, &snapshot)
+}
+
 pub fn validate_local_input_path(path:&Path)->Result<()> {
     let text=path.to_string_lossy();
     let normalized=text.replace('/',"\\");
@@ -884,12 +907,7 @@ impl Library {
         // executables or attest to the recipient's replacement tag set.
         p.build_targets=incoming.build_targets;
         p.active_build_target=incoming.active_build_target;
-        for target in &mut p.build_targets {
-            target.hek_directory=None;
-            target.tags_directory=None;
-            target.invader_directory=None;
-            target.ce_compatible_tagset=false;
-        }
+        disconnect_local_tools(&mut p);
         p.tag_edits = incoming.tag_edits;
         p.tag_duplicates=incoming.tag_duplicates;
         p.tag_renames=incoming.tag_renames;
@@ -1212,10 +1230,24 @@ mod import_ownership_tests {
             file_sha256:"a".repeat(64),replace_existing:false});
         assert!(incoming.bind_compiled_mcc_tags("synthetic/sdk".into(),"synthetic/job/tags".into(),Some("synthetic/invader".into()))?);
         incoming.build_targets[0].ce_compatible_tagset=true;
+        let portable = root.path().join("shared.gsproject");
+        export_descriptor(&library.root, &portable, incoming.clone())?;
+        let shared = project::load_project(&portable)?;
+        assert_eq!(shared.active_build_target, incoming.active_build_target);
+        let target = &shared.build_targets[0];
+        assert_eq!(target.runtime_id, incoming.build_targets[0].runtime_id);
+        assert!(target.hek_directory.is_none() && target.invader_directory.is_none()
+            && target.tags_directory.is_none() && !target.ce_compatible_tagset);
+        assert!(incoming.build_targets[0].hek_directory.is_some());
+        // Older descriptors may still contain paths, so exercise import separately.
         let file=root.path().join("paired.gsproject");
         project::save_project(&file,&incoming)?;
         let imported=library.import_project(&file)?;
-        let saved=project::load_project(&library.project_dir(&imported.id)?.join("project.gsproject"))?;
+        let managed = library.project_dir(&imported.id)?.join("project.gsproject");
+        let before = fs::read(&managed)?;
+        assert!(export_descriptor(&library.root, &managed, imported.clone()).is_err());
+        assert_eq!(fs::read(&managed)?, before);
+        let saved=project::load_project(&managed)?;
         let target=&saved.build_targets[0];
         assert_eq!(saved.active_build_target,incoming.active_build_target);
         assert_eq!(target.name,incoming.build_targets[0].name);

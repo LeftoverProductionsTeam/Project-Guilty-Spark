@@ -1924,10 +1924,10 @@ fn update_project_document(state:&AppState,window:&tauri::WebviewWindow,mut proj
 }
 #[tauri::command]
 async fn export_project(app: tauri::AppHandle, id: String) -> Reply<Option<PathBuf>> {
-    let p = {
+    let (root, p) = {
         let state = app.state::<AppState>();
-        let p = lock(&state.library)?.get(&id).map_err(error)?;
-        p
+        let library = lock(&state.library)?;
+        (library.root.clone(), library.get(&id).map_err(error)?)
     };
     let mut dependencies=Vec::new();
     if p.bsp_assembly.is_some() || !p.inherited_bsp_connections.is_empty() {
@@ -1974,7 +1974,7 @@ async fn export_project(app: tauri::AppHandle, id: String) -> Reply<Option<PathB
                 );
             }
         }
-        project::save_project(&path, &p).map_err(error)?;
+        core::library::export_descriptor(&root, &path, p).map_err(error)?;
         Ok(Some(path))
     } else {
         Ok(None)

@@ -9,7 +9,7 @@ BSP bends: 42 tests, 768 routes, 3840 shells. Cut/driving pending.
 6d7c9159 + 6d05de59 both Rust tests passed.
 Placement: 36 Zanzibar poses. Installed pending.
 bf1941b9 ZIP 114 tests, 6fa6d976/b5017d3a CE/MCC remap/detach, 411a8a17 376 starts. Install pending.
-P08-002 profile reset, isolated picker: 8 tests + types, Rust syntax. Native export, reconnect, recipient pending.
+P08-002 portable profiles: 4 core tests. Installed export, reconnect, recipient pending.
 H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels (reconstructed headers). Installed pending.
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP dialogue 114 tests, CE/MCC compiled. Installed pending.
 Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.
@@ -17,7 +17,7 @@ H2 ZIP 41f849ff matched Copy. Installed sign e9e3469e pending.
 Zanzibar: bare default/ice passed. Split visuals need explicit impacts. ZIP 0b48360d: 5 DDS + types, partial refusal, 15 Invader shader revisions passed. JMS checker rejected 5 swaps. Rust mapping types only. Build/install/gameplay pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.
 Firefight rules 66d124e6: 84 tests (wave remap, Undo, zones). Installed retry, Cancel, replace, history, Save and controller readback pending.
-Firefight wave/controller readback isolated Rust types passed. Invader CE/MCC 2 waves, 3 groups after retry, import and JSON reload: 8 void scripts, 10 globals. Pending compiled_round_requires_all_waves_and_correct_activation, installed rebuild and second round. See COMPATIBILITY_MATRIX.md.
+Firefight wave/controller readback isolated Rust types passed. Invader CE/MCC 2 waves, 3 groups after retry, import and JSON reload: 8 void scripts, 10 globals. compiled_round_requires_all_waves_and_correct_activation passed. Installed rebuild and second round pending. See COMPATIBILITY_MATRIX.md.
 C-001 prior pose, ZIP and impact evidence at 025e0023. Collision view outlines selected imported and native geometry. Types passed. Zanzibar placement 26 transformed outline matched 16 source vertices, 24 edges and 24 triangles in memory. Run linked_collision_uses_default_and_overridden_materials and installed ce-scenery with SPARK_QA_ZANZIBAR_SIGN=1 for original yaw, selected overlay, 12 metal/12 ice, both images and native gameplay. Rendering and native acceptance pending.
 33 CE impact choices matched Invader shader bytes, 43 focused tests passed. Run saved_impact_uses_canonical_material_numbers.
 Mission ZIP: 107 tests, types and Invader CE/MCC passed with remapped areas, patrol, custom caller, timer and radio. Details at 66d124e6. Installed layout, export, Build, bake, Undo, playback and gameplay pending.
