@@ -865,7 +865,9 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   await dialog.getByRole('button',{name:placed?/^Placements /:/^Tags /}).click({timeout});
   if(!placed)await dialog.getByLabel('Tag type').selectOption('rigid-models',{timeout});
   await dialog.getByLabel('Search this map').fill('no_swimming');
-  const sign=dialog.locator('.edition-list button').filter({hasText:placed?/Scenery 26 · no_swimming$/i:/\\no_swimming\\no_swimming$/i});
+  const rows=dialog.locator('.edition-list button');
+  const sign=placed?rows.filter({hasText:/Scenery 26 · no_swimming$/i}):
+    rows.filter({has:main.locator('span').filter({hasText:/[\\/]no_swimming[\\/]no_swimming$/i})});
   await expect(sign).toHaveCount(1);
   await sign.click();
   const panel=dialog.getByRole('region',{name:'Model preview'});

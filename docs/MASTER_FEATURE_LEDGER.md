@@ -10,6 +10,8 @@
 
 **Living-15** remains open. [Stock CE rotation export](COMPATIBILITY_MATRIX.md#stock-ce-rotation-export) produced matching standalone and packaged files from two real maps. Installed verification is pending.
 
+**C34-native-ux · private Windows 6825740c** (executable SHA-256 eaf0868b9130f57fbcb06f9ad57b727d9319517a636c1dbfca2b5a7f438e165b). MCC Blood Gulch 1b712ba7 → 78f32361. Saved, reopened, validated a direct copy, switched output runtime and restored Automatic without reviving the prior result. Reopened the separate output, Warthog mask 3855 → 3854, floating pickup 47 seconds excluding Race. Original unchanged. No native compiler or gameplay claim. Paired check stopped at the sign row badge. Build 414 s, peak job commit 4053 MiB, temporary peak 2,261,563,833 bytes, disposed.
+
 **Living-14 · native readback after 4e4d66e0.** Fixed the saved shader path borrow in model_build.rs. The guarded owned_ce_tiled_render_and_collision fixture compiled a tiled CE model with Invader model SHA-256 46bb80c264831a455271792be4916db57b5abed1ea77ef3ec96fb49ec78d4da7. Invader edit read back objects/metal2.shader_model, scales 192 × 231, 11 UV pairs and five collision surfaces. This is a separate single-material fixture.
 
 **P08-002 and P8-04** remain open. Core import_ownership_tests passed descriptor reopening with rebound materials and detail models, sound permutation checks and guarded rollback. forge_sidecar_project_tests passed layout serialization, changed-base rejection and legacy pickup migration. Installed recipient transfer still pending.

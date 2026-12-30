@@ -63,7 +63,9 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
-  if (context.env.SPARK_QA_MCC_EDITS === '1') {
+  const mccEdits=context.env.SPARK_QA_MCC_EDITS;
+  if (mccEdits) {
+    if(!['1','paired'].includes(mccEdits))throw Error('Choose 1 or paired for SPARK_QA_MCC_EDITS');
     const mcc=path.resolve(context.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection');
     const blood=path.join(mcc,'halo1/maps/bloodgulch.map');
     const hash=async file=>(await import('node:crypto')).createHash('sha256').update(await fs.readFile(file)).digest('hex');
@@ -72,7 +74,7 @@ async function validateAndPromote(context, releaseDir, verification) {
       throw Error('The paired sign check needs the reviewed MCC Zanzibar revision.');
     const original=await hash(blood);
     await context.beginRendering('editor');
-    for(const pair of [false,true]){
+    for(const pair of mccEdits==='paired'?[true]:[false,true]){
       const suite=pair?'mcc-paired-edits':'mcc-spawn-copy';
       const directory=path.join(context.directory,suite);
       const options=pair?{SPARK_LIFECYCLE_PLACEMENT_CASE:suite,SPARK_LIFECYCLE_MCC_PLACEMENTS:mcc}:{SPARK_MCC_SPAWN_COPY:blood};
