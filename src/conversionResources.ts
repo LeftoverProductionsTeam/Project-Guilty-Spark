@@ -1,3 +1,4 @@
+import { reviseBuildTarget } from './dependencyGuide';
 import type { Project, Settings } from './types';
 export interface BitmapDependencyAudit {
   required: number;
@@ -33,6 +34,19 @@ export interface BitmapRepairStatus {
   message: string;
   receipt: BitmapRepairReceipt | null;
 }
+export function repairedTagsetChoice(project: Project, receipt: BitmapRepairReceipt) {
+  const targets = project.buildTargets ?? [];
+  const active = targets.find(t => t.id === project.activeBuildTarget);
+  const blocked = project.activeBuildTarget && !active
+    ? 'The selected target is missing. Select an MCC H1A target in Build targets.'
+    : active && (active.runtimeId !== 'mccSteam' || active.builder !== 'h1a-tool' || active.hekFlavor !== 'h1aEk')
+      ? 'Choose an MCC H1A build target before selecting this repaired tagset.'
+      : !active && targets.length >= 16
+        ? 'Select an existing MCC target before adding another tagset.'
+        : null;
+  return { active, blocked, selected: !blocked && active?.tagsDirectory === receipt.tagsDirectory };
+}
+
 export function selectRepairedTagset(
   project: Project,
   defaults: Settings,
@@ -49,19 +63,18 @@ export function selectRepairedTagset(
     !receipt.tagsDirectory
   )
     throw Error('The repaired source tagset does not match this map.');
-  const targets = project.buildTargets ?? [],
-    active = targets.find((t) => t.id === project.activeBuildTarget);
+  const targets = project.buildTargets ?? [];
+  const { active, blocked, selected } = repairedTagsetChoice(project, receipt);
+  if (blocked) throw Error(blocked);
+  if (selected) return project;
   if (active) {
-    if (active.runtimeId !== 'mccSteam' || active.builder !== 'h1a-tool' || active.hekFlavor !== 'h1aEk')
-      throw Error('Choose an MCC H1A build target before selecting this repaired tagset.');
     return {
       ...project,
       buildTargets: targets.map((t) =>
-        t.id === active.id ? { ...t, tagsDirectory: receipt.tagsDirectory } : t,
+        t.id === active.id ? reviseBuildTarget(t, { tagsDirectory: receipt.tagsDirectory }) : t,
       ),
     };
   }
-  if (targets.length >= 16) throw Error('Select an existing MCC target before adding another tagset.');
   const id = newId();
   return {
     ...project,

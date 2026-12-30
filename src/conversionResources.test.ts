@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { selectRepairedTagset, type BitmapRepairReceipt } from './conversionResources';
+import { repairedTagsetChoice, selectRepairedTagset, type BitmapRepairReceipt } from './conversionResources';
 import type { Project, Settings } from './types';
 const project = () =>
   ({
@@ -50,8 +50,11 @@ describe('repaired conversion tagset selection', () => {
         },
       ],
     };
+    original.buildTargets![0].ceCompatibleTagset = true;
+    expect(selectRepairedTagset(original, defaults, receipt)).toBe(original);
     const next = selectRepairedTagset(original, defaults, { ...receipt, tagsDirectory: 'new-tags' });
     expect(next.buildTargets?.[0].tagsDirectory).toBe('new-tags');
+    expect(next.buildTargets?.[0].ceCompatibleTagset).toBe(false);
     expect(next.buildTargets?.[1]).toBe(original.buildTargets?.[1]);
     expect(original.buildTargets?.[0].tagsDirectory).toBe(receipt.tagsDirectory);
   });
@@ -69,6 +72,13 @@ describe('repaired conversion tagset selection', () => {
       builder: 'invader-ce',
     };
     expect(() => selectRepairedTagset(original, defaults, receipt)).toThrow(/MCC H1A/);
+  });
+  it('does not create a replacement for a missing target or label CE tags as selected', () => {
+    const map = selectRepairedTagset(project(), defaults, receipt, () => 'mcc');
+    map.buildTargets![0].runtimeId = 'haloCustomEdition';
+    expect(repairedTagsetChoice(map, receipt).selected).toBe(false);
+    map.activeBuildTarget = 'removed';
+    expect(() => selectRepairedTagset(map, defaults, receipt)).toThrow(/missing/);
   });
   it('does not exceed the existing engine-target limit', () => {
     const original = project();

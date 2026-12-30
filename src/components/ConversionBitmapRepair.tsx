@@ -3,6 +3,7 @@ import { call, native } from '../api';
 import { useMapState, writeMapSession } from '../mapSession';
 import type { Project, Settings } from '../types';
 import {
+  repairedTagsetChoice,
   selectRepairedTagset,
   type BitmapDependencyAudit,
   type BitmapRepairPreview,
@@ -36,6 +37,7 @@ export default function ConversionBitmapRepair({
     [status, setStatus] = useState<BitmapRepairStatus | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const choice = status?.receipt ? repairedTagsetChoice(project, status.receipt) : null;
   const scope = useRef(0);
   useEffect(() => {
     scope.current++;
@@ -273,13 +275,8 @@ export default function ConversionBitmapRepair({
                   {status.receipt.sdkFiles.toLocaleString()} SDK tags copied; {status.receipt.files.length}{' '}
                   missing bitmap tags added.
                 </p>
-                <button
-                  disabled={
-                    busy ||
-                    disabled ||
-                    project.buildTargets?.find((target) => target.id === project.activeBuildTarget)
-                      ?.tagsDirectory === status.receipt.tagsDirectory
-                  }
+                {choice?.blocked ? <p>{choice.blocked}</p> : <button
+                  disabled={busy || disabled || choice?.selected}
                   onClick={() => {
                     try {
                       onUse(selectRepairedTagset(project, settings, status.receipt!));
@@ -289,11 +286,10 @@ export default function ConversionBitmapRepair({
                     }
                   }}
                 >
-                  {project.buildTargets?.find((target) => target.id === project.activeBuildTarget)
-                    ?.tagsDirectory === status.receipt.tagsDirectory
+                  {choice?.selected
                     ? 'Selected for this map'
                     : 'Use repaired tagset for this map'}
-                </button>
+                </button>}
               </>
             )}
           </div>
