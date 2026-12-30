@@ -877,6 +877,13 @@ impl Library {
         p.provenance = incoming.provenance;
         p.scene = incoming.scene;
         p.tag_edits = incoming.tag_edits;
+        p.tag_duplicates=incoming.tag_duplicates;
+        p.tag_renames=incoming.tag_renames;
+        p.scenario_script_draft=incoming.scenario_script_draft;
+        p.extraction_passenger_fares=incoming.extraction_passenger_fares;
+        p.extraction_supply=incoming.extraction_supply;
+        p.native_lighting=incoming.native_lighting;
+        p.sound_replacements=incoming.sound_replacements;
         p.bsp_surface_draft = incoming.bsp_surface_draft;
         p.ce_world_translation = incoming.ce_world_translation;
         p.quick_forge = incoming.quick_forge;
@@ -896,6 +903,7 @@ impl Library {
         // Re-ingest referenced OBJ files with integrity checks; never trust a descriptor's compiled mesh or receipt paths.
         p.assets.clear();
         let mut models=std::collections::BTreeMap::new();
+        let mut sounds=std::collections::BTreeMap::new();
         let dir = self.project_dir(&p.id)?.join("assets");
         for (mut asset,bytes,parsed) in prepared {
             let original_id=asset.id.clone();let new_id=uuid::Uuid::new_v4().to_string();
@@ -922,7 +930,7 @@ impl Library {
                 asset.vertices=parsed.mesh.positions.len()/3;asset.triangles=parsed.mesh.indices.len()/3;
                 asset.has_uvs=parsed.has_uvs;asset.materials=parsed.materials;
             }else{
-                if let Some(scene)=&mut p.audio_preview {for emitter in &mut scene.emitters {if emitter.source_project_id.as_deref()==Some(p.id.as_str()){if let Some(sound)=&mut emitter.custom_sound {if sound.asset_id==original_id{sound.asset_id=new_id.clone();}}}}}
+                sounds.insert(original_id,new_id.clone());
                 asset.vertices=0;asset.triangles=0;asset.has_uvs=false;asset.materials.clear();
             }
             asset.id=new_id;asset.path=raw;p.assets.push(asset);
@@ -930,6 +938,7 @@ impl Library {
         p.ce_scenery_materials=incoming.ce_scenery_materials;
         p.ce_scenery_lods=incoming.ce_scenery_lods;
         rebind_imported_models(&mut p,&models)?;
+        rebind_imported_sounds(&mut p,&sounds)?;
         if let Some(files)=&mut files{files.expect_project(&p)?;}
         let saved=self.save(&p, None);
         if let Some(files)=&mut files{files.record_project()?;}
@@ -938,6 +947,22 @@ impl Library {
         })();
         match result{Ok(project)=>Ok((project,files)),Err(reason)=>Err(abort_import(&mut files,reason))}
     }
+}
+
+fn rebind_imported_sounds(p:&mut Project, sounds:&std::collections::BTreeMap<String,String>)->Result<()> {
+    let resolve=|id:&str|sounds.get(id).cloned().ok_or_else(||crate::SparkError::Invalid(
+        "A sound clip is missing from the exported library. Reconnect it before exporting again.".into()));
+    for replacement in &mut p.sound_replacements {
+        for id in &mut replacement.asset_ids { *id=resolve(id)?; }
+    }
+    if let Some(scene)=&mut p.audio_preview {
+        for emitter in &mut scene.emitters {
+            if emitter.source_project_id.as_deref()==Some(p.id.as_str()) {
+                if let Some(sound)=&mut emitter.custom_sound {sound.asset_id=resolve(&sound.asset_id)?;}
+            }
+        }
+    }
+    crate::native_audio::validate_replacements(p)
 }
 
 // Only verified OBJ files get replacement IDs. Shared near models must resolve
@@ -1130,6 +1155,24 @@ mod asset_source_index_tests {
 mod import_ownership_tests {
     use super::*;
     #[test]
+    fn imported_sound_permutations_keep_order_and_reject_missing_clips() -> Result<()> {
+        let mut p=Project::new("Replacement audio");
+        p.source=Some(serde_json::from_value(serde_json::json!({"originalPath":"fixture.map",
+            "preservedPath":"fixture.map","sha256":"a".repeat(64),"cacheVersion":609,
+            "engine":"Halo Custom Edition","scenarioPath":"levels/test/fixture"}))?);
+        for id in ["first","second"] {
+            p.assets.push(project::Asset{id:id.into(),name:id.into(),kind:"custom-sound".into(),
+                sha256:"b".repeat(64),path:format!("{id}.wav").into(),vertices:0,triangles:0,
+                has_uvs:false,materials:vec![]});
+        }
+        p.sound_replacements.push(crate::native_audio::SoundReplacement{
+            tag_id:12,asset_ids:vec!["b".into(),"a".into()]});
+        assert!(rebind_imported_sounds(&mut p,&Default::default()).is_err());
+        rebind_imported_sounds(&mut p,&[("a".into(),"first".into()),("b".into(),"second".into())].into())?;
+        assert_eq!(p.sound_replacements[0].asset_ids,["second","first"]);
+        Ok(())
+    }
+    #[test]
     fn descriptor_reopens_with_rebound_materials_and_detail_models() -> Result<()> {
         let root=tempfile::tempdir()?;
         let library=Library::open(&root.path().join("library"))?;
@@ -1149,10 +1192,16 @@ mod import_ownership_tests {
         incoming.ce_scenery_materials.insert("far".into(),[(material.clone(),"props/steel".into())].into());
         incoming.ce_scenery_lods.insert("far".into(),project::SceneryLod{near_asset_id:"near".into(),
             near_sha256:incoming.assets[0].sha256.clone(),far_sha256:incoming.assets[1].sha256.clone(),switch_pixels:352});
+        incoming.extraction_passenger_fares=serde_json::from_str(r#"[{"faction":"unsc","destination":"Beach","price":37}]"#)?;
+        incoming.scenario_script_draft=Some(project::ScenarioScriptDraft{
+            source_key:"fixture".into(),filename:"mission.hsc".into(),content:"(global short points 37)".into(),
+            file_sha256:"a".repeat(64),replace_existing:false});
         let file=root.path().join("paired.gsproject");
         project::save_project(&file,&incoming)?;
         let imported=library.import_project(&file)?;
         let saved=project::load_project(&library.project_dir(&imported.id)?.join("project.gsproject"))?;
+        assert_eq!(saved.extraction_passenger_fares[0].price,37);
+        assert_eq!(saved.scenario_script_draft.as_ref().unwrap().content,"(global short points 37)");
         let far=&saved.assets[1].id;
         assert_ne!(far,"far");
         assert_ne!(saved.assets[0].id,"near");
