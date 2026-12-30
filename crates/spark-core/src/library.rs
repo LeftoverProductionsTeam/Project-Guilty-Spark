@@ -34,9 +34,9 @@ pub fn export_descriptor(root: &Path, path: &Path, mut snapshot: Project) -> Res
     project::save_project(path, &snapshot)
 }
 
-// Only resolve missing inputs beside the descriptor the recipient opened.
+// Try adjacent originals first. Only a missing MCC map can use the local installation.
 // Existing hash and format checks still run before any project is admitted.
-fn resolve_missing_input(descriptor:&Path, input:&mut PathBuf)->Result<()> {
+fn resolve_missing_input(descriptor:&Path, input:&mut PathBuf, mcc:Option<&Path>)->Result<()> {
     match fs::symlink_metadata(&*input) {
         Ok(_) => return Ok(()),
         Err(e) if e.kind()==std::io::ErrorKind::NotFound => (),
@@ -46,6 +46,18 @@ fn resolve_missing_input(descriptor:&Path, input:&mut PathBuf)->Result<()> {
     let adjacent=descriptor.with_file_name(name);
     validate_local_input_path(&adjacent)?;
     crate::reject_links(&adjacent)?;
+    if matches!(fs::symlink_metadata(&adjacent),Err(e) if e.kind()==std::io::ErrorKind::NotFound)
+        && input.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("map")) {
+        if let Some(root)=mcc {
+            let installed=root.join("maps").join(name);
+            validate_local_input_path(&installed)?;
+            crate::reject_links(&installed)?;
+            if installed.is_file() {
+                *input=installed;
+                return Ok(());
+            }
+        }
+    }
     if !adjacent.is_file() {
         return invalid(format!("Place the original {} beside the .gsproject file and open the project again.",name.to_string_lossy()));
     }
@@ -55,11 +67,17 @@ fn resolve_missing_input(descriptor:&Path, input:&mut PathBuf)->Result<()> {
 
 // Never mix files from two installations. A missing folder can be replaced
 // only as a unit, with the descriptor's original resource hashes intact.
-fn reconnect_descriptor_resources(descriptor:&Path, source:&mut Source)->Result<()> {
-    let replacement=|directory:&Path|->Result<Option<PathBuf>>{
+fn reconnect_descriptor_resources(descriptor:&Path, source:&mut Source, mcc:Option<&Path>)->Result<()> {
+    let replacement=|directory:&Path, folder:&str|->Result<Option<PathBuf>>{
         match fs::symlink_metadata(directory) {
             Ok(_) => Ok(None),
             Err(e) if e.kind()==std::io::ErrorKind::NotFound => {
+                if let Some(root)=mcc {
+                    let installed=root.join(folder);
+                    validate_local_input_path(&installed)?;
+                    crate::reject_links(&installed)?;
+                    if installed.is_dir(){return Ok(Some(fs::canonicalize(installed)?));}
+                }
                 let Some(parent)=descriptor.parent() else{return invalid("Open the project from a local folder");};
                 validate_local_input_path(parent)?;
                 crate::reject_links(parent)?;
@@ -71,21 +89,22 @@ fn reconnect_descriptor_resources(descriptor:&Path, source:&mut Source)->Result<
     if !source.resource_sha256.is_empty() {
         if let Some(directory)=&mut source.resource_directory {
             // import_project_admitted checks the full set before importing.
-            if let Some(local)=replacement(directory)? {*directory=local;}
+            let folder=if source.resource_sha256.contains_key("mcc-textures"){"prebuild/paks"}else{"maps"};
+            if let Some(local)=replacement(directory,folder)? {*directory=local;}
         }
     }
     if let Some(audio)=&mut source.audio_resources {
-        if let Some(local)=replacement(&audio.directory)? {
+        if let Some(local)=replacement(&audio.directory,"sound/pc")? {
             audio.validate(source.cache_version)?;
             let actual=if audio.kind=="classic" {
                 crate::mcc_audio::pin_classic(&local)
             } else {
                 crate::mcc_audio::pin_mcc(&local)
             }.map_err(|e|crate::SparkError::Invalid(format!(
-                "Place the matching sound files beside the .gsproject file and try again. {e}"
+                "Check the matching sound files in {} and try again. {e}",local.display()
             )))?;
             if actual.sha256!=audio.sha256 {
-                return invalid("The sound files beside this project differ from the originals. Use the same game edition and version.");
+                return invalid("The selected sound files differ from the originals. Use the same game edition and version.");
             }
             *audio=actual;
         }
@@ -908,7 +927,10 @@ impl Library {
         match result{Ok((project,inspection))=>Ok((project,inspection,files)),Err(reason)=>Err(abort_import(&mut files,reason))}
     }
     pub fn import_project(&self, path: &Path) -> Result<Project> {
-        if let Some(session)=&self.session{return session.import_project(path);}
+        self.import_project_with_mcc(path,None)
+    }
+    pub fn import_project_with_mcc(&self,path:&Path,mcc_root:Option<&Path>)->Result<Project>{
+        if let Some(session)=&self.session{return session.import_project_with_mcc(path,mcc_root);}
         let mut incoming = project::load_project(path)?;
         // A descriptor is data, not approval to contact a file server/device.
         // Admit every referenced input before metadata/hash/open can touch one.
@@ -921,11 +943,12 @@ impl Library {
         for reference in &references {validate_local_input_path(reference)?;}
         for reference in references {crate::reject_links(reference)?;}
         if let Some(src)=&mut incoming.source {
-            resolve_missing_input(path,&mut src.original_path)?;
-            reconnect_descriptor_resources(path,src)?;
+            let mcc=mcc_root.filter(|_|src.cache_version==13).map(|root|root.join("halo1"));
+            resolve_missing_input(path,&mut src.original_path,mcc.as_deref())?;
+            reconnect_descriptor_resources(path,src,mcc.as_deref())?;
         }
         for asset in &mut incoming.assets {
-            resolve_missing_input(path,&mut asset.path)?;
+            resolve_missing_input(path,&mut asset.path,None)?;
         }
         let transaction=self.db.unchecked_transaction()?;
         let (project,mut files)=self.import_project_admitted(incoming)?;
@@ -1343,6 +1366,43 @@ mod import_ownership_tests {
         assert_eq!(source.audio_resources,Some(crate::mcc_audio::pin_classic(&local)?));
         assert_eq!(maps::hash_file(&source.preserved_path)?,expected);
         assert_eq!(maps::hash_file(&map)?,expected);
+        Ok(())
+    }
+    #[test]
+    #[ignore="requires local MCC Halo 1"]
+    fn relocated_mcc_descriptor_recovers_installed_map_packs_and_audio()->Result<()> {
+        let install=PathBuf::from(std::env::var_os("SPARK_RECIPIENT_MCC").unwrap());
+        let h1=install.join("halo1");
+        let map=h1.join("maps/bloodgulch.map");
+        let packs=h1.join("prebuild/paks");
+        let sound=h1.join("sound/pc");
+        let root=tempfile::tempdir()?;
+        let sender=Library::open(&root.path().join("sender"))?;
+        let (mut p,_)=sender.import_map(&map,None)?;
+        let src=p.source.as_mut().unwrap();
+        assert_eq!(src.cache_version,13);
+        let missing=root.path().join("absent");
+        src.original_path=missing.join("bloodgulch.map");
+        src.resource_directory=Some(missing.join("paks"));
+        let pins=crate::mcc_textures::pin(&packs,"bloodgulch")?;
+        src.resource_sha256=pins.clone();
+        let audio=crate::mcc_audio::pin_mcc(&sound)?;
+        src.audio_resources=Some(crate::mcc_audio::Binding{directory:missing.join("pc"),..audio.clone()});
+        let descriptor=root.path().join("shared.gsproject");
+        export_descriptor(&sender.root,&descriptor,p)?;
+        let folder=root.path().join("recipient");
+        let library=Library::open(&folder)?;
+        assert!(library.import_project(&descriptor).is_err());
+        let local=library.import_project_with_mcc(&descriptor,Some(&install))?;
+        drop(library);
+        let reopened=Library::open(&folder)?.get(&local.id)?.source.unwrap();
+        assert_eq!(reopened.original_path,fs::canonicalize(&map)?);
+        assert_eq!(maps::hash_file(&reopened.preserved_path)?,maps::hash_file(&map)?);
+        assert_eq!(reopened.resource_sha256,pins);
+        assert_eq!(reopened.resource_directory,Some(fs::canonicalize(&packs)?));
+        let rebound=reopened.audio_resources.unwrap();
+        assert_eq!(rebound.directory,fs::canonicalize(&sound)?);
+        assert_eq!(rebound.sha256,audio.sha256);
         Ok(())
     }
     #[test]

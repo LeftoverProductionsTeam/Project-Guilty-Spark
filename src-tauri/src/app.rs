@@ -1458,7 +1458,8 @@ fn import_one(state: &AppState, path: &Path, open_in_editor: bool) -> Reply<Open
         .to_lowercase();
     let settings = lock(&state.settings)?.clone();
     let (p, i) = if ext == "gsproject" {
-        let p = lock(&state.library)?.import_project(path).map_err(error)?;
+        let mcc=lock(&state.installation)?.mcc_path.clone();
+        let p = lock(&state.library)?.import_project_with_mcc(path,mcc.as_deref()).map_err(error)?;
         let i = if open_in_editor && p.source.is_some() {
             Some(inspect(state, &p)?)
         } else {

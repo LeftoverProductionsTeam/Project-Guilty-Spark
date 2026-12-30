@@ -111,9 +111,9 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
 // Run installed acceptance without rebuilding or retaining a second application.
 const privateCandidate=source==='--candidate';
-if(privateCandidate&&destination!=='ce-surface-groups'&&
+if(privateCandidate&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
-  throw Error('Private candidate acceptance requires the CE split surface or Zanzibar sign fixture.');
+  throw Error('Private candidate acceptance requires the MCC spawn copy, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
@@ -248,7 +248,7 @@ if (source==='--installed'||privateCandidate) {
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
+    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
@@ -6570,7 +6570,7 @@ try{
     const [opened]=await invoke(main,'import_paths',{paths:[file]});
     expect(opened.inspection.header.version).toBe(13);
     expect(opened.inspection.sha256).toBe(original);
-    const id=opened.project.id;
+    let id=opened.project.id;
     const reopen=async()=>{
       await main.reload();
       await chooseTool(main,'Map library');
@@ -6585,6 +6585,43 @@ try{
     await reopen();
     expect((await invoke(main,'open_project',{id})).project.tagEdits).toEqual(saved);
     step('Reopened MCC Blood Gulch with vehicle and pickup settings');
+    if(process.env.SPARK_CHECK_MCC_RECIPIENT==='1'){
+      // Simulate the sender's absent installation in a detached fixture only.
+      // Exercise native import, library persistence and Save a copy on the recipient.
+      const sender=id;
+      const params={projectId:id,knownInspectionSha256:original};
+      await invoke(main,'connect_mcc_texture_resources',params);
+      await invoke(main,'auto_connect_sound_resources',params);
+      const snapshot=(await invoke(main,'open_project',{id:sender})).project;
+      const s=snapshot.source;
+      expect(s.resourceSha256['mcc-textures']).toMatch(/^[a-f0-9]{64}$/);
+      expect(s.audioResources.kind).toBe('mccClassicAdpcm');
+      const missing=path.join(root,'absent-sender');
+      s.originalPath=path.join(missing,'bloodgulch.map');
+      s.preservedPath=path.join(missing,'source.map');
+      s.resourceDirectory=path.join(missing,'paks');
+      s.audioResources.directory=path.join(missing,'pc');
+      const descriptor=path.join(root,'relocated.gsproject');
+      await fs.writeFile(descriptor,JSON.stringify(snapshot),{flag:'wx'});
+      const fingerprint=await digest(descriptor);
+      const [received]=await invoke(main,'import_paths',{paths:[descriptor]});
+      expect(received.inspection.sha256).toBe(original);
+      id=received.project.id;
+      expect(id).not.toBe(sender);
+      await reopen();
+      const recipient=(await invoke(main,'open_project',{id})).project;
+      expect(recipient.tagEdits).toEqual(saved);
+      expect(recipient.source.resourceSha256).toEqual(s.resourceSha256);
+      expect(recipient.source.audioResources.sha256).toEqual(s.audioResources.sha256);
+      const halo=path.dirname(path.dirname(file));
+      for(const [local,expected] of [[recipient.source.originalPath,file],
+        [recipient.source.resourceDirectory,path.join(halo,'prebuild/paks')],
+        [recipient.source.audioResources.directory,path.join(halo,'sound/pc')]])
+        expect(await fs.realpath(local)).toBe(await fs.realpath(expected));
+      expect(await digest(recipient.source.preservedPath)).toBe(original);
+      expect(await digest(descriptor)).toBe(fingerprint);
+      step('Recovered MCC map, texture packs, sound bank and edited spawn rules from a moved descriptor');
+    }
     await chooseTool(main,'Build & playtest');
     const panel=main.locator('.smart-edit[data-smart-edit-project="'+id+'"]:visible').first();
     await expect(panel).toBeVisible();
