@@ -1,7 +1,7 @@
 # Active engineering checkpoint
 
 Task: Independent authoring. Incomplete.
-6825740c MCC copy + 6a4c5891 paired edits/sign passed privately. Native metal/ice passed. GPU stop. Queue --candidate ce-scenery. Latest 4961c2c0.
+6825740c/6a4c5891 MCC copy/paired edits. C-001 CE Play x2 passed 1f1069bb (CONTAMINATION.md). Visual check pending. Latest 4961c2c0.
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
 DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Import/Forge core passed, desktop pending.
 MCC b82b44eb/2e026799, host 8f98daab, Smart Edit 05f2687d: 40 tests.
