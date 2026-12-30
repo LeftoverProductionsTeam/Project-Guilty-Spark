@@ -63,6 +63,32 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if (context.env.SPARK_QA_MCC_EDITS === '1') {
+    const mcc=path.resolve(context.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection');
+    const blood=path.join(mcc,'halo1/maps/bloodgulch.map');
+    const hash=async file=>(await import('node:crypto')).createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const sign=await hash(path.join(mcc,'halo2/h2_maps_win64_dx11/zanzibar.map'));
+    if(sign!=='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7')
+      throw Error('The paired sign check needs the reviewed MCC Zanzibar revision.');
+    const original=await hash(blood);
+    await context.beginRendering('editor');
+    for(const pair of [false,true]){
+      const suite=pair?'mcc-paired-edits':'mcc-spawn-copy';
+      const directory=path.join(context.directory,suite);
+      const options=pair?{SPARK_LIFECYCLE_PLACEMENT_CASE:suite,SPARK_LIFECYCLE_MCC_PLACEMENTS:mcc}:{SPARK_MCC_SPAWN_COPY:blood};
+      await runDevelopmentCommand(process.execPath,[
+        'scripts/test-workspace-lifecycle-native.mjs',executable,directory,
+        pair?path.resolve(root,'Runtimes/Halo Custom Edition/maps/bloodgulch.map'):blood,
+      ],{...context,env:{...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...options}});
+      const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+      const copy=result.spawnCopy;
+      if(!result.complete||result.appSha256!==exported.files[0].sha256||result.scope!==suite||
+        (pair?result.placements?.length!==3||result.placements[0].original!==sign:
+          copy?.original!==original||!copy.copy||copy.copy===original||copy.vehicle?.mask!==(copy.originalMask^1)||copy.pickup?.excluded!=='Race'))
+        throw Error('Missing candidate evidence for '+suite);
+      console.log(JSON.stringify({suite,candidate:exported.sourceCommit,app:result.appSha256,placements:result.placements,copy}));
+    }
+  }
   if (context.env.SPARK_QA_WORKSHOP_SAVE === '1') {
     const directory = path.join(context.directory, 'playtest-workshop-save');
     const kit = path.resolve(context.env.SPARK_DIRECT_PLAY_HEK || 'D:/Games/SteamLibrary/steamapps/common/HCEEK');
