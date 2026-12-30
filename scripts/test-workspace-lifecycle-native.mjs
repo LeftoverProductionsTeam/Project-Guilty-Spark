@@ -824,7 +824,9 @@ async function launchNative(library='library',profile='webview'){
   const server=net.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));
   debugPort=port;
   const packageProfile=process.env.SPARK_QA_LOCAL_PACKAGE==='1'?path.join(root,'recipient'):null;
-  if(packageProfile)for(const dir of ['Local','Roaming','LocalLow/MCC/Config'])
+  // Reserve the legacy alias as an ordinary empty folder before Windows
+  // starts its cache writer. Otherwise it may recreate a junction on exit.
+  if(packageProfile)for(const dir of ['Local/Microsoft/Windows/INetCache/Content.IE5','Roaming','LocalLow/MCC/Config'])
     await fs.mkdir(path.join(packageProfile,'AppData',dir),{recursive:true});
   child=spawn(app,[],{windowsHide:true,stdio:packageProfile?['ignore','ignore','inherit']:'ignore',env:{...process.env,...(packageProfile?{USERPROFILE:packageProfile}:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}${adapterFlags}`}});
   await finishStorage.trackProcess(child);
@@ -13184,6 +13186,7 @@ finally{
           if(part!=='Content.IE5'||path.toNamespacedPath(await fs.readlink(entry))!==path.toNamespacedPath(path.join(parent,'IE')))
             throw Error('Unexpected link in disposable Windows profile');
           await fs.unlink(entry);
+          await fs.mkdir(entry);
         }
         parent=entry;
       }
