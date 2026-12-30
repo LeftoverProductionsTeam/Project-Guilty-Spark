@@ -1343,6 +1343,17 @@ All three workspaces were disposed. The original sprite test omitted the require
 
 **Pending verification.** Run `node scripts/frontend-tests.mjs focused src/uiCuePlayer.test.ts src/ownedInterfaceBitmap.test.ts`, then `node scripts/frontend-tests.mjs browser tests/ui/halo-materials.spec.ts --workers=1 --grep "source-sky lighting"`. After one guarded Build Latest with private NSIS verification, run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-interface` for the five palettes, CE art, actual cursor assignment, restart and navigation with mute on and off. Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-surface-view` for the authored light sample and two matched native views. Keep pixel agreement, playback, artist review and runtime results separate.
 
+#### CE platform lighting after ground sampling
+
+Private Windows c48afe6e6ac05323486f25000ab236b625477f1e (SHA-256 600bb72bf53980009508e7222a1d309d74b3c664e8aaf7adad56f930675ecfae) passed four cases with `node scripts/test-workspace-lifecycle-native.mjs --candidate ce-surface-view`. Installed 4961c2c0 loaded the red map but predates verifiedPlacements, so it could not satisfy the current check. The private build verified placements and collision for both revisions. Each had two scenery lighting samples. Against [84d702c3](#edited-ce-platform-at-a-matched-camera), 3,387 matched rays per revision yielded these absolute errors and reductions on a 0–255 scale.
+
+| Artwork | Mean absolute error R / G / B | Mean channel error reduction | Brightness error reduction |
+| --- | --- | ---: | ---: |
+| Red | 30.133 / 5.724 / 5.263 | 22.975 | 28.675 |
+| Blue | 9.560 / 6.445 / 13.489 | 40.555 | 40.271 |
+
+Both reductions exceeded the game drift margin. Red remains too bright. This comparison does not cover other materials or prove exact shading. Guarded 781.493 s including build 422.746 s (3971 MiB peak commit) and desktop 348.764 s (5365 MiB peak commit). Temporary peak 4,717,669,255 logical bytes, disposed. No promotion.
+
 #### Static scenery lighting in source 1c0ca0c3
 
 The CE platform comparison exposed the sky-only fallback for scenery. The editor now probes the ground under the center and four horizontal corners of the native bounding sphere. Only valid samples contribute. The reader keeps the correct bitmap permutation and mip for each point. Color and direction are combined separately and artist overrides remain available. Unit and item samples run first and reuse the same image cache. Reference behavior and contributor pins are in CONTRIBUTORS.md.
