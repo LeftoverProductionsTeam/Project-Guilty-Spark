@@ -2428,6 +2428,9 @@ async fn compatibility(app:tauri::AppHandle, id: String) -> Reply<build::Compati
 }
 #[tauri::command]
 pub(super) async fn prepare_mcc_conversion_tools(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:Option<String>,sdk_archive:Option<PathBuf>)->Reply<String>{
+    prepare_mcc_tags(app,window,project_id,sdk_archive,false).await
+}
+async fn prepare_mcc_tags(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:Option<String>,sdk_archive:Option<PathBuf>,profile_only:bool)->Reply<String>{
     if !cfg!(windows){return Err("Installed MCC SDK preparation requires its Windows toolchain. Choose native editable tags or open the official setup guide on this platform".into());}
     let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();if let Some(project)=&project_id{check_document_owner(&state,project,&owner)?;}
@@ -2438,6 +2441,9 @@ pub(super) async fn prepare_mcc_conversion_tools(app:tauri::AppHandle,window:tau
         let tags=if let Some(tags)=existing{tags}else{let id=uuid::Uuid::new_v4().to_string();let project=project_id.as_deref().unwrap_or("setup");let archive=sdk_archive.clone().unwrap_or_else(||kit.join("HCEEK.7z"));match core::conversion::prepare_sdk_tags_from_archive(&kit,&archive,&state.root.join("sdk-cache").join(&id),project,&id,|e|event(&app,e)){
             Ok(tags)=>tags,Err(failure)=>{event(&app,JobEvent{job_id:id,project_id:project.into(),phase:"sdk-failed".into(),message:failure.to_string(),progress:100,severity:"error".into(),timestamp:chrono::Utc::now().to_rfc3339()});return Err(error(failure));}
         }};
+        // The dependency picker commits to the selected profile after checking
+        // its identity again. Never publish that profile's tags as global defaults.
+        if profile_only{return Ok(tags.to_string_lossy().into_owned());}
         // Retain newer unrelated preferences after long-running preparation.
         let mut current=lock(&state.settings)?.clone();
         if current.hek_directory!=settings.hek_directory||current.hek_flavor!=settings.hek_flavor||current.hek_tags_directory!=settings.hek_tags_directory {

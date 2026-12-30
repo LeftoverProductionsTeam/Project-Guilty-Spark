@@ -123,7 +123,8 @@ export function mergeDependencyChoice(
         !latest ||
         !chosen ||
         latest.runtimeId !== original.runtimeId ||
-        chosen.runtimeId !== original.runtimeId
+        chosen.runtimeId !== original.runtimeId ||
+        ((actionId === 'h1a.sdk' || actionId === 'h1a.choose') && original.runtimeId !== 'mccSteam')
       ) {
         throw new Error('The map tool profile changed while setup was open. Refresh before choosing tools.');
       }

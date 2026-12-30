@@ -73,6 +73,12 @@ describe('dependency picker integration', () => {
     expect(reviseBuildTarget(reviewed,compatibleToolPaths(reviewed,defaults))).toMatchObject({tagsDirectory:'H:/CE',ceCompatibleTagset:true});
     expect(compatibleToolPaths(project().buildTargets![0],{...defaults,hekDirectory:null,hekTagsDirectory:null,invaderDirectory:null})).toEqual({});
   });
+  it('refuses MCC kit and SDK results on an active CE profile',()=>{
+    const before=project();
+    before.buildTargets![0].runtimeId='haloCustomEdition';
+    for(const id of ['h1a.sdk','h1a.choose'])
+      expect(()=>mergeDependencyChoice(before,before,opened(before),id)).toThrow(/profile/);
+  });
   it('ties CE review to the current tag folder across setup and direct changes',()=>{
     const before=project();
     const profile=before.buildTargets![0];

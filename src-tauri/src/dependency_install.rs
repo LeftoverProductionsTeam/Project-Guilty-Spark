@@ -740,14 +740,16 @@ pub(super) async fn choose_dependency_path(
 ) -> Reply<DependencyChoiceResult> {
     let owner = window.label().to_owned();
     let action = deps::action(&action_id).ok_or("Unknown dependency picker")?;
+    let mut initial_target=None;
     let initial_fingerprint = {
         let state = app.state::<AppState>();
         let fingerprint = project_fingerprint(&state, project_id.as_deref(), &owner)?;
         if let Some(id) = project_id.as_ref() {
             let project = lock(&state.library)?.get(id).map_err(error)?;
+            initial_target=project.active_build_target.clone();
             if matches!(
                 action_id.as_str(),
-                "h1a.choose" | "tags.choose" | "invader.choose"
+                "h1a.choose" | "h1a.sdk" | "tags.choose" | "invader.choose"
             ) && project
                 .active_build_target
                 .as_ref()
@@ -845,7 +847,7 @@ pub(super) async fn choose_dependency_path(
         let selected=rfd::AsyncFileDialog::new().set_title(&action.label).add_filter("Halo SDK archive",&["7z"]).pick_file().await;
         let Some(selected)=selected else{return Ok(DependencyChoiceResult{bootstrap:None,opened:None});};
         core::connections::validate_sdk_archive(selected.path()).map_err(error)?;
-        let tags=super::prepare_mcc_conversion_tools(app.clone(),window.clone(),project_id.clone(),Some(selected.path().to_path_buf())).await?;
+        let tags=super::prepare_mcc_tags(app.clone(),window.clone(),project_id.clone(),Some(selected.path().to_path_buf()),initial_target.is_some()).await?;
         key="hekTagsDirectory".into();PathBuf::from(tags)
     }else{
         let selected=rfd::AsyncFileDialog::new().set_title(&action.label).pick_folder().await;
@@ -877,8 +879,12 @@ pub(super) async fn choose_dependency_path(
         }
         // Store a per-map tool choice in that map's active target when present.
         let mut opened = None;
-        if let Some(id) = project_id {
-            let mut project = lock(&state.library)?.get(&id).map_err(error)?;
+        if let Some(id) = project_id.filter(|_|matches!(key.as_str(),"hekDirectory"|"hekTagsDirectory"|"invaderDirectory")) {
+            let library=lock(&state.library)?;
+            let mut project = library.get(&id).map_err(error)?;
+            if project.active_build_target!=initial_target || Some(project.fingerprint().map_err(error)?)!=initial_fingerprint {
+                return Err("Map changed during setup. Choose the folder again.".into());
+            }
             if let Some(index) = project.active_build_target.as_ref().and_then(|active| {
                 project
                     .build_targets
@@ -886,24 +892,33 @@ pub(super) async fn choose_dependency_path(
                     .position(|target| &target.id == active)
             }) {
                 let target = &mut project.build_targets[index];
+                if target.runtime_id!=runtime_id {
+                    return Err("The active build target changed. Select the matching runtime and try again.".into());
+                }
                 match key.as_str() {
                     "hekDirectory" => {
                         target.hek_directory = Some(folder);
                         target.hek_flavor = Some("h1aEk".into());
                     }
-                    "hekTagsDirectory" => target.tags_directory = Some(folder),
+                    "hekTagsDirectory" => {
+                        if target.tags_directory.as_ref()!=Some(&folder) {
+                            target.ce_compatible_tagset=false;
+                        }
+                        target.tags_directory=Some(folder);
+                    }
                     "invaderDirectory" => target.invader_directory = Some(folder),
                     _ => {}
                 }
                 project.modified_at = chrono::Utc::now().to_rfc3339();
-                lock(&state.library)?.save(&project, None).map_err(error)?;
+                library.save(&project, None).map_err(error)?;
                 opened = Some(OpenProject {
                     project,
                     inspection: None,
                 });
             }
         }
-        configure(&app, &state, settings)?;
+        // A project folder choice must not redirect other maps using defaults.
+        if opened.is_none() { configure(&app, &state, settings)?; }
         Ok(DependencyChoiceResult {
             bootstrap: Some(bootstrap_state(&state)?),
             opened,
