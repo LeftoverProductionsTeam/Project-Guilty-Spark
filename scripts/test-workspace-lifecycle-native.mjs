@@ -999,7 +999,8 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   await action('Clear copy').click();
   await action('Clear model').click();
   await expect(action('Clear model')).toHaveCount(0);
-  await type.selectOption('');
+  await dialog.getByLabel('Tag type',{exact:true}).selectOption({value:''},{timeout});
+  await expect(dialog.getByLabel('Search this map')).toHaveValue('');
   await dialog.getByRole('button',{name:/^Placements /}).click();
   step('Zanzibar sign preview, collision overlay, alternate bitmap and in-window copies',{before,outlined});
 }
@@ -1220,7 +1221,10 @@ function roundActors(log,role){
     .filter(m=>role?m[2]===role:m[2]!=='client')
     .map(m=>({tick:+m[1],id:m[3],definition:m[4],pos:m.slice(5,8).map(Number),alive:+m[8]>0&&m[10]==='0'})).sort((a,b)=>a.tick-b.tick);
   const seen=new Map();
-  for(const row of rows)if(row.alive&&!seen.has(row.id))seen.set(row.id,row);
+  for(const row of rows)if(row.alive){
+    if(!seen.has(row.id))seen.set(row.id,row);
+    seen.get(row.id).lastAliveTick=row.tick;
+  }
   return [...seen.values()].map(row=>({...row,death:rows.find(r=>r.id===row.id&&r.tick>row.tick&&!r.alive)?.tick}));
 }
 
@@ -1829,7 +1833,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
       if(revise)assertion(waiting.some(p=>p.tick>=actor.tick+120)).toBe(true);
       assertion(players.filter(p=>p.tick<=crossed.tick).every(p=>p.health>0&&Math.abs(p.y-3)<0.15&&Math.abs(p.z)<0.3)).toBe(true);
       assertion(frames.at(-1).tick).toBeGreaterThanOrEqual(crossed.tick);
-      assertion(rows.some(r=>r.id===actor.id&&r.alive&&r.tick>=end-3)).toBe(true);
+      assertion(actor.lastAliveTick).toBeGreaterThanOrEqual(end-3);
       assertion(actor.death??Infinity).toBeGreaterThan(end-3);
       console.log('Native timeout verified',JSON.stringify({...proof,actor,waiting,crossed}));
       if(!door)return;

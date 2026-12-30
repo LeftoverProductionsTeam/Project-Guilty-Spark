@@ -1,7 +1,7 @@
 # Active engineering checkpoint
 
 Task: Independent authoring. Incomplete.
-6825740c private MCC spawn copy passed. C-001 sign locator fixed. Next SPARK_QA_MCC_EDITS=paired desktop playtest --verify-only.
+6825740c MCC copy, 8fbe381c sign readback passed. Reset fixed. Next paired only after GPU clears.
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
 DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Import/Forge core passed, desktop pending.
 MCC b82b44eb/2e026799, host 8f98daab, Smart Edit 05f2687d: 40 tests.

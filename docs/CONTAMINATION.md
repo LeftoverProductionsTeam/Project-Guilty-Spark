@@ -68,6 +68,8 @@ C-001 source checks. Standalone and ZIP bitmap exports compare every mip byte an
 
 C-001 native readback after 4e4d66e0. Guarded spark-core edition_maps::tests::installed_map_edits on the pinned Zanzibar map above and its local textures.dat passed all five payload digests, seven levels per image, byte-identical CE tag payloads and stale digest rejection. The edited map copy reopened with the same tag directory and the original retained its hash. This does not verify the desktop export button or in-game appearance.
 
+C-001 private Windows 8fbe381c. The fixture hash matched the pinned Zanzibar source. checkZanzibarSign reached cleanup after preview, collision overlay, image 2 standalone bitmap and matching CE source ZIP, Invader checksum and edit/readback (128 × 256 DXT1, six additional mips, all bytes retained), shader and in-window copy assertions. The suite failed at line 1002 on an undefined filter handle and the GPU guard reported 100%. Reset now targets Tag type and verifies empty search. Full paired session and release acceptance open. Build 407 s, job peak 4019 MiB, temporary peak 2,217,577,798 bytes, disposed.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
