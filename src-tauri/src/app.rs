@@ -3012,7 +3012,7 @@ fn inspect_template(state: State<AppState>, id: String) -> Reply<mcc::TemplateRe
     mcc::inspect_template(&template, &scenario, scenario_type).map_err(error)
 }
 #[tauri::command]
-fn install_package(state: State<AppState>, id: String, build_id: String) -> Reply<PathBuf> {
+fn install_package(state: State<AppState>, id: String, build_id: String, update: Option<bool>) -> Reply<PathBuf> {
     uuid::Uuid::parse_str(&build_id).map_err(error)?;
     let lib = lock(&state.library)?;
     let p = lib.get(&id).map_err(error)?;
@@ -3041,6 +3041,9 @@ fn install_package(state: State<AppState>, id: String, build_id: String) -> Repl
         .manifest_path
         .clone()
         .ok_or("MCC manifest registration is available on Windows")?;
+    if update==Some(true) {
+        return mcc::update_package(&root,&template,&output,&p,&build_id,&manifest).map_err(error);
+    }
     let package = mcc::package(&root, &template, &output, &p, &build_id).map_err(error)?;
     if let Err(e) = mcc::register_root(&manifest, &root.mods) {
         if let Err(cleanup)=mcc::remove_package(&root,&p) {
@@ -3054,7 +3057,8 @@ fn install_package(state: State<AppState>, id: String, build_id: String) -> Repl
 }
 #[tauri::command]
 fn remove_package(state: State<AppState>, id: String) -> Reply<()> {
-    let p = lock(&state.library)?.get(&id).map_err(error)?;
+    let library = lock(&state.library)?;
+    let p = library.get(&id).map_err(error)?;
     let root = lock(&state.managed)?.clone().ok_or("No managed mod root")?;
     mcc::remove_package(&root, &p).map_err(error)
 }

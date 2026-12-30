@@ -197,7 +197,8 @@ export default function Build({
     : undefined;
   const removable=readiness?.packageRemovable ?? readiness?.packageValid;
   const packageProblem=readiness?.packageProblem;
-  const canInstallPackage = !removable && !packageProblem && !readiness?.running && !!validated && validated.target !== 'ce-spatial' && !!template?.valid && !activeJob && !dirty;
+  const updatePackage=!!removable && !readiness?.packageValid;
+  const canInstallPackage = !checking && !!readiness && !readiness.packageValid && !packageProblem && !readiness?.running && !!validated && validated.target !== 'ce-spatial' && !!template?.valid && !activeJob && !dirty;
   const canLaunch = !!readiness?.launchReady && !dirty && !activeJob;
   const steps = [
     ['validate', 'Inspect source'],
@@ -433,7 +434,7 @@ export default function Build({
               <CheckRow ok={!!readiness?.registered} label="ModManifest registration" />
             </details>
             {packageProblem ? <p role="alert">{packageProblem}</p> :
-              removable && !readiness?.packageValid && <p>Remove the existing package before installing your revised map. Your project and saved builds stay available.</p>}
+              removable && !readiness?.packageValid && <p>Update checks your revised map before replacing the installed copy. Your project and saved builds stay available.</p>}
             {readiness?.running && <p>Close MCC to install or remove a package.</p>}
             <div className="build-package-actions">
               <button
@@ -441,13 +442,13 @@ export default function Build({
                 disabled={!canInstallPackage}
                 onClick={() =>
                   void onAction(
-                    () => call('install_package', { id: project.id, buildId: validated?.id }),
-                    'Owned package created and its mod root registered. MCC load test is still pending.',
+                    () => call('install_package', { id: project.id, buildId: validated?.id, update:updatePackage }),
+                    updatePackage?'Local package updated. Open MCC to check the revised map.':'Local package installed. Open MCC to check the map.',
                   )
                 }
               >
                 <Package size={15} />
-                Install local package
+                {updatePackage ? "Update local package" : "Install local package"}
               </button>
               <button
                 className="small-button"

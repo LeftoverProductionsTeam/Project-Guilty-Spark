@@ -283,6 +283,10 @@ fn gather(root: &Path, current: &Path, out: &mut Vec<PathBuf>, depth: u8) -> Res
         let e = e?;
         reject_links(&e.path())?;
         let rel = e.path().strip_prefix(root).unwrap().to_path_buf();
+        // The root receipt authenticates the inventory and cannot hash itself.
+        if depth == 0 && e.file_type()?.is_file() && rel == Path::new(".guilty-spark-owned.json") {
+            continue;
+        }
         if e.file_type()?.is_dir() {
             if !["maps", ".git", "node_modules"].contains(&e.file_name().to_string_lossy().as_ref())
             {
@@ -738,6 +742,110 @@ fn removal_inventory(root: &ManagedRoot, project: &Project) -> Result<Vec<PathBu
         return invalid("The installed mod belongs to a different project.");
     }
     Ok(actual)
+}
+
+/// Publish only after validating the complete replacement outside MCC's mod root.
+/// If publication fails, restore the original directory without rewriting its files.
+#[cfg(test)]
+#[test]
+#[ignore = "requires local MCC Blood Gulch"]
+fn owned_mcc_update() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    fs::create_dir_all(temp.path().join("halo1/maps"))?;
+    let root = initialize(temp.path())?;
+    let map = PathBuf::from(std::env::var_os("SPARK_RECIPIENT_MCC").unwrap()).join("halo1/maps/bloodgulch.map");
+    let library = crate::library::Library::open(&temp.path().join("library"))?;
+    let (mut project, inspection) = library.import_map(&map, None)?;
+    let template = temp.path().join("template");
+    fs::create_dir_all(template.join("multiplayer"))?;
+    let version = serde_json::json!({"Major":1,"Minor":0,"Patch":0});
+    let info = serde_json::json!({"Engine":"Halo1","Title":{"Neutral":"fixture"},
+        "ModIdentifier":{"ModGuid":uuid::Uuid::new_v4().to_string()},
+        "ModVersion":version,"MinAppVersion":version,"MaxAppVersion":version});
+    fs::write(template.join("ModInfo.json"), info.to_string())?;
+    fs::write(template.join("multiplayer/fixture.json"), serde_json::json!({"Scenario":inspection.scenario_path}).to_string())?;
+    let record = |p: &mut Project| -> Result<String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        p.builds.push(crate::project::BuildRecord {
+            id:id.clone(), timestamp:chrono::Utc::now().to_rfc3339(), status:"validated".into(),
+            target:"mcc-direct".into(), output:Some(map.clone()), sha256:Some(inspection.sha256.clone()),
+            message:"package fixture".into(), project_fingerprint:p.fingerprint()?,
+        });
+        Ok(id)
+    };
+    let first = record(&mut project)?;
+    let current = package(&root,&template,&map,&project,&first)?;
+    let original = project.clone();
+    let manifest = temp.path().join("local.txt");
+    assert!(project.bind_compiled_mcc_tags("fixture/kit".into(),"fixture/tags".into(),None)?);
+    let next = record(&mut project)?;
+    assert!(verify_package(&root,&project).is_err());
+    fs::write(&manifest,[255,0,255])?;
+    assert!(update_package(&root,&template,&map,&project,&next,&manifest).is_err());
+    assert_eq!(verify_package(&root,&original)?.build_id,first);
+    let error = swap_package(&current,&temp.path().join("missing"),&temp.path().join("prior")).unwrap_err();
+    assert!(error.to_string().contains("Previous package restored"));
+    assert_eq!(verify_package(&root,&original)?.build_id,first);
+    fs::write(&manifest,"D:/OtherMods\n")?;
+    assert_eq!(update_package(&root,&template,&map,&project,&next,&manifest)?,current);
+    assert_eq!(verify_package(&root,&project)?.build_id,next);
+    assert!(fs::read_to_string(manifest)?.contains("D:/OtherMods"));
+    assert!(!fs::read_dir(&root.root)?.any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".package-")));
+    Ok(())
+}
+
+fn swap_package(current:&Path, replacement:&Path, prior:&Path)->Result<()> {
+    for path in [current,replacement,prior]{reject_links(path)?;}
+    if prior.try_exists()? {return invalid("Package recovery location is occupied");}
+    fs::rename(current,prior)?;
+    if let Err(reason)=fs::rename(replacement,current){
+        if let Err(restore)=fs::rename(prior,current){
+            return invalid(format!("Update failed ({reason}). Previous package retained at {} because restoration failed: {restore}",prior.display()));
+        }
+        return invalid(format!("Update failed. Previous package restored: {reason}"));
+    }
+    Ok(())
+}
+
+pub fn update_package(root:&ManagedRoot,template:&Path,map:&Path,project:&Project,
+    build_id:&str,manifest:&Path)->Result<PathBuf>{
+    project.validate()?;
+    let current=root.mods.join(&project.id);
+    reject_links(&current)?;
+    let receipt=current.join(".guilty-spark-owned.json");
+    let original=read_bounded(&receipt,1024*1024)?;
+    let scratch=root.root.join(format!(".package-{}",uuid::Uuid::new_v4()));
+    fs::create_dir(&scratch)?;
+    let staged=ManagedRoot{mods:scratch.clone(),..root.clone()};
+    let prior=scratch.join("prior");
+    let result=(||->Result<PathBuf>{
+        let replacement=package(&staged,template,map,project,build_id)?;
+        let verified=verify_package(&staged,project)?;
+        if verified.build_id!=build_id{return invalid("Replacement build changed. Review the selected build.");}
+        check_package_removal(root,project)?;
+        if original!=read_bounded(&receipt,1024*1024)?{
+            return invalid("Installed package changed during review. Refresh checks before updating.");
+        }
+        if crate::steam::is_mcc_running(){return invalid("Close MCC before updating the package");}
+        register_root(manifest,&root.mods)?;
+        fs::create_dir(&prior)?;
+        swap_package(&current,&replacement,&prior.join(&project.id))?;
+        Ok(current)
+    })();
+    // Never discard a failed recovery or traverse unrelated content.
+    if result.is_ok(){
+        let previous=ManagedRoot{mods:prior.clone(),..root.clone()};
+        if let Err(e)=remove_package(&previous,project){
+            return invalid(format!("Update installed. Previous files retained at {}: {e}",prior.display()));
+        }
+    }else if staged.mods.join(&project.id).try_exists()? {
+        if let Err(e)=remove_package(&staged,project){
+            return invalid(format!("{} Staged files retained at {}: {e}",result.unwrap_err(),scratch.display()));
+        }
+    }
+    if prior.try_exists()? && !prior.join(&project.id).try_exists()? {fs::remove_dir(&prior)?;}
+    if !prior.try_exists()? {fs::remove_dir(&scratch)?;}
+    result
 }
 
 pub fn check_package_removal(root:&ManagedRoot,project:&Project)->Result<()> {

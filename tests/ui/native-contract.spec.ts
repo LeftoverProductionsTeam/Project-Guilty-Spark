@@ -5255,8 +5255,8 @@ test('MCC permits removal of an older owned copy but protects changed packages',
   const panel=page.getByRole('region',{name:'Local MCC package'});
   const remove=panel.getByRole('button',{name:'Remove owned package'});
   await expect(remove).toBeEnabled();
-  await expect(panel.getByRole('button',{name:'Install local package'})).toBeDisabled();
-  await expect(panel).toContainText('Remove the existing package');
+  await expect(panel.getByRole('button',{name:'Update local package'})).toBeDisabled();
+  await expect(panel).toContainText('Update checks your revised map');
   await page.evaluate(()=>{(window as any).__changed=true;});
   await page.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
   await expect(panel).toContainText('The installed file list changed.');
