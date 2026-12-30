@@ -1073,7 +1073,7 @@ export default function BspWorkshop(props: Props) {
       const result=reviewWorkshopPassage(w,joinInfo.segments,clearWidth,headroom);
       message=result.conflicts.map(hit=>'Section '+(hit.from+1)+' · '+hit.reason+' · '+hit.part+
         ', '+Number(hit.distance.toFixed(2))+' units in.').join(' ')||
-        'Center and side checks passed. Test the actual collision and turning space in play.';
+        'No obstacles found across the selected width and height. Check turning room in play.';
     }catch(error){message=error instanceof Error?error.message:String(error);}
     setPathReport({preview:joinInfo,width:clearWidth,height:headroom,message});
   }

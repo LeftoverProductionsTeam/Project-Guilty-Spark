@@ -1533,6 +1533,70 @@ export function reviewWorkshopPatrol(source:BspWorkshopSource,points:readonly Ve
   return probeWorkshopRoute(source,points,loop,width,height,drop);
 }
 
+// Sweep the upright passage cross-section between probes. Keep the original
+// brushes intact and use the same convex clipping as the Workshop cut tool.
+function routeObstacles(source:BspWorkshopSource){
+  const solids=source.brushes.filter(b=>b.role==='solid').map(b=>({
+    ...b,vertices:b.vertices.map(v=>worldVertex(b,v)),
+  }));
+  const cuts=source.brushes.filter(b=>b.role==='cut').map(b=>b.faces.map(f=>{
+    const n=worldFaceNormal(b,f);
+    return {n,d:dot(n,worldVertex(b,b.vertices[f.vertices[0]]))+1e-5};
+  }));
+  const scale=(v:Vec3,s:number)=>v.map(x=>x*s) as Vec3;
+  function clip(b:BspBrush,n:Vec3,d:number){
+    let lo=Infinity,hi=-Infinity;
+    for(const p of b.vertices){
+      const x=dot(n,p)-d;
+      lo=Math.min(lo,x);hi=Math.max(hi,x);
+    }
+    if(lo>=-1e-8)return;
+    return hi<=1e-8?b:clipBrush(b,n,d,'route');
+  }
+  return (a:Vec3,delta:Vec3,left:Vec3,across:Vec3,width:number,height:number)=>{
+    if(!solids.length)return;
+    // The floor rises along travel, but stays level across a diagonal ramp.
+    const forward:Vec3=[across[1],-across[0],0];
+    const depth=dot(forward,delta);
+    const up=sub([0,0,1],scale(forward,delta[2]/depth));
+    const limits:[Vec3,number,number][]=[
+      [left,-width/2,width/2],[forward,0,depth],[up,0,height],
+    ];
+    let first:{t:number;reason:string}|undefined;
+    function inspect(b:BspBrush,index:number){
+      const t=Math.max(0,Math.min(...b.vertices.map(p=>dot(forward,sub(p,a))/depth)));
+      if(first && t>=first.t)return;
+      for(let i=index;i<cuts.length;i++){
+        const planes=cuts[i];
+        // A wholly disjoint cut removes nothing. Otherwise partition the
+        // solid into outside fragments, discarding just the cut interior.
+        if(planes.some(({n,d})=>b.vertices.every(p=>dot(n,p)>=d)))continue;
+        let inside:BspBrush|undefined=b;
+        for(const {n,d} of planes){
+          if(!inside)break;
+          const outside=clip(inside,scale(n,-1),-d);
+          if(outside)inspect(outside,i+1);
+          inside=clip(inside,n,d);
+        }
+        return;
+      }
+      first={t,reason:'Blocked by '+b.name};
+    }
+    for(const solid of solids){
+      let part:BspBrush|undefined=solid;
+      for(const [n,lo,hi] of limits){
+        const origin=dot(n,a);
+        part=clip(part,n,origin+hi-1e-5);
+        if(!part)break;
+        part=clip(part,scale(n,-1),-origin-lo-1e-5);
+        if(!part)break;
+      }
+      if(part)inspect(part,0);
+    }
+    return first;
+  };
+}
+
 function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop:boolean,
   width:number,height:number,drop:number,edge?:Vec3,starts:Vec3[]=[]):PatrolConflict[]{
   if(points.length<(starts.length?1:2)||points.length>32||points.some(p=>p.length!==3||!p.every(Number.isFinite))||
@@ -1574,6 +1638,7 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
       t=next;
     }
   }
+  const obstruction=routeObstacles(source);
   const results:PatrolConflict[]=[];
   for(let leg=0;leg<starts.length+points.length-(loop?0:1);leg++){
     const approach=leg<starts.length;
@@ -1599,6 +1664,11 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
           ...indices,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
           reason:hit.reason,distance:hit.t*length};
       }
+    }
+    if(!stationary){
+      const hit=obstruction(a,delta,left,[across[0]/span,across[1]/span,0],width,height);
+      if(hit&&(!first||hit.t*length+1e-5<first.distance))
+        first={...indices,part:'Passage clearance',reason:hit.reason,distance:hit.t*length};
     }
     if(first)results.push(first);
   }

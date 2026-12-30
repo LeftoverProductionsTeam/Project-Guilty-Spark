@@ -438,6 +438,15 @@ describe('editable Workshop source', () => {
         assert.deepEqual(trace.conflicts,[]);
         if(reverse)path.reverse();
         trace.route.forEach((p,i)=>assert.ok(Math.hypot(...sub(p,path[i]))<1e-6));
+        const floor=(14-8)*Math.abs(grade);
+        const lip=boxBrush('lip','solid',[14,.28,floor+1.88],[14.02,.38,floor+2.1],'stone');
+        lip.name='Low beam';
+        const crowded={...doc.workshop!,brushes:[a,b,lip]};
+        const conflicts=reviewWorkshopPassage(crowded,brushes,2,2).conflicts;
+        assert.equal(conflicts.length,1);
+        assert.equal(conflicts[0].reason,'Blocked by Low beam');
+        assert.equal(conflicts[0].from,reverse?3:0);
+        assert.deepEqual(reviewWorkshopPassage(crowded,brushes,2,1.8).conflicts,[]);
         const wall=boxBrush('obstruction','solid',[14,-2,-2],[14.02,2,5],'stone');
         wall.name='Column';
         const blocked=reviewWorkshopPassage({...doc.workshop!,brushes:[a,b,wall]},brushes,2,2);
@@ -963,6 +972,28 @@ it('checks all squad approaches and repairs a shared route without reordering lo
   assert.equal(back.behavior?.returnState,'alert');
   const inside=plotCampaignPoint({...squad,count:1,starts:undefined,position:[0,0,.1]},'patrol',[0,0,.1],'a','inside');
   assert.equal(check(inside)[0].reason,'Blocked by Fence');
+});
+
+it('finds off-center obstructions between probes and respects overlapping openings',()=>{
+  const room=boxBrush('room','space',[-6,-4,0],[6,4,5],'m');
+  const post=boxBrush('post','solid',[-.01,.21,.4],[.01,.41,.6],'m');
+  post.name='Bracket';
+  const src={schemaVersion:1 as const,brushes:[room,post],portals:[]};
+  const points:[number,number,number][]=[[-4,0,.1],[4,0,.1]];
+  const check=()=>reviewWorkshopPatrol(src,points,false,1,2,.25);
+  const [hit]=check();
+  assert.equal(hit.reason,'Blocked by Bracket');
+  assert.closeTo(hit.distance,3.99,.001);
+  const lower=boxBrush('lower','cut',[-1,-1,0],[1,1,.52],'m');
+  src.brushes.push(lower);
+  assert.equal(check().length,1);
+  src.brushes.push(boxBrush('upper','cut',[-1,-1,.51],[1,1,1],'m'));
+  assert.deepEqual(check(),[]);
+  post.position=[2,0,0];
+  post.rotation=[0,0,.25];
+  assert.equal(check().length,1);
+  post.position=[2,1,0];
+  assert.deepEqual(check(),[]);
 });
 
 it('checks patrol clearance through cuts, across gaps and back to the first point after insertion',()=>{
