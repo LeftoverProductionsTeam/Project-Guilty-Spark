@@ -863,7 +863,7 @@ impl Runner<'_> {
                 last_budget_check=Instant::now();
             }
             for (err, line) in rx.try_iter().take(1024) {
-                if protected_write_phase&&line.to_ascii_lowercase().contains("choose a type for the shader") {interactive_shader=Some(line.trim().chars().take(200).collect::<String>());break;}
+                if (protected_write_phase || phase == "custom-model") && line.to_ascii_lowercase().contains("choose a type for the shader") {interactive_shader=Some(line.trim().chars().take(200).collect::<String>());break;}
                 if !err {
                     output.push_str(&line);
                     output.push('\n');
@@ -886,7 +886,7 @@ impl Runner<'_> {
             if let Some(prompt)=&interactive_shader {
                 let _=child.kill();
                 let _=child.wait();
-                break invalid(format!("Halo Tool requested an interactive shader type ({prompt}). Select a matching shader in BSP Workshop before rebuilding."));
+                break invalid(format!("Halo Tool requested an interactive shader type ({prompt}). Check the assigned material and its shader name before rebuilding."));
             }
             let cancel_requested = self.cancel.load(Ordering::Relaxed);
             let soft_timed_out = start.elapsed() > soft_limit;
@@ -1422,7 +1422,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     };
     let tiled_model_tool = if custom.needs_invader_model() {
         let tool = tool_path(tools, "invader-model").ok_or_else(|| SparkError::Invalid(
-            "This model uses repeating textures or distance detail. In Build & playtest → Engine build targets, choose an Invader folder containing invader-model so the texture spacing survives compilation.".into()
+            "This model uses long shader names, repeating textures or distance detail. In Build & playtest → Engine build targets, choose an Invader folder containing invader-model to preserve the assigned materials and texture spacing.".into()
         ))?;
         crate::reject_links(&tool)?;
         Some((tool.clone(), maps::hash_file(&tool)?))

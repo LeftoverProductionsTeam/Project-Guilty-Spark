@@ -420,6 +420,11 @@ fn ce_shaders(project: &Project, asset: &Asset) -> Result<Vec<String>> {
     }).collect()
 }
 
+// H1A Tool's model importer truncates JMS shader names to 31 bytes.
+fn long_shader(path: &str) -> bool {
+    path.rsplit('/').next().unwrap().len() > 31
+}
+
 fn prepare_model(
     tag: &str,
     asset: &Asset,
@@ -449,14 +454,15 @@ fn prepare_model(
         slots.insert(name.as_str(), slot);
     }
     writeln!(jms, "{}", shader_paths.len()).unwrap();
-    let tiled = use_invader || (ce && imported.mesh.uvs.chunks_exact(2)
+    let invader = use_invader || (ce && shader_paths.iter().any(|path| long_shader(path)))
+        || (ce && imported.mesh.uvs.chunks_exact(2)
         .any(|uv| uv[0].abs() > 1. || (1. - uv[1]).abs() > 1.));
     for shader in &shader_paths {
         let name = shader.rsplit('/').next().unwrap();
         // Invader interprets a trailing number as the permutation. Give
         // numbered shader names an explicit default permutation so the
         // filename survives the JMS reader (Invader model.cpp:293).
-        let permutation = if tiled && name.ends_with(|c: char| c.is_ascii_digit()) { " 0" } else { "" };
+        let permutation = if invader && name.ends_with(|c: char| c.is_ascii_digit()) { " 0" } else { "" };
         writeln!(jms, "{name}{permutation}\n<none>").unwrap();
     }
     writeln!(jms, "0\n1\n__unnamed\n{}", positions.len()).unwrap();
@@ -962,7 +968,8 @@ impl<T: ModelPlacements> Plan<T> {
     // Invader normalizes each axis using the peak absolute coordinate after
     // the JMS V flip, then stores both factors on the generated GBX model.
     fn invader_render(model: &Model) -> bool {
-        T::CE && (model.near.is_some() || model.expected_mesh.uvs.iter().any(|uv| uv.abs() > 1.))
+        T::CE && (model.near.is_some() || model.expected_materials.iter().any(|part| long_shader(&part.shader_path))
+            || model.expected_mesh.uvs.iter().any(|uv| uv.abs() > 1.))
     }
 
     pub(crate) fn needs_invader_model(&self) -> bool {
@@ -1089,7 +1096,7 @@ impl<T: ModelPlacements> Plan<T> {
             if !shader.is_file(){return invalid("Invader did not create the saved texture shader")}
         }
         let render_tool = if self.needs_invader_model() {
-            let path = invader_model.ok_or_else(|| fail("CE scenery with repeating textures or distance detail requires invader-model in the selected Invader suite"))?;
+            let path = invader_model.ok_or_else(|| fail("CE scenery with long shader names, repeating textures or distance detail requires invader-model in the selected Invader suite"))?;
             crate::reject_links(path)?;
             if !path.is_absolute() || !path.is_file() {
                 return invalid("Choose the installed invader-model executable for CE scenery");
@@ -1719,6 +1726,18 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
     #[test]
     #[ignore = "requires the guarded workspace, SPARK_DIRECT_PLAY_HEK and SPARK_CE_INVADER"]
     fn owned_ce_tiled_render_and_collision() {
+        compile_wedge("metal2", true);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the guarded workspace, SPARK_DIRECT_PLAY_HEK and SPARK_CE_INVADER"]
+    fn owned_ce_long_shader_and_linked_collision() {
+        compile_wedge("gs_0123456789abcdef0123456789abcdef_art_6", false);
+    }
+
+    #[cfg(windows)]
+    fn compile_wedge(shader_name: &str, tiled: bool) {
         use std::sync::atomic::AtomicBool;
         let dir = |key: &str| PathBuf::from(std::env::var_os(key).expect(key));
         let invader = dir("SPARK_CE_INVADER");
@@ -1728,10 +1747,13 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         let temp = tempfile::tempdir_in(dir("SPARK_GENERATED_ROOT")).unwrap();
         let root = temp.path();
         let mut p = scene(root);
-        *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = "objects/metal2".into();
+        *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = format!("objects/{shader_name}");
         let obj = WEDGE.replace("vt 1 0", "vt 192 0")
             .replace("vt 1 1", "vt 192 232").replace("vt 0 1", "vt 0 232");
-        fs::write(&p.assets[0].path, obj).unwrap();
+        let hull = WEDGE.replace("example_tutorial_metal_floor", "collision");
+        let mut linked = format!("{}\n# spark-collision-v1\n", WEDGE.trim_end());
+        for line in hull.lines() { writeln!(linked, "#|{line}").unwrap(); }
+        fs::write(&p.assets[0].path, if tiled { obj } else { linked }).unwrap();
         p.assets[0].sha256 = maps::hash_file(&p.assets[0].path).unwrap();
         let plan = plan_ce(&p).unwrap();
         let stage = root.join("tags");
@@ -1746,20 +1768,21 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             flags.extend(args.iter().map(|s| s.to_string()));
             runner.run(&edit, &flags, root, "custom-model", 25).unwrap()
         };
-        query(&["-N", "objects/metal2.shader_model"]);
+        let expected_shader = format!("objects/{shader_name}.shader_model");
+        query(&["-N", &expected_shader]);
         let prefix = crate::forge_build::halo_tool_prefix(Some("h1aEk"), root, &stage).unwrap();
         plan.compile(root, &tool, &prefix, &edit, Some(&compiler), &runner).unwrap();
         plan.verify_sources().unwrap();
         let model = &plan.models[0];
         let name = format!("{}.gbxmodel", model.tag);
         let shader = query(&["-G", "shaders[0].shader", &name]);
-        assert_eq!(shader.trim().replace('\\', "/"), "objects/metal2.shader_model");
+        assert_eq!(shader.trim().replace('\\', "/"), expected_shader);
         let raw = query(&["-G", "base_map_u_scale", "-G", "base_map_v_scale",
             "-G", "geometries[0].parts[0].uncompressed_vertices[*].texture_coords", &name]);
         let mut lines = raw.lines();
         let u = lines.next().unwrap().parse::<f32>().unwrap();
         let v = lines.next().unwrap().parse::<f32>().unwrap();
-        assert_eq!([u, v], [192., 231.]);
+        assert_eq!([u, v], if tiled { [192., 231.] } else { [1., 1.] });
         let restored: Vec<_> = lines.map(|line| {
             let (x, y) = line.split_once(',').unwrap();
             [x.parse::<f32>().unwrap() * u, y.parse::<f32>().unwrap() * v]
@@ -1773,7 +1796,7 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         let collision = format!("{}.model_collision_geometry", model.tag);
         let surfaces = query(&["-C", "nodes[0].bsps[0].surfaces", &collision]);
         assert!(surfaces.trim().parse::<usize>().unwrap() >= 5);
-        eprintln!("Tiled CE native model {u} × {v}, {} UV pairs, {} collision surfaces, compiler {}",
+        eprintln!("CE native model {shader_name} {u} × {v}, {} UV pairs, {} collision surfaces, compiler {}",
             restored.len(), surfaces.trim(), maps::hash_file(&compiler).unwrap());
     }
 

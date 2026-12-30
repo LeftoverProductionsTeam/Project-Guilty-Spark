@@ -76,6 +76,8 @@ C-001 CE transfer. Private 57237328 exposed the Y field over Show collision. On 
 
 9b48f380 private desktop reached CE Play after copying the sign and completing placement checks. No live Slayer confirmation within 180 s. No compilation or runtime claim. The first run lacked phase evidence. Build 409 s, peak job commit 4013 MiB, temporary peak 2,510,319,159 bytes disposed.
 
+67060602 private Play stalled at shader selection before gameplay (417 s build, 4027 MiB peak commit, 2,485,318,527 temporary bytes disposed). Isolated H1A Tool model reproduction truncated the numbered shader to 31 bytes. Spark now selects the existing Invader render path for longer CE shader names and rejects unresolved custom-model prompts. Five guarded checks passed, including full shader readback with separate collision and tiled control (11 UV pairs and five surfaces each, 71 s job, 3790 MiB peak commit, 565,817,472 temporary bytes peak, cleaned). Sign gameplay still pending.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
