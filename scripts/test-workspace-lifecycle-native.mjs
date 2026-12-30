@@ -577,7 +577,9 @@ if (source==='--installed'||privateCandidate) {
         result.ceLocal.scenery.near?.renderTriangles!==4352||result.ceLocal.scenery.collisionTriangles!==12||
         result.ceLocal.donorSha!==pickupSha))throw Error('Missing transferred detail pair or native contact');
     if(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'){
-      if(process.env.SPARK_QA_SIGN_VIEW==='1'&&!result.ceLocal?.signFrames?.center)
+      if(process.env.SPARK_QA_SIGN_PAIR==='1'){
+        if(!result.ceLocal?.signPeers?.matched)throw Error('Missing host and guest contact evidence');
+      }else if(process.env.SPARK_QA_SIGN_VIEW==='1'&&!result.ceLocal?.signFrames?.center)
         throw Error('No matched sign frame comparison');
       const versions=[result.ceLocal,result.ceLocal?.revision];
       const signs=versions.map(version=>{
@@ -697,7 +699,8 @@ const ceDrive=ceCave||ceTerrain||cePreflight||ceBranch||(ceArena&&process.env.SP
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
-const signView=!!process.env.SPARK_LIFECYCLE_SIGN && process.env.SPARK_QA_SIGN_VIEW==='1';
+const signPair=!!process.env.SPARK_LIFECYCLE_SIGN && process.env.SPARK_QA_SIGN_PAIR==='1';
+const signView=signPair||!!process.env.SPARK_LIFECYCLE_SIGN && process.env.SPARK_QA_SIGN_VIEW==='1';
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
 const ceSplitPad=ceSurface&&process.env.SPARK_LIFECYCLE_CE_SURFACE_GROUPS==='1';
@@ -4473,7 +4476,8 @@ async function receivePadRevisions(versions,proof,rules,banks,hash){
 }
 
 async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
-  expect(rules.stem).toBe('gs_private50');
+  const contact=signPair&&rules===null;
+  if(!contact)expect(rules.stem).toBe('gs_private50');
   const prefix=recipient?'delivery-'+recipient.top+'-':'private-match-';
   const fixture=recipient?{data:await finishStorage.createScratch(prefix+'data')}:{};
   const {data,engine,files,copy}=await privateCeFiles(build,proof,banks,hash,'bloodgulch',fixture);
@@ -4486,7 +4490,7 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
       const src=path.join(engine,name);
       await copy(src,path.join(dir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src));
     }
-    if(!i){
+    if(!i&&!contact){
       const file=path.join(dir,'saves/gametypes',rules.stem+'.toml');
       await fs.writeFile(file,rules.text,{flag:'wx'});
       expect(await hash(file)).toBe(proof.gameTypeSha256);
@@ -4499,9 +4503,14 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
       HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
       HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
       HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',
-      HALO_NETWORK_TEST:i?'join':'host:bloodgulch@ce:file:'+rules.stem,HALO_NETWORK_TEST_START:'9',
+      HALO_NETWORK_TEST:i?'join':contact?'host:bloodgulch@ce:ctf':'host:bloodgulch@ce:file:'+rules.stem,HALO_NETWORK_TEST_START:'9',
       HALO_TEST_INPUT:i?'bot:17':'bot:7',HALO_EXIT_AFTER:'36',HALO_MAX_FPS:'15',
       HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'6'});
+    if(contact)Object.assign(env,{
+      HALO_NET_MAP_DOWNLOADS:'never',HALO_NET_MAP_DOWNLOADS_FROM_HOST:'off',HALO_NET_LIST_GAMES:'false',
+      HALO_NETWORK_TEST_PUBLIC:'false',HALO_NETWORK_TEST_LOCAL_PLAYERS:'1',
+      HALO_TEST_INPUT:'menu:'+[...Array(19).fill('wait'),...Array(5).fill('hold:W'),'wait'].join(','),
+    });
     if(recipient){
       delete env.HALO_TEST_INPUT;
       if(i)env.HALO_DATA_ROOT=recipient.data;
@@ -4524,7 +4533,7 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
       fs.readFile(path.join(dir,name),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;})))).join('\n');
     const log=run.value.stdout+run.value.stderr;
     const cacheMarker=(debug+'\n'+log).match(/Custom Edition map bloodgulch@ce: [1-9]\d* tags, [1-9]\d* model parts \([1-9]\d* bytes of model data\)/i)?.[0];
-    const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&l.includes('| playing to 50 |'));
+    const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&(contact||l.includes('| playing to 50 |')));
     const frames=(await fs.readdir(dir)).filter(name=>/^frame\d+\.bmp$/.test(name)).sort();
     console.log('Custom peer',i,cacheMarker,frames,ticks.length,ticks.at(-1),
       (debug+'\n'+log).split(/\r?\n/).filter(l=>/game types: loaded|network test: game|Custom Edition map |failed to|error:|joining/i.test(l)).slice(-6));
@@ -4535,7 +4544,9 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
     const {cacheMarker,ticks,log}=result;
     expect(cacheMarker).toBeTruthy();
     expect(log).toContain('renderer=bgfx-d3d11');
-    if(!i){
+    if(contact){
+      expect(log).toMatch(/network test: game \d+, ctf/i);
+    }else if(!i){
       expect(log).toContain(proof.mode);
       expect(log).toContain(proof.selector);
     }else{
@@ -4565,8 +4576,57 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
   expect(results[0].local).not.toBe(results[1].local);
   for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
   // Both owned processes exited and their checked frame hashes are in results.
+  if(contact)return verifySignContact(inspected,results,proof);
   if(recipient)for(const dir of [...peers.map(peer=>peer.cwd),data])await retireDeliveryScratch(dir);
   return results;
+}
+
+// Compare independently logged bodies, not just the local camera or host result.
+// Network tick reporting may be offset between peers, so require overlapping
+// stationary intervals and compare the same slots throughout the observation.
+function verifySignContact(inspected,results,proof){
+  const sign=proof.scenery.extraModels.find(m=>m.savedArtwork);
+  const [sx,sy]=sign.placement.position;
+  const traces=inspected.map(({ticks},i)=>{
+    const rows=ticks.map(line=>{
+      const tick=Number(line.match(/network test: tick (\d+)/)[1]);
+      const bodies=[0,1].map(slot=>{
+        const fields=line.split(' player '+slot+': ')[1]?.split(' player ')[0];
+        const m=fields?.match(/^\(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\/.*? thr([.\d]+)/);
+        return m?m.slice(1).map(Number):[];
+      });
+      return {tick,bodies};
+    }).filter(({bodies})=>bodies.every(([,,z,h])=>h>0&&Math.abs(z-4)<.025));
+    console.log('Sign peer track',i,JSON.stringify(rows.filter((r,j)=>j%2===0).map(({tick,bodies})=>
+      [tick,...bodies.map(([x,y,,,power])=>[x,y,power])])));
+    const start=rows.find(({bodies})=>bodies.every(([x])=>Math.abs(x-66)<.03));
+    expect(start).toBeDefined();
+    const blocked=start.bodies.findIndex(([,y])=>Math.abs(y-sy)<.03);
+    expect(blocked).toBeGreaterThanOrEqual(0);
+    expect(start.bodies[1-blocked][1]).toBeCloseTo(sy-2,1);
+    const moving=rows.filter(({tick,bodies})=>tick>start.tick&&bodies[blocked][4]>.8);
+    const hits=moving.filter(({bodies})=>{
+      const [x,y]=bodies[blocked];
+      return Math.abs(sx-x-.2107)<.025&&Math.abs(y-sy)<.035;
+    });
+    expect(hits.length).toBeGreaterThanOrEqual(2);
+    const first=hits[0].tick,last=hits.at(-1).tick;
+    expect(last-first).toBeGreaterThanOrEqual(30);
+    expect(hits.every((r,j)=>!j||r.tick-hits[j-1].tick<=30)).toBe(true);
+    const clear=hits.find(({bodies})=>{
+      const [x,y]=bodies[1-blocked];
+      return x>sx+.5&&Math.abs(y-sy+2)<.04;
+    });
+    expect(clear).toBeDefined();
+    return {local:results[i].local,blocked,first,last,x:clear.bodies[blocked][0],clearX:clear.bodies[1-blocked][0],frame:results[i].frame};
+  });
+  expect(traces[0].blocked).toBe(traces[1].blocked);
+  expect(Math.abs(traces[0].x-traces[1].x)).toBeLessThan(.025);
+  const overlap=Math.min(...traces.map(t=>t.last))-Math.max(...traces.map(t=>t.first));
+  expect(overlap).toBeGreaterThanOrEqual(30);
+  const matched={matched:true,cache:proof.cache,overlap,traces};
+  console.log('Sign synchronized contact',JSON.stringify(matched));
+  return matched;
 }
 
 async function admitTwoPlayers(){
@@ -7329,8 +7389,13 @@ try{
         ? {...row,position:[x,y,row.position[2]],rotation:[...reference.rotation]} : row)};
       console.log('Private pad camera start',reference.id,x,y,reference.rotation);
     }
-    if(signView)for(const row of project.scene)if(row.kind==='Player spawn')
-      Object.assign(row,{position:[66,-120,1],rotation:[0,0,0]});
+    if(signView){
+      const bytes=signPair?await fs.readFile(map):null;
+      for(const row of project.scene)if(row.kind==='Player spawn'){
+        const team=bytes?.readUInt16LE(row.sourceOffset+16);
+        Object.assign(row,{position:[66,team===1?-122:-120,1],rotation:[0,0,0]});
+      }
+    }
     let signFixture,transferFixture,tagDonor,tagRoundtrip,splitFixture;
     if(ceSplitPad){
       const dir=await finishStorage.createScratch('surface-fixture');
@@ -8530,6 +8595,9 @@ try{
         }else if(ceLodView){
           evidence.lodView=await verifyPadCaptures(build,null,evidence,running.ceResourceSha256,hash,true);
           step('The distant sign alone changed silhouette under forced full detail',evidence.lodView);
+        }else if(signPair){
+          evidence.signPeers=await verifyCustomPeers(build,null,evidence,running.ceResourceSha256,hash);
+          step('Both clients agreed on sign contact and the clear lane',evidence.signPeers);
         }else if(signView){
           evidence.signFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Changed sign artwork in matched CE views',evidence.signFrames);

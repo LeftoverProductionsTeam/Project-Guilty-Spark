@@ -259,15 +259,17 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     expect(object.position).toEqual([66, -120, revision ? 5 : 4]);
     const starts = opened.inspection!.objects.filter(o => o.kind === 'Player spawn');
     expect(starts.length).toBeGreaterThan(1);
-    const reference = process.env.SPARK_QA_SIGN_VIEW==='1' ? {position:[66,-120],rotation:[0,0,0]} :
+    const reference = process.env.SPARK_QA_SIGN_VIEW==='1'||process.env.SPARK_QA_SIGN_PAIR==='1' ? {position:[66,-120],rotation:[0,0,0]} :
       process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW === '1' ? padReference(starts) : null;
+    const pairSource = process.env.SPARK_QA_SIGN_PAIR==='1' ? await readFile(opened.project.source!.preservedPath) : null;
     const shifted = project.scene.filter(o => o.kind === 'Player spawn');
     expect(shifted).toHaveLength(starts.length);
     for (const start of starts) {
       const saved = shifted.find(o => o.id === start.id);
       if (!saved) throw Error('Missing player start ' + start.id);
-      expect(saved.position.slice(0, 2)).toEqual((reference ?? start).position.slice(0, 2));
-      expect(saved.position[2]).toBeCloseTo(process.env.SPARK_QA_SIGN_VIEW==='1'?7:start.position[2] + 6, 4);
+      const team = pairSource?.readUInt16LE(start.sourceOffset!+16);
+      expect(saved.position.slice(0, 2)).toEqual(pairSource ? [66,team===1?-122:-120] : (reference ?? start).position.slice(0, 2));
+      expect(saved.position[2]).toBeCloseTo(pairSource||process.env.SPARK_QA_SIGN_VIEW==='1'?7:start.position[2] + 6, 4);
       expect(saved.rotation).toEqual((reference ?? start).rotation);
     }
   }
