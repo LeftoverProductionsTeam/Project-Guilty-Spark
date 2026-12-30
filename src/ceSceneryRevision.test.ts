@@ -155,6 +155,22 @@ it('preserves existing destination choices and never fills a renamed or unbound 
     .toBe(original.ceSceneryMaterials);
 });
 
+it('keeps imports that finish while a reviewed model is being applied across Undo and Redo',()=>{
+  const sound:Asset={...old,id:'audio',name:'wind.wav',kind:'sound',sha256:'d'.repeat(64)};
+  const latest={...original,assets:[old,sound]};
+  const loaded=historyReducer(initialHistory,{type:'load',project:latest});
+  const registered=historyReducer(loaded,{type:'assets',project:imported});
+  const {project}=reviewedGeometryRevision(latest,old.id,result,asset.sha256);
+  const applied=historyReducer(registered,{type:'edit',project,description:'Apply reviewed geometry'});
+  const undo=historyReducer(applied,{type:'undo'});
+  const late=historyReducer(undo,{type:'assets',project:latest});
+  const redo=historyReducer(late,{type:'redo'});
+  for(const state of [registered,applied,undo,late,redo])
+    expect(state.current?.assets).toEqual([old,sound,asset]);
+  expect(undo.current?.scene).toEqual(original.scene);
+  expect(redo.current?.scene).toEqual(project.scene);
+});
+
 it('preserves unassigned materials on an existing placement during replacement', () => {
   const current = {...imported, scene:[...original.scene,{...placement('third'),assetId:asset.id}],
     ceSceneryMaterials:{...original.ceSceneryMaterials,new:{Stone:'props/local'}}};

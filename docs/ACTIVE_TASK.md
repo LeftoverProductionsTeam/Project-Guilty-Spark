@@ -3,7 +3,7 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 CE 75e75567/109d1513/f1126690: 120 tests, CE/MCC ZIP 19→27s dormant void. Rust isolated.
-DDS af0499f0: 45 tests. OBJ revisions protect shared slots, reject stale metadata. 15 tests + types passed. Install pending.
+DDS af0499f0: 45 tests. OBJ revisions protect shared slots, reject stale metadata. Concurrent imports survive Undo/Redo. 78 tests + types passed. Install pending.
 BSP bends: 42 tests + types, 768 routes, 3840 closed pick shells match native split indices. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.

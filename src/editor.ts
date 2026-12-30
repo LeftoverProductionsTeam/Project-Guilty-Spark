@@ -105,6 +105,19 @@ function sameProjectJson(a:unknown,b:unknown,ordered=true):boolean {
 }
 
 export const initialHistory: HistoryState = { current: null, past: [], future: [], dirty: false,limit:DEFAULT_HISTORY_LIMIT };
+// Imports register immutable files outside Undo. A slower response can predate
+// another completed import, including a different kind of asset.
+function registeredAssets(current: Project, incoming: Project, refresh=false) {
+  if (current.assets === incoming.assets || current.source?.sha256 !== incoming.source?.sha256)
+    return incoming.assets;
+  // Only a library response can refresh an existing ID and invalidate its mesh.
+  const merged = new Map(current.assets.map(asset => [asset.id, asset]));
+  for (const asset of incoming.assets) {
+    if (refresh || !merged.has(asset.id)) merged.set(asset.id,asset);
+  }
+  return !refresh && merged.size===current.assets.length ? current.assets : [...merged.values()];
+}
+
 export function historyReducer(state: HistoryState, action: HistoryAction): HistoryState {
   if(action.type==='history-limit')return validHistoryLimit(action.limit)?{...state,limit:action.limit,past:state.past.slice(-action.limit),future:state.future.slice(0,action.limit)}:state;
   if (action.type === 'load') return { current: action.project, saved: action.project, past: [], future: [], dirty: false,limit:state.limit };
@@ -162,9 +175,11 @@ export function historyReducer(state: HistoryState, action: HistoryAction): Hist
   if (action.type === 'edit') {
     if(action.project.id!==state.current.id)return state;
     const content=(p:Project)=>({...p,modifiedAt:'',history:[]});
-    if(sameProjectJson(content(action.project),content(state.current)))return state;
+    const assets=registeredAssets(state.current,action.project);
+    const next=assets===action.project.assets?action.project:{...action.project,assets};
+    if(sameProjectJson(content(next),content(state.current)))return state;
     const p = {
-      ...action.project,
+      ...next,
       modifiedAt: new Date().toISOString(),
       history: [
         ...action.project.history,
@@ -184,7 +199,9 @@ export function historyReducer(state: HistoryState, action: HistoryAction): Hist
       dirty:!state.saved||!sameAuthoredSnapshot(current,state.saved)};
   }
   if ((action.type === 'builds'||action.type==='assets') && action.project.id === state.current.id) {
-    const merge = (p: Project) => action.type==='assets'?({ ...p, assets:action.project.assets }):({ ...p, builds: action.project.builds });
+    if(action.type==='assets' && action.project.source?.sha256!==state.current.source?.sha256)return state;
+    const assets=action.type==='assets'?registeredAssets(state.current,action.project,true):state.current.assets;
+    const merge = (p: Project) => action.type==='assets'?({ ...p, assets }):({ ...p, builds: action.project.builds });
     return {
       ...state,
       current: merge(state.current),
