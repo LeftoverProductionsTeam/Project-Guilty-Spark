@@ -7950,12 +7950,16 @@ try{
       const evidence=report.ceLocal={originalSha,stopped:false,pan};
       try{
         await play.click({timeout:10000});
-        let running,firstLive,drivePhase;
+        let running,firstLive,drivePhase,sceneryPhase;
         const pickupSamples=new Map();
         await expect.poll(async()=>{
           const error=bar.locator('.forge-play-status[role="alert"]');
           if(await error.count())throw Error('Play blocked: '+await error.innerText());
           const session=await status();
+          if(ceScenery&&sceneryPhase!==(session?.phase??'building')){
+            sceneryPhase=session?.phase??'building';
+            console.log('Scenery Play',sceneryPhase,session?.compiledSha256,session?.detail);
+          }
           if(!session)return false;
           expect(session.projectId).toBe(project.id);
           if(session.error||['failed','stopped'].includes(session.phase)){
@@ -8012,7 +8016,22 @@ try{
           if(cePair&&!ceReduced&&!hasSeatReceipts(log))return false;
           running={...session,consoleTail:log};
           return true;
-        },{timeout:180000,intervals:[750,1200]}).toBe(true);
+        },{timeout:180000,intervals:[750,1200]}).toBe(true).catch(async failure=>{
+          if(ceScenery){
+            const session=await status().catch(()=>null);
+            const history=await invoke(main,'project_build_history',{id:project.id}).catch(()=>null);
+            const build=history?.builds.find(b=>!previous.includes(b.id));
+            const logs=await invoke(main,'bootstrap').then(data=>data.logs.filter(row=>row.projectId===project.id&&!previous.includes(row.jobId))).catch(()=>[]);
+            const error=logs.filter(row=>['failed','blocked','cancelled'].includes(row.phase)||row.severity==='error').at(-1);
+            console.error('Scenery build and play evidence',JSON.stringify({
+              status:build?.status,hash:build?.sha256,message:build?.message?.slice(-480),
+              phase:session?.phase,loaded:session?.gameSha256,mode:evidence.mode,spawn:evidence.spawn,
+              lastJob:error?.message?.slice(-600)??logs.at(-1)?.message?.slice(-300),
+              tail:session?.consoleTail?.slice(-480),
+            }));
+          }
+          throw failure;
+        });
         expect(running).toMatchObject({runtimeId:'openCe',phase:'running',localMatch:true,
           gameBuildId:running.compiledBuildId,gameSha256:running.compiledSha256});
         if(ceCustom){
