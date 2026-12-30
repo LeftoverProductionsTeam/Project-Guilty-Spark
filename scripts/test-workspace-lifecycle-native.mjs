@@ -7477,8 +7477,12 @@ try{
           const dialog=main.getByRole('dialog',{name:'Other game maps'});
           await dialog.getByLabel('Map or Xbox ISO path').fill(source);
           await dialog.getByRole('button',{name:'Open file',exact:true}).click();
-          const zip=await checkZanzibarSign(main,dialog,true,textureOnly);
-          await dialog.getByLabel('Close map editor').click();
+          let zip;
+          try {
+            zip=await checkZanzibarSign(main,dialog,true,textureOnly);
+          } finally {
+            if(await dialog.isVisible())await dialog.getByLabel('Close map editor').click({timeout:6000});
+          }
           await openProject();
           return zip;
         };

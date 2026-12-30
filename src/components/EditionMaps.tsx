@@ -268,7 +268,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
         </details>}
       {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
       {pose&&<label>Placement for copy and export
-        <select disabled={busy} value={placementMode} onChange={e=>setPlacementMode(e.target.value as typeof placementMode)}>
+        <select aria-label="Placement for copy and export" disabled={busy} value={placementMode} onChange={e=>setPlacementMode(e.target.value as typeof placementMode)}>
           <option value="local">Place at view center</option>
           <option value="rotation">View center with source rotation</option>
           <option value="exact">Keep source position and rotation</option>

@@ -179,6 +179,11 @@
 .edition-columns > section:last-child > .edition-image {
   grid-column: 1 / -1;
 }
+.edition-map .edition-image label {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+}
 .edition-image > * {
   max-width: 100%;
   min-width: 0;

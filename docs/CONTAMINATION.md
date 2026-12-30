@@ -72,6 +72,8 @@ C-001 private Windows 8fbe381c. The fixture hash matched the pinned Zanzibar sou
 
 C-001 follow-up, private Windows 6a4c5891. The [paired editor run](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy) passed all five cases including the sign assertions and complete filter reset. This verifies desktop export and Invader readback, not CE gameplay or installed Latest.
 
+C-001 CE transfer. Private 57237328 exposed the Y field over Show collision. On 39886acd the placement preview passed collision and alternate texture checks, then the exact Placement for copy and export label could not be found. Stabilized the selector name and separated its label from the control in the narrow panel. Forerunner 400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c was pinned but gameplay was not reached. Temporary peak 2,408,505,996 bytes, disposed. Next gate uses SPARK_QA_ZANZIBAR_SIGN=1 with node scripts/test-workspace-lifecycle-native.mjs --candidate ce-scenery.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
