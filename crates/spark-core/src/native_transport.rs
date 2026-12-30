@@ -584,10 +584,21 @@ pub fn pilot_bindings(fields:&str,choices:&NativeTransportChoices,mut read:impl 
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct NativeMovementRoute {pub name:String,pub points:usize,pub commands:usize,pub final_position:Option<[f32;3]>,pub arrival_volumes:Vec<String>,pub waits_at_end:bool,pub issue:Option<String>}
-pub(crate) fn movement_route(route:&NativeCommandList,volumes:&[crate::maps::ScenarioLogicVolume],require_stop:bool)->NativeMovementRoute {
+pub(crate) fn movement_routes(routes:&[NativeCommandList],volumes:&[crate::maps::ScenarioLogicVolume],require_stop:bool)->Vec<NativeMovementRoute> {
+ // Native scripts resolve names case-insensitively. Index the entire snapshot,
+ // including volumes with unreadable geometry, before testing any endpoint.
+ let mut names=std::collections::BTreeMap::new();
+ let keys:Vec<_>=volumes.iter().map(|v|v.name.to_ascii_lowercase()).collect();
+ for key in &keys { *names.entry(key).or_insert(0usize)+=1; }
+ let mut commands=std::collections::BTreeMap::new();
+ for route in routes { *commands.entry(route.name.to_ascii_lowercase()).or_insert(0usize)+=1; }
+ routes.iter().map(|route| {
  // Native status 2 is only produced by the Wait for advance variant.
  let waits_at_end = require_stop && route.commands.last().is_some_and(|command| command.atom=="wait" && command.modifier==2);
  let check=||->Result<[f32;3]>{
+  if commands[&route.name.to_ascii_lowercase()]!=1 {
+   return invalid(format!("More than one command list is named {}. Give each route a unique name.",route.name));
+  }
   let destinations = if waits_at_end {
    route.validate()?;
    let mut approach=route.clone();
@@ -598,10 +609,28 @@ pub(crate) fn movement_route(route:&NativeCommandList,volumes:&[crate::maps::Sce
   if require_stop&&route.commands[action].modifier!=0{return invalid(format!("Route {} must end with a go-to Stop at point; a keep-moving point or completed command is not a landing",route.name));}
   Ok(route.points[point])
  };
- let (final_position,issue)=match check(){Ok(point)=>(Some(point),None),Err(issue)=>(None,Some(issue.to_string()))};
- let mut names=std::collections::BTreeMap::new();for volume in volumes{*names.entry(volume.name.as_str()).or_insert(0usize)+=1;}
- let arrival_volumes=final_position.map(|point|volumes.iter().filter(|v|names.get(v.name.as_str())==Some(&1)&&v.geometry.as_ref().is_some_and(|g|g.contains(point))).map(|v|v.name.clone()).collect()).unwrap_or_default();
+ let (final_position,mut issue)=match check(){Ok(point)=>(Some(point),None),Err(issue)=>(None,Some(issue.to_string()))};
+ let mut arrival_volumes=Vec::new();
+ if let Some(point)=final_position {
+  for (volume,key) in volumes.iter().zip(&keys) {
+   if !volume.geometry.as_ref().is_some_and(|g|g.contains(point)){continue;}
+   let pad=matches!(key.as_str(),"extraction_return"|"pelican_return"|"spirit_return"|
+       "extraction_zone"|"extraction_pelican_zone"|"extraction_spirit_zone");
+   if require_stop && pad && (names[key]!=1 || key!=&volume.name) {
+    issue=Some(format!("Route {} ends inside an ambiguous extraction area. Keep one volume named {key} in lowercase.",route.name));
+    arrival_volumes.clear();
+    break;
+   }
+   if names[key]==1 {arrival_volumes.push(volume.name.clone());}
+  }
+ }
  NativeMovementRoute{name:route.name.clone(),points:route.points.len(),commands:route.commands.len(),final_position,arrival_volumes,waits_at_end,issue}
+ }).collect()
+}
+
+#[cfg(test)]
+fn movement_route(route:&NativeCommandList,volumes:&[crate::maps::ScenarioLogicVolume],require_stop:bool)->NativeMovementRoute {
+ movement_routes(std::slice::from_ref(route),volumes,require_stop).pop().unwrap()
 }
 
 #[cfg(test)]
@@ -649,6 +678,20 @@ mod tests{
   assert!(!flight_route(&alerted,&[pad.clone()]).waits_at_end);
   held.commands.insert(0,wait);
   assert!(flight_route(&held,&[pad.clone()]).issue.is_some());
+  let mut alias=route.clone();alias.name="Approach".into();
+  for flight in [true,false] {
+   let rows=movement_routes(&[route.clone(),alias.clone()],std::slice::from_ref(&pad),flight);
+   assert_eq!(rows.len(),2);
+   assert!(rows.iter().all(|r|r.issue.is_some()&&r.final_position.is_none()));
+  }
+  let mut duplicate=pad.clone();duplicate.name="PAD".into();duplicate.geometry=None;
+  assert!(movement_route(&route,&[pad.clone(),duplicate.clone()],false).arrival_volumes.is_empty());
+  let mut field=pad.clone();field.name="extraction_zone".into();
+  let mut home=pad.clone();home.name="extraction_return".into();
+  duplicate.name="EXTRACTION_RETURN".into();
+  let conflict=flight_route(&route,&[field,home,duplicate]);
+  assert!(conflict.issue.unwrap().contains("extraction_return"));
+  assert!(conflict.arrival_volumes.is_empty());
   let mut ground=route.clone();ground.commands[1].modifier=1;
   assert_eq!(movement_route(&ground,&[pad.clone()],false).arrival_volumes,vec!["pad"]);
   assert!(flight_route(&ground,&[pad.clone()]).issue.is_some());

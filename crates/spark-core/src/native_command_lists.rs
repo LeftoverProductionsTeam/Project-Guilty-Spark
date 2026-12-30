@@ -215,9 +215,22 @@ mod tests{
    for phase in 0..2 {let before=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);let current=source(&before).unwrap();let new=NativeCommandList{index:current.lists.len() as u16,name:format!("pilot_route_{phase}"),flags:[false,false,false,false,false,supplied],bsp:if supplied{0}else{-1},points:vec![[1.,2.,3.],[4.,5.,6.]],commands:vec![NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:0,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1},NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:1,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1}]};
     let operation=Operation::CommandList{list:new.clone(),append:true,source_sha256:crate::maps::hash_file(&file).unwrap()};let args=operation.arguments_with_fields(&tags,"scnr",&tag,&before).unwrap();for batch in operation.argument_batches(args,false).unwrap(){run(batch);}
     let after=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);reviewed_difference(&before,&after,&operation).unwrap();let actual=source(&after).unwrap();assert_eq!(actual.lists.len(),current.lists.len()+1);assert!(actual.lists[..current.lists.len()].iter().zip(&current.lists).all(|(a,b)|a.close(b)));assert!(actual.lists.last().unwrap().close(&new));let mut read=String::new();for batch in operation.argument_batches(operation.readback_arguments(&tags,"scnr",&tag,&before).unwrap().unwrap(),true).unwrap(){read+=&run(batch);}operation.verify_readback(&tags,"scnr",&tag,&before,&read).unwrap();
+    // Reopen Invader's actual listing at both revisions, as the mission and
+    // aircraft editors do. A previous endpoint must not survive a route edit.
+    let check_endpoint=|listing:&str,expected:[f32;3]|{
+     for routes in [crate::native_operations::native_transport_routes(listing).unwrap(),
+                    crate::native_operations::native_escort_routes(listing).unwrap()] {
+      let row=&routes[new.index as usize];
+      assert_eq!(row.name,new.name);
+      assert_eq!(row.final_position,Some(expected),"{:?}",row.issue);
+      assert!(row.issue.is_none());
+     }
+    };
+    check_endpoint(&after,[4.,5.,6.]);
     let mut extended=new.clone();extended.points.push([7.,8.,9.]);let mut command=extended.commands.last().unwrap().clone();command.point1=2;extended.commands.push(command);extended.commands[0].modifier=1;
     let edit=Operation::CommandList{list:extended.clone(),append:false,source_sha256:crate::maps::hash_file(&file).unwrap()};for batch in edit.argument_batches(edit.arguments_with_fields(&tags,"scnr",&tag,&after).unwrap(),false).unwrap(){run(batch);}
     let updated=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);reviewed_difference(&after,&updated,&edit).unwrap();let mut read=String::new();for batch in edit.argument_batches(edit.readback_arguments(&tags,"scnr",&tag,&after).unwrap().unwrap(),true).unwrap(){read+=&run(batch);}edit.verify_readback(&tags,"scnr",&tag,&after,&read).unwrap();
+    check_endpoint(&updated,[7.,8.,9.]);
     let actual=source(&updated).unwrap();assert!(actual.lists.last().unwrap().close(&extended));assert!(actual.lists[..current.lists.len()].iter().zip(&current.lists).all(|(a,b)|a.close(b)));
     evidence.push(serde_json::json!({"source":name,"index":extended.index,"name":extended.name,"points":extended.points,"scenarioSha256":crate::maps::hash_file(&file).unwrap(),"unchangedPreviousLists":current.lists.len(),"extendedAcceptedRoute":true}));
    }

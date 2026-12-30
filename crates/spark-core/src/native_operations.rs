@@ -108,7 +108,7 @@ fn native_movement_routes(fields:&str,require_stop:bool)->Result<Vec<NativeMovem
 }
 /// Reuse the parsed commands and volumes from the same scenario snapshot.
 pub fn review_movement_routes(routes:&NativeCommandSource,volumes:&[crate::maps::ScenarioLogicVolume],require_stop:bool)->Vec<NativeMovementRoute>{
-    routes.lists.iter().map(|route|transport::movement_route(route,volumes,require_stop)).collect()
+    transport::movement_routes(&routes.lists,volumes,require_stop)
 }
 pub fn native_vehicle_flight(fields:&str)->Result<VehicleFlightTuning>{transport::flight_source(fields)}
 pub fn scenario_transport_snapshots(fields:&str,names:&[String])->Result<Vec<TransportSnapshot>>{transport::snapshots(fields,names)}
