@@ -834,7 +834,8 @@ fn collision_paths(names:&[String],bindings:&[String],digest:Option<&str>,ce:boo
         match digest {
             None => Ok(format!("{ART_ROOT}gs_collision_art_{slot}")),
             Some(hash) if hash.len()==64 && hash.bytes().all(|b|b.is_ascii_hexdigit()) =>
-                Ok(format!("{ART_ROOT}gs_{}_art_{slot}",&hash[..32])),
+                // Collision tags store only 31 bytes. Keep the impact suffix independent of artwork.
+                Ok(format!("{ART_ROOT}gs_collision_art_{slot}")),
             _ => invalid("Copy the original CE texture again"),
         }
     }).collect()
@@ -847,7 +848,7 @@ fn linked_collision_uses_default_and_overridden_materials(){
     let visual=["props/steel".into()];
     let paths=collision_paths(&names,&visual,Some(&hash),true).unwrap();
     assert_eq!(paths[0],visual[0]);
-    assert_eq!(paths[1],format!("{ART_ROOT}gs_{}_art_31",&hash[..32]));
+    assert_eq!(paths[1],format!("{ART_ROOT}gs_collision_art_31"));
     let bare=collision_paths(&names,&visual,None,true).unwrap();
     assert_eq!(bare[0],visual[0]);
     assert_eq!(bare[1],format!("{ART_ROOT}gs_collision_art_31"));
@@ -1142,6 +1143,47 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let tag = model.tag.replace('/', "\\");
+            // Tool initializes collision material types to dirt, even when the
+            // matching shader has an explicit impact. Bind by name, never row order.
+            let physical = model.physics.as_ref().map_or(&model.expected_materials, |p| &p.expected_materials);
+            let mut impacts = BTreeMap::new();
+            for part in physical {
+                let path = &part.shader_path;
+                if !T::CE || !path.starts_with(ART_ROOT) || explicit_impact(path).is_none() { continue; }
+                let name = path.rsplit('/').next().unwrap();
+                let key = &name[..name.len().min(31)];
+                let material = saved_impact(path).unwrap();
+                if impacts.insert(key, material).is_some_and(|old| old != material) {
+                    return invalid("Two collision materials share a shortened name. Assign distinct collision groups.");
+                }
+            }
+            if !impacts.is_empty() {
+                let collision = format!("{tag}.model_collision_geometry");
+                let base = vec!["-t".into(), stage.to_string_lossy().into_owned()];
+                let mut args = base.clone();
+                args.extend(["-G".into(), "materials[*].name".into(), collision.clone()]);
+                let names = runner.run(edit, &args, workspace, "custom-model", 24)?;
+                let mut write = base.clone();
+                let mut read = base;
+                let mut expected = Vec::new();
+                for (index, name) in names.lines().enumerate() {
+                    let Some(material) = impacts.remove(name.trim()) else { continue };
+                    let field = format!("materials[{index}].material_type");
+                    write.extend(["-S".into(), field.clone(), material.into()]);
+                    read.extend(["-G".into(), field]);
+                    expected.push(material);
+                }
+                if !impacts.is_empty() {
+                    return invalid(format!("Halo Tool omitted collision material {}. Check the collision groups.", impacts.keys().next().unwrap()));
+                }
+                write.push(collision.clone());
+                read.push(collision);
+                runner.run(edit, &write, workspace, "custom-model", 24)?;
+                let actual = runner.run(edit, &read, workspace, "custom-model", 24)?;
+                if !actual.lines().eq(expected) {
+                    return invalid("The collision tag did not retain the assigned impact materials.");
+                }
+            }
             if let Some(near) = &model.near {
                 // Invader stores the five cutoffs in reversed order in CE609.
                 // Forerunner compares projected size against cache slot 4.
@@ -1750,7 +1792,8 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = format!("objects/{shader_name}");
         let obj = WEDGE.replace("vt 1 0", "vt 192 0")
             .replace("vt 1 1", "vt 192 232").replace("vt 0 1", "vt 0 232");
-        let hull = WEDGE.replace("example_tutorial_metal_floor", "collision");
+        let hull = WEDGE.replace("example_tutorial_metal_floor", "collision_stone")
+            .replacen("f 1/1 5/2", "usemtl collision_ice\nf 1/1 5/2", 1);
         let mut linked = format!("{}\n# spark-collision-v1\n", WEDGE.trim_end());
         for line in hull.lines() { writeln!(linked, "#|{line}").unwrap(); }
         fs::write(&p.assets[0].path, if tiled { obj } else { linked }).unwrap();
@@ -1794,6 +1837,11 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         assert!(expected.clone().all(|pair| restored.iter().any(|uv| matches(uv, pair))));
         assert!(restored.iter().all(|uv| expected.clone().any(|pair| matches(uv, pair))));
         let collision = format!("{}.model_collision_geometry", model.tag);
+        if !tiled {
+            let fields = query(&["-G", "materials[*].name", "-G", "materials[*].material_type", &collision]);
+            eprintln!("impact fields {fields:?}");
+            assert_eq!(fields, "gs_collision_art_2\ngs_collision_art_31\nstone\nice");
+        }
         let surfaces = query(&["-C", "nodes[0].bsps[0].surfaces", &collision]);
         assert!(surfaces.trim().parse::<usize>().unwrap() >= 5);
         eprintln!("CE native model {shader_name} {u} × {v}, {} UV pairs, {} collision surfaces, compiler {}",
