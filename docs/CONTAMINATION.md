@@ -102,6 +102,17 @@ Private Windows 0cfc4d37 with the same Forerunner 400da259 and CE Blood Gulch so
 
 At 640 × 480, 1,557 pixels changed by more than 32 in at least one color channel in the center crop excluding the reticle. Zero changed in the corresponding control crop 190 pixels left. This verifies a visible revision. Exact visual orientation against the source image, impact response and peer synchronization remain open. Total 769.9 s, desktop 342.9 s / 5305 MiB peak commit, temporary peak 4,738,278,760 logical bytes disposed.
 
+### C-001 player collision
+
+Private candidate 7b3afec1 used the same sign fixture and Forerunner 400da259. On both native Slayer maps the player started at (66, −120, 4), held forward and remained at (66.699, −120, 4) from ticks 330 through 420 with throttle 1.00 and full health. The sign origin was 0.2107 units ahead. At tick 480 the player had passed the sign on opposite sides in the two runs.
+
+| Cache SHA-256 | X, Y at tick 480 |
+| --- | --- |
+| 3835f72a0618184eecdf0be5401d9803f9f4a4a339cb5bf74a8523732d4fe0e4 | 68.032, −122.105 |
+| 26de63882afdf08d8398224e89760a1ee7ca654f221fb93a07bcb1b64aa45c47 | 68.107, −117.895 |
+
+The frame comparison changed 1,558 center pixels and zero control pixels. This covers local infantry collision and clearance only. Projectile material response and synchronized peer contact remain open. Guarded batch 794.9 s, desktop 374.3 s / 4968 MiB peak commit, 4,715,971,984 temporary logical bytes peak, disposed.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
