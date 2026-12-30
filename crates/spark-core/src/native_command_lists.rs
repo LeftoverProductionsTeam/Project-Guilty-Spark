@@ -266,6 +266,22 @@ mod tests{
     if let Some(local)=&recovered {assert_eq!(shared,local.canonicalize().unwrap());assert!(shared.starts_with(temp.path()));}
     else {assert!(!shared.starts_with(&root));}
     crate::reject_links(&shared).unwrap();
+    let actor=grounded.filter(|_|std::env::var_os("SPARK_ROUTE_ACTOR").is_some());
+    if let Some(points)=actor {
+     let before=run(vec!["-t".into(),tags.display().to_string(),"-L".into(),tag.clone()]);
+     let entry=super::super::EncounterAppend{name:"gs_patrol".into(),actor_path:"characters/grunt/grunt minor plasma pistol".into(),
+       team:Some(super::super::EncounterTeam::Human),position:points[0],start_active:true,count:1,spacing:0.75,
+       grid:None,starts:None,behavior:None,patrol:None,combat:None,difficulty:None,regional_bsp:None,major_upgrade:None,spawner:None};
+     let append=Operation::AppendEncounters{encounters:vec![entry],source_rules:None};
+     for batch in append.argument_batches(append.arguments_with_fields(&tags,"scnr",&tag,&before).unwrap(),false).unwrap(){run(batch);}
+     let after=run(vec!["-t".into(),tags.display().to_string(),"-L".into(),tag.clone()]);
+     reviewed_difference(&before,&after,&append).unwrap();
+     let bind=Operation::EncounterStartPosition{encounter:0,squad:0,start:0,encounter_name:"gs_patrol".into(),
+       squad_name:"source_squad".into(),position:points[0],source_sha256:crate::maps::hash_file(&file).unwrap(),facing_radians:None,command_list:Some(1)};
+     run(bind.arguments_with_fields(&tags,"scnr",&tag,&after).unwrap());
+     let bound=run(vec!["-t".into(),tags.display().to_string(),"-L".into(),tag.clone()]);
+     reviewed_difference(&after,&bound,&bind).unwrap();
+    }
     let builder=tool.parent().unwrap().join("invader-build.exe");let builder_sha=crate::maps::hash_file(&builder).unwrap();let maps=temp.path().join("maps");fs::create_dir(&maps).unwrap();
     let cancel=std::sync::atomic::AtomicBool::new(false);let missed=std::sync::atomic::AtomicBool::new(false);
     let on_event=|event:crate::build::JobEvent|{
@@ -288,6 +304,14 @@ mod tests{
      let located=crate::maps::bsp_point_locations(&cache,&map,&points,Some(0.5)).unwrap();
      assert_eq!(located.len(),points.len());
      for row in located {assert!(row.bsps.contains(&0) && row.ground.iter().any(|g|g.bsp==0),"{row:?}");}
+    }
+    if let Some(points)=actor {
+     assert_eq!(map.encounters.len(),1);
+     let squad=&map.encounters[0].details.as_ref().unwrap().squads[0];
+     assert_eq!(squad.starting_locations[0].command_list,1);
+     fs::hard_link(&cache,root.join("owned_original.map")).unwrap();
+     let evidence=serde_json::json!({"sha256":map.sha256,"points":points});
+     std::io::Write::write_all(&mut fs::File::create_new(root.join("patrol.json")).unwrap(),evidence.to_string().as_bytes()).unwrap();
     }
     assert_eq!(builder_sha,crate::maps::hash_file(&builder).unwrap());println!("NATIVE_ROUTE_CACHE {}",serde_json::json!({"sha256":map.sha256,"bytes":fs::metadata(&cache).unwrap().len(),"cacheVersion":609,"scenarioType":0,"commandLists":readback.len(),"gameplayVerified":false}));
    }}

@@ -109,6 +109,16 @@ const worldTracing=process.env.SPARK_QA_WORLD_TRACING;
 if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='--installed'||
     process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG!=='1'||process.env.SPARK_CHECK_DIRECT_PLAY!=='1'))
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
+if(source==='--route-play'){
+  if(destination||Object.keys(process.env).some(key=>key.startsWith('SPARK_SQUAD_')&&process.env[key]))throw Error('Use route play by itself');
+  const {verifyPatrolPlay}=await import('./cargo.mjs');
+  await verifyPatrolPlay(async(context,run)=>{
+    const proof=JSON.parse(await fs.readFile(path.join(context.directory,'patrol.json'),'utf8'));
+    await verifyCopiedCampaign(context,run,{output:path.join(context.directory,'owned_original.map'),sha256:proof.sha256,
+      commandPoints:proof.points},path.resolve('D:/Project Forerunner/Latest'),context.env.SPARK_CE_PICKUP_MAP);
+  });
+  process.exit(0);
+}
 // Run installed acceptance without rebuilding or retaining a second application.
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
@@ -2526,6 +2536,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
+  if(build.commandPoints)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.05',HALO_EXIT_AFTER:'28',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0'});
   if(build.crew)console.log('Crew cache',build.sha256);
   if(build.single||build.crew||build.kitWeapon)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
@@ -2593,6 +2604,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   })).finally(()=>{garageOutput=endObserver?.();});
   for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
   for(const result of runs)if(result.status==='rejected')throw result.reason;
+  if(build.commandPoints)return checkCampaignTrace(runs[0].value,map,build,runtime,null);
   // Capture both paths even if one side lacks a complete crossing.
   const traces=await Promise.allSettled(runs.map(async({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null,garageOutput)));
   for(const trace of traces)if(trace.status==='rejected')throw trace.reason;
@@ -2821,6 +2833,31 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
   const actorRows=[...log.matchAll(/network test: actor (\d+) (?:host|local|client) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
     .filter(m=>!role||m[0].includes(' '+role+' '));
   const actors=actorRows.filter(m=>+m[7]>0&&m[9]==='0').map(m=>({tick:+m[1],id:m[2],definition:m[3],pos:m.slice(4,7).map(Number)}));
+  if(build.commandPoints){
+    assertion(marker).toBeTruthy();
+    assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
+    assertion(ticks.some(t=>t>=90)).toBe(true);
+    const [start,mid,end]=build.commandPoints;
+    const rows=actorRows.map(m=>({tick:+m[1],id:m[2],type:m[3],pos:m.slice(4,7).map(Number),alive:+m[7]>0&&m[9]==='0'}));
+    console.log('Patrol samples',JSON.stringify(rows.filter((_,i)=>i%30===0).slice(0,16)));
+    const close=(row,point)=>Math.hypot(...point.map((v,i)=>v-row.pos[i]))<0.45;
+    const first=rows.findIndex(row=>row.tick<=90&&row.alive&&close(row,start));
+    assertion(first,'Missing living actor at the authored start').toBeGreaterThanOrEqual(0);
+    let middle=false;
+    for(let i=first+1;i<rows.length;i++){
+      const prev=rows[i-1],row=rows[i];
+      assertion(row.alive&&row.id===prev.id&&row.type===prev.type&&row.tick>prev.tick&&row.tick-prev.tick<=7).toBe(true);
+      assertion(Math.hypot(...row.pos.map((v,j)=>v-prev.pos[j]))).toBeLessThan(.7);
+      if(close(row,mid))middle=true;
+      if(middle&&close(row,end)){
+        const controlled=[...log.matchAll(/network test: ai control (\d+) ([0-9a-f]{8}) [^\r\n]*? encounter 0\b/g)];
+        assertion(controlled.some(m=>m[2]===row.id),'Missing native encounter ownership').toBe(true);
+        console.log('PATROL_PLAY',JSON.stringify({runtime,sha256:build.sha256,actor:row.id,first:rows[first],end:row,samples:i-first+1}));
+        return;
+      }
+    }
+    throw Error('Actor did not follow both legs of the revised command route');
+  }
   const groups=[build.starts.slice(0,2).flat(),build.starts.slice(2).flat()];
   // Compare both groups at the same early simulation instant, before traversal could mimic a duplicate.
   const near=[...new Set(actors.filter(a=>a.tick>0&&a.tick<=90).map(a=>a.tick))]

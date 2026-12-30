@@ -48,17 +48,21 @@ const env = existsSync(executable)
 env.CARGO_PROFILE_DEV_DEBUG ??= '0';
 env.CARGO_PROFILE_TEST_DEBUG ??= '0';
 env.CARGO_INCREMENTAL ??= '0';
-async function main() {
+export async function verifyPatrolPlay(play) {
+  if(typeof play!=='function')throw Error('Missing patrol verifier');
+  return main(play,['test','-p','spark-core','--lib','--locked','--offline','--','--ignored','--nocapture','--test-threads=1','installed_appended_route_roundtrips_native_fields_and_compiler_symbols']);
+}
+async function main(play,argsForJob=args) {
   // This package does not embed the desktop UI. Keep full builds and test
   // execution on the full reservation. Only this exact offline type check
   // can use the existing single-process-tree memory cap.
   const coreCheck = process.platform==='win32' && existsSync(executable) &&
-    isCoreTypeCheck(args);
+    isCoreTypeCheck(argsForJob);
   // Offline core unit and integration tests do not embed Tauri assets.
   // Only skip the web build for a core-only invocation. Retain the full
   // Cargo lease and job monitoring for compilation, linking and tests.
-  const coreTests = isOfflineCoreTest(args);
-  await withDevelopmentWorkspace(coreCheck?'core-types':'cargo', async (context) => {
+  const coreTests = isOfflineCoreTest(argsForJob);
+  await withDevelopmentWorkspace(play?'workspace-lifecycle':coreCheck?'core-types':'cargo', async (context) => {
     context.env = {
       ...env,
       ...context.env,
@@ -84,19 +88,23 @@ async function main() {
       );
     const execute = () => runDevelopmentCommand(
       existsSync(executable) ? executable : tool,
-      rustup ? args.slice(1) : args,
+      rustup ? argsForJob.slice(1) : argsForJob,
       context,
     );
-    if(coreTests && process.env.SPARK_ROUTE_RECOVER_CE==='1' &&
-       args.includes('installed_appended_route_roundtrips_native_fields_and_compiler_symbols')){
+    if(coreTests && (play||process.env.SPARK_ROUTE_RECOVER_CE==='1') &&
+       argsForJob.includes('installed_appended_route_roundtrips_native_fields_and_compiler_symbols')){
       const {nativeStandaloneBaseline}=await import('./native-standalone-baseline.mjs');
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader:path.join(projectRoot,'tools','invader'),
-        report:{},prepareOnly:true,additionalRoots:['ui/ui_tags_loaded_solo_scenario_type.tag_collection'],
+        report:{},prepareOnly:true,additionalRoots:['ui/ui_tags_loaded_solo_scenario_type.tag_collection',...(play||process.env.SPARK_ROUTE_ACTOR==='1'?['characters/grunt/grunt minor plasma pistol.actor_variant']:[])],
         onPrepared:async({tags})=>{
           context.env.SPARK_ROUTE_SOLO_TAGS=tags;
+          if(play)Object.assign(context.env,{SPARK_ROUTE_RECOVER_CE:'1',SPARK_ROUTE_ACTOR:'1',
+            SPARK_NATIVE_INVADER_EDIT:path.resolve('tools/invader/invader-edit.exe'),
+            SPARK_CE_PICKUP_MAP:path.resolve('Runtimes/Halo Custom Edition/maps/bloodgulch.map')});
           await execute();
         }});
+      if(play)await play(context,runDevelopmentCommand);
     }else await execute();
   });
 }
