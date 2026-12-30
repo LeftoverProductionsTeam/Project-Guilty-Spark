@@ -3286,7 +3286,15 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       HALO_TEST_INPUT:'menu:'+Array(22).fill('aim:0:900').join(','),
       HALO_MOUSE_VERTICAL_SENSITIVITY:'1',HALO_EXIT_AFTER:'18',
       HALO_SCREENSHOT_EVERY:'150',HALO_SCREENSHOT_LIMIT:'4'});
-    if(signView)env.HALO_TEST_INPUT='menu:wait';
+    if(signView){
+      // Keep the camera still through frame 300, then press into the sign,
+      // sidestep in opposite directions on each revision and walk past.
+      env.HALO_TEST_INPUT='menu:'+[
+        ...Array(16).fill('wait'),...Array(4).fill('hold:W'),
+        i?'hold:A':'hold:D',...Array(4).fill('hold:W'),'wait',
+      ].join(',');
+      env.HALO_EXIT_AFTER='29';
+    }
     if(detail)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_FULL_MODEL_DETAIL:i?'true':'false',HALO_MODEL_DETAIL:'stock'});
     if(pair)Object.assign(env,{HALO_NET_RECORD_MY_GAMES:'true',HALO_NET_RECORD_PLAYER_VIEW:'true'});
     const sample=await windowsResources([data],finishStorage.commandGuard);
@@ -3323,6 +3331,25 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       total++;
     }
     const result={cache:build.sha256,frame:await hash(file),red,blue,total,resting:resting.length,last:resting.at(-1)};
+    if(signView){
+      const sign=(i?proof.revision:proof).scenery.extraModels.find(m=>m.savedArtwork);
+      const [sx,sy]=sign.placement.position;
+      const track=view.filter(([t])=>t>=300);
+      console.log('Sign walk',JSON.stringify(track.map(([t,x,y,z,h,,,thr])=>[t,x,y,z,h,thr])));
+      const pushing=track.filter(([,x,y,z,h,,,thr])=>thr>.8&&h>0&&Math.abs(z-4)<.025&&
+        Math.abs(y-sy)<.035&&sx-x>.05&&sx-x<.36);
+      expect(pushing.length).toBeGreaterThanOrEqual(2);
+      const first=pushing[0],last=pushing.at(-1);
+      expect(last[0]-first[0]).toBeGreaterThanOrEqual(30);
+      expect(Math.max(...pushing.map(p=>p[1]))-Math.min(...pushing.map(p=>p[1]))).toBeLessThan(.025);
+      const passed=track.find(([t,x,y,z,h,,,thr])=>t>last[0]&&thr>.8&&h>0&&
+        Math.abs(z-4)<.025&&Math.abs(y-sy)>.45&&x>sx+.5);
+      expect(passed).toBeDefined();
+      const segment=track.filter(([t])=>t>=first[0]&&t<=passed[0]);
+      expect(segment.every(([t,x,y,z,h],j)=>h>0&&Math.abs(z-4)<.025&&
+        (!j||t-segment[j-1][0]<=30)&&(Math.abs(y-sy)>.15||x<sx))).toBe(true);
+      result.contact={first,last,passed,clearance:sx-last[1],lateral:passed[2]-sy};
+    }
     console.log('Pad pixels',JSON.stringify(result));
     results.push(result);
     expect(resting.length).toBeGreaterThanOrEqual(2);
@@ -3392,6 +3419,8 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       if(changed(x,y))center++;
       if(changed(x-190,y))control++;
     }
+    expect(results[0].contact.lateral*results[1].contact.lateral).toBeLessThan(0);
+    expect(Math.abs(results[0].contact.clearance-results[1].contact.clearance)).toBeLessThan(.025);
     console.log('Sign view pixels',{center,control});
     expect(center).toBeGreaterThan(Math.max(300,control*4));
     return {center,control,frames:results};
