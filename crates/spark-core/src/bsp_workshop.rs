@@ -493,26 +493,43 @@ fn uv(p: V, n: V, f: &Face) -> [f64; 2] {
     ]
 }
 fn solid(b: &Brush, slots: &mut Vec<(String, String, String)>) -> Result<Manifold> {
+    joined_space(&[b], slots)
+}
+
+// Lofted corridor ends share a ring in reverse order. Remove only exact
+// matches before triangulation so opposite fans cannot leave internal faces.
+fn joins(a: &Brush, b: &Brush) -> bool {
+    let Some(end) = a.faces.iter().find(|f| f.id == "end") else { return false };
+    let Some(base) = b.faces.iter().find(|f| f.id == "base") else { return false };
+    end.vertices.len() == base.vertices.len() &&
+        end.vertices.iter().zip(base.vertices.iter().rev()).all(|(&i, &j)|
+            world(a, a.vertices[i]) == world(b, b.vertices[j]))
+}
+
+fn joined_space(chain: &[&Brush], slots: &mut Vec<(String, String, String)>) -> Result<Manifold> {
     let mut gl = MeshGL64 {
         num_prop: 5,
         ..Default::default()
     };
-    for f in &b.faces {
-        let slot = slots.len();
-        slots.push((b.id.clone(), f.id.clone(), f.material_id.clone()));
-        let n = face_check(b, f)?;
-        let world_n = if b.world_uv {
-            normal(world(b, b.vertices[f.vertices[0]]), world(b, b.vertices[f.vertices[1]]), world(b, b.vertices[f.vertices[2]]))
-        } else { n };
-        for j in 1..f.vertices.len() - 1 {
-            let first = gl.num_vert() as u64;
-            for i in [f.vertices[0], f.vertices[j], f.vertices[j + 1]] {
-                let p = b.vertices[i];
-                gl.vert_properties.extend(world(b, p));
-                gl.vert_properties.extend(if b.world_uv { uv(world(b, p), world_n, f) } else { uv(p, n, f) });
+    for (k, &b) in chain.iter().enumerate() {
+        for f in &b.faces {
+            if (k > 0 && f.id == "base") || (k+1 < chain.len() && f.id == "end") { continue; }
+            let slot = slots.len();
+            slots.push((b.id.clone(), f.id.clone(), f.material_id.clone()));
+            let n = face_check(b, f)?;
+            let world_n = if b.world_uv {
+                normal(world(b, b.vertices[f.vertices[0]]), world(b, b.vertices[f.vertices[1]]), world(b, b.vertices[f.vertices[2]]))
+            } else { n };
+            for j in 1..f.vertices.len() - 1 {
+                let first = gl.num_vert() as u64;
+                for i in [f.vertices[0], f.vertices[j], f.vertices[j + 1]] {
+                    let p = b.vertices[i];
+                    gl.vert_properties.extend(world(b, p));
+                    gl.vert_properties.extend(if b.world_uv { uv(world(b, p), world_n, f) } else { uv(p, n, f) });
+                }
+                gl.tri_verts.extend([first, first + 1, first + 2]);
+                gl.face_id.push(slot as u64);
             }
-            gl.tri_verts.extend([first, first + 1, first + 2]);
-            gl.face_id.push(slot as u64);
         }
     }
     gl.merge();
@@ -670,8 +687,13 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
     let w = doc.workshop.as_ref().unwrap();
     let mut slots = vec![];
     let mut space: Option<Manifold> = None;
-    for b in w.brushes.iter().filter(|b| b.role == "space") {
-        let next = solid(b, &mut slots)?;
+    let mut spaces = w.brushes.iter().filter(|b| b.role == "space").peekable();
+    while let Some(b) = spaces.next() {
+        let mut chain = vec![b];
+        while let Some(next) = spaces.next_if(|next| joins(chain.last().unwrap(), next)) {
+            chain.push(next);
+        }
+        let next = joined_space(&chain, &mut slots)?;
         space = Some(match space {
             None => next,
             Some(m) => checked(m.boolean(&next, OpType::Add))?,
@@ -1289,7 +1311,22 @@ mod angled_join {
         let path = |key| PathBuf::from(std::env::var_os(key).unwrap());
         let root = tempfile::tempdir_in(path("SPARK_GENERATED_ROOT")).unwrap();
         let mut project = Project::new("Workshop bend");
-        let doc = bend();
+        let mut doc = bend();
+        let route = std::env::var("SPARK_PASSAGE_ARCH").ok().map(|json| {
+            let (workshop, landing, height): (Workshop, f32, f32) = serde_json::from_str(&json).unwrap();
+            assert_eq!(workshop.brushes.len(), 6);
+            assert_eq!(workshop.portals.len(), 2);
+            assert!(landing > 0. && landing < 20. && height > 0. && height < 5.);
+            doc.materials.last_mut().unwrap().id = workshop.portals[0].material_id.clone();
+            doc.workshop = Some(workshop);
+            for spawn in &mut doc.spawns[2..] {
+                spawn.position[1] += 6.;
+                spawn.position[2] += 5.;
+            }
+            (landing, height)
+        });
+        let report = quickforge::validate(&doc).unwrap();
+        assert!(report.valid, "{:?}", report.issues);
         let portals = doc.workshop.as_ref().unwrap().portals.clone();
         project.quick_forge = Some(doc);
         let id = uuid::Uuid::new_v4().to_string();
@@ -1298,14 +1335,39 @@ mod angled_join {
             id, name: "Owned CE source tags".into(), runtime_id: RuntimeId::HaloCustomEdition,
             builder: "invader-ce".into(), hek_flavor: Some("h1aEk".into()),
             hek_directory: Some(path("SPARK_PASSAGE_KIT")),
-            tags_directory: Some(path("SPARK_PASSAGE_TAGS")),
+            tags_directory: Some(if let Some(map) = std::env::var_os("SPARK_PASSAGE_BLOODGULCH") {
+                let map = PathBuf::from(map);
+                let digest = "81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c";
+                assert_eq!(maps::hash_file(&map).unwrap(), digest);
+                let tags = root.path().join("tags");
+                std::fs::create_dir(&tags).unwrap();
+                let runner = crate::build::Runner { id:"bend", project:&project.id,
+                    cancel:&AtomicBool::new(false), event:&|_|{} };
+                runner.run(&path("SPARK_PASSAGE_INVADER").join("invader-extract.exe"),
+                    &["-n".into(), "-m".into(), map.parent().unwrap().display().to_string(),
+                      "-t".into(), tags.display().to_string(), map.display().to_string()],
+                    root.path(), "extract", 0).unwrap();
+                assert_eq!(maps::hash_file(&map).unwrap(), digest);
+                use crate::ce_source_recovery::{self as recovery, Tool};
+                let plan = recovery::review(&tags).unwrap();
+                for recipe in recovery::recipes(&tags) {
+                    let exe = match recipe.tool {
+                        Tool::Edit => "invader-edit.exe",
+                        Tool::Repair => "invader-bludgeon.exe",
+                    };
+                    runner.run(&path("SPARK_PASSAGE_INVADER").join(exe), &recipe.args,
+                        root.path(), "vehicle-recovery", 0).unwrap();
+                }
+                recovery::check_output(&plan, &crate::tool_transaction::inventory(&tags).unwrap()).unwrap();
+                tags
+            } else { path("SPARK_PASSAGE_TAGS") }),
             invader_directory: Some(path("SPARK_PASSAGE_INVADER")),
             ce_compatible_tagset: true, open_sauce: false,
         });
         let tools = forge_build::tools_for_target(&project, Default::default()).unwrap();
         let receipt = forge_build::run_job(
             &project, &tools, &root.path().join("jobs"), &uuid::Uuid::new_v4().to_string(),
-            false, vec![], Arc::new(AtomicBool::new(false)), |_| {},
+            false, vec![], Arc::new(AtomicBool::new(false)), |event| eprintln!("{}",event.message),
         ).unwrap();
         assert_eq!(receipt.status, "validated", "{:?}", receipt.blockers);
         let file = receipt.build.unwrap().output.unwrap();
@@ -1325,14 +1387,34 @@ mod angled_join {
         let inspection = crate::bsp_audio::inspect_ambience(&file, &map.sha256).unwrap();
         assert_eq!(inspection.bsps.len(), 1);
         let tree = inspection.bsps[0].listener_tree.as_ref().unwrap();
-        for i in 0..=112 {
-            let d = i as f32 * 0.25;
-            for point in [[d, 0., 1.], [28., d, 1.]] {
+        let (collision, _) = maps::collision_source(&file, &map).unwrap();
+        let checker = crate::bsp_clearance::RouteChecker::new(&collision).unwrap();
+        let mut samples = 0;
+        for axis in 0..2 {
+            let end = if axis == 1 && route.is_some() { 34 } else { 28 };
+            for i in 0..=end*4 {
+                let d = i as f32 * 0.25;
+                let z = match route {
+                    None => 0.,
+                    Some((landing, h)) if axis == 0 => h*((d-8.)/(20.-landing)).clamp(0.,1.),
+                    Some((landing, h)) => h+(5.-h)*((d-landing)/(26.-landing)).clamp(0.,1.),
+                };
+                let point = if axis == 0 { [d,0.,z+1.] } else { [28.,d,z+1.] };
                 assert!(tree.cluster_at(point).is_some(), "Blocked bend at {point:?}");
+                for offset in [-1., 0., 1.] {
+                    let mut floor = point.map(f64::from);
+                    floor[1-axis] += offset;
+                    floor[2] = f64::from(z);
+                    let mut adjacent = floor;
+                    adjacent[axis] += 0.01;
+                    let actual = checker.floor_profile([floor, adjacent]).unwrap()[0];
+                    assert!((actual-floor[2]).abs() < 0.005, "Floor at {floor:?} was {actual}");
+                    samples += 1;
+                }
             }
         }
         assert!(tree.cluster_at([20., 10., 1.]).is_none());
-        println!("CE609 bend {} triangles, {} portals, SHA-256 {}",
+        println!("CE609 bend {samples} floor probes, {} triangles, {} portals, SHA-256 {}",
             map.mesh.indices.len() / 3, compiled.len(), map.sha256);
     }
 }

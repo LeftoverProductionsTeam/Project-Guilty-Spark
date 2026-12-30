@@ -547,7 +547,18 @@ Campaign passage patrols use Spark's existing plotCampaignPoint and native movin
 
 Workshop returns reuse Spark's own passage profiles, portal fitting and clearance checks. No new upstream code. Twelve in-memory cases covered three profiles, both directions and flat or rising floors. Shared seams, manifold volume, portal refits, serialized patrol paths and an obstructed middle passed. Queue installed editing, save/reopen, native compilation, lighting and infantry/vehicle traversal with the next grouped Workshop session after streaming.
 
-Sloped Workshop bends reuse Spark’s passage profiles, convex lofts, portal sections and route probes. No external code added. In-memory checks covered three profiles ascending and descending, a 45° arch, coplanar faces, closed edges, matching seams, two portal cuts, a thin obstacle, a flat turn and a diagonal ramp. Queue Windows Undo/Redo, Save/reopen, native shell and portal validation, lighting, compilation and on-foot and vehicle traversal in the grouped Workshop run.
+Sloped Workshop bends reuse Spark’s passage profiles, convex lofts, portal sections and route probes. No external code added. In-memory checks covered three profiles ascending and descending, a 45° arch, coplanar faces, closed edges, matching seams, two portal cuts, a thin obstacle, a flat turn and a diagonal ramp. The actual editor-generated 90° ascending arch exposed six four-face edges at the diagonal joint. Spark now stitches consecutive lofts with identical opposite end rings before Manifold triangulation. Separate source faces and UVs remain editable. Guarded H1A Tool and Invader CE609 compilation produced 5e5dafe5ff43ba9e810c5d99cbfcf9558a0ed894c761ffd4aa1337d59be3ec0a, 148 triangles, two fitted portals with visibility both ways, 250 interior cluster samples and 750 collision floor checks within 0.005 units on three tracks. Eight angled_join checks passed in the grouped job (97 s, peak commit 3731 MiB, sampled temporary peak 670,266,154 bytes, cleaned). The test used existing hash-checked CE vehicle recovery on a disposable extraction. Queue Windows Undo/Redo, Save/reopen, visual lighting and on-foot and vehicle traversal.
+
+Reproduce from Spark root with Node 24 and the reviewed H1A kit. The arch input comes from the same rooms as the sloped fixture in bspWorkshop.test.ts.
+
+```powershell
+$env:SPARK_PASSAGE_ARCH=node -e 'const {registerHooks}=require("node:module");registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith("."))return n(s+".ts",c);throw e}}});const {boxBrush,connectWorkshopBend}=require("./src/bspWorkshop.ts");const a=boxBrush("a","space",[-8,-6,0],[8,6,6],"surface"),b=boxBrush("b","space",[22,20,0],[34,36,6],"surface");b.position=[0,6,5];const doc={workshop:{schemaVersion:1,brushes:[a,b],portals:[]},materials:[]};const r=connectWorkshopBend(doc,a,"face-3",b,"face-2","c","Bend",.125,{width:6,height:4,shape:"arch",ramp:true});console.log(JSON.stringify([r.document.workshop,r.landing,r.corner[2]]))'
+if ($LASTEXITCODE){throw 'Arch generation failed'}
+$env:SPARK_PASSAGE_KIT='D:/Games/SteamLibrary/steamapps/common/HCEEK'
+$env:SPARK_PASSAGE_INVADER=(Resolve-Path tools/invader).Path
+$env:SPARK_PASSAGE_BLOODGULCH=(Resolve-Path 'Runtimes/Halo Custom Edition/maps/bloodgulch.map').Path
+node scripts/cargo.mjs test -p spark-core --lib --locked --offline -- --ignored --nocapture --test-threads=1 compile_ce609_bend
+```
 
 Campaign passenger drop-off is original Spark logic. API reference only, Project Forerunner `60937f10150c8963e8532647be7f2be5b272900f`, `source/hs/hs.c` and `source/units/units.c`. The individual seat test uses a full label. No implementation copied. Direct checks covered destination binding, driver and ambiguous-label warnings, history, serialization and legacy boarding. Installed babd778d passed native compilation and parked unloading. Driven arrival and an unrelated passenger remain open.
 
