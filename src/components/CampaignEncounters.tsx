@@ -93,7 +93,9 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
     <small>Checks each start to point 0 and the route in order, including side clearance and floor gaps. An approach waypoint changes the route for the whole squad. Test actual AI paths and random movement in play.</small>
     <button type="button" disabled={placing} onClick={check}>Check route</button>
     {report&&<div role="status">
-      {report.error||(!report.results.length?'No conflicts found along the checked lines.':report.results.map(hit=>
+      {report.results.some(hit=>hit.reason==='Open space below the route')&&
+        <small>Move the route onto solid ground or extend the floor under the whole squad path.</small>}
+      {report.error||(!report.results.length?'No conflicts found along the checked route.':report.results.map(hit=>
         <div key={(hit.startIndex===undefined?'point':'start')+hit.from}>
           <strong>{hit.startIndex===undefined?'Point '+hit.from:'Start '+hit.startIndex} → Point {hit.to}</strong> · {hit.reason} · {hit.part}, {Number(hit.distance.toFixed(3))} units from start
           <div className="button-row">

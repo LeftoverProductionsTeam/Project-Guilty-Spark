@@ -755,6 +755,20 @@ export function extrudeFace(b: BspBrush, faceId: string, depth: number, id: stri
     ],
   };
 }
+function clipPolygon(polygon:Vec3[],distance:(p:Vec3)=>number,cap?:Vec3[]){
+  const out:Vec3[]=[];
+  for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length],da=distance(a),db=distance(b);
+    if(da<=1e-8)out.push(a);
+    if((da>1e-8)!==(db>1e-8)){
+      const p=add(a,sub(b,a).map(x=>x*da/(da-db)) as Vec3);
+      out.push(p);
+      cap?.push(p);
+    }
+  }
+  return out;
+}
+
 /** Convex half-space clip. Retained faces keep stable IDs/UVs; the new cap is explicit. */
 export function clipBrush(b: BspBrush, normal: Vec3, distance: number, capId: string): BspBrush {
   const l = Math.hypot(...normal);
@@ -777,20 +791,7 @@ export function clipBrush(b: BspBrush, normal: Vec3, distance: number, capId: st
     return i;
   };
   for (const f of b.faces) {
-    const polygon = f.vertices.map((i) => b.vertices[i]),
-      out: Vec3[] = [];
-    for (let i = 0; i < polygon.length; i++) {
-      const a = polygon[i],
-        c = polygon[(i + 1) % polygon.length],
-        da = dot(a, n) - d,
-        dc = dot(c, n) - d;
-      if (da <= 1e-8) out.push(a);
-      if (da > 1e-8 !== dc > 1e-8) {
-        const p = add(a, sub(c, a).map((v) => (v * da) / (da - dc)) as Vec3);
-        out.push(p);
-        cap.push(p);
-      }
-    }
+    const out=clipPolygon(f.vertices.map(i=>b.vertices[i]),p=>dot(p,n)-d,cap);
     const ids = out.map(index).filter((v, i, a) => v !== a[(i + 1) % a.length]);
     if (ids.length >= 3) faces.push({ ...structuredClone(f), vertices: ids });
   }
@@ -1539,10 +1540,20 @@ function routeObstacles(source:BspWorkshopSource){
   const solids=source.brushes.filter(b=>b.role==='solid').map(b=>({
     ...b,vertices:b.vertices.map(v=>worldVertex(b,v)),
   }));
-  const cuts=source.brushes.filter(b=>b.role==='cut').map(b=>b.faces.map(f=>{
+  const planes=(b:BspBrush)=>b.faces.map(f=>{
     const n=worldFaceNormal(b,f);
-    return {n,d:dot(n,worldVertex(b,b.vertices[f.vertices[0]]))+1e-5};
-  }));
+    return {n,d:dot(n,worldVertex(b,b.vertices[f.vertices[0]]))+(b.role==='cut'?1e-5:0)};
+  });
+  const cuts=source.brushes.filter(b=>b.role==='cut').map(planes);
+  const rooms=source.brushes.filter(b=>b.role==='space').map(planes);
+  const supports=source.brushes.filter(b=>b.role==='solid').map(planes);
+  function intersect(poly:Vec3[],hull:ReturnType<typeof planes>){
+    for(const {n,d} of hull){
+      poly=clipPolygon(poly,p=>dot(n,p)-d);
+      if(poly.length<3)break;
+    }
+    return poly;
+  }
   const scale=(v:Vec3,s:number)=>v.map(x=>x*s) as Vec3;
   function clip(b:BspBrush,n:Vec3,d:number){
     let lo=Infinity,hi=-Infinity;
@@ -1553,8 +1564,7 @@ function routeObstacles(source:BspWorkshopSource){
     if(lo>=-1e-8)return;
     return hi<=1e-8?b:clipBrush(b,n,d,'route');
   }
-  return (a:Vec3,delta:Vec3,left:Vec3,across:Vec3,width:number,height:number)=>{
-    if(!solids.length)return;
+  return (a:Vec3,delta:Vec3,left:Vec3,across:Vec3,width:number,height:number,drop:number)=>{
     // The floor rises along travel, but stays level across a diagonal ramp.
     const forward:Vec3=[across[1],-across[0],0];
     const depth=dot(forward,delta);
@@ -1563,6 +1573,35 @@ function routeObstacles(source:BspWorkshopSource){
       [left,-width/2,width/2],[forward,0,depth],[up,0,height],
     ];
     let first:{t:number;reason:string}|undefined;
+    // At the allowed drop, any open air under the footprint is a gap.
+    // Subtract all supporting solids, restoring holes cut through them.
+    const low=add(a,[0,0,-drop]);
+    const side=scale(across,width/2);
+    const l=sub(low,side),r=add(low,side);
+    const footprint=[l,r,add(r,delta),add(l,delta)];
+    function gap(poly:Vec3[],index:number){
+      if(poly.length<3)return;
+      const t=Math.max(0,Math.min(...poly.map(p=>dot(forward,sub(p,a))/depth)));
+      if(first && t>=first.t)return;
+      for(let i=index;i<supports.length;i++){
+        const hull=supports[i];
+        if(hull.some(({n,d})=>poly.every(p=>dot(n,p)>d)))continue;
+        for(const {n,d} of hull){
+          if(poly.some(p=>dot(n,p)>d+1e-8))gap(clipPolygon(poly,p=>d-dot(n,p)),i+1);
+          poly=clipPolygon(poly,p=>dot(n,p)-d);
+          if(poly.length<3)break;
+        }
+        return;
+      }
+      const area=poly.reduce((s,p,i)=>s+cross(sub(p,low),sub(poly[(i+1)%poly.length],low))[2],0);
+      if(Math.abs(area)>1e-10)first={t,reason:'Open space below the route'};
+    }
+    for(const room of rooms){
+      const below=intersect(footprint,room);
+      if(below.length<3)continue;
+      gap(below,0);
+      for(const cut of cuts)gap(intersect(below,cut),supports.length);
+    }
     function inspect(b:BspBrush,index:number){
       const t=Math.max(0,Math.min(...b.vertices.map(p=>dot(forward,sub(p,a))/depth)));
       if(first && t>=first.t)return;
@@ -1666,9 +1705,9 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
       }
     }
     if(!stationary){
-      const hit=obstruction(a,delta,left,[across[0]/span,across[1]/span,0],width,height);
+      const hit=obstruction(a,delta,left,[across[0]/span,across[1]/span,0],width,height,drop);
       if(hit&&(!first||hit.t*length+1e-5<first.distance))
-        first={...indices,part:'Passage clearance',reason:hit.reason,distance:hit.t*length};
+        first={...indices,part:hit.reason==='Open space below the route'?'Floor gap':'Passage clearance',reason:hit.reason,distance:hit.t*length};
     }
     if(first)results.push(first);
   }

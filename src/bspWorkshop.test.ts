@@ -996,6 +996,25 @@ it('finds off-center obstructions between probes and respects overlapping openin
   assert.deepEqual(check(),[]);
 });
 
+it('checks the full patrol footprint across narrow floor cuts and multiple supports',()=>{
+  const room=boxBrush('r','space',[-6,-4,-2],[6,4,4],'m');
+  const deck=boxBrush('deck','solid',[-6,-4,-2],[6,4,0],'m');
+  const slot=boxBrush('slot','cut',[1,.17,-1],[1.03,.22,.2],'m');
+  const src={schemaVersion:1 as const,brushes:[room,deck,slot],portals:[]};
+  const route:[number,number,number][]=[[-4,0,.1],[4,0,.1]];
+  const check=()=>reviewWorkshopPatrol(src,route,false,1,2,.25);
+  assert.equal(check()[0].part,'Floor gap');
+  assert.closeTo(check()[0].distance,5,.001);
+  assert.deepEqual(reviewWorkshopPatrol(src,route,false,.3,2,.25),[]);
+  slot.position[2]=.95;
+  assert.deepEqual(check(),[]);
+  src.brushes=[room,boxBrush('a','solid',[-6,-4,-2],[6,.17,0],'m'),
+    boxBrush('b','solid',[-6,.22,-2],[6,4,0],'m')];
+  assert.equal(check()[0].part,'Floor gap');
+  src.brushes.push(boxBrush('bridge','solid',[-6,.17,-2],[6,.22,0],'m'));
+  assert.deepEqual(check(),[]);
+});
+
 it('checks patrol clearance through cuts, across gaps and back to the first point after insertion',()=>{
   const room=boxBrush('r','space',[-8,-5,0],[8,5,4],'m');
   const thin=boxBrush('w','solid',[-.01,-2,0],[.01,2,3],'m');

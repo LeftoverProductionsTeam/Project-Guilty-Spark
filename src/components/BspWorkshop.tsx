@@ -1074,6 +1074,8 @@ export default function BspWorkshop(props: Props) {
       message=result.conflicts.map(hit=>'Section '+(hit.from+1)+' · '+hit.reason+' · '+hit.part+
         ', '+Number(hit.distance.toFixed(2))+' units in.').join(' ')||
         'No obstacles found across the selected width and height. Check turning room in play.';
+      if(result.conflicts.some(hit=>hit.reason==='Open space below the route'))
+        message+=' Extend the floor across the opening or move the passage onto supported ground.';
     }catch(error){message=error instanceof Error?error.message:String(error);}
     setPathReport({preview:joinInfo,width:clearWidth,height:headroom,message});
   }
