@@ -84,6 +84,12 @@ export function editRevisionKey(p: Project) {
     p.buildTargets?.find((t) => t.id === p.activeBuildTarget) ?? null,
     p.nativeAssetImports ?? [],
     p.soundReplacements ?? [],
+    p.bspSurfaceDraft && (p.bspSurfaceDraft.vertices.length || p.bspSurfaceDraft.extrusions?.length || p.bspSurfaceDraft.gaps?.length) ? p.bspSurfaceDraft : null,
+    p.ceSceneryMaterials ?? {},
+    p.ceSceneryLods ?? {},
+    p.ceWorldTranslation ?? null,
+    p.nativeLighting ?? null,
+    p.shapeDraft?.vehicleMount ? p.shapeDraft : null,
     p.audioPreview?.emitters.filter(e=>e.nativePlacement).map(e=>[e.id,e.sourceProjectId,e.sourceSha256,e.loopingSource?.tagId,e.position]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))) ?? [],
   ]);
 }
@@ -109,6 +115,12 @@ export function changedEditInputs(before: string, after: string): string[] {
     'Build tools',
     'Recursive tag imports',
     'Sound replacements',
+    'Terrain edits',
+    'Scenery materials',
+    'Scenery detail models',
+    'World position',
+    'Map lighting',
+    'Vehicle attachment',
     'Native sound emitters',
   ];
   const old = JSON.parse(before) as unknown[],

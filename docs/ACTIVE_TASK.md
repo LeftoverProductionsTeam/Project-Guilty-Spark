@@ -1,7 +1,7 @@
 # Active engineering checkpoint
 
-Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
-Status: implementation incomplete
+Task: Independent authoring. Incomplete.
+C34-native-ux after 8f98daab: Smart Edit reset + auto output, 3 tests + types. Next installed switch/readback when QA storage permits.
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
 DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Save/import through 7ae8e1b2 pending native ownership, Forge and reopen.
 MCC b82b44eb/2e026799: 13 tests. Auto host follows Forge/target unless chosen: 24 session tests. Installed switch pending.

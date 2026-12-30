@@ -4,7 +4,7 @@ import type { OpenProject, Project, RuntimeId } from '../types';
 import { runtimeNames } from '../runtimeWorkbench';
 import { changedEditInputs, editRevisionKey, editRouteNames, intentDescription } from '../smartEdit';
 import type { EditExecution, EditPlan, EditPreference } from '../smartEdit';
-import { useMapState, rememberCompiledSource } from '../mapSession';
+import { hostingRuntime, useMapState, rememberCompiledSource } from '../mapSession';
 import { Notice } from './ui';
 import './smartEdit.css';
 import MapExport from './MapExport';
@@ -31,13 +31,9 @@ export default function SmartEditPanel({
     'smart-edit.preference',
     'automatic',
   );
-  const [runtimeId, setRuntimeId] = useMapState<RuntimeId>(
-    project.id,
-    'smart-edit.runtime',
-    project.quickForge?.runtimeId ??
-      project.buildTargets?.find((t) => t.id === project.activeBuildTarget)?.runtimeId ??
-      (project.source?.cacheVersion===609?'haloCustomEdition':'mccSteam'),
-  );
+  const [outputChoice, setRuntimeId] = useMapState<RuntimeId|null>(project.id,'smart-edit.runtime',null);
+  const automatic = hostingRuntime(project,project.source?.cacheVersion===609?'haloCustomEdition':'mccSteam',null);
+  const runtimeId = outputChoice ?? automatic;
   const [plan, setPlan] = useState<EditPlan | null>(null),
     [result, setResult] = useState<EditExecution | null>(null);
   const [busy, setBusy] = useState(false),
@@ -46,7 +42,7 @@ export default function SmartEditPanel({
   const generation = useRef(0),
     revision = editRevisionKey(project);
   const signature = JSON.stringify([revision, preference, runtimeId]);
-  const scope = useRef({ id: project.id, revision });
+  const scope = useRef({ id: project.id, revision, runtimeId });
   useLayoutEffect(() => {
     // Commit the request generation before the controls can receive input.
     // A ref changed during render can belong to an abandoned concurrent render;
@@ -54,10 +50,10 @@ export default function SmartEditPanel({
     generation.current++;
     const cancelledHere = scope.current.id === project.id && (busy || plan !== null);
     const changed = changedEditInputs(scope.current.revision, revision);
-    const changedMap=scope.current.id!==project.id;
-    scope.current = { id: project.id, revision };
+    if(scope.current.runtimeId!==runtimeId) changed.push('Output runtime');
+    scope.current = { id: project.id, revision, runtimeId };
     setPlan(null);
-    if(changedMap)setResult(null);
+    setResult(null);
     setInvalidated(cancelledHere ? changed : []);
     setError(
       cancelledHere
@@ -127,10 +123,11 @@ export default function SmartEditPanel({
           Output runtime
           <select
             aria-label="Smart edit runtime"
-            value={runtimeId}
+            value={outputChoice ?? ''}
             disabled={busy}
-            onChange={(e) => setRuntimeId(e.target.value as RuntimeId)}
+            onChange={(e) => setRuntimeId(e.target.value ? e.target.value as RuntimeId : null)}
           >
+            <option value="">Automatic · {runtimeNames[automatic]}</option>
             {Object.entries(runtimeNames).map(([id, name]) => (
               <option key={id} value={id}>
                 {name}

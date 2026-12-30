@@ -6581,6 +6581,12 @@ try{
     await expect(panel.locator('.smart-edit-plan>strong')).toHaveText('Direct map copy');
     await panel.getByRole('button',{name:'Save validated map copy',exact:true}).click();
     await expect(panel.locator('.smart-edit-result>strong')).toHaveText('Validated copy ready',{timeout:90000});
+    const outputChoice=panel.getByLabel('Smart edit runtime',{exact:true});
+    await outputChoice.selectOption('haloCustomEdition');
+    await expect(panel.locator('.smart-edit-result')).toHaveCount(0);
+    await outputChoice.selectOption({value:''});
+    await expect(outputChoice.locator('option:checked')).toContainText('Automatic');
+    await expect(panel.locator('.smart-edit-result')).toHaveCount(0);
     const build=(await invoke(main,'open_project',{id})).project.builds.at(-1);
     expect(build).toMatchObject({target:'mcc-direct',status:'validated'});
     const proof=JSON.parse(await fs.readFile(path.join(root,'library/jobs',build.id,'smart-edit-receipt.json'),'utf8'));
