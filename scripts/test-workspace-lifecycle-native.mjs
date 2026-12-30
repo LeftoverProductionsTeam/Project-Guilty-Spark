@@ -111,7 +111,8 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
 // Run installed acceptance without rebuilding or retaining a second application.
 const privateCandidate=source==='--candidate';
-if(privateCandidate&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+const patrol=destination==='ce-ground-patrol';
+if(privateCandidate&&!patrol&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires the MCC spawn copy, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -186,7 +187,7 @@ if (source==='--installed'||privateCandidate) {
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
-  const ce=weather||local||traced;
+  const ce=patrol||weather||local||traced;
   if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!ceServer&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-surface-groups, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, ce-server, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
@@ -241,10 +242,10 @@ if (source==='--installed'||privateCandidate) {
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
-    const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
-      SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
+    const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(patrol||weather||local?{
+      SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:patrol?'':runtime,
       ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_COPY_PAIR:copyPair?'1':'0',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_SOURCE_PICKUP:sourcePickup?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
-        {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
+        patrol?{SPARK_LIFECYCLE_PATROL:'1'}:{SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
@@ -663,7 +664,7 @@ if (source==='--installed'||privateCandidate) {
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
-        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(splitPad&&!result.ceLocal.pan?.panned){
       console.log('Split surface receipts',JSON.stringify(result.ceLocal));
@@ -682,6 +683,7 @@ const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
+const patrolTest=process.env.SPARK_LIFECYCLE_PATROL==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceMaterials=ceLocal&&process.env.SPARK_CE_MATERIALS==='1';
@@ -768,7 +770,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 const reservationBytes=(ceCopyPair||cePair||cePickup||ceMoves||ceVehicles||ceSourcePickup||ceScenery||ceArena)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:patrolTest?'ce-ground-patrol':assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes,nativeAllocation:process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -8746,7 +8748,74 @@ try{
       expect(level).toMatch(/^[a-z0-9_]+$/);
       const art=['1','inspector'].includes(process.env.SPARK_LIFECYCLE_NATIVE_ART);
       let built,dimensions,targetsToBake,scratch,file;
-      if(particleTest){
+      if(patrolTest){
+        const scenario=opened.inspection.tags.find(row=>row.class==='scnr');
+        expect(scenario).toBeTruthy();
+        const sourceReview=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:scenario.id});
+        const routeName='gs_valley_patrol';
+        const readRoute=async()=> (await sourceReview()).commandSource.lists.find(row=>row.name===routeName);
+        const original=await sourceReview();
+        expect(await readRoute()).toBeUndefined();
+        await chooseTool(main,'AI & scenario');
+        const panel=main.locator('.native-tag-operations:visible');
+        const expand=async details=>{
+          await expect(details).toHaveCount(1);
+          if(await details.getAttribute('open')===null)await details.locator(':scope > summary').click();
+        };
+        await expand(panel);
+        const form=panel.locator('.native-command-lists');
+        await expand(form);await expand(form.locator('.native-command-create'));
+        const press=async (name,region=form)=>{
+          const button=region.getByRole('button',{name,exact:true});
+          await revealPagedControl(button);await button.click({timeout:10000});
+        };
+        const fill=async(name,value)=>{
+          const box=form.getByRole('spinbutton',{name,exact:true});
+          await revealPagedControl(box);await box.fill(String(value));await box.press('Tab');
+        };
+        await form.getByLabel('New native route name',{exact:true}).fill(routeName);
+        for(const [axis,value] of [['X',64],['Y',-126],['Z',4]])await fill('New route '+axis,value);
+        await press('Create route draft');
+        for(const y of [-125,-124]){
+          await press('Add route point & go-to');await fill('Command point Y',y);
+        }
+        const find=form.getByRole('checkbox',{name:'Find ground below points',exact:true});
+        await revealPagedControl(find);await find.check();
+        await press('Check route against compiled BSP');
+        const summary=form.getByText('Ground patrol · adjust 3 points in BSP 0',{exact:true});
+        await revealPagedControl(summary);await summary.click();
+        await press('Apply to draft');await expect(summary).toHaveCount(0);
+        await press('Check route against compiled BSP');
+        await expect(form.getByText('Common nearby-surface BSP: 0',{exact:true})).toBeVisible();
+        await press('Preview command list');
+        const accept=()=>press('Accept as new source revision',panel);
+        await expect(panel.getByRole('button',{name:'Accept as new source revision',exact:true})).toBeEnabled();
+        expect((await sourceReview()).tagSha256).toBe(original.tagSha256);
+        await accept();await expect.poll(readRoute).toBeTruthy();
+        const revised=await readRoute();
+        const expected=[[64,-126,.988],[64,-125,.970],[64,-124,.850]];
+        const verify=(point,index)=>{expect(point).toHaveLength(3);point.forEach((v,k)=>expect(v).toBeCloseTo(expected[index][k],4));};
+        expect(revised.points).toHaveLength(3);revised.points.forEach(verify);
+        expect(revised.commands.map(c=>[c.atom,c.point1])).toEqual([['go_to',0],['go_to',1],['go_to',2]]);
+        await press('Restore before-edit tag',panel);await expect.poll(readRoute).toBeUndefined();
+        await accept();await expect.poll(readRoute).toEqual(revised);
+        await main.keyboard.press('Control+s');await main.reload();await openProject();
+        await expect.poll(readRoute).toEqual(revised);
+        built=await buildReviewedTags(parent);
+        const out=await finishStorage.createScratch('patrol-readback');
+        const fileName=scenario.path.replaceAll('\\','/')+'.scenario';
+        await runOwned(path.resolve(invaderDirectory,'invader-extract.exe'),['-t',out,'-s',fileName,built.output],{windowsHide:true,timeout:30000});
+        const get=async field=>(await runOwned(path.resolve(invaderDirectory,'invader-edit.exe'),
+          ['-t',out,'-G','command_lists['+revised.index+'].'+field,fileName],{windowsHide:true,timeout:15000})).stdout.trim();
+        expect(await get('name')).toBe(routeName);
+        for(let i=0;i<3;i++){
+          verify((await get('points['+i+'].position')).split(',').map(Number),i);
+          expect(Number(await get('commands['+i+'].point_1'))).toBe(i);
+        }
+        expect(await hash(map)).toBe(originalSha);
+        report.patrol={originalSha,parent:parent.sha256,cache:built.sha256,points:revised.points,restored:true,reopened:true};
+        step('Patrol ground heights survived Restore, Save, reopen and CE extraction',report.patrol);
+      }else if(particleTest){
         const sourceTags=weatherTest?[['wind','levels/test/beavercreek/multiplayer','wind'],['fog ','levels/test/beavercreek/beavercreek','fog'],
           ['effe','weapons/frag grenade/effects/explosion','effect'],
           ['pctl','weapons/frag grenade/effects/explosion med','particle_system'],
@@ -9446,11 +9515,11 @@ try{
           }
         }
       }
-      if(!particleTest&&!impactTest&&!donorMap&&!art)console.log('GPU runtime evidence',JSON.stringify(report.lighting));
+      if(!patrolTest&&!particleTest&&!impactTest&&!donorMap&&!art)console.log('GPU runtime evidence',JSON.stringify(report.lighting));
       if(particleTest){if(report.particles.captures?.length)step("Forerunner rendered the revised effects cache",report.particles);}
       else if(impactTest){if(report.impacts.captures?.length)step('Forerunner rendered the revised projectile cache',report.impacts);}
-      else if(!donorMap)step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
-      else if(report.lighting.captures?.length)step('Private CE gameplay captured on the cross-edition cache',report.lighting);
+      else if(!patrolTest&&!donorMap)step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+      else if(report.lighting?.captures?.length)step('Private CE gameplay captured on the cross-edition cache',report.lighting);
       if(donorMap&&process.env.SPARK_LIFECYCLE_DONOR_ZIP==='1'){
         await chooseTool(main,'Online');
         await main.getByRole('button',{name:'Browse games',exact:true}).click();

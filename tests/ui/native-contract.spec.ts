@@ -10898,6 +10898,33 @@ for(const delivery of [null,'pelican','spirit'] as const)test('recovered radio r
 });
 
 
+test('ground patrol applies one reviewed draft and restores both heights together',async({page})=>{
+ await page.setViewportSize({width:800,height:600});
+ const form=await mockNativeCommandRoutes(page);await mockNativePointReview(page);
+ const find=form.getByRole('checkbox',{name:'Find ground below points',exact:true});
+ const check=form.getByRole('button',{name:'Check route against compiled BSP',exact:true});
+ const heights=()=>page.evaluate(()=>(window as any).__sparkMock.commandLists[0].points);
+ const original=[[0,0,1],[4,0,2]],corrected=[[0,0,.1],[4,0,.1]];
+ await revealPagedControl(find);await find.check();await revealPagedControl(check);await check.click();
+ const summary=form.getByText('Ground patrol · adjust 2 points in BSP 0',{exact:true});
+ await revealPagedControl(summary);await summary.click();
+ await expect(form.getByText('Point 1 · Z 2.000 → 0.100',{exact:true})).toBeVisible();
+ const apply=form.getByRole('button',{name:'Apply to draft',exact:true});
+ await revealPagedControl(apply);await apply.click();
+ await expect(summary).toHaveCount(0);expect(await heights()).toEqual(original);
+ await revealPagedControl(check);await check.click();
+ await expect(form.getByText('Common nearby-surface BSP: 0',{exact:true})).toBeVisible();
+ await expect(summary).toHaveCount(0);
+ const preview=form.getByRole('button',{name:'Preview command list',exact:true});
+ await revealPagedControl(preview);await preview.click();
+ const native=page.locator('.native-tag-operations:visible');
+ const accept=native.getByRole('button',{name:'Accept as new source revision',exact:true});
+ await revealPagedControl(accept);expect(await heights()).toEqual(original);await accept.click();
+ await expect.poll(heights).toEqual(corrected);
+ const restore=native.getByRole('button',{name:'Restore before-edit tag',exact:true});
+ await revealPagedControl(restore);await restore.click();await expect.poll(heights).toEqual(original);
+});
+
 test('native ground projection repairs route and AI drafts without writing until review and preserves source Restore',async({page},testInfo)=>{
  await page.setViewportSize({width:800,height:600});const form=await mockNativeCommandRoutes(page);await mockNativePointReview(page);
  const find=form.getByRole('checkbox',{name:'Find ground below points',exact:true}),check=form.getByRole('button',{name:'Check route against compiled BSP',exact:true}),results=form.getByRole('list',{name:'Native BSP point results',exact:true});
