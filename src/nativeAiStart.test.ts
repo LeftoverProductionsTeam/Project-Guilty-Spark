@@ -1,6 +1,22 @@
 import {patrolGroundRepairs,nativePatrolIssue,nativePatrolEqual} from './nativeOperations';
 import type {NativeSourcePatrolRoute,NativeSquadBehavior} from './nativeOperations';
 import {expect,it} from 'vitest';
+import {routeBuildWarnings} from './sourcePreflight';
+
+it('shows only current compile warnings and keeps wrapped point IDs with their route',()=>{
+ const line=(message:string,jobId='new',phase='compile')=>({message,jobId,phase});
+ const rows=[
+  line('Command list #1 (obsolete) was found in 0 BSPs','old'),
+  line('WARNING: Command list #2 (valley) is completely outside of BSP #0 (0 / 3','new','compile-ce'),
+  line('hits) in owned_original.scenario'),line('- 3 points fell out: [0 1 2]'),
+  line('Command list #3 (ridge) is partially outside of BSP #1'),
+  line('WARNING: squad positions - 1 point fell out: [4]'),
+  line('Command list #4 (shared) was found in 2 BSPs (will place in BSP #0)'),
+  line('Command list #5 (escort) was found in 0 BSPs'),line('Done','new','done')
+ ];
+ expect(routeBuildWarnings(rows)).toEqual(['valley · Outside BSP #0 · Point IDs 0 1 2','ridge · Outside BSP #1','escort · Outside all BSPs']);
+ expect(routeBuildWarnings([...rows,line('ok','next')])).toEqual([]);
+});
 
 it('repairs unsupported patrol points only on one reviewed BSP without mutating the route',()=>{
  const points:[number,number,number][]=[[1,2,4],[2,2,9],[3,2,8]];

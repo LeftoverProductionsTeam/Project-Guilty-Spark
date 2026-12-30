@@ -1,3 +1,22 @@
+import type { JobEvent } from './types';
+
+// Invader can successfully write a cache even when routes have no supporting surface.
+export function routeBuildWarnings(projectLogs: readonly Pick<JobEvent,'jobId'|'message'|'phase'>[]) {
+  const job = projectLogs.at(-1)?.jobId;
+  const output = projectLogs.filter(row => row.jobId === job && (row.phase === 'compile' || row.phase === 'compile-ce'))
+    .map(row => row.message).join(' ').replace(/\s+/g,' ');
+  const warnings = new Set<string>();
+  for (const block of output.split(/\b(?:warning:|error:)|(?=Command list #\d+)/i)) {
+    const match = /^Command list #(\d+) \((.*?)\) (?:was found in 0 BSPs|is (?:partially|completely) outside of BSP #(\d+))/i.exec(block);
+    if (!match) continue;
+    const points = /\d+ points? fell out: \[([\d .]+)\]/i.exec(block);
+    const area = match[3] ? 'BSP #' + match[3] : 'all BSPs';
+    warnings.add((match[2] || 'Command list #' + match[1]) + ' · Outside ' + area +
+      (points ? ' · Point IDs ' + points[1] : ''));
+  }
+  return [...warnings];
+}
+
 /** Read-only, fail-closed UI preflight for authored source meshes.
  * This prevents exporting stale previews and corrupted in-memory arrays.
  * The Rust exporter is still the authority on compiled Halo geometry, collision,

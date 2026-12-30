@@ -2,7 +2,7 @@ import { mergeDependencyChoice } from '../dependencyGuide';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createLatestRefresh } from '../latestRefresh';
 import { assemblySignature } from '../bspAssembly';
-import { isReviewedCeSpatialSource } from '../sourcePreflight';
+import { isReviewedCeSpatialSource, routeBuildWarnings } from '../sourcePreflight';
 import { BSP_STRUCTURE_WITNESS, type BspStructureWitness } from '../haloWrl';
 import {
   ArrowRight,
@@ -49,6 +49,7 @@ export default function Build({
   onResources,
   onOpenCompiled,
   onReviewGeometry,
+  onReviewRoutes,
   onSourceLibrary,
   shareBuild,
   onSave,
@@ -70,6 +71,7 @@ export default function Build({
   onResources: () => void;
   onOpenCompiled: (buildId:string) => void;
   onReviewGeometry: () => void;
+  onReviewRoutes: () => void;
   onSourceLibrary: () => void;
   shareBuild?: boolean;
   onSave:(persist?:boolean)=>Promise<void>;
@@ -180,6 +182,7 @@ export default function Build({
   const targetName=unsupportedTarget ? runtimeNames[target!.runtimeId] : ceTarget?(target!.runtimeId==='chupathingyCe'?'Chupathingy':'Custom Edition'):'MCC';
   const projectLogs = logs.filter((l) => l.projectId === project.id);
   const last = projectLogs.at(-1);
+  const routeWarnings = activeJob ? [] : routeBuildWarnings(projectLogs);
   const [witness, setWitness] = useMapState<BspStructureWitness | null>(project.id, BSP_STRUCTURE_WITNESS, () => null);
   const canReviewGeometry = last?.phase === 'failed' && witness?.jobId === last.jobId
     && !!project.bspAssembly && witness.sourceSha256 === project.source?.sha256
@@ -299,6 +302,15 @@ export default function Build({
                 </div>
               </>
             )}
+            {routeWarnings.length > 0 && <section className="build-next-step" aria-label="AI route warnings">
+              <strong>Check AI routes before playing</strong>
+              <span>{routeWarnings[0]}</span>
+              {routeWarnings.length > 1 && <details><summary>{routeWarnings.length - 1} more</summary>
+                <ul>{routeWarnings.slice(1).map(warning => <li key={warning}>{warning}</li>)}</ul>
+              </details>}
+              <p>For walking patrols, choose Find ground below points and review the route. For aircraft, check flight clearance instead.</p>
+              <button type="button" onClick={onReviewRoutes}>Edit routes</button>
+            </section>}
             {xboxSource&&<section className="build-next-step" aria-label="Xbox source options">
               <p>Play with selects the runtime only. Building for MCC or Custom Edition requires a compatible source map.</p>
               <button type="button" onClick={onSourceLibrary}>Open a compatible source map</button>
