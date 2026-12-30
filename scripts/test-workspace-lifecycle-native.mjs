@@ -823,7 +823,7 @@ async function launchNative(library='library',profile='webview'){
   }
   const server=net.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));
   debugPort=port;
-  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}${adapterFlags}`}});
+  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,...(process.env.SPARK_QA_LOCAL_PACKAGE==='1'?{USERPROFILE:root}:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}${adapterFlags}`}});
   await finishStorage.trackProcess(child);
   await expect.poll(()=>fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false)).toBe(true);browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   try{await expect.poll(()=>pages().length).toBeGreaterThan(0);}
@@ -6653,6 +6653,58 @@ try{
     report.spawnCopy={original,copy,originalMask:vehicle.originalMask,
       vehicle:await verifyCompiledVehicleModes(build.output,vehicle),
       pickup:await verifyCopiedPickup(build.output,pickup)};
+    if(process.env.SPARK_QA_LOCAL_PACKAGE==='1'){
+      const mccDirectory=path.join(root,'local-mcc'),metadataTemplateDirectory=path.join(root,'metadata');
+      const manifest=path.join(root,'AppData/LocalLow/MCC/Config/ModManifest.txt');
+      const mods=path.join(mccDirectory,'halo1/GuiltySpark/Mods');
+      await fs.mkdir(path.join(mccDirectory,'halo1/maps'),{recursive:true});
+      await fs.mkdir(path.join(metadataTemplateDirectory,'multiplayer'),{recursive:true});
+      const version={Major:1,Minor:0,Patch:0};
+      await fs.writeFile(path.join(metadataTemplateDirectory,'ModInfo.json'),JSON.stringify({
+        Engine:'Halo1',Title:{Neutral:'Local QA'},ModIdentifier:{ModGuid:crypto.randomUUID()},
+        ModVersion:version,MinAppVersion:version,MaxAppVersion:version}),{flag:'wx'});
+      await fs.writeFile(path.join(metadataTemplateDirectory,'multiplayer/bloodgulch.json'),
+        JSON.stringify({Scenario:opened.inspection.scenarioPath}),{flag:'wx'});
+      const {settings}=await invoke(main,'bootstrap');
+      const boot=await invoke(main,'save_settings',{settings:{...settings,mccDirectory,metadataTemplateDirectory}});
+      expect(path.resolve(boot.installation.mccPath)).toBe(mccDirectory);
+      expect(path.resolve(boot.installation.manifestPath)).toBe(manifest);
+      const ready=await invoke(main,'initialize_mcc_inbox');
+      expect(path.resolve(ready.managed.mods)).toBe(mods);
+      const installed=path.join(mods,id,'maps/bloodgulch.map');
+      const local=main.getByRole('region',{name:'Local MCC package'});
+      const action=async name=>{
+        await reopen();
+        await chooseTool(main,'Build & playtest');
+        await local.getByRole('button',{name,exact:true}).click();
+        await expect.poll(async()=> (await invoke(main,'launch_readiness',{id})).packageValid).toBe(true);
+        expect((await invoke(main,'launch_readiness',{id})).registered).toBe(true);
+      };
+      await action('Install local package');
+      expect(await digest(installed)).toBe(copy);
+      const registration=await digest(manifest);
+      await chooseTool(main,'Level editor');
+      const revision=await editVehicleModes(main,opened,true,vehicle.id);
+      await reopen();
+      await chooseTool(main,'Build & playtest');
+      if(await panel.evaluate(node=>node instanceof HTMLDetailsElement&&!node.open))await panel.locator('summary').first().click();
+      await panel.getByLabel('Smart edit runtime',{exact:true}).selectOption('mccSteam');
+      await panel.getByRole('button',{name:'Review save plan',exact:true}).click();
+      await panel.getByRole('button',{name:'Save validated map copy',exact:true}).click();
+      await expect(panel.locator('.smart-edit-result>strong')).toHaveText('Validated copy ready',{timeout:90000});
+      const updated=(await invoke(main,'open_project',{id})).project.builds.at(-1);
+      expect(updated.id).not.toBe(build.id);
+      expect(await digest(installed)).toBe(copy);
+      await action('Update local package');
+      expect(await digest(installed)).toBe(updated.sha256);
+      await verifyCompiledVehicleModes(installed,revision);
+      await verifyCopiedPickup(installed,pickup);
+      await local.getByRole('button',{name:'Remove owned package',exact:true}).click();
+      await expect.poll(()=>fs.readdir(mods)).toEqual([]);
+      expect(await digest(manifest)).toBe(registration);
+      expect(await digest(file)).toBe(original);
+      Object.assign(report.spawnCopy,{replacement:updated.sha256,removed:true});
+    }
     step('Read back separate MCC13 vehicle flags and pickup row without a compiler',report.spawnCopy);
   }
   else if(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS){

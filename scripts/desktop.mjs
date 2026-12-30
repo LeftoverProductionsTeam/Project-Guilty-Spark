@@ -65,25 +65,27 @@ async function validateAndPromote(context, releaseDir, verification) {
   ], context);
   const mccEdits=context.env.SPARK_QA_MCC_EDITS;
   if (mccEdits) {
-    if(!['1','paired'].includes(mccEdits))throw Error('Choose 1 or paired for SPARK_QA_MCC_EDITS');
+    if(!['1','paired','package'].includes(mccEdits))throw Error('Choose 1, paired or package for SPARK_QA_MCC_EDITS');
     const mcc=path.resolve(context.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection');
     const blood=path.join(mcc,'halo1/maps/bloodgulch.map');
     const hash=async file=>(await import('node:crypto')).createHash('sha256').update(await fs.readFile(file)).digest('hex');
-    const sign=await hash(path.join(mcc,'halo2/h2_maps_win64_dx11/zanzibar.map'));
-    if(sign!=='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7')
+    const sign=mccEdits==='package'?null:await hash(path.join(mcc,'halo2/h2_maps_win64_dx11/zanzibar.map'));
+    if(sign!==null&&sign!=='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7')
       throw Error('The paired sign check needs the reviewed MCC Zanzibar revision.');
     const original=await hash(blood);
     await context.beginRendering('editor');
-    for(const pair of mccEdits==='paired'?[true]:[false,true]){
+    for(const pair of mccEdits==='paired'?[true]:mccEdits==='package'?[false]:[false,true]){
       const suite=pair?'mcc-paired-edits':'mcc-spawn-copy';
       const directory=path.join(context.directory,suite);
-      const options=pair?{SPARK_LIFECYCLE_PLACEMENT_CASE:suite,SPARK_LIFECYCLE_MCC_PLACEMENTS:mcc}:{SPARK_MCC_SPAWN_COPY:blood};
+      const options=pair?{SPARK_LIFECYCLE_PLACEMENT_CASE:suite,SPARK_LIFECYCLE_MCC_PLACEMENTS:mcc}:{SPARK_MCC_SPAWN_COPY:blood,SPARK_QA_LOCAL_PACKAGE:mccEdits==='package'?'1':'0'};
       await runDevelopmentCommand(process.execPath,[
         'scripts/test-workspace-lifecycle-native.mjs',executable,directory,
         pair?path.resolve(root,'Runtimes/Halo Custom Edition/maps/bloodgulch.map'):blood,
       ],{...context,env:{...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...options}});
       const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
       const copy=result.spawnCopy;
+      if(mccEdits==='package'&&(!copy?.replacement||copy.replacement===copy.copy||!copy.removed))
+        throw Error('Missing desktop package replacement evidence');
       if(!result.complete||result.appSha256!==exported.files[0].sha256||result.scope!==suite||
         (pair?result.placements?.length!==3||result.placements[0].original!==sign:
           copy?.original!==original||!copy.copy||copy.copy===original||copy.vehicle?.mask!==(copy.originalMask^1)||copy.pickup?.excluded!=='Race'))
