@@ -1301,6 +1301,12 @@ Guarded CE scenery source checks passed 13/13 in 1.628 s with 317 MiB peak job c
 
 Aligned OBJ and JMS in c624935e share the same validated material ranges. Before the fix the assembly lost one material on each mesh and JMS wrote a single material for two slots. The source checks now retain four distinct assembly slots, the two JMS face assignments, case and long-name collisions, and surface flags on renamed labels. The original OBJ, mesh assembly, JMS and round-trip guard scripts passed. The guarded follow-up passed all 13 CE scenery tests and frontend types in 5.946 s. Type checking took 3.803 s. Job peak was 1,243 MiB, temporary peak 498,662 logical / 545,760 allocated bytes, disposed.
 
+#### MCC recipient recovery
+
+P08-002, private Windows e214ceb2aec398a253ad567f2e36cbddd53a7fac (SHA-256 8e7de9cb3a56094032dcce71a8a8e651fe76074a0fcddc922b2be59647e275d1). Seven native import checks passed including MCC13 with an independent library. The desktop run `node scripts/test-workspace-lifecycle-native.mjs --candidate mcc-spawn-copy` passed all four checks. A detached project snapshot with deliberately absent sender paths went through native import on the same PC. The new project reopened with matching MCC map, texture pack and ADPCM identities. Smart Edit made a separate validated map copy, preserving unrelated bytes. Native readback confirmed Vehicle-9 Warthog mask 3855 → 3854 and floating pickup 0 at 47 seconds excluding Race. No compiler, game launch, export dialog or second machine was involved.
+
+Original Blood Gulch 1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102 unchanged. Copy 78f323619639d7b5024210c83db619d54a81d8a0cf130fdcaf55b5ba493156ca. Windows build 509.892 s / 3825 MiB peak commit. Desktop 64.545 s / 5129 MiB. Total 583.961 s, temporary peak 2,268,469,760 logical bytes disposed. Latest remained 4961c2c0.
+
 #### Split surface acceptance
 
 Living-14 passed all six checks with `node scripts/test-workspace-lifecycle-native.mjs --candidate ce-surface-groups`. Installed 4961c2c0 had loaded the map but lacked verifiedPlacements. The private build fc1247d29127f562c6d76e7438eb990f843e37d5 (SHA-256 bf1ac5b50100803372ae752c62f88434187c4d48b748b02d6357eb5ffedec6b3) passed without relaxing the checks. Forerunner SHA-256 400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c.
