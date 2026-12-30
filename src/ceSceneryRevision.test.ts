@@ -155,6 +155,22 @@ it('preserves existing destination choices and never fills a renamed or unbound 
     .toBe(original.ceSceneryMaterials);
 });
 
+it('preserves unassigned materials on an existing placement during replacement', () => {
+  const current = {...imported, scene:[...original.scene,{...placement('third'),assetId:asset.id}],
+    ceSceneryMaterials:{...original.ceSceneryMaterials,new:{Stone:'props/local'}}};
+  const {project,count}=reviewedGeometryRevision(current,old.id,result,asset.sha256,'one');
+  expect(count).toBe(1);
+  expect(project.scene.map(row=>row.assetId)).toEqual(['new','old','new']);
+  expect(project.ceSceneryMaterials).toBe(current.ceSceneryMaterials);
+});
+
+it('rejects changed geometry metadata even when a stored digest was reused', () => {
+  const stale={...asset,materials:[...asset.materials].reverse()};
+  const changed={...imported,assets:[old,stale]};
+  expect(()=>reviewedGeometryRevision(changed,old.id,result,asset.sha256)).toThrow(/review/i);
+  expect(()=>reviewedGeometryRevision(original,old.id,{project:changed,asset},asset.sha256)).toThrow(/review/i);
+});
+
 it('rejects a different map, missing original asset or mismatched reviewed revision', () => {
   for (const project of [{...imported,id:'other'},{...imported,assets:[asset]},
     {...imported,assets:[{...old,sha256:'changed'},asset]}]) {

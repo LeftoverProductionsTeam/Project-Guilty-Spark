@@ -92,10 +92,10 @@ export function reviewedGeometryRevision(
   const stored = imported.assets.find(a => a.id === asset.id);
   if (latest.id !== imported.id || latest.source?.sha256 !== imported.source?.sha256 ||
       !original || original.kind !== 'obj' || original.id === asset.id ||
-      !imported.assets.some(a => a.id === originalId && a.kind === 'obj' && a.sha256 === original.sha256) ||
-      latest.assets.some(a => a.id === asset.id && (a.kind !== 'obj' || a.sha256 !== reviewedSha256)) ||
+      !imported.assets.some(a => sameGeometry(a, original)) ||
+      latest.assets.some(a => a.id === asset.id && !sameGeometry(a, asset)) ||
       !stored || stored.kind !== 'obj' || asset.kind !== 'obj' ||
-      stored.sha256 !== reviewedSha256 || asset.sha256 !== reviewedSha256) {
+      !sameGeometry(stored, asset) || asset.sha256 !== reviewedSha256) {
     throw Error(placementId ? 'The project or OBJ changed. Select the original model and try again.' :
       'The project or OBJ changed. Review the Blender geometry again before applying it.');
   }
@@ -107,7 +107,9 @@ export function reviewedGeometryRevision(
   const bindings = latest.ceSceneryMaterials;
   const source = bindings?.[originalId];
   const target = { ...imported.ceSceneryMaterials?.[asset.id], ...bindings?.[asset.id] };
-  const matches = source && !latest.quickForge ? stored.materials.filter(name =>
+  // Shared shaders affect every placement, including previously unassigned parts.
+  const alreadyPlaced = latest.scene.some(object => object.assetId === asset.id);
+  const matches = source && !latest.quickForge && !alreadyPlaced ? stored.materials.filter(name =>
     original.materials.includes(name) && asset.materials.includes(name) &&
     Object.hasOwn(source, name) && !Object.hasOwn(target, name)) : [];
   if (!count && !matches.length && detail.ceSceneryLods === latest.ceSceneryLods) return { count, project: latest };
