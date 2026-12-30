@@ -54,7 +54,7 @@ C-001 inspection. Show collision draws the same gold outline in the Halo 2 textu
 
 ## Remaining experiments
 
-All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.
+C-002 source evidence below. All gates untested for C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.
 
 C-001 private CE material and runtime handoff (source only). A new single-material CE placement uses the copied texture. In Details, choose a map shader to override it or Saved model texture to restore it. The sign's second image has seven DXT1 levels at 128 × 256, payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312. All five image chains passed in-memory decoding. The existing ce-scenery check with SPARK_QA_ZANZIBAR_SIGN=1 now requires two different builds and matching runtime map hashes. Each receipt links the copied source hash, placement, shader and bitmap IDs, pixel digest and collision samples. The revision changes image 2 to image 1 (payload SHA-256 b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb) through the placement Inspector, checks Undo, Redo and Save, and compares the geometry and collision bytes. One synthetic pair passed and eight inconsistent pairs failed. No native receipt yet. Rendered gameplay, physical contact, and the original shader's unresolved effects remain unverified.
 
@@ -119,7 +119,15 @@ Private Spark aa69be1d, Forerunner 400da259, SPARK_QA_SIGN_PAIR=1 with SPARK_QA_
 
 Both logs placed guest slot 1 at X 66.699 under forward input, with a common interval from tick 211 through 301. The host moved past the sign in the parallel lane to X 68.024 in the host sample and 68.073 in the guest sample. This confirms same-PC network contact on the first artwork revision. Independent machines, projectile effects and other models remain open. Guarded 771.5 s, desktop 347.5 s / 7005 MiB peak commit, temporary peak 4,674,504,455 logical bytes disposed. No installed changes.
 
-Mixed CE build reports now retain compiledSurfaceMaterials by collision node and partition. Index materials by zero-based native surface, never by source triangle. The guarded collision reader test passed (68.5 s, 555,544,048 temporary logical bytes peak, disposed). The sign check now requires one populated partition with both material IDs. That assertion awaits a fresh desktop build. Projectile response remains pending a Forerunner build with scenery-impact output. Existing paired contact evidence stands.
+Mixed CE build reports now retain compiledSurfaceMaterials by collision node and partition. Index materials by zero-based native surface, never by source triangle. The guarded collision reader test passed (68.5 s, 555,544,048 temporary logical bytes peak, disposed). The sign check now requires one populated partition with both material IDs. That assertion passed on installed Spark dcbf5ccb. Projectile response remains pending a Forerunner build with scenery-impact output. Existing paired contact evidence stands.
+
+Installed C-001, dcbf5ccb and Forerunner 400da259, SPARK_QA_SIGN_VIEW=1 and SPARK_QA_ZANZIBAR_SIGN=1 with --installed ce-scenery. Four checks passed. Native CE caches 510d0d8f56bdc9727189dbd93cd9d8f77ca4e2a504bbc693a3b889170599cddc and f0fc9b8e04962bebdda7b327b5c067edb2217327d7e76785ef49f4fb17008952 matched gameplay hashes. Both produced node 0 partition 0 material sequence [6,6,31,31,31,31,6,6,6,6,31,31]. Matched frames 3d87deb57d82b6a2babda4db3c2c5a0676a5be5cb05c7a747628d9b9d1f0723f and 64ba9876302d37d529ada57793f842ee79d2448d33e6488e98a767a0c7f2631e differed at 1,554 center pixels and zero control pixels. 354.94 s, 4928 MiB peak commit, 2,618,271,952 temporary logical bytes peak, disposed.
+
+## C-002 · Halo 3 material references
+
+Source parsing only. Guarded guardian_material_tiling passed on MCC Guardian edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504. Shader 106 sky_guardian_treebark_a uses bitmap e1e4006e twice with scales (5, 2.5) and (10, 5), both offsets zero. Independent byte inspection agreed. Wrong class and name rejected. Map hash unchanged. 77.406 s, 3872 MiB peak commit, scratch disposed. The source UI adds Show textures on Halo 3 rmsh rows. Desktop verification, bitmap extraction, semantic mapping, CE conversion, compilation and runtime acceptance remain open.
+
+Layout research only, [Gravemind2401, Reclaimer ShaderTag.cs](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/Halo3/ShaderTag.cs), GPL-3.0, commit 36224d7a4581f2a1f255099bf706aa56be9f6e21. Independent Spark reader. No source or assets bundled.
 
 ## Reference review
 

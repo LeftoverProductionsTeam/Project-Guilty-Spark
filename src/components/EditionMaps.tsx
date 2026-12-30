@@ -316,7 +316,37 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
 
 type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
 
-function CatalogView({ catalog, pending, edit }: { catalog: Catalog; pending: boolean; edit: () => void }) {
+type ShaderTexture = {slot:number; datum:number; path:string; transform:number[] | null};
+
+function MaterialTextures({source,index,name}:{source:Source;index:number;name:string}) {
+  const [status,setStatus]=useState('');
+  const [slots,setSlots]=useState<ShaderTexture[]>();
+  const [loading,setLoading]=useState(false);
+  const [expanded,setExpanded]=useState(false);
+  async function toggle(){
+    setExpanded(!expanded);
+    if(expanded || slots || loading)return;
+    setLoading(true);
+    setStatus('');
+    try {
+      const result=await call<{slots:ShaderTexture[]}>('edition_map_open',{source,material:[index,name]});
+      setSlots(result.slots);
+    }catch(error){setStatus(String(error));}
+    finally{setLoading(false);}
+  }
+  return <div>
+    <button type="button" aria-expanded={expanded} onClick={()=>void toggle()}>{expanded?'Hide textures':'Show textures'}</button>
+    {expanded && <div role="status">
+      {loading?'Reading textures…':status || (slots?.length===0?'No bitmap references.':null)}
+      {slots?.map(row=><p key={row.slot}>
+        <strong>Slot {row.slot+1}</strong> · {row.path}<br/>
+        {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}
+      </p>)}
+    </div>}
+  </div>;
+}
+
+function CatalogView({ catalog, source, pending, edit }: { catalog: Catalog; source: Source; pending: boolean; edit: () => void }) {
   const [query, search] = useState('');
   const [group, filter] = useState('');
   const [page, turn] = useState(0);
@@ -348,7 +378,9 @@ function CatalogView({ catalog, pending, edit }: { catalog: Catalog; pending: bo
       {!matches.length ? <p>No matching tags. Try another name or class.</p> :
         <table style={{width:'100%',textAlign:'left'}}><thead><tr><th>Index</th><th>Class</th><th>Tag path</th></tr></thead>
           <tbody>{matches.slice(page*80, page*80+80).map(([i, code, path]) =>
-            <tr key={i}><td>{i}</td><td><code>{code}</code></td><td style={{overflowWrap:'anywhere'}}>{path || 'Unnamed'}</td></tr>)}</tbody>
+            <tr key={i}><td>{i}</td><td><code>{code}</code></td><td style={{overflowWrap:'anywhere'}}>{path || 'Unnamed'}
+              {catalog.game==='Halo 3' && code==='rmsh' && <MaterialTextures source={source} index={i} name={path}/>}
+            </td></tr>)}</tbody>
         </table>}
     </div>
   </section>;
@@ -803,7 +835,7 @@ export default function EditionMaps() {
           {pending && <p role="status">Checking map data…</p>}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
-          {directory && <CatalogView key={directory.source.path} catalog={directory.catalog}
+          {directory && <CatalogView key={directory.source.path} source={directory.source} catalog={directory.catalog}
             pending={pending} edit={() => void open(directory.source, true)} />}
           {!map && !disc && !directory && (
             <section>

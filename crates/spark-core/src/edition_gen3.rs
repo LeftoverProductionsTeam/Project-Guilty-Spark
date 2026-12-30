@@ -16,6 +16,8 @@ use std::{
 pub struct Catalog {
     #[serde(skip)]
     sha: String,
+    #[serde(skip)]
+    slots: Vec<MaterialSlot>,
     game: &'static str,
     build: String,
     scenario: String,
@@ -51,7 +53,7 @@ fn name(bytes: &[u8]) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
-fn parse(path: &Path, editing: bool) -> Result<Option<(Catalog, Vec<Placement>)>> {
+fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<Option<(Catalog, Vec<Placement>)>> {
     if !path
         .extension()
         .is_some_and(|v| v.eq_ignore_ascii_case("map"))
@@ -151,7 +153,8 @@ fn parse(path: &Path, editing: bool) -> Result<Option<(Catalog, Vec<Placement>)>
     if !tags.iter().any(|t| t.1 == "scnr") {
         return Err(bad());
     }
-    let (sha, objects) = if editing {
+    let mut slots=Vec::new();
+    let (sha, objects) = if editing || material.is_some() {
         let protected = [
             (pointer(&h, 744), 80),
             (pointer(&index, 8), groups * 16),
@@ -169,8 +172,13 @@ fn parse(path: &Path, editing: bool) -> Result<Option<(Catalog, Vec<Placement>)>
             file_start: start,
             protected,
         };
-        let objects = view.objects(&mut section)?;
-        (crate::maps::hash_file(path)?, objects)
+        if let Some((index,name))=material {
+            slots=view.material_slots(index,name,&mut section)?;
+            (String::new(),Vec::new())
+        } else {
+            let objects = view.objects(&mut section)?;
+            (crate::maps::hash_file(path)?, objects)
+        }
     } else {
         (String::new(), Vec::new())
     };
@@ -179,6 +187,7 @@ fn parse(path: &Path, editing: bool) -> Result<Option<(Catalog, Vec<Placement>)>
     }
     Ok(Some((
         Catalog {
+            slots,
             sha,
             game,
             build: build.into(),
@@ -340,15 +349,67 @@ fn valid_pose(pose: &[f32]) -> bool {
         })
 }
 
+// Layout reference only: Gravemind2401, Reclaimer 36224d7a, Halo3/ShaderTag.cs.
+// Keep slots in native order, including repeated references with distinct transforms.
+#[derive(Serialize, Debug)]
+pub struct MaterialSlot {
+    pub slot: usize,
+    pub datum: u32,
+    pub path: String,
+    pub transform: Option<[f32; 4]>,
+}
+
+pub fn material(path: &Path, index: usize, name: &str) -> Result<Vec<MaterialSlot>> {
+    let catalog = parse(path, false, Some((index, name)))?.ok_or_else(bad)?.0;
+    Ok(catalog.slots)
+}
+
+impl Placements<'_> {
+    fn material_slots(&self, index: usize, name: &str,
+        section: &mut impl FnMut(u64, usize) -> Result<Vec<u8>>) -> Result<Vec<MaterialSlot>> {
+        if self.game != "Halo 3" || index >= self.entries.len()/8 {
+            return invalid("Choose a Halo 3 MCC material.");
+        }
+        let datum = (word(self.entries,index*8)&0xffff0000) | index as u32;
+        if self.tag(datum,"rmsh")? != name {
+            return invalid("The material selection changed. Reopen this map.");
+        }
+        let body=section(self.expanded(word(self.entries,index*8+4))?,52)?;
+        if word(&body,40)!=1 {
+            return invalid("This material does not have a single texture set.");
+        }
+        let props=section(self.expanded(word(&body,44))?,132)?;
+        let count=word(&props,16) as usize;
+        if count==0 {return Ok(Vec::new());}
+        if count>65536 {return Err(bad());}
+        let slots=section(self.expanded(word(&props,20))?,count*28)?;
+        let vectors=word(&props,28) as usize;
+        slots.chunks_exact(28).enumerate().filter(|(_,slot)|word(slot,12)!=u32::MAX).map(|(number,slot)|{
+            if &slot[..4]!=b"mtib" {return Err(bad());}
+            let datum=word(slot,12);
+            let path=self.tag(datum,"bitm")?.to_owned();
+            let k=slot[22] as usize;
+            let transform=if k==255 {None} else {
+                if k>=vectors {return invalid("This texture uses an unknown scale. Check the source map.");}
+                let v=section(self.expanded(word(&props,32))?+16*k as u64,16)?;
+                let values=[0,4,8,12].map(|i|f32::from_bits(word(&v,i)));
+                if !values.iter().all(|f|f.is_finite()) {return Err(bad());}
+                Some(values)
+            };
+            Ok(MaterialSlot{slot:number,datum,path,transform})
+        }).collect()
+    }
+}
+
 pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
-    Ok(parse(path, false)?.map(|(catalog, _)| catalog))
+    Ok(parse(path, false, None)?.map(|(catalog, _)| catalog))
 }
 
 pub fn edit_layout(source: Source) -> Result<Layout> {
     if source.member.is_some() {
         return invalid("Choose an installed MCC level file.");
     }
-    let (catalog, layout) = parse(&source.path, true)?.ok_or_else(bad)?;
+    let (catalog, layout) = parse(&source.path, true, None)?.ok_or_else(bad)?;
     if layout.is_empty() {
         return invalid("This level has no scenery or crate placements with local definitions.");
     }

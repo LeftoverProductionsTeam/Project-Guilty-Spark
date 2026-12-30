@@ -7395,7 +7395,7 @@ try{
     const root=path.resolve(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY);
     await chooseTool(main,'Map library');
     report.directories=[];
-    for(const [game,file] of [['halo3','005_intro'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
+    for(const [game,file] of [['halo3','guardian'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
       const dir=path.join(root,game,'maps');
       await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
@@ -7406,6 +7406,17 @@ try{
       await open('shared');
       await expect(dialog.getByRole('alert')).toContainText('resource file');
       await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'});
+      if(game==='halo3'){
+        await dialog.getByLabel('Map tag class').selectOption('rmsh',{timeout:12000});
+        await dialog.getByLabel('Search map tags').fill('sky_guardian_treebark_a');
+        const row=dialog.locator('tbody tr').filter({hasText:'sky_guardian_treebark_a'});
+        await row.getByRole('button',{name:'Show textures'}).click();
+        await expect(row.getByRole('status')).toContainText('Scale 5 × 2.5');
+        await expect(row.getByRole('status')).toContainText('Scale 10 × 5');
+        await expect(row.locator('p').filter({hasText:'guardian_sky_tree_a'})).toHaveCount(2);
+        await row.getByRole('button',{name:'Hide textures'}).click();
+        await expect(row.getByRole('status')).toHaveCount(0);
+      }
       await dialog.getByLabel('Map tag class').selectOption('scnr',{timeout:12000});
       await dialog.getByLabel('Search map tags').fill(file);
       await expect(dialog.locator('tbody')).toContainText(file);

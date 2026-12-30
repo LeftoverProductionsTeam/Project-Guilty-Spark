@@ -1,6 +1,26 @@
 use super::*;
 use sha2::{Digest, Sha256};
 
+#[test]
+#[ignore = "Requires owned MCC Guardian"]
+fn guardian_material_tiling() {
+    let map=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap()).join("halo3/maps/guardian.map");
+    let sha=crate::maps::hash_file(&map).unwrap();
+    assert_eq!(sha,"edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504");
+    let name=r"levels\multi\guardian\sky\shaders\sky_guardian_treebark_a";
+    let rows=material(&map,106,name).unwrap();
+    assert_eq!(rows.len(),2);
+    for (i,row) in rows.iter().enumerate(){
+        assert_eq!(row.slot,i);
+        assert_eq!(row.datum,0xe1e4006e);
+        assert_eq!(row.path,r"levels\multi\guardian\sky\bitmaps\guardian_sky_tree_a");
+        assert_eq!(row.transform,Some([[5.,2.5,0.,0.],[10.,5.,0.,0.]][i]));
+    }
+    assert!(material(&map,106,"different").is_err());
+    assert!(material(&map,110,&rows[0].path).is_err());
+    assert_eq!(crate::maps::hash_file(&map).unwrap(),sha);
+}
+
 // Compare every byte, keeping only one pair of blocks in memory. Hash the
 // original during the same pass to detect any writes to the installed map.
 fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
