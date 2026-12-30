@@ -134,6 +134,15 @@ describe('native Extraction route review', () => {
     expect(nativeTransportRouteIssue(legacy, volumes, routes)).toBeNull();
   });
 
+  it('rejects ambiguous flight commands and landing areas when relinking a mission', () => {
+    const volumes=['extraction_zone','extraction_return'];
+    const routes=[route('field',volumes[0]),route('loaded',volumes[1]),route('empty',volumes[1])];
+    expect(nativeTransportRouteIssue(legacy,volumes,[...routes,route('FIELD',volumes[0])])).toContain('unique');
+    const duplicates=[...volumes,'Extraction_Zone'];
+    expect(nativeTransportRouteIssue(legacy,duplicates,routes)).toContain('unique');
+    expect(nativeTransportRouteIssue({...legacy,recordings:{outbound:{landing:'land'}}},duplicates,routes)).toContain('extraction_zone');
+  });
+
   it('validates a separate recall against the field pad', () => {
     const opts = {...legacy, recall: 'pickup'};
     const volumes = ['extraction_return', 'extraction_zone'];

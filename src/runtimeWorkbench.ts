@@ -276,6 +276,8 @@ export function nativeTransportRouteIssue(
   const aircraft = options.faction === 'unsc' ? 'pelican' : 'spirit';
   const dedicatedHub = aircraft + '_return';
   const dedicatedField = 'extraction_' + aircraft + '_zone';
+  const uniquePad = (name:string) => volumes.includes(name) &&
+    volumes.filter(volume=>volume.toLowerCase()===name.toLowerCase()).length===1;
   const hub = volumes.includes(dedicatedHub) ? dedicatedHub : 'extraction_return';
   const field = volumes.includes(dedicatedField) ? dedicatedField : 'extraction_zone';
   if (hub === dedicatedHub && options.hub !== hub) {
@@ -290,17 +292,19 @@ export function nativeTransportRouteIssue(
     const required = toField ? field : hub;
     const opposite = toField ? hubZones : fieldZones;
     if (nativeTransportRecording(options, leg)) {
-      if (pad !== required || volumes.filter(volume => volume === pad).length !== 1) {
+      if (pad !== required || !uniquePad(pad)) {
         return 'Select ' + required + ' for the recorded flight so the controller and Forerunner use the same pad.';
       }
       continue;
     }
     if (!routes) return 'Read native transport source to inspect the actual flight commands and pad bounds.';
     const name = nativeTransportAiRoute(options, leg);
-    const selected = routes.filter(route => route.name === name);
-    if (selected.length !== 1) return 'Choose a unique native flight route for ' + (pad || 'each pad') + '.';
+    const selected = routes.filter(route => route.name.toLowerCase() === name?.toLowerCase());
+    if (selected.length !== 1 || selected[0].name !== name) return 'Choose a unique native flight route for ' + (pad || 'each pad') + '.';
     const [route] = selected;
     if (route.issue) return route.issue;
+    if (!uniquePad(pad) || !uniquePad(required))
+      return 'Check the names of '+pad+' and '+required+'. Each landing area needs one unique volume in AI & scenario.';
     if (nativeTransportLegHovers(options,leg) && !route.waitsAtEnd)
       return 'End route ' + name + ' with Wait for advance at the surveyed airborne stop.';
     if (!route.finalPosition || !route.arrivalVolumes.includes(pad)) {
