@@ -5240,6 +5240,28 @@ test('descriptor export explains how recipients reconnect missing originals',asy
   await expect(page.getByText(/Keep the original map, OBJ and audio files beside/)).toBeVisible();
 });
 
+test('MCC permits removal of an older owned copy but protects changed packages',async({page})=>{
+  await mockDesktop(page);
+  await openFixture(page);
+  await page.evaluate(()=>{
+    const api=(window as any).__TAURI_INTERNALS__,invoke=api.invoke;
+    api.invoke=(command:string,args:unknown)=>command==='launch_readiness'
+      ? Promise.resolve({packageValid:false,packageRemovable:!(window as any).__changed,
+          packageProblem:(window as any).__changed?'The installed file list changed.':null,
+          running:false,launchReady:false,registered:true,currentBuildMessage:'Build again'})
+      : invoke(command,args);
+  });
+  await chooseTool(page,'Build & playtest');
+  const panel=page.getByRole('region',{name:'Local MCC package'});
+  const remove=panel.getByRole('button',{name:'Remove owned package'});
+  await expect(remove).toBeEnabled();
+  await expect(panel.getByRole('button',{name:'Install local package'})).toBeDisabled();
+  await expect(panel).toContainText('Remove the existing package');
+  await page.evaluate(()=>{(window as any).__changed=true;});
+  await page.getByRole('button',{name:'Refresh checks',exact:true}).first().click();
+  await expect(panel).toContainText('The installed file list changed.');
+  await expect(remove).toBeDisabled();
+});
 test('cancelled descriptor export has no success notice and all readiness failures are visible', async ({
   page,
 }) => {

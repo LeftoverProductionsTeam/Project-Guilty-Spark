@@ -3043,7 +3043,9 @@ fn install_package(state: State<AppState>, id: String, build_id: String) -> Repl
         .ok_or("MCC manifest registration is available on Windows")?;
     let package = mcc::package(&root, &template, &output, &p, &build_id).map_err(error)?;
     if let Err(e) = mcc::register_root(&manifest, &root.mods) {
-        let _ = mcc::remove_package(&root, &p);
+        if let Err(cleanup)=mcc::remove_package(&root,&p) {
+            return Err(format!("Registration failed: {e}. Could not remove the new package at {}: {cleanup}",package.display()));
+        }
         return Err(format!(
             "Registration failed and the new owned package was rolled back: {e}"
         ));
@@ -3063,6 +3065,8 @@ struct Readiness {
     halo1_installed: bool,
     steam_available: bool,
     package_valid: bool,
+    package_removable: bool,
+    package_problem: Option<String>,
     registered: bool,
     running: bool,
     launch_ready: bool,
@@ -3083,6 +3087,14 @@ fn launch_readiness_state(state:&AppState,id:&str)->Reply<Readiness> {
     let package_valid = root
         .as_ref()
         .is_some_and(|r| mcc::verify_package(r, &p).is_ok());
+    let (package_removable,package_problem)=match root.as_ref(){
+        Some(r) if !package_valid && r.mods.join(&p.id).try_exists().unwrap_or(true) =>
+            match mcc::check_package_removal(r,&p){
+                Ok(())=>(true,None),
+                Err(e)=>(false,Some(e.to_string())),
+            },
+        _=>(package_valid,None),
+    };
     let registered = match (root.as_ref(), install.manifest_path.as_ref()) {
         (Some(r), Some(m)) => mcc::manifest_contains(m, &r.mods).unwrap_or(false),
         _ => false,
@@ -3110,7 +3122,7 @@ fn launch_readiness_state(state:&AppState,id:&str)->Reply<Readiness> {
         }
         Err(e) => e.clone(),
     };
-    Ok(Readiness{mcc_found:install.mcc_path.is_some(),halo1_installed:install.halo1_installed,steam_available:install.steam_executable.is_some(),package_valid,registered,running:steam::is_mcc_running(),launch_ready:ready,current_validated_build_id:current.ok().map(|b|b.id),current_spatial_build_id,current_export_build_id,current_build_message,message:if ready{"Choose ‘Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)’ in Steam. Launch mode and in-game load remain unverified."}else{"Build and install a validated local package before launching this project. Settings → Dependencies & setup explains missing tools and source data. Existing-object live edits use a separate exact-build adapter; arbitrary spawning, live BSP replacement and multiplayer AI replication remain unavailable for MCC."}.into()})
+    Ok(Readiness{mcc_found:install.mcc_path.is_some(),halo1_installed:install.halo1_installed,steam_available:install.steam_executable.is_some(),package_valid,package_removable,package_problem,registered,running:steam::is_mcc_running(),launch_ready:ready,current_validated_build_id:current.ok().map(|b|b.id),current_spatial_build_id,current_export_build_id,current_build_message,message:if ready{"Choose ‘Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)’ in Steam. Launch mode and in-game load remain unverified."}else{"Build and install a validated local package before launching this project. Settings → Dependencies & setup explains missing tools and source data. Existing-object live edits use a separate exact-build adapter; arbitrary spawning, live BSP replacement and multiplayer AI replication remain unavailable for MCC."}.into()})
 }
 #[tauri::command]
 fn launch_mcc(state: State<AppState>, id: String) -> Reply<String> {

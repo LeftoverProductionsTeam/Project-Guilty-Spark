@@ -674,11 +674,10 @@ pub fn verify_package(root: &ManagedRoot, project: &Project) -> Result<PackageRe
     }
     Ok(r)
 }
-pub fn remove_package(root: &ManagedRoot, project: &Project) -> Result<()> {
+// Removal does not authorize launch. An older revision may be removed only
+// when this project's receipt still accounts for the entire folder.
+fn removal_inventory(root: &ManagedRoot, project: &Project) -> Result<Vec<PathBuf>> {
     project.validate()?;
-    if crate::steam::is_mcc_running() {
-        return invalid("Close MCC before removing a mod package");
-    }
     let package = root.mods.join(&project.id);
     reject_links(&package)?;
     let receipt: PackageReceipt = serde_json::from_slice(&read_bounded(
@@ -688,21 +687,36 @@ pub fn remove_package(root: &ManagedRoot, project: &Project) -> Result<()> {
     if receipt.owner != OWNER || receipt.project_id != project.id {
         return invalid("This is not Guilty Spark-owned content");
     }
-    fn all(root: &Path, at: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    if !(2..=513).contains(&receipt.files.len()) ||
+        !receipt.files.keys().any(|name| name.eq_ignore_ascii_case("ModInfo.json")) ||
+        !receipt.files.keys().any(|name| {
+            let path=Path::new(name);
+            path.parent()==Some(Path::new("maps")) && path.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("map"))
+        }) {
+        return invalid("The installed package has an incomplete file list. No files were removed.");
+    }
+    fn all(root: &Path, at: &Path, out: &mut Vec<PathBuf>, depth: usize) -> Result<()> {
+        if depth > 8 {return invalid("Unexpected folder inside the installed package");}
         reject_links(at)?;
         for e in fs::read_dir(at)? {
             let e = e?;
             reject_links(&e.path())?;
             if e.file_type()?.is_dir() {
-                all(root, &e.path(), out)?;
+                let before=out.len();
+                all(root, &e.path(), out, depth+1)?;
+                if before==out.len() {return invalid("Uninstall stopped: an unrelated empty folder is inside the package");}
             } else {
+                if out.len()>=514 {return invalid("Too many files inside the installed package");}
                 out.push(e.path().strip_prefix(root).unwrap().into());
             }
         }
         Ok(())
     }
     let mut actual = vec![];
-    all(&package, &package, &mut actual)?;
+    all(&package, &package, &mut actual, 0)?;
+    if actual.len()!=receipt.files.len()+1 {
+        return invalid("The installed file list changed. Keep your changes and restore the original package before removal.");
+    }
     for file in &actual {
         if file == Path::new(".guilty-spark-owned.json") {
             continue;
@@ -719,18 +733,83 @@ pub fn remove_package(root: &ManagedRoot, project: &Project) -> Result<()> {
             ));
         }
     }
+    let info:Value=serde_json::from_slice(&read_bounded(&package.join("ModInfo.json"),16*1024*1024)?)?;
+    if info.pointer("/ModIdentifier/ModGuid").and_then(Value::as_str)!=Some(project.id.as_str()){
+        return invalid("The installed mod belongs to a different project.");
+    }
+    Ok(actual)
+}
+
+pub fn check_package_removal(root:&ManagedRoot,project:&Project)->Result<()> {
+    removal_inventory(root,project).map(|_|())
+}
+
+pub fn remove_package(root: &ManagedRoot, project: &Project) -> Result<()> {
+    if crate::steam::is_mcc_running() {
+        return invalid("Close MCC before removing a mod package");
+    }
+    let actual=removal_inventory(root,project)?;
+    let package=root.mods.join(&project.id);
+    let mut directories=std::collections::BTreeSet::new();
     for file in actual {
+        if file==Path::new(".guilty-spark-owned.json"){continue;}
+        for parent in file.ancestors().skip(1).filter(|p|!p.as_os_str().is_empty()){
+            directories.insert(parent.to_owned());
+        }
+        reject_links(&package.join(&file))?;
         fs::remove_file(package.join(file))?;
     }
-    fn empty(p: &Path) -> Result<()> {
-        for e in fs::read_dir(p)? {
-            let e = e?;
-            if e.file_type()?.is_dir() {
-                empty(&e.path())?;
-            }
-        }
-        fs::remove_dir(p)?;
-        Ok(())
+    // Never recurse into directories added after review. Remove only the
+    // now-empty parents of verified files, retaining the receipt until last.
+    for directory in directories.into_iter().rev(){
+        reject_links(&package.join(&directory))?;
+        fs::remove_dir(package.join(directory))?;
     }
-    empty(&package)
+    fs::remove_file(package.join(".guilty-spark-owned.json"))?;
+    fs::remove_dir(package)?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn previous_package_is_removable_only_while_entirely_owned()->Result<()> {
+    let temp=tempfile::tempdir()?;
+    fs::create_dir_all(temp.path().join("halo1/maps"))?;
+    let root=initialize(temp.path())?;
+    let mut project=Project::new("Original");
+    let package=root.mods.join(&project.id);
+    let map=PathBuf::from("maps").join("fixture.map");
+    fs::create_dir_all(package.join("maps"))?;
+    fs::write(package.join(&map),b"verified revision")?;
+    let info=serde_json::json!({"ModIdentifier":{"ModGuid":project.id}});
+    fs::write(package.join("ModInfo.json"),serde_json::to_vec(&info)?)?;
+    let receipt=PackageReceipt{
+        owner:OWNER.into(),project_id:project.id.clone(),created_at:"test".into(),
+        project_fingerprint:project.fingerprint()?,build_id:uuid::Uuid::new_v4().to_string(),
+        files:[(map.to_string_lossy().into_owned(),maps::hash_file(&package.join(&map))?),
+            ("ModInfo.json".into(),maps::hash_file(&package.join("ModInfo.json"))?)].into(),
+    };
+    fs::write(package.join(".guilty-spark-owned.json"),serde_json::to_vec(&receipt)?)?;
+    project.bind_compiled_mcc_tags("fixture/kit".into(),"fixture/tags".into(),None)?;
+    assert_ne!(receipt.project_fingerprint,project.fingerprint()?);
+    assert!(verify_package(&root,&project).is_err());
+    check_package_removal(&root,&project)?;
+    fs::create_dir(package.join("extra"))?;
+    assert!(check_package_removal(&root,&project).is_err());
+    fs::remove_dir(package.join("extra"))?;
+    fs::write(package.join("notes.txt"),b"keep")?;
+    assert!(remove_package(&root,&project).is_err());
+    assert_eq!(fs::read(package.join("notes.txt"))?,b"keep");
+    fs::remove_file(package.join("notes.txt"))?;
+    fs::write(package.join(&map),b"edited locally")?;
+    assert!(remove_package(&root,&project).is_err());
+    assert_eq!(fs::read(package.join(&map))?,b"edited locally");
+    fs::remove_file(package.join(&map))?;
+    assert!(check_package_removal(&root,&project).is_err());
+    fs::write(package.join(&map),b"verified revision")?;
+    fs::write(root.mods.join("other.txt"),b"unrelated")?;
+    remove_package(&root,&project)?;
+    assert!(!package.exists());
+    assert_eq!(fs::read(root.mods.join("other.txt"))?,b"unrelated");
+    Ok(())
 }

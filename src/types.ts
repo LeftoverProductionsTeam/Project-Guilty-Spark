@@ -436,6 +436,8 @@ export interface Readiness {
   halo1Installed: boolean;
   steamAvailable: boolean;
   packageValid: boolean;
+  packageRemovable?: boolean;
+  packageProblem?: string | null;
   registered: boolean;
   running: boolean;
   launchReady: boolean;

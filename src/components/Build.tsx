@@ -195,7 +195,9 @@ export default function Build({
   const shareable = shareBuild && !dirty && !checking
     ? project.builds.find((build) => build.id === readiness?.currentExportBuildId && build.status === 'validated' && build.output)
     : undefined;
-  const canInstallPackage = !!validated && validated.target !== 'ce-spatial' && !!template?.valid && !activeJob && !dirty;
+  const removable=readiness?.packageRemovable ?? readiness?.packageValid;
+  const packageProblem=readiness?.packageProblem;
+  const canInstallPackage = !removable && !packageProblem && !readiness?.running && !!validated && validated.target !== 'ce-spatial' && !!template?.valid && !activeJob && !dirty;
   const canLaunch = !!readiness?.launchReady && !dirty && !activeJob;
   const steps = [
     ['validate', 'Inspect source'],
@@ -410,7 +412,7 @@ export default function Build({
           {xboxSource||unsupportedTarget?<section className="surface"><h3>Play &amp; servers</h3><p>Check available games and compatible maps for this runtime. The original map stays unchanged.</p><button type="button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><button type="button" className="small-button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:<>
           <section className="surface" aria-label="Local MCC package">
             <details className="build-checklist">
-              <summary>Local MCC package <Pill tone={readiness?.packageValid && !dirty ? "green" : "muted"}>{readiness?.packageValid && !dirty ? "Installed" : canInstallPackage ? "Ready to install" : "Setup required"}</Pill></summary>
+              <summary>Local MCC package <Pill tone={readiness?.packageValid && !dirty ? "green" : "muted"}>{readiness?.packageValid && !dirty ? "Installed" : packageProblem ? "Check files" : removable ? "Installed copy" : canInstallPackage ? "Ready to install" : "Setup required"}</Pill></summary>
               <CheckRow
                 ok={!!validated}
                 label="Validated build for current edits"
@@ -430,6 +432,9 @@ export default function Build({
               ))}
               <CheckRow ok={!!readiness?.registered} label="ModManifest registration" />
             </details>
+            {packageProblem ? <p role="alert">{packageProblem}</p> :
+              removable && !readiness?.packageValid && <p>Remove the existing package before installing your revised map. Your project and saved builds stay available.</p>}
+            {readiness?.running && <p>Close MCC to install or remove a package.</p>}
             <div className="build-package-actions">
               <button
                 className="primary"
@@ -446,7 +451,7 @@ export default function Build({
               </button>
               <button
                 className="small-button"
-                disabled={!readiness?.packageValid || !!activeJob}
+                disabled={!removable || !!readiness?.running || checking || !!activeJob}
                 onClick={() =>
                   void onAction(
                     () => call('remove_package', { id: project.id }),
