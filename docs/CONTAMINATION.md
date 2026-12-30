@@ -113,6 +113,12 @@ Private candidate 7b3afec1 used the same sign fixture and Forerunner 400da259. O
 
 The frame comparison changed 1,558 center pixels and zero control pixels. This covers local infantry collision and clearance only. Projectile material response and synchronized peer contact remain open. Guarded batch 794.9 s, desktop 374.3 s / 4968 MiB peak commit, 4,715,971,984 temporary logical bytes peak, disposed.
 
+### C-001 paired player collision
+
+Private Spark aa69be1d, Forerunner 400da259, SPARK_QA_SIGN_PAIR=1 with SPARK_QA_ZANZIBAR_SIGN=1 and --candidate ce-scenery. The two local CTF processes used compiled CE SHA-256 84b92196cf93150350dad51205d12e728ea6786fc19d3abde9d05d1b7c677328. Reversed starts previously left both players dead. Use the team's nearer flag for these Blood Gulch starts, blue at Y −120 and red at Y −150.
+
+Both logs placed guest slot 1 at X 66.699 under forward input, with a common interval from tick 211 through 301. The host moved past the sign in the parallel lane to X 68.024 in the host sample and 68.073 in the guest sample. This confirms same-PC network contact on the first artwork revision. Independent machines, projectile effects and other models remain open. Guarded 771.5 s, desktop 347.5 s / 7005 MiB peak commit, temporary peak 4,674,504,455 logical bytes disposed. No installed changes.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
