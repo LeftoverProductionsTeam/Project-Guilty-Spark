@@ -1479,14 +1479,18 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
                 let (mut changed,copy,_)=asset_sources::register(&lib,&id,revision,true)?;
                 let placement=changed.scene.iter_mut().find(|row|row.asset_id.as_ref()==Some(&asset.id)).unwrap();
                 placement.asset_id=Some(copy.id.clone());
-                lib.save_explicit(&changed,None)?;
-                assert_eq!(maps::hash_file(&asset.path)?,asset.sha256);
+                p=changed;
                 (copy.id,format!("{ART_ROOT}gs_{}_art",&hash[..32]))
             }else{(asset.id.clone(),"objects/metal".to_owned())};
+            // Compile the saved binding. Reapplying it after reopen would conceal a lost edit.
+            p.ce_scenery_materials.insert(placed.clone(),[("metal2".into(),material.clone())].into());
+            lib.save_explicit(&p,None)?;
             drop(lib);
             p=Library::workspace(&library)?.get(&id)?;
+            assert_eq!(p.ce_scenery_materials[&placed]["metal2"],material);
+            assert!(p.scene.iter().any(|row|row.asset_id.as_ref()==Some(&placed)));
+            assert_eq!(maps::hash_file(&asset.path)?,asset.sha256);
             p.source=Some(source.clone());
-            p.ce_scenery_materials.insert(placed,[("metal2".into(),material.clone())].into());
             let plan=plan_ce(&p)?;
             let stage=workspace.join("tags");
             fs::create_dir_all(stage.join("objects"))?;
