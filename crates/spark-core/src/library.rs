@@ -875,7 +875,11 @@ impl Library {
         let result=(||->Result<Project>{
         p.title = incoming.title;
         p.provenance = incoming.provenance;
-        p.scene = incoming.scene;
+        let native_scene=std::mem::replace(&mut p.scene,incoming.scene);
+        p.source_scene_version=incoming.source_scene_version;
+        p.upgrade_source_scene(&native_scene);
+        drop(native_scene);
+        p.forge_sidecar=incoming.forge_sidecar;
         p.tag_edits = incoming.tag_edits;
         p.tag_duplicates=incoming.tag_duplicates;
         p.tag_renames=incoming.tag_renames;

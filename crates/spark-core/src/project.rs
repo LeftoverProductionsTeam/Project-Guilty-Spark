@@ -343,6 +343,17 @@ pub struct BspVertexEdit {
 }
 
 impl Project {
+    /// Older descriptors predate editable multiplayer pickups. Preserve edits
+    /// and never restore intentional deletions from an already upgraded scene.
+    pub fn upgrade_source_scene(&mut self, native:&[SceneObject]) {
+        if self.source_scene_version!=0 || self.source.is_none() {return;}
+        let mut known:std::collections::HashSet<_>=self.scene.iter().map(|o|o.id.as_str()).collect();
+        let additions:Vec<_>=native.iter().filter(|o|o.id.starts_with("netgame-equipment-")
+            && known.insert(o.id.as_str())).cloned().collect();
+        self.scene.extend(additions);
+        self.source_scene_version=1;
+    }
+
     pub(crate) fn require_compilable_bsp(&self) -> Result<()> {
         if self.ce_world_translation.is_some() {
             return invalid("Use Build CE spatial copy to apply the saved whole-map translation.");
@@ -1633,6 +1644,26 @@ pub fn patched_cache(project: &Project, inspection: &MapInspection) -> Result<Ve
 #[cfg(test)]
 mod forge_sidecar_project_tests {
     use super::*;
+    #[test]
+    fn legacy_scene_adds_only_missing_pickups_once() {
+        let mut p=Project::new("Legacy");
+        p.source=Some(serde_json::from_value(serde_json::json!({"originalPath":"test.map",
+            "preservedPath":"test.map","sha256":"a".repeat(64),"cacheVersion":609,
+            "engine":"Halo Custom Edition","scenarioPath":"levels/test"})).unwrap());
+        p.source_scene_version=0;
+        let row=|id:&str|SceneObject{id:id.into(),name:"Item".into(),kind:"Equipment".into(),
+            tag_id:None,position:[0.;3],rotation:[0.;3],scale:[1.;3],visible:true,
+            source_offset:None,rotation_offset:None,asset_id:None,source_model:None};
+        let native=[row("netgame-equipment-1"),row("netgame-equipment-2"),row("netgame-equipment-2"),row("vehicle-1")];
+        p.scene.push(native[0].clone());
+        p.scene[0].position[0]=37.;
+        p.upgrade_source_scene(&native);
+        assert_eq!(p.scene.len(),2);
+        assert_eq!(p.scene[0].position[0],37.);
+        assert_eq!(p.scene.pop().unwrap().id,"netgame-equipment-2");
+        p.upgrade_source_scene(&native);
+        assert_eq!(p.scene.len(),1);
+    }
     #[test]
     fn forge_sidecar_survives_project_serialization_and_rejects_changed_base_identity() {
         let mut project = Project::new("Forge layout");

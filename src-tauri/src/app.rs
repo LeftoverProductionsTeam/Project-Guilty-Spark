@@ -1085,8 +1085,7 @@ async fn open_project(app: tauri::AppHandle, id: String) -> Reply<OpenProject> {
         if p.source_scene_version==0 {
             if let Some(inspection)=&i {
                 snapshot_project_state(&state,&p,"before-upgrade")?;
-                let additions:Vec<_>=inspection.objects.iter().filter(|object|object.id.starts_with("netgame-equipment-")&&!p.scene.iter().any(|old|old.id==object.id)).cloned().collect();
-                p.scene.extend(additions);p.source_scene_version=1;
+                p.upgrade_source_scene(&inspection.objects);
                 lock(&state.library)?.save(&p,Some(inspection)).map_err(error)?;
             }
         }
