@@ -262,6 +262,13 @@ mod tests{
     };
     check_endpoint(&after,new.points[1]);
     let mut extended=new.clone();extended.points.push(endpoint);let mut command=extended.commands.last().unwrap().clone();command.point1=2;extended.commands.push(command);if extended.commands[0].atom=="go_to"{extended.commands[0].modifier=1;}
+    else {
+     // Separate successive movement orders with a native quarter-second stop.
+     let mut pause=extended.commands[0].clone();
+     pause.atom="pause".into();
+     pause.parameters[0]=0.25;
+     extended.commands.insert(2,pause);
+    }
     let edit=Operation::CommandList{list:extended.clone(),append:false,source_sha256:crate::maps::hash_file(&file).unwrap()};for batch in edit.argument_batches(edit.arguments_with_fields(&tags,"scnr",&tag,&after).unwrap(),false).unwrap(){run(batch);}
     let updated=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);reviewed_difference(&after,&updated,&edit).unwrap();let mut read=String::new();for batch in edit.argument_batches(edit.readback_arguments(&tags,"scnr",&tag,&after).unwrap().unwrap(),true).unwrap(){read+=&run(batch);}edit.verify_readback(&tags,"scnr",&tag,&after,&read).unwrap();
     check_endpoint(&updated,endpoint);
@@ -317,7 +324,13 @@ mod tests{
      let squad=&map.encounters[0].details.as_ref().unwrap().squads[0];
      assert_eq!(squad.starting_locations[0].command_list,1);
      fs::hard_link(&cache,root.join("owned_original.map")).unwrap();
-     let evidence=serde_json::json!({"sha256":map.sha256,"points":points});
+     let mut body=readback[1].clone();
+     for p in &mut body.points {p[2]+=0.3;}
+     let review=crate::maps::bsp_geometry_clearance(&cache,&map,&body.points,None,Some(&body),Some(body.points[0]),Some([0.15,0.2])).unwrap();
+     let nearby:Vec<_>=map.objects.iter().filter(|o|points.iter().any(|p|
+       o.position.iter().zip(p).map(|(a,b)|(a-b).powi(2)).sum::<f32>()<9.))
+       .map(|o|(&o.kind,&o.name,o.position)).collect();
+     let evidence=serde_json::json!({"sha256":map.sha256,"points":points,"geometry":{"route":review.route,"nearby":nearby}});
      std::io::Write::write_all(&mut fs::File::create_new(root.join("patrol.json")).unwrap(),evidence.to_string().as_bytes()).unwrap();
     }
     assert_eq!(builder_sha,crate::maps::hash_file(&builder).unwrap());println!("NATIVE_ROUTE_CACHE {}",serde_json::json!({"sha256":map.sha256,"bytes":fs::metadata(&cache).unwrap().len(),"cacheVersion":609,"scenarioType":0,"commandLists":readback.len(),"gameplayVerified":false}));

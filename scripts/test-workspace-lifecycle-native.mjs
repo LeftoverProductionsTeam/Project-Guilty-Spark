@@ -115,7 +115,7 @@ if(source==='--route-play'){
   await verifyPatrolPlay(async(context,run)=>{
     const proof=JSON.parse(await fs.readFile(path.join(context.directory,'patrol.json'),'utf8'));
     await verifyCopiedCampaign(context,run,{output:path.join(context.directory,'owned_original.map'),sha256:proof.sha256,
-      commandPoints:proof.points},path.resolve('D:/Project Forerunner/Latest'),context.env.SPARK_CE_PICKUP_MAP);
+      commandPoints:proof.points,patrolGeometry:proof.geometry},path.resolve('D:/Project Forerunner/Latest'),context.env.SPARK_CE_PICKUP_MAP);
   });
   process.exit(0);
 }
@@ -2852,6 +2852,15 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
     // The runtime interleaves all world bipeds. Follow one native encounter unit, including death samples.
     const actor=samples.find(row=>ids.has(row.id)&&row.tick<=90&&row.alive&&close(row,start));
     const rows=samples.filter(row=>row.id===actor?.id);
+    const targets=new Map();
+    for(const [,tick,id,state,target] of log.matchAll(/network test: ai control (\d+) (\w+) ([^\r\n]*?) target ([-.\d]+ [-.\d]+ [-.\d]+)/g)){
+      if(id===actor?.id){
+        const key=target+' '+state.match(/action \d+/)?.[0];
+        if(!targets.has(key))targets.set(key,{first:tick});
+        Object.assign(targets.get(key),{last:tick,state});
+      }
+    }
+    console.log('PATROL_TARGETS',JSON.stringify({geometry:build.patrolGeometry,targets:[...targets].slice(-6)}));
     const first=rows.findIndex(row=>row.tick<=90&&row.alive&&close(row,start));
     assertion(first,'Missing living actor at the authored start').toBeGreaterThanOrEqual(0);
     let middle=false;
