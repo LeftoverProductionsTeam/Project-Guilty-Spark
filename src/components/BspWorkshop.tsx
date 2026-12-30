@@ -45,7 +45,7 @@ import {
   drawWorkshopShape,
   renameWorkshopBrush,
   moveWorkshopVertices, workshopPartFace,
-  finishWorkshopSpaces, type PassageMaterials, joinWorkshopFaces, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
+  finishWorkshopSpaces, type PassageMaterials, joinWorkshopFaces, passageEndsAvailable, type PassageEnds, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   previewWorkshopPortal, applyWorkshopPortal, type WorkshopPortalDraft,
   nextWorkshopName,
@@ -1035,7 +1035,27 @@ export default function BspWorkshop(props: Props) {
     Math.abs(toNormal[2])<=1e-6 && Math.abs(dot(fromNormal,toNormal))<0.99999);
   const campaignSquads=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)
     ?doc.campaignEncounters??[]:[];
-  useEffect(()=>{setRouteSquad('');setReverseRoute(false);},[projectId,brush?.id,face?.id,seamTargetId,seamFaceId]);
+  type ReturnPassage=PassageEnds & {projectId:string;squad:string;reverse:boolean};
+  const [back,setBack]=useState<ReturnPassage>();
+  const restoring=useRef<ReturnPassage|undefined>(undefined);
+  const joinPanel=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{setBack(undefined);},[projectId]);
+  useLayoutEffect(()=>{
+    setRouteSquad('');
+    setReverseRoute(false);
+  },[projectId,brush?.id,face?.id,seamTargetId,seamFaceId]);
+  useLayoutEffect(()=>{
+    const saved=restoring.current;
+    restoring.current=undefined;
+    if(saved&&saved.projectId===projectId&&saved.from===brush?.id&&saved.wall===face?.id&&
+       saved.to===seamTargetId&&saved.end===seamFaceId&&joinPanel.current){
+      setRouteSquad(saved.squad);
+      setReverseRoute(saved.reverse);
+      joinPanel.current.open=true;
+      joinPanel.current.querySelector('summary')?.focus();
+      joinPanel.current.scrollIntoView({block:'start'});
+    }
+  },[back,projectId,brush?.id,face?.id,seamTargetId,seamFaceId]);
   const patrolName=(bend||fitOpening)&&campaignSquads.some(e=>e.name===routeSquad)?routeSquad:'';
   function withPatrol(joined:QuickForgeDocument,segments:BspBrush[]){
     const workshop=finishWorkshopSpaces(joined.workshop!,joined.materials,segments.map(b=>b.id),props.construction?.passageMaterials);
@@ -1509,6 +1529,18 @@ export default function BspWorkshop(props: Props) {
           <div className="bsp-source-fields" aria-busy={busy}>
             <fieldset disabled={disabled}>
               <legend>{brush?.name ?? 'Construction'}</legend>
+              {back&&back.projectId===projectId&&<>
+                {w&&passageEndsAvailable(w.brushes,back)?<button type="button" onClick={()=>{
+                  restoring.current=back;
+                  setSelection({brushId:back.from,faceId:back.wall});
+                  setTool('face');
+                  setSeamTargetId(back.to);
+                  setSeamFaceId(back.end);
+                  setBack(undefined);
+                  setPathReport(undefined);
+                }}>Return to passage</button>:<small>A passage wall changed. Undo to restore it.</small>}
+                <button type="button" onClick={()=>setBack(undefined)}>Dismiss</button>
+              </>}
               {['drawSpace', 'drawPassage', 'drawSolid', 'drawRamp'].includes(tool) && (
                 <NumberField
                   label="New volume height / depth"
@@ -1679,7 +1711,7 @@ export default function BspWorkshop(props: Props) {
                       >
                         Extrude face
                       </button>
-                      {brush.role === 'space' && <details className="bsp-seam-tools">
+                      {brush.role === 'space' && <details ref={joinPanel} className="bsp-seam-tools">
                         <summary>Join source faces</summary>
                         <p>Choose facing walls for a straight passage or angled walls for a bend. For a U-turn, choose walls facing the same way.</p>
                         <label>To volume<select aria-label="Join target volume" value={seamTarget?.id ?? ''}
@@ -1739,7 +1771,13 @@ export default function BspWorkshop(props: Props) {
                           {pathReport&&pathReport.preview===joinInfo&&pathReport.width===clearWidth&&pathReport.height===headroom&&
                             <><small role="status">{pathReport.message}</small>
                               {pathReport.blocker&&<button type="button" onClick={()=>{
-                                if(pathReport.blocker){setSelection({brushId:pathReport.blocker});setTool('move');}
+                                if(pathReport.blocker&&seamTarget&&seamEnd){
+                                  setBack({projectId,from:brush.id,wall:face.id,to:seamTarget.id,end:seamEnd.id,
+                                    squad:patrolName,reverse:reverseRoute});
+                                  setSelection({brushId:pathReport.blocker});
+                                  setTool('move');
+                                  requestAnimationFrame(()=>nameInput.current?.scrollIntoView({block:'center'}));
+                                }
                               }}>Select blocking object</button>}</>}
                           <small role="status">{joinInfo?.issue??(joinInfo?.turn!==undefined?
                             Math.round(joinInfo.turn)+'° bend · '+joinInfo.length.toFixed(2)+' units long'+

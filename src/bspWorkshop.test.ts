@@ -6,7 +6,7 @@ import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   finishWorkshopSpaces,transformWorkshopSet,workshopWalls,worldFaceNormal,
   pointInsideWorkshop, reviewSquadPatrol, reviewWorkshopPatrol, reviewWorkshopPassage, patrolWorkshopPassage,
-  boxBrush,
+  boxBrush, passageEndsAvailable,
   clipBrush, workshopCutLine, cutWorkshopVolume,
   extrudeFace,
   rampBrush,
@@ -105,6 +105,17 @@ describe('editable Workshop source', () => {
     expect(renamed.name).toBe('Control room'); expect(renamed.id).toBe(a.id); expect(renamed.faces).toEqual(a.faces);
     expect(a.name).toBe('Room 1');
     for (const name of ['', '\n', 'bad\u0000name', '🙂'.repeat(26)]) expect(() => renameWorkshopBrush(a, name)).toThrow();
+  });
+  it('returns to the same walls after moving or deleting a blocker, never a fallback room',()=>{
+    const a=boxBrush('a','space',[0,0,0],[4,4,4],'m');
+    const b=boxBrush('b','space',[8,0,0],[12,4,4],'m');
+    const solid=boxBrush('block','solid',[5,0,0],[6,4,4],'m');
+    const ends={from:a.id,wall:a.faces[0].id,to:b.id,end:b.faces[1].id};
+    expect(passageEndsAvailable([b,solid,a],ends)).toBe(true);
+    expect(passageEndsAvailable([a,b],ends)).toBe(true);
+    expect(passageEndsAvailable([a,solid],ends)).toBe(false);
+    expect(passageEndsAvailable([a,{...b,faces:b.faces.slice(2)}],ends)).toBe(false);
+    expect(passageEndsAvailable([a,{...b,role:'solid'}],ends)).toBe(false);
   });
   it('keeps perspective and orthographic pivots on the same transformed volume or selected face', () => {
     const brush=boxBrush('box','solid',[-2,-3,0],[2,3,4],'metal');

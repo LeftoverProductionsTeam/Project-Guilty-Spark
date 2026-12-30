@@ -5,7 +5,7 @@ Task: Independent authoring. Incomplete.
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
 DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Import/Forge core passed, desktop pending.
 MCC b82b44eb/2e026799, host 8f98daab, Smart Edit 05f2687d: 40 tests.
-CE arch/return 457b9cd4/ad26b142 passed 1503 floor checks. Drive pending. Full route clearance 68 tests + types. Blocker selection UI pending.
+CE arch/return 457b9cd4/ad26b142 passed 1503 floor checks. Drive pending. Clearance + return 69 tests + types. Blocker round trip UI pending.
 6d7c9159 + 6d05de59 both Rust tests passed.
 Placement: 36 Zanzibar poses. Installed pending.
 bf1941b9 ZIP 114 tests, 6fa6d976/b5017d3a CE/MCC remap/detach, 411a8a17 376 starts. Install pending.

@@ -1451,6 +1451,12 @@ export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocum
   return { ...structuredClone(doc), geometry: [], workshop: { schemaVersion: 1, brushes, portals: [] } };
 }
 
+export type PassageEnds={from:string;wall:string;to:string;end:string};
+export function passageEndsAvailable(brushes:readonly BspBrush[], ends:PassageEnds){
+  const has=(id:string,face:string)=>brushes.some(b=>b.id===id&&b.role==='space'&&b.faces.some(f=>f.id===face));
+  return ends.from!==ends.to&&has(ends.from,ends.wall)&&has(ends.to,ends.end);
+}
+
 /** Profile lofts start with the floor edge. Follow each shared edge, trimming
  * the embedded caps at the actual room walls (also for diagonal ramps). */
 export function reviewWorkshopPassage(source:BspWorkshopSource,segments:BspBrush[],
