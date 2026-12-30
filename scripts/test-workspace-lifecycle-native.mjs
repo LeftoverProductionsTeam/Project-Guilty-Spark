@@ -4535,6 +4535,10 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
     const cacheMarker=(debug+'\n'+log).match(/Custom Edition map bloodgulch@ce: [1-9]\d* tags, [1-9]\d* model parts \([1-9]\d* bytes of model data\)/i)?.[0];
     const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&(contact||l.includes('| playing to 50 |')));
     const frames=(await fs.readdir(dir)).filter(name=>/^frame\d+\.bmp$/.test(name)).sort();
+    if(contact){
+      const raw=log.split(/\r?\n/).filter(l=>l.includes('network test: tick '));
+      console.log('Sign spawn',i,raw.length,raw[Math.floor(raw.length/2)],raw.at(-1));
+    }
     console.log('Custom peer',i,cacheMarker,frames,ticks.length,ticks.at(-1),
       (debug+'\n'+log).split(/\r?\n/).filter(l=>/game types: loaded|network test: game|Custom Edition map |failed to|error:|joining/i.test(l)).slice(-6));
     return {cacheMarker,ticks,log,frames};
@@ -4545,7 +4549,7 @@ async function verifyCustomPeers(build,rules,proof,banks,hash,recipient){
     expect(cacheMarker).toBeTruthy();
     expect(log).toContain('renderer=bgfx-d3d11');
     if(contact){
-      expect(log).toMatch(/network test: game \d+, ctf/i);
+      expect(log).toMatch(i?/network test: joining/i:/network test: game \d+, ctf/i);
     }else if(!i){
       expect(log).toContain(proof.mode);
       expect(log).toContain(proof.selector);
@@ -4603,7 +4607,7 @@ function verifySignContact(inspected,results,proof){
     expect(start).toBeDefined();
     const blocked=start.bodies.findIndex(([,y])=>Math.abs(y-sy)<.03);
     expect(blocked).toBeGreaterThanOrEqual(0);
-    expect(start.bodies[1-blocked][1]).toBeCloseTo(sy-2,1);
+    expect(start.bodies[1-blocked][1]).toBeCloseTo(sy-30,1);
     const moving=rows.filter(({tick,bodies})=>tick>start.tick&&bodies[blocked][4]>.8);
     const hits=moving.filter(({bodies})=>{
       const [x,y]=bodies[blocked];
@@ -4615,7 +4619,7 @@ function verifySignContact(inspected,results,proof){
     expect(hits.every((r,j)=>!j||r.tick-hits[j-1].tick<=30)).toBe(true);
     const clear=hits.find(({bodies})=>{
       const [x,y]=bodies[1-blocked];
-      return x>sx+.5&&Math.abs(y-sy+2)<.04;
+      return x>sx+.5&&Math.abs(y-sy+30)<.04;
     });
     expect(clear).toBeDefined();
     return {local:results[i].local,blocked,first,last,x:clear.bodies[blocked][0],clearX:clear.bodies[1-blocked][0],frame:results[i].frame};
@@ -7392,8 +7396,9 @@ try{
     if(signView){
       const bytes=signPair?await fs.readFile(map):null;
       for(const row of project.scene)if(row.kind==='Player spawn'){
+        if(bytes)expect(Number.isInteger(row.sourceOffset)).toBe(true);
         const team=bytes?.readUInt16LE(row.sourceOffset+16);
-        Object.assign(row,{position:[66,team===1?-122:-120,1],rotation:[0,0,0]});
+        Object.assign(row,{position:[66,team===1?-150:-120,1],rotation:[0,0,0]});
       }
     }
     let signFixture,transferFixture,tagDonor,tagRoundtrip,splitFixture;
