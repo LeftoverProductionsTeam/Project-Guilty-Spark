@@ -1,4 +1,19 @@
 import { beforeEach, afterEach, expect, test, vi } from 'vitest';
+test('automatic playback follows the profile until the creator chooses a host',async()=>{
+  const {hostingRuntime}=await import('./mapSession');
+  const p={id:'map',activeBuildTarget:'ce',buildTargets:[
+    {id:'ce',runtimeId:'haloCustomEdition'},{id:'mcc',runtimeId:'mccSteam'}
+  ]} as import('./types').Project;
+  expect(hostingRuntime(p,'openCe',null)).toBe('haloCustomEdition');
+  p.activeBuildTarget='mcc';
+  expect(hostingRuntime(p,'openCe',null)).toBe('mccSteam');
+  expect(hostingRuntime(p,'openCe','chupathingyCe')).toBe('chupathingyCe');
+  p.activeBuildTarget=null;
+  expect(hostingRuntime(p,'openCe',null)).toBe('openCe');
+  p.quickForge={runtimeId:'haloCustomEdition'} as NonNullable<typeof p.quickForge>;
+  expect(hostingRuntime(p,'openCe',null)).toBe('haloCustomEdition');
+  expect(hostingRuntime(p,'openCe','mccSteam')).toBe('mccSteam');
+});
 const prefix = 'guilty-spark-map-session-v1:';
 let data: Map<string, string>, blocked: boolean;
 beforeEach(() => {

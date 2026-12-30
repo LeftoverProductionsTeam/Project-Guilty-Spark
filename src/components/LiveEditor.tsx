@@ -9,7 +9,7 @@ import type { LiveViewportControls, LiveStatus } from './LiveObjectInspector';
 import { matchesLiveMap, runtimeScene, sameLiveSession } from '../liveScene';
 import { Notice } from './ui';
 import {assemblySignature} from '../bspAssembly';
-import {useMapState} from '../mapSession';
+import {useHostingRuntime} from '../mapSession';
 import type {RuntimeId} from '../types';
 const World = lazy(() => import('./World'));
 type DropPoint = (x: number, y: number) => Vec3 | null;
@@ -259,7 +259,7 @@ function LiveViewport({
   );
 }
 export default function LiveEditor(props: Props) {
-  const [runtime]=useMapState<RuntimeId>(props.project?.id??'global','hosting.runtime',props.project?.quickForge?.runtimeId??props.defaultRuntime ?? PREFERRED_RUNTIME);
+  const [runtime]=useHostingRuntime(props.project,props.defaultRuntime??PREFERRED_RUNTIME);
   return <LiveObjectInspector presentation={props.sourceViewport!==undefined?'drawer':'sidebar'} controlsOpen={props.mode==='live'}
     runtimeId={runtime}
     rebuildControls={runtime==='chupathingyCe'||runtime==='openCe'?<RuntimeLiveRebuild runtimeId={runtime} project={props.project} onSave={props.onBeforeResources?()=>props.onBeforeResources!(true):undefined}/>:undefined}

@@ -9,7 +9,7 @@ import ManagedRuntimes from './ManagedRuntimes';
 import ExternalBrowserLink from './ExternalBrowserLink';
 import { Check, FolderOpen, Gamepad2, RefreshCw, Settings2 } from 'lucide-react';
 import { call,native } from '../api';
-import { useMapState,writeMapSession } from '../mapSession';
+import { useHostingRuntime,useMapState,writeMapSession } from '../mapSession';
 import { runtimeNames,runtimeProfileName,runtimeProfileLabel } from '../runtimeWorkbench';
 import type { Bootstrap, Project, RuntimeId } from '../types';
 import { primaryRuntimes, useRuntimeConnections } from '../useRuntimeConnections';
@@ -38,11 +38,7 @@ export default function GamesTools({
   onOpenWorkspace: (target: 'tags' | 'build' | 'quickforge' | 'assets') => void;
   children: ReactNode;
 }) {
-  const [runtime, setRuntime] = useMapState<RuntimeId>(
-    project?.id ?? 'global',
-    'hosting.runtime',
-    project?.quickForge?.runtimeId ?? data.settings.preferredHalo ?? PREFERRED_RUNTIME,
-  );
+  const [runtime, setRuntime] = useHostingRuntime(project,data.settings.preferredHalo??PREFERRED_RUNTIME);
   const [search, setSearch] = useMapState(project?.id ?? 'global', `tools.search.${runtime}`, '');
   const [advanced, setAdvanced] = useMapState('global', 'tools.advanced', false);
   const { reports, detected, profiles, checking, connecting, error, refresh, connect } = useRuntimeConnections(data);

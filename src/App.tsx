@@ -121,7 +121,7 @@ import WorkspacePanels,{WorkspacePanel,closeOtherHeaderMenus,headerMenuKeyDown}f
 import NavigationSettings from'./components/NavigationSettings';
 import { assemblySignature, crossingStartChoices, type BspAssembly } from './bspAssembly';
 import { BSP_STRUCTURE_WITNESS, parseHaloWrl, type BspStructureWitness } from './haloWrl';
-import {readMapSession,writeMapSession,useMapState,copyMapViewSession,configureMapViewWindow,rememberCompiledSource,VR_PLAYTEST_CONTROLS} from './mapSession';
+import {readMapSession,writeMapSession,useMapState,useHostingRuntime,copyMapViewSession,configureMapViewWindow,rememberCompiledSource,VR_PLAYTEST_CONTROLS} from './mapSession';
 import AssetTransfer,{transferTag} from './components/AssetTransfer';
 import type {TransferSelection} from './components/AssetTransfer';
 import {readHistoryLimit,saveHistoryLimit} from './historyPreferences';
@@ -314,8 +314,7 @@ export default function App() {
     }
   }, [workspace, current?.id, dockedDirectorProject]);
   // Do not seed a launch preference from the loading placeholder before saved settings arrive.
-  const [runtimeChoice,setDependencyRuntime]=useMapState<RuntimeId|null>(current?.id??'global','hosting.runtime',ready?(current?.quickForge?.runtimeId??current?.buildTargets?.find(t=>t.id===current.activeBuildTarget)?.runtimeId??data.settings.preferredHalo??PREFERRED_RUNTIME):null);
-  const dependencyRuntime=runtimeChoice??data.settings.preferredHalo??PREFERRED_RUNTIME;
+  const [dependencyRuntime,setDependencyRuntime]=useHostingRuntime(current,data.settings.preferredHalo??PREFERRED_RUNTIME);
   function openBuildFolders(){
     writeMapSession('global','tools.dashboard','preferences');
     writeMapSession('global','tools.advanced',true);

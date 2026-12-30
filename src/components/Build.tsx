@@ -22,14 +22,14 @@ import {
 import type { Bootstrap, CompatibilityReport, JobEvent, Project, Readiness, RuntimeId, TemplateReport } from '../types';
 import { call, native } from '../api';
 import { CheckRow, Notice, Pill } from './ui';
-import { runtimeNames } from '../runtimeWorkbench';
+import { PREFERRED_RUNTIME, runtimeNames } from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
 import BuildTargets, {addBuildTarget,selectBuildTarget} from './BuildTargets';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import SmartEditPanel from './SmartEditPanel';
 import MapExport from './MapExport';
 import ConversionBitmapRepair from './ConversionBitmapRepair';
-import {useMapState,writeMapSession} from '../mapSession';
+import {useHostingRuntime,useMapState,writeMapSession} from '../mapSession';
 import './portabilityLab.css';
 const PortabilityLab=lazy(()=>import('./PortabilityLab'));
 export default function Build({
@@ -116,7 +116,7 @@ export default function Build({
   const setupProject=useRef<typeof project|null>(project);
   useEffect(()=>{setupProject.current=project;return ()=>{setupProject.current=null;};},[project]);
   const target=project.buildTargets?.find(t=>t.id===project.activeBuildTarget);
-  const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',project.quickForge?.runtimeId??data.settings.preferredHalo??'mccSteam');
+  const [playRuntime,setPlayRuntime,manualRuntime]=useHostingRuntime(project,data.settings.preferredHalo??PREFERRED_RUNTIME);
   const configured=project.buildTargets??[];
   function chooseBuildVersion(value:string){
     if(value==='default')edit({...project,activeBuildTarget:null},'Use default MCC tools');
@@ -223,6 +223,7 @@ export default function Build({
         </fieldset>
         <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
         <div className="page-actions">
+            {manualRuntime&&<button type="button" onClick={()=>setPlayRuntime(null)} title="Follow this maps Forge runtime, build target or preferred game">Use automatic play selection</button>}
             {openable && <><button onClick={()=>onOpenCompiled(openable.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct','ce-spatial'].includes(openable.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',openable.id);setView('portability');}}>Review native changes</button></>}
             <button onClick={()=>void onAction(async()=>{if(dirty)await onSave(true);onRefresh();})}>
               <RefreshCw size={14} />

@@ -27,7 +27,7 @@ import GameplayControls from './GameplayControls';
 import PlayAndServers from './PlayAndServers';
 import CommunityHostAdapter from './CommunityHostAdapter';
 import CustomEditionHost from './CustomEditionHost';
-import {useMapState} from '../mapSession';
+import {useHostingRuntime,useMapState} from '../mapSession';
 
 const editable = new Set<RuntimeId>(['chupathingyCe', 'openCe', 'arenaEvolved', 'haloPc', 'haloCustomEdition']);
 const labels: Record<string, string> = {
@@ -104,7 +104,7 @@ export default function Runtimes({
   edit:(project:Project,description:string)=>void;
 }) {
   const [reports, setReports] = useState<RuntimeReport[]>([]);
-  const [selected, setSelected] = useMapState<RuntimeId>(project?.id??'global','hosting.runtime',project?.quickForge?.runtimeId ?? settings.preferredHalo ?? PREFERRED_RUNTIME);
+  const [selected, setSelected] = useHostingRuntime(project,settings.preferredHalo??PREFERRED_RUNTIME);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useMapState<'choose'|'runtime'|'friends'|'hosting'|'gameplay'|'servers'|'collaborate'>(project?.id??'global','hosting.tab','servers');

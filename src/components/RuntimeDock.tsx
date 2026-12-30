@@ -28,7 +28,7 @@ import { call, native } from '../api';
 import { exportPlannedFirefightRound,exportHaloCeTransport,readNativeTransportSource,nativeTransportPrefix,nativeTransportLegs,nativeTransportRecording,nativeTransportAiRoute,validNativeTransportSeats,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource,recoveredMissionPrefix,reviewRecoveredCampaignMission,validateRegionalMission } from '../haloScript';
 import type {NativeTransportOptions,NativeTransportLeg,NativeMissionReview} from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
-import { useMapState, readMapSession, writeMapSession, compiledSourceSessionId, compiledSourceHint, COMPILED_SOURCE_KEY } from '../mapSession';
+import { useHostingRuntime,useMapState, readMapSession, writeMapSession, compiledSourceSessionId, compiledSourceHint, COMPILED_SOURCE_KEY } from '../mapSession';
 import type { Project, RuntimeId, Settings, Workspace } from '../types';
 import type {
   RuntimeWorkbenchReport,
@@ -132,11 +132,7 @@ export default function RuntimeDock({
     try {await onOpenSourceProject(source.projectId);}
     catch(problem){if(currentSourceKey.current===key)setSourceResult({key,error:String(problem)});}
   }
-  const [runtime, setRuntime] = useMapState<RuntimeId>(
-    id,
-    'hosting.runtime',
-    project?.quickForge?.runtimeId ?? settings.preferredHalo ?? PREFERRED_RUNTIME,
-  );
+  const [runtime, setRuntime] = useHostingRuntime(project,settings.preferredHalo??PREFERRED_RUNTIME);
   const reportKey=JSON.stringify([project?.id??null,runtime]);
   const [reportState,setReportState]=useState<{key:string;value:RuntimeWorkbenchReport}|null>(null);
   const report=reportState?.key===reportKey?reportState.value:null;

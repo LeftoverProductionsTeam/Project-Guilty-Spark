@@ -4,8 +4,8 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
 DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Save/import through 7ae8e1b2 pending native ownership, Forge and reopen.
-MCC b82b44eb + bitmap repair: kit/tag pairing, reset CE approval on folder change. 13 tests + types. Installed profile switch pending.
-BSP bends: 42 tests + types, 768 routes, 3840 closed pick shells. Cut/driving pending.
+MCC b82b44eb/2e026799: 13 tests. Auto host follows Forge/target unless chosen: 24 session tests. Installed switch pending.
+BSP bends: 42 tests, 768 routes, 3840 shells. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.
 bf1941b9 ZIP 114 tests, 6fa6d976/b5017d3a CE/MCC remap/detach, 411a8a17 376 starts. Install pending.

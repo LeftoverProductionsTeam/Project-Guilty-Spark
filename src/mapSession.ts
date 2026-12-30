@@ -1,7 +1,7 @@
 /** Per-map UI state, separate from authored edits and build fingerprints. */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type { MapInspection, Project } from './types';
+import type { MapInspection, Project, RuntimeId } from './types';
 const cache = new Map<string, Record<string, unknown>>(),
   unpersisted = new Map<string, Record<string, unknown>>(),
   listeners = new Map<string, Map<string, Set<() => void>>>();
@@ -165,6 +165,18 @@ function writeRecord<T>(id:string,key:string,value:T){
   }
   publish(id,before,next);
 }
+// Only an explicit Play with choice should outlive a change of build target.
+type HostingProject = Pick<Project,'id'|'quickForge'|'activeBuildTarget'|'buildTargets'>;
+export function hostingRuntime(project:HostingProject|null|undefined, preferred:RuntimeId, choice:RuntimeId|null) {
+  return choice ?? project?.quickForge?.runtimeId ??
+    project?.buildTargets?.find(t=>t.id===project.activeBuildTarget)?.runtimeId ?? preferred;
+}
+
+export function useHostingRuntime(project:HostingProject|null|undefined, preferred:RuntimeId) {
+  const [choice,setChoice]=useMapState<RuntimeId|null>(project?.id??'global','hosting.runtime',null);
+  return [hostingRuntime(project,preferred,choice),setChoice,choice!==null] as const;
+}
+
 export function useMapState<T>(
   id: string,
   key: string,

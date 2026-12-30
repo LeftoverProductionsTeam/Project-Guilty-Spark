@@ -53,7 +53,7 @@ import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMapState, writeMapSession, readMapSession } from '../mapSession';
+import { useHostingRuntime,useMapState, writeMapSession, readMapSession } from '../mapSession';
 import {
   Box,
   Cuboid, Mountain, Square, Triangle, BrickWall, DoorOpen, Circle, CircleDashed, SquareDashed, ChartNoAxesColumnIncreasing,
@@ -676,7 +676,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     return()=>{generation++;xr.removeEventListener('devicechange',probe);};
   },[]);
   const activeBuildTarget = project.buildTargets?.find((target) => target.id === project.activeBuildTarget);
-  const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',props.document.runtimeId);
+  const [playRuntime,setPlayRuntime]=useHostingRuntime(project,props.document.runtimeId);
   const configureBuildTools=() => {
     if (!activeBuildTarget) { props.onSettings(); return; }
     writeMapSession(project.id, 'tools.open', true);
