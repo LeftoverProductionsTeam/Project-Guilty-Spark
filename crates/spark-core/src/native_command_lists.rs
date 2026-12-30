@@ -209,10 +209,37 @@ mod tests{
   use std::{fs,process::Command};let root=std::path::PathBuf::from(std::env::var_os("SPARK_GENERATED_ROOT").unwrap()).canonicalize().unwrap();let temp=tempfile::tempdir_in(&root).unwrap();let tags=temp.path().join("tags");fs::create_dir(&tags).unwrap();let tool=std::path::PathBuf::from(std::env::var_os("SPARK_NATIVE_INVADER_EDIT").unwrap());let tool_sha=crate::maps::hash_file(&tool).unwrap();
   let run=|args:Vec<String>|{let out=Command::new(&tool).args(args).current_dir(temp.path()).output().unwrap();assert!(out.status.success(),"Native route writer: {}",String::from_utf8_lossy(&out.stderr));String::from_utf8(out.stdout).unwrap()};
   let original=std::env::var_os("SPARK_NATIVE_ROUTE_SCENARIO").map(std::path::PathBuf::from);let original_sha=original.as_ref().map(|p|crate::maps::hash_file(p).unwrap());let mut evidence=vec![];
-  for supplied in [false,true]{if supplied&&original.is_none(){continue;}let name=if supplied{"owned_original"}else{"fresh"};let tag=format!("{name}.scenario");let file=tags.join(&tag);
-   if let Some(source)=original.as_ref().filter(|_|supplied){assert!(!source.canonicalize().unwrap().starts_with(&root));fs::copy(source,&file).unwrap();}else{run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-N".into(),"-I".into(),"encounters".into(),"1".into(),"end".into(),"-S".into(),"encounters[0].name".into(),"pilot".into(),tag.clone()]);}
+  let recovered=std::env::var_os("SPARK_ROUTE_RECOVER_CE").map(|_|{
+   assert!(original.is_none() && std::env::var_os("SPARK_NATIVE_ROUTE_SHARED_TAGS").is_none());
+   let shared=temp.path().join("recovered");
+   let cancel=std::sync::atomic::AtomicBool::new(false);
+   let runner=crate::build::Runner{id:"route-recovery",project:"owned-route-fixture",cancel:&cancel,event:&|_|{}};
+   crate::ce_source_recovery::recover_test_map(tool.parent().unwrap(),temp.path(),&shared,&runner);
+   shared
+  });
+  let grounded=recovered.as_ref().map(|_|{
+   let input=std::path::PathBuf::from(std::env::var_os("SPARK_CE_PICKUP_MAP").unwrap());
+   let map=crate::maps::inspect_map(&input,None).unwrap();
+   let probes:Vec<_>=(0..15).flat_map(|i|(-6..=6).map(move |j|[64.+i as f32,-120.+j as f32,12.])).collect();
+   let candidates:Vec<_>=crate::maps::bsp_point_locations(&input,&map,&probes,Some(32.)).unwrap()
+    .iter().filter_map(|row|row.ground.iter().find(|g|g.bsp==0).map(|g|[row.point[0],row.point[1],((g.z+0.1)*1000.).round()/1000.])).collect();
+   let rows=crate::maps::bsp_point_locations(&input,&map,&candidates,Some(0.5)).unwrap();
+   let lane=rows.windows(3).find(|lane|lane.iter().all(|r|r.bsps.contains(&0)&&!r.near_partition)&&
+     lane.windows(2).all(|p|p[0].point[0]==p[1].point[0] && p[1].point[1]-p[0].point[1]==1. &&
+       (p[1].point[2]-p[0].point[2]).abs()<0.25)).expect("Expected three adjacent floor points");
+   [lane[0].point,lane[1].point,lane[2].point]
+  });
+  for supplied in [false,true]{if supplied&&original.is_none()&&recovered.is_none(){continue;}let name=if supplied{"owned_original"}else{"fresh"};let tag=format!("{name}.scenario");let file=tags.join(&tag);
+   if let Some(shared)=recovered.as_ref().filter(|_|supplied){
+    fs::copy(shared.join("levels/test/bloodgulch/bloodgulch.scenario"),&file).unwrap();
+    run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-S".into(),"type".into(),"singleplayer".into(),tag.clone()]);
+   }else if let Some(source)=original.as_ref().filter(|_|supplied){assert!(!source.canonicalize().unwrap().starts_with(&root));fs::copy(source,&file).unwrap();}else{run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-N".into(),"-I".into(),"encounters".into(),"1".into(),"end".into(),"-S".into(),"encounters[0].name".into(),"pilot".into(),tag.clone()]);}
    let initial_bytes=fs::read(&file).unwrap();let initial_sha=crate::maps::hash_file(&file).unwrap();
-   for phase in 0..2 {let before=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);let current=source(&before).unwrap();let new=NativeCommandList{index:current.lists.len() as u16,name:format!("pilot_route_{phase}"),flags:[false,false,false,false,false,supplied],bsp:if supplied{0}else{-1},points:vec![[1.,2.,3.],[4.,5.,6.]],commands:vec![NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:0,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1},NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:1,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1}]};
+   for phase in 0..2 {let before=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);let current=source(&before).unwrap();let mut new=NativeCommandList{index:current.lists.len() as u16,name:format!("pilot_route_{phase}"),flags:[false,false,false,false,false,supplied],bsp:if supplied{0}else{-1},points:vec![[1.,2.,3.],[4.,5.,6.]],commands:vec![NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:0,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1},NativeCommand{atom:"go_to".into(),modifier:0,parameters:[0.,0.],point1:1,point2:-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1}]};
+    let endpoint=if let Some(points)=grounded.filter(|_|supplied){
+     new.points=points[..2].to_vec();
+     points[2]
+    }else{[7.,8.,9.]};
     let operation=Operation::CommandList{list:new.clone(),append:true,source_sha256:crate::maps::hash_file(&file).unwrap()};let args=operation.arguments_with_fields(&tags,"scnr",&tag,&before).unwrap();for batch in operation.argument_batches(args,false).unwrap(){run(batch);}
     let after=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);reviewed_difference(&before,&after,&operation).unwrap();let actual=source(&after).unwrap();assert_eq!(actual.lists.len(),current.lists.len()+1);assert!(actual.lists[..current.lists.len()].iter().zip(&current.lists).all(|(a,b)|a.close(b)));assert!(actual.lists.last().unwrap().close(&new));let mut read=String::new();for batch in operation.argument_batches(operation.readback_arguments(&tags,"scnr",&tag,&before).unwrap().unwrap(),true).unwrap(){read+=&run(batch);}operation.verify_readback(&tags,"scnr",&tag,&before,&read).unwrap();
     // Reopen Invader's actual listing at both revisions, as the mission and
@@ -226,22 +253,42 @@ mod tests{
       assert!(row.issue.is_none());
      }
     };
-    check_endpoint(&after,[4.,5.,6.]);
-    let mut extended=new.clone();extended.points.push([7.,8.,9.]);let mut command=extended.commands.last().unwrap().clone();command.point1=2;extended.commands.push(command);extended.commands[0].modifier=1;
+    check_endpoint(&after,new.points[1]);
+    let mut extended=new.clone();extended.points.push(endpoint);let mut command=extended.commands.last().unwrap().clone();command.point1=2;extended.commands.push(command);extended.commands[0].modifier=1;
     let edit=Operation::CommandList{list:extended.clone(),append:false,source_sha256:crate::maps::hash_file(&file).unwrap()};for batch in edit.argument_batches(edit.arguments_with_fields(&tags,"scnr",&tag,&after).unwrap(),false).unwrap(){run(batch);}
     let updated=run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]);reviewed_difference(&after,&updated,&edit).unwrap();let mut read=String::new();for batch in edit.argument_batches(edit.readback_arguments(&tags,"scnr",&tag,&after).unwrap().unwrap(),true).unwrap(){read+=&run(batch);}edit.verify_readback(&tags,"scnr",&tag,&after,&read).unwrap();
-    check_endpoint(&updated,[7.,8.,9.]);
+    check_endpoint(&updated,endpoint);
     let actual=source(&updated).unwrap();assert!(actual.lists.last().unwrap().close(&extended));assert!(actual.lists[..current.lists.len()].iter().zip(&current.lists).all(|(a,b)|a.close(b)));
     evidence.push(serde_json::json!({"source":name,"index":extended.index,"name":extended.name,"points":extended.points,"scenarioSha256":crate::maps::hash_file(&file).unwrap(),"unchangedPreviousLists":current.lists.len(),"extendedAcceptedRoute":true}));
    }
-   if supplied {if let Some(shared)=std::env::var_os("SPARK_NATIVE_ROUTE_SHARED_TAGS"){
-    let shared=std::path::PathBuf::from(shared).canonicalize().unwrap();assert!(!shared.starts_with(&root));crate::reject_links(&shared).unwrap();
+   if supplied {if let Some(shared)=recovered.clone().or_else(||std::env::var_os("SPARK_NATIVE_ROUTE_SHARED_TAGS").map(std::path::PathBuf::from)){
+    let shared=shared.canonicalize().unwrap();
+    if let Some(local)=&recovered {assert_eq!(shared,local.canonicalize().unwrap());assert!(shared.starts_with(temp.path()));}
+    else {assert!(!shared.starts_with(&root));}
+    crate::reject_links(&shared).unwrap();
     let builder=tool.parent().unwrap().join("invader-build.exe");let builder_sha=crate::maps::hash_file(&builder).unwrap();let maps=temp.path().join("maps");fs::create_dir(&maps).unwrap();
-    let cancel=std::sync::atomic::AtomicBool::new(false);let on_event=|event:crate::build::JobEvent|{if event.severity=="warning"||event.severity=="error"{eprintln!("{}: {}",event.phase,event.message);}};
+    let cancel=std::sync::atomic::AtomicBool::new(false);let missed=std::sync::atomic::AtomicBool::new(false);
+    let on_event=|event:crate::build::JobEvent|{
+     if event.message.contains("fell out")||event.message.contains("found in 0 BSPs"){missed.store(true,std::sync::atomic::Ordering::Relaxed);}
+     eprintln!("{}: {}",event.phase,event.message);
+    };
     let runner=crate::build::Runner{id:"route-extension",project:"owned-route-fixture",cancel:&cancel,event:&on_event};
-    runner.run(&builder,&["-t".into(),tags.to_string_lossy().into_owned(),"-t".into(),shared.to_string_lossy().into_owned(),"-m".into(),maps.to_string_lossy().into_owned(),"-g".into(),"gbx-custom".into(),name.into()],temp.path(),"compile-ce",90).unwrap();
+    let mut args=vec!["-t".into(),tags.to_string_lossy().into_owned(),"-t".into(),shared.to_string_lossy().into_owned(),"-m".into(),maps.to_string_lossy().into_owned(),"-g".into(),"gbx-custom".into()];
+    if recovered.is_some(){
+     let solo=std::path::PathBuf::from(std::env::var_os("SPARK_ROUTE_SOLO_TAGS").unwrap()).canonicalize().unwrap();
+     assert!(solo.starts_with(&root)&&solo.join("ui/ui_tags_loaded_solo_scenario_type.tag_collection").is_file());
+     args.extend(["-r".into(),"none".into(),"-t".into(),solo.to_string_lossy().into_owned()]);
+    }
+    args.push(name.into());
+    runner.run(&builder,&args,temp.path(),"compile-ce",90).unwrap();
     let cache=maps.join(format!("{name}.map"));let map=crate::maps::inspect_map(&cache,None).unwrap();assert_eq!(map.header.version,609);assert_eq!(map.header.scenario_type,0);
     let expected=source(&run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()])).unwrap().lists;let readback=crate::maps::scenario_command_readback(&cache,&map).unwrap();assert_eq!(expected.len(),readback.len());assert!(expected.iter().zip(&readback).all(|(a,b)|a.close(b)));
+    if let Some(points)=grounded {
+     assert!(!missed.load(std::sync::atomic::Ordering::Relaxed),"Compiler lost command points");
+     let located=crate::maps::bsp_point_locations(&cache,&map,&points,Some(0.5)).unwrap();
+     assert_eq!(located.len(),points.len());
+     for row in located {assert!(row.bsps.contains(&0) && row.ground.iter().any(|g|g.bsp==0),"{row:?}");}
+    }
     assert_eq!(builder_sha,crate::maps::hash_file(&builder).unwrap());println!("NATIVE_ROUTE_CACHE {}",serde_json::json!({"sha256":map.sha256,"bytes":fs::metadata(&cache).unwrap().len(),"cacheVersion":609,"scenarioType":0,"commandLists":readback.len(),"gameplayVerified":false}));
    }}
    if !supplied{let data=temp.path().join("data/scripts");fs::create_dir_all(&data).unwrap();fs::write(data.join("pilot.hsc"),"(script static void pilot_launch (ai_command_list pilot pilot_route_0))\n").unwrap();let compiler=tool.parent().unwrap().join("invader-script.exe");let result=Command::new(compiler).args(["-t"]).arg(&tags).arg("-d").arg(temp.path().join("data")).args(["-g","gbx-custom","-E",name]).current_dir(temp.path()).output().unwrap();assert!(result.status.success(),"Native route HSC: {}",String::from_utf8_lossy(&result.stderr));assert!(run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-L".into(),tag.clone()]).contains("pilot_launch"));}

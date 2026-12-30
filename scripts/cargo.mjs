@@ -82,11 +82,22 @@ async function main() {
         [path.join(projectRoot, 'scripts/build-web.mjs')],
         context,
       );
-    await runDevelopmentCommand(
+    const execute = () => runDevelopmentCommand(
       existsSync(executable) ? executable : tool,
       rustup ? args.slice(1) : args,
       context,
     );
+    if(coreTests && process.env.SPARK_ROUTE_RECOVER_CE==='1' &&
+       args.includes('installed_appended_route_roundtrips_native_fields_and_compiler_symbols')){
+      const {nativeStandaloneBaseline}=await import('./native-standalone-baseline.mjs');
+      const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+      await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader:path.join(projectRoot,'tools','invader'),
+        report:{},prepareOnly:true,additionalRoots:['ui/ui_tags_loaded_solo_scenario_type.tag_collection'],
+        onPrepared:async({tags})=>{
+          context.env.SPARK_ROUTE_SOLO_TAGS=tags;
+          await execute();
+        }});
+    }else await execute();
   });
 }
 

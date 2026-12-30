@@ -398,3 +398,25 @@ mod tests {
         assert!(check_output(&plan, &result).is_err());
     }
 }
+
+#[cfg(test)]
+pub(crate) fn recover_test_map(invader: &Path, workspace: &Path, tags: &Path, runner: &crate::build::Runner<'_>) {
+    use crate::ce_source_recovery as recovery;
+    let input = std::path::PathBuf::from(std::env::var_os("SPARK_CE_PICKUP_MAP").unwrap());
+    let hash = maps::hash_file(&input).unwrap();
+    fs::create_dir(&tags).unwrap();
+    let extract = vec!["-m".into(),input.parent().unwrap().display().to_string(),
+        "-t".into(),tags.display().to_string(),input.display().to_string()];
+    runner.run(&invader.join("invader-extract.exe"), &extract, &workspace, "extract", 10).unwrap();
+    let plan = recovery::review(&tags).unwrap();
+    for recipe in recovery::recipes(&tags) {
+        let tool = match recipe.tool {
+            recovery::Tool::Edit => "invader-edit.exe",
+            recovery::Tool::Repair => "invader-bludgeon.exe",
+        };
+        let args = recipe.args.iter().map(|s| s.replace('/', "\\")).collect::<Vec<_>>();
+        runner.run(&invader.join(tool), &args, &workspace, "recovery", 20).unwrap();
+    }
+    recovery::check_output(&plan, &crate::tool_transaction::inventory(&tags).unwrap()).unwrap();
+    assert_eq!(maps::hash_file(&input).unwrap(), hash);
+}
