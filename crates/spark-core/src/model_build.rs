@@ -1770,18 +1770,18 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
     #[test]
     #[ignore = "requires the guarded workspace, SPARK_DIRECT_PLAY_HEK and SPARK_CE_INVADER"]
     fn owned_ce_tiled_render_and_collision() {
-        compile_wedge("metal2", true);
+        compile_wedge(true);
     }
 
     #[cfg(windows)]
     #[test]
     #[ignore = "requires the guarded workspace, SPARK_DIRECT_PLAY_HEK and SPARK_CE_INVADER"]
     fn owned_ce_long_shader_and_linked_collision() {
-        compile_wedge("gs_0123456789abcdef0123456789abcdef_art_6", false);
+        compile_wedge(false);
     }
 
     #[cfg(windows)]
-    fn compile_wedge(shader_name: &str, tiled: bool) {
+    fn compile_wedge(tiled: bool) {
         use std::sync::atomic::AtomicBool;
         let dir = |key: &str| PathBuf::from(std::env::var_os(key).expect(key));
         let invader = dir("SPARK_CE_INVADER");
@@ -1791,14 +1791,21 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         let temp = tempfile::tempdir_in(dir("SPARK_GENERATED_ROOT")).unwrap();
         let root = temp.path();
         let mut p = scene(root);
-        *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = format!("objects/{shader_name}");
+        let dds = crate::bitmap_preview::dds_top_mip(8, 4, "DXT1", &[7; 16]).unwrap();
+        let hash = crate::hex_bytes(Sha256::digest(&dds[128..]));
+        let shader_name = format!("gs_{}_art_6", &hash[..32]);
+        let path = if tiled { "objects/metal2".to_owned() } else { format!("{ART_ROOT}{shader_name}") };
+        *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = path.clone();
         let obj = WEDGE.replace("vt 1 0", "vt 192 0")
             .replace("vt 1 1", "vt 192 232").replace("vt 0 1", "vt 0 232");
         let hull = WEDGE.replace("example_tutorial_metal_floor", "collision")
             .replacen("f 1/1 5/2", "usemtl collision_ice\nf 1/1 5/2", 1);
         let mut linked = format!("{}\n# spark-collision-v1\n", WEDGE.trim_end());
         for line in hull.lines() { writeln!(linked, "#|{line}").unwrap(); }
-        fs::write(&p.assets[0].path, if tiled { obj } else { linked }).unwrap();
+        let source = if tiled { obj } else {
+            format!("# spark-dds-v1 {hash}\n#:{}\n# end-spark-dds\n{linked}", crate::bitmap_preview::base64(&dds))
+        };
+        fs::write(&p.assets[0].path, source).unwrap();
         p.assets[0].sha256 = maps::hash_file(&p.assets[0].path).unwrap();
         let plan = plan_ce(&p).unwrap();
         let stage = root.join("tags");
@@ -1813,8 +1820,8 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             flags.extend(args.iter().map(|s| s.to_string()));
             runner.run(&edit, &flags, root, "custom-model", 25).unwrap()
         };
-        let expected_shader = format!("objects/{shader_name}.shader_model");
-        query(&["-N", &expected_shader]);
+        let expected_shader = format!("{path}.shader_model");
+        if tiled { query(&["-N", &expected_shader]); }
         let prefix = crate::forge_build::halo_tool_prefix(Some("h1aEk"), root, &stage).unwrap();
         plan.compile(root, &tool, &prefix, &edit, Some(&compiler), &runner).unwrap();
         plan.verify_sources().unwrap();
@@ -1842,11 +1849,11 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         if !tiled {
             let fields = query(&["-G", "materials[*].name", "-G", "materials[*].material_type", &collision]);
             eprintln!("impact fields {fields:?}");
-            assert_eq!(fields, "gs_0123456789abcdef0123456789ab\ngs_collision_art_31\ndirt\nice");
+            assert_eq!(fields, format!("{}\ngs_collision_art_31\nmetal_thin\nice", &shader_name[..31]));
         }
         let surfaces = query(&["-C", "nodes[0].bsps[0].surfaces", &collision]);
         assert!(surfaces.trim().parse::<usize>().unwrap() >= 5);
-        eprintln!("CE native model {shader_name} {u} × {v}, {} UV pairs, {} collision surfaces, compiler {}",
+        eprintln!("CE native model {path} {u} × {v}, {} UV pairs, {} collision surfaces, compiler {}",
             restored.len(), surfaces.trim(), maps::hash_file(&compiler).unwrap());
     }
 
