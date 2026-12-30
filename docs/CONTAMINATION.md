@@ -62,9 +62,11 @@ C-001 editable shader check (0b48360d). In-memory CE source ZIPs from the five Z
 
 C-001 editable bitmap check. All five Zanzibar images passed Invader edit and reopen using reconstructed CE headers in the source ZIP exporter. Invader changed detail_fade_factor to 0.25, retained its checksum validity and preserved every byte of seven DXT1 levels per image. The installed test now checks the same edit on a disposable copy of the exported second image. Actual installed writer and gameplay remain pending.
 
-C-001 bitmap handoff. All five pinned Zanzibar source TIFFs were compiled with Invader bitmap 32-bit and zero additional mipmaps. Each resulting tag contained the complete 128 × 256 preview converted to BGRA byte for byte. This checks only the base image. Export CE bitmap tag now uses the existing native scenery writer in source. The installed sign check requires the second image's original DXT1 payload and seven levels. Rust and installed verification remain pending.
+C-001 bitmap handoff. All five pinned Zanzibar source TIFFs were compiled with Invader bitmap 32-bit and zero additional mipmaps. Each resulting tag contained the complete 128 × 256 preview converted to BGRA byte for byte. This checks only the base image. Export CE bitmap tag now uses the existing native scenery writer in source. The installed sign check requires the second image's original DXT1 payload and seven levels. Rust verification follows below. Installed editor acceptance remains pending.
 
 C-001 source checks. Standalone and ZIP bitmap exports compare every mip byte and the CE body checksum. A synthetic two-level DXT1 test with Node zlib rejected a damaged sequence and a changed final mip even after resealing the latter. Installed seven-level sign verification remains open.
+
+C-001 native readback after 4e4d66e0. Guarded spark-core edition_maps::tests::installed_map_edits on the pinned Zanzibar map above and its local textures.dat passed all five payload digests, seven levels per image, byte-identical CE tag payloads and stale digest rejection. The edited map copy reopened with the same tag directory and the original retained its hash. This does not verify the desktop export button or in-game appearance.
 
 ## Reference review
 

@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Independent authoring. Incomplete.
-C34-native-ux 05f2687d + C-001 bitmap CRC: 13 tests/types. Next installed switch + sign when QA storage permits.
+After 4e4d66e0: 17 native checks passed incl C-001 and CE tiled collision. Next C34-native-ux installed profile switch + sign.
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
-DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Save/import through 7ae8e1b2 pending native ownership, Forge and reopen.
-MCC b82b44eb/2e026799: 13 tests. Auto host follows Forge/target unless chosen: 24 session tests. Installed switch pending.
+DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Import/Forge core passed, desktop pending.
+MCC b82b44eb/2e026799, host 8f98daab, Smart Edit 05f2687d: 40 tests.
 BSP bends: 42 tests, 768 routes, 3840 shells. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.

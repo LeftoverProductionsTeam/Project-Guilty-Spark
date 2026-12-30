@@ -1084,7 +1084,7 @@ impl<T: ModelPlacements> Plan<T> {
                 "-G".into(),"base_map".into(),"-G".into(),"map_u_scale".into(),"-G".into(),"map_v_scale".into(),
                 "-G".into(),"shader_model_flags.two_sided".into(),"-G".into(),"shader_model_flags.not_alpha_tested".into(),
                 "-G".into(),"material_type".into(),format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
-            verify_saved_shader(&fields,path)?;
+            verify_saved_shader(&fields,&path)?;
             crate::reject_links(&shader)?;
             if !shader.is_file(){return invalid("Invader did not create the saved texture shader")}
         }

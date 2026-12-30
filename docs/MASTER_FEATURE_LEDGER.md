@@ -10,6 +10,10 @@
 
 **Living-15** remains open. [Stock CE rotation export](COMPATIBILITY_MATRIX.md#stock-ce-rotation-export) produced matching standalone and packaged files from two real maps. Installed verification is pending.
 
+**Living-14 · native readback after 4e4d66e0.** Fixed the saved shader path borrow in model_build.rs. The guarded owned_ce_tiled_render_and_collision fixture compiled a tiled CE model with Invader model SHA-256 46bb80c264831a455271792be4916db57b5abed1ea77ef3ec96fb49ec78d4da7. Invader edit read back objects/metal2.shader_model, scales 192 × 231, 11 UV pairs and five collision surfaces. This is a separate single-material fixture.
+
+**P08-002 and P8-04** remain open. Core import_ownership_tests passed descriptor reopening with rebound materials and detail models, sound permutation checks and guarded rollback. forge_sidecar_project_tests passed layout serialization, changed-base rejection and legacy pickup migration. Installed recipient transfer still pending.
+
 **Living-14 and C33-controls** remain open. [Two-material OBJ export](COMPATIBILITY_MATRIX.md#split-obj-materials) passed source checks. The installed run will check both sides of the compiled surface and middle-button pan.
 
 **C33-frame** verified from [Windows transparency and restart](CREATOR_HANDOFF.md#L1245), [themed maximize, restore and close](fixtures/c35-bsp-audio-native-verification.json) and [native minimize and resume](CONTINUATION_69_SPARK_FLOW.md#real-desktop-and-native-acceptance). Physical mixed-DPI transfer remains separate.
