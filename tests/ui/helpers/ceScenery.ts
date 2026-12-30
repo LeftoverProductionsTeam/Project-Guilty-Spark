@@ -10,7 +10,32 @@ const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
 const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
 const glbPad = { ...pad, name: 'landing_pad.glb' };
 const padMaterial = 'example_tutorial_metal_floor';
-type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string; modelZip?: Buffer; modelObj?: Buffer };
+// A fixed local CE spectator faces +X. Frame the textured face using
+// the exported OBJ corner data, without changing any source vertices.
+export function signCameraPose(obj: Buffer) {
+  const lines=obj.toString('utf8').split(/\r?\n/);
+  const stream=(prefix:string)=>lines.filter(s=>s.startsWith(prefix)).map(s=>s.trim().split(/\s+/).slice(1).map(Number));
+  const points=stream('v '), normals=stream('vn '), uv=stream('vt ');
+  let best=0, normal:number[]=[];
+  for(const line of lines.filter(s=>s.startsWith('f '))){
+    const face=line.trim().split(/\s+/).slice(1).map(v=>v.split('/').map(s=>Number(s)-1));
+    const [a,b,c]=face.map(([,i])=>uv[i]);
+    if(!a||!b||!c)continue;
+    const area=Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]));
+    const n=normals[face[0][2]];
+    if(area>best&&n&&Math.abs(n[2])<.1){best=area;normal=n;}
+  }
+  if(!(best>.01))throw Error('Cannot identify a textured vertical sign face');
+  const vertices=points.filter((_,i)=>normals[i]?.reduce((dot,n,k)=>dot+n*normal[k],0)>.99);
+  const yaw=Math.atan2(normal[1],-normal[0]);
+  const axis=(k:number)=>vertices.map(p=>p[k]);
+  const center=[0,1,2].map(k=>(Math.min(...axis(k))+Math.max(...axis(k)))/2);
+  const height=Math.max(...axis(2))-Math.min(...axis(2));
+  const round=(v:number)=>Number(v.toFixed(4));
+  return {x:round(66+Math.max(.85,height*1.5)-center[0]*Math.cos(yaw)+center[1]*Math.sin(yaw)),
+    y:round(-120-center[0]*Math.sin(yaw)-center[1]*Math.cos(yaw)),z:round(4.62-center[2]),yaw:round(yaw*180/Math.PI)};
+}
+type ExtraModel = { view?:ReturnType<typeof signCameraPose>; file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string; modelZip?: Buffer; modelObj?: Buffer };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
 const signShader = 'scenery/spark_art/gs_ccc6e114425f0928768a4e69cc9e8f8d_art_6';
@@ -226,22 +251,23 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
   const [object] = placements;
   expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, scale:fixture.scale });
   if(extra?.copiedFrom){
-    expect(object.rotation[0]).toBeCloseTo(-1.365340,5);
+    expect(object.rotation[0]).toBeCloseTo(extra.view ? extra.view.yaw*Math.PI/180 : -1.365340,5);
     expect(object.rotation.slice(1)).toEqual([0,0]);
   }else expect(object.rotation).toEqual([0,0,0]);
-  if (extra) expect(object.position).toEqual([extra.x,-120,8]);
+  if (extra) [extra.x,extra.view?.y??-120,extra.view?.z??8].forEach((v,i)=>expect(object.position[i]).toBeCloseTo(v,4));
   if (platform) {
     expect(object.position).toEqual([66, -120, revision ? 5 : 4]);
     const starts = opened.inspection!.objects.filter(o => o.kind === 'Player spawn');
     expect(starts.length).toBeGreaterThan(1);
-    const reference = process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW === '1' ? padReference(starts) : null;
+    const reference = process.env.SPARK_QA_SIGN_VIEW==='1' ? {position:[66,-120],rotation:[0,0,0]} :
+      process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW === '1' ? padReference(starts) : null;
     const shifted = project.scene.filter(o => o.kind === 'Player spawn');
     expect(shifted).toHaveLength(starts.length);
     for (const start of starts) {
       const saved = shifted.find(o => o.id === start.id);
       if (!saved) throw Error('Missing player start ' + start.id);
       expect(saved.position.slice(0, 2)).toEqual((reference ?? start).position.slice(0, 2));
-      expect(saved.position[2]).toBeCloseTo(start.position[2] + 6, 4);
+      expect(saved.position[2]).toBeCloseTo(process.env.SPARK_QA_SIGN_VIEW==='1'?7:start.position[2] + 6, 4);
       expect(saved.rotation).toEqual((reference ?? start).rotation);
     }
   }
@@ -596,7 +622,8 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     }
     if (platform || extra) {
       for (const [label, value] of Object.entries(extra ? {
-        'Position X': extra.x, 'Position Y': -120, 'Position Z': 8,
+        'Position X': extra.x, 'Position Y': extra.view?.y??-120, 'Position Z': extra.view?.z??8,
+        ...(extra.view?{'Rotation Yaw':extra.view.yaw}:{}),
       } : {
         'Position X': 66, 'Position Y': -120, 'Position Z': 4, 'Scale X': 2, 'Scale Y': 2,
       })) {

@@ -577,6 +577,8 @@ if (source==='--installed'||privateCandidate) {
         result.ceLocal.scenery.near?.renderTriangles!==4352||result.ceLocal.scenery.collisionTriangles!==12||
         result.ceLocal.donorSha!==pickupSha))throw Error('Missing transferred detail pair or native contact');
     if(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'){
+      if(process.env.SPARK_QA_SIGN_VIEW==='1'&&!result.ceLocal?.signFrames?.center)
+        throw Error('No matched sign frame comparison');
       const versions=[result.ceLocal,result.ceLocal?.revision];
       const signs=versions.map(version=>{
         const sign=version?.scenery?.extraModels?.filter(m=>m.savedArtwork);
@@ -695,6 +697,7 @@ const ceDrive=ceCave||ceTerrain||cePreflight||ceBranch||(ceArena&&process.env.SP
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
+const signView=!!process.env.SPARK_LIFECYCLE_SIGN && process.env.SPARK_QA_SIGN_VIEW==='1';
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
 const ceSplitPad=ceSurface&&process.env.SPARK_LIFECYCLE_CE_SURFACE_GROUPS==='1';
@@ -3283,6 +3286,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       HALO_TEST_INPUT:'menu:'+Array(22).fill('aim:0:900').join(','),
       HALO_MOUSE_VERTICAL_SENSITIVITY:'1',HALO_EXIT_AFTER:'18',
       HALO_SCREENSHOT_EVERY:'150',HALO_SCREENSHOT_LIMIT:'4'});
+    if(signView)env.HALO_TEST_INPUT='menu:wait';
     if(detail)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_FULL_MODEL_DETAIL:i?'true':'false',HALO_MODEL_DETAIL:'stock'});
     if(pair)Object.assign(env,{HALO_NET_RECORD_MY_GAMES:'true',HALO_NET_RECORD_PLAYER_VIEW:'true'});
     const sample=await windowsResources([data],finishStorage.commandGuard);
@@ -3298,7 +3302,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
     // first_person_camera.c uses aiming_vector. The independently animated
     // looking_vector stops at -45 degrees even with the camera at -85.
     const resting=view.filter(([tick,x,y,z,h,aimPitch,,throttle])=>tick>=90&&Math.abs(z-4)<.025&&h>0&&
-      throttle===0&&(detail ? Math.abs(x-66)<.03&&Math.abs(y+120)<.03&&Math.abs(aimPitch)<5 :
+      throttle===0&&(detail||signView ? Math.abs(x-66)<.03&&Math.abs(y+120)<.03&&Math.abs(aimPitch)<5 :
         Math.abs(x-66)<47.5&&Math.abs(y+120)<57.5&&aimPitch<=-80));
     console.log('Surface view',i,marker,view.slice(-2),log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')).at(-1)?.slice(0,230));
     expect(marker).toBeTruthy();
@@ -3309,7 +3313,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
     const width=bmp.readInt32LE(18),height=Math.abs(bmp.readInt32LE(22)),offset=bmp.readUInt32LE(10);
     expect([width,height,bmp.readUInt16LE(28)]).toEqual([640,480,32]);
     expect(bmp.length).toBe(offset+width*height*4);
-    if(detail)frames.push(bmp);
+    if(detail||signView)frames.push(bmp);
     // Left of the weapon and crosshair, away from HUD and screen edges.
     let red=0,blue=0,total=0;
     for(let y=160;y<320;y++)for(let x=120;x<270;x++){
@@ -3374,6 +3378,24 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
     }
   }
   for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+  if(signView){
+    const [a,b]=frames;
+    const offset=a.readUInt32LE(10);
+    expect(b.readUInt32LE(10)).toBe(offset);
+    const changed=(x,y)=>{
+      const at=offset+4*(640*y+x);
+      return Math.max(...[0,1,2].map(k=>Math.abs(a[at+k]-b[at+k])))>32;
+    };
+    let center=0,control=0;
+    for(let y=135;y<345;y++)for(let x=240;x<400;x++){
+      if(Math.hypot(x-320,y-240)<22)continue;
+      if(changed(x,y))center++;
+      if(changed(x-190,y))control++;
+    }
+    console.log('Sign view pixels',{center,control});
+    expect(center).toBeGreaterThan(Math.max(300,control*4));
+    return {center,control,frames:results};
+  }
   if(detail){
     const {compareLodFrames}=await import('../tests/ui/helpers/ceLodPixels.mjs');
     const comparison=compareLodFrames(...frames);
@@ -7278,6 +7300,8 @@ try{
         ? {...row,position:[x,y,row.position[2]],rotation:[...reference.rotation]} : row)};
       console.log('Private pad camera start',reference.id,x,y,reference.rotation);
     }
+    if(signView)for(const row of project.scene)if(row.kind==='Player spawn')
+      Object.assign(row,{position:[66,-120,1],rotation:[0,0,0]});
     let signFixture,transferFixture,tagDonor,tagRoundtrip,splitFixture;
     if(ceSplitPad){
       const dir=await finishStorage.createScratch('surface-fixture');
@@ -7596,8 +7620,10 @@ try{
         console.log('Copied Zanzibar sign and returned to the CE project');
         expect(Buffer.isBuffer(modelObj)).toBe(true);
         expect(Buffer.isBuffer(modelZip)).toBe(true);
+        const view=signView?(await import('../tests/ui/helpers/ceScenery.ts')).signCameraPose(modelObj):undefined;
+        if(view)console.log('Fixed sign view',view);
         const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
-          {file:'h2_no_swimming_e2de00c8_dds.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned,modelZip,modelObj});
+          {file:'h2_no_swimming_e2de00c8_dds.obj',x:view?.x??60,view,slot:'part_shader_e2df00c9',copiedFrom:pinned,modelZip,modelObj});
         const origin='# Halo 2 MCC map SHA-256 '+pinned+'\n# Render model e2de00c8 shader e2df00c9\n# Bitmap e2e000ca image 1 payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312\n';
         const linked={...sign,linked:true,origin,payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'};
         companions.push(linked);
@@ -7818,7 +7844,7 @@ try{
         expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
       }else if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
+        initialScenery=await editCeScenery(main,opened,false,ceContact||signView,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
         await main.reload();
         await openProject();
@@ -8338,10 +8364,11 @@ try{
           console.log('First custom scenery build',JSON.stringify(evidence));
           if(ceDelivery)deliveries.push(await sharePadRevision(project.id,build,4,hash));
           if(reviseSign)await reviseSign();
-          const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
+          const next=signView?initialScenery:await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
           evidence.revision.scenery=await checkScenery(revision.build,next);
+          if(signView)revisedSurface=revision.build;
           if(ceDelivery)deliveries.push(await sharePadRevision(project.id,revision.build,5,hash));
           expect(evidence.revision.scenery.tag).toBe(evidence.scenery.tag);
           if(ceSurface){
@@ -8474,6 +8501,9 @@ try{
         }else if(ceLodView){
           evidence.lodView=await verifyPadCaptures(build,null,evidence,running.ceResourceSha256,hash,true);
           step('The distant sign alone changed silhouette under forced full detail',evidence.lodView);
+        }else if(signView){
+          evidence.signFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
+          step('Changed sign artwork in matched CE views',evidence.signFrames);
         }else if(ceSurface){
           evidence.padFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Both CE pad revisions showed the assigned artwork under a stationary player',{frames:evidence.padFrames});
