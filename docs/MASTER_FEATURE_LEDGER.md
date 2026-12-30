@@ -195,6 +195,8 @@ Installed Spark f8367908, Survival Supply Gate 3d4367f3. Wave timeline assigned 
 
 **C34-all-runtimes · [Overhead placement](COMPATIBILITY_MATRIX.md#place-a-crate-by-clicking-the-map).** Installed 43940cc4 passed click placement with a second scenery edit across three games. All 1,091 placements checked after Save and reopen. No gameplay on those copies.
 
+**C34-all-runtimes · [C-001 rendered artwork](CONTAMINATION.md#c-001--rendered-artwork-revision).** Private 0cfc4d37 passed CE Play and the matched Forerunner frame comparison for two Zanzibar sign revisions. See the recorded limits before reusing this evidence.
+
 **C34-all-runtimes · [Two-object MCC edits](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy).** Installed Spark f8367908 edited scenery and a crate in one copy each of MCC Halo 2 Zanzibar, Halo 3 Salvation and ODST SC100. Two Undo and two Redo steps, Save a copy, automatic reopen and a fresh read of 438 / 187 / 466 placements passed. Original hashes and decoded palettes stayed unchanged. The edited Halo 2 and Halo 3 copies still lack play evidence.
 
 **C34-all-runtimes · [Halo 2 campaign loadouts](COMPATIBILITY_MATRIX.md#halo-2-campaign-loadouts).** Installed f8367908 changed one Halo 2 MCC Old Mombasa AI start from inherited loadout to Elite, plasma pistol and plasma rifle. Three Undo and Redo steps, separate copy, automatic reopen, all 1,570 decoded placements and palettes, and source integrity passed. Gameplay and source compilation remain unverified. The broader requirement remains open.

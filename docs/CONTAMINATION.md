@@ -91,6 +91,17 @@ Both loaded through Play. Local Slayer spawn and stop passed. Each cache had one
 
 Build 416.4 s / 4010 MiB peak commit, desktop job 288.1 s / 5180 MiB. Total 713.7 s. Peak temporary logical bytes 4,120,980,248, cleanup confirmed.
 
+## C-001 · Rendered artwork revision
+
+Private Windows 0cfc4d37 with the same Forerunner 400da259 and CE Blood Gulch source above. Set SPARK_QA_ZANZIBAR_SIGN=1 and SPARK_QA_SIGN_VIEW=1 for the guarded --candidate ce-scenery case. The isolated fixture placed the sign at (66.9097, -120, 4.37), yaw 180 degrees, facing a fixed local Slayer start. Play loaded both saved revisions. Separate D3D11 runs using the same cache hashes and resource banks each recorded nine stationary observations at (66, -120, 4).
+
+| Artwork | Compiled map SHA-256 | Frame 300 BMP SHA-256 |
+| --- | --- | --- |
+| 2 | ee1ecffaeca56581c27c9ceac5596bf8dcbdc64650e2406ba8b61c7c1ac22a01 | 6debfd8a916e1877b946dd799fcf5719e9649ce627e825b1204cd627bf9bf149 |
+| 1 | 0657d906a0a8012a2bec27e21fd6c17cc7cada2df588b30c1895a2837095498a | 06d2f3e28ffc5c8880774dd6d0a6913a8884013236e1688fe436a75d69d7c824 |
+
+At 640 × 480, 1,557 pixels changed by more than 32 in at least one color channel in the center crop excluding the reticle. Zero changed in the corresponding control crop 190 pixels left. This verifies a visible revision. Exact visual orientation against the source image, impact response and peer synchronization remain open. Total 769.9 s, desktop 342.9 s / 5305 MiB peak commit, temporary peak 4,738,278,760 logical bytes disposed.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
