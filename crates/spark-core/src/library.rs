@@ -53,6 +53,46 @@ fn resolve_missing_input(descriptor:&Path, input:&mut PathBuf)->Result<()> {
     Ok(())
 }
 
+// Never mix files from two installations. A missing folder can be replaced
+// only as a unit, with the descriptor's original resource hashes intact.
+fn reconnect_descriptor_resources(descriptor:&Path, source:&mut Source)->Result<()> {
+    let replacement=|directory:&Path|->Result<Option<PathBuf>>{
+        match fs::symlink_metadata(directory) {
+            Ok(_) => Ok(None),
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound => {
+                let Some(parent)=descriptor.parent() else{return invalid("Open the project from a local folder");};
+                validate_local_input_path(parent)?;
+                crate::reject_links(parent)?;
+                Ok(Some(fs::canonicalize(parent)?))
+            }
+            Err(e) => Err(e.into()),
+        }
+    };
+    if !source.resource_sha256.is_empty() {
+        if let Some(directory)=&mut source.resource_directory {
+            // import_project_admitted checks the full set before importing.
+            if let Some(local)=replacement(directory)? {*directory=local;}
+        }
+    }
+    if let Some(audio)=&mut source.audio_resources {
+        if let Some(local)=replacement(&audio.directory)? {
+            audio.validate(source.cache_version)?;
+            let actual=if audio.kind=="classic" {
+                crate::mcc_audio::pin_classic(&local)
+            } else {
+                crate::mcc_audio::pin_mcc(&local)
+            }.map_err(|e|crate::SparkError::Invalid(format!(
+                "Place the matching sound files beside the .gsproject file and try again. {e}"
+            )))?;
+            if actual.sha256!=audio.sha256 {
+                return invalid("The sound files beside this project differ from the originals. Use the same game edition and version.");
+            }
+            *audio=actual;
+        }
+    }
+    Ok(())
+}
+
 pub fn validate_local_input_path(path:&Path)->Result<()> {
     let text=path.to_string_lossy();
     let normalized=text.replace('/',"\\");
@@ -882,6 +922,7 @@ impl Library {
         for reference in references {crate::reject_links(reference)?;}
         if let Some(src)=&mut incoming.source {
             resolve_missing_input(path,&mut src.original_path)?;
+            reconnect_descriptor_resources(path,src)?;
         }
         for asset in &mut incoming.assets {
             resolve_missing_input(path,&mut asset.path)?;
@@ -905,12 +946,10 @@ impl Library {
                 let actual = if src.cache_version==13&&src.resource_sha256.contains_key("mcc-textures") {
                     let header=maps::inspect_header(&src.original_path)?;crate::mcc_textures::pin(directory,&header.name)?
                 }else{project::resource_hashes(directory)?};
-                if src
-                    .resource_sha256
-                    .iter()
-                    .any(|(name, hash)| actual.get(name) != Some(hash))
-                {
-                    return invalid("Project resources changed; restore them or select resources in the original project before exporting");
+                for (name,hash) in &src.resource_sha256 {
+                    if actual.get(name)!=Some(hash) {
+                        return invalid(format!("Missing or changed resource {name}. Restore the original files in {} and open the project again.",directory.display()));
+                    }
                 }
             }
             let (mut imported,_,files)=self.import_map_internal(&src.original_path, src.resource_directory.as_deref(),MapReuse::Never,false,None)?;
@@ -1265,7 +1304,13 @@ mod import_ownership_tests {
         let adjacent=root.path().join("bloodgulch.map");
         let descriptor=root.path().join("shared.gsproject");
         let expected=maps::hash_file(&map)?;
-        p.source.as_mut().unwrap().original_path=root.path().join("missing").join("bloodgulch.map");
+        let missing=root.path().join("missing");
+        let source=p.source.as_mut().unwrap();
+        source.original_path=missing.join("bloodgulch.map");
+        source.resource_directory=Some(missing.clone());
+        let resources=source.resource_sha256.clone();
+        assert_eq!(resources.len(),3);
+        let original_dir=map.parent().unwrap();
         export_descriptor(&sender.root,&descriptor,p)?;
         let folder=root.path().join("recipient");
         let library=Library::open(&folder)?;
@@ -1274,11 +1319,28 @@ mod import_ownership_tests {
         assert!(library.import_project(&descriptor).is_err());
         assert!(library.list()?.is_empty());
         fs::copy(&map,&adjacent)?;
+        assert!(library.import_project(&descriptor).unwrap_err().to_string().contains("bitmaps.map"));
+        for name in resources.keys(){fs::copy(original_dir.join(name),root.path().join(name))?;}
+        let mut p=project::load_project(&descriptor)?;
+        let mut audio=crate::mcc_audio::pin_classic(original_dir)?;
+        audio.directory=missing;
+        let mut changed=audio.clone();
+        changed.sha256.insert("sounds.map".into(),"0".repeat(64));
+        p.source.as_mut().unwrap().audio_resources=Some(changed);
+        export_descriptor(&sender.root,&descriptor,p.clone())?;
+        assert!(library.import_project(&descriptor).unwrap_err().to_string().contains("differ"));
+        assert!(library.list()?.is_empty());
+        p.source.as_mut().unwrap().audio_resources=Some(audio);
+        export_descriptor(&sender.root,&descriptor,p)?;
         let imported=library.import_project(&descriptor)?;
         drop(library);
         let reopened=Library::open(&folder)?.get(&imported.id)?;
         let source=reopened.source.unwrap();
         assert_eq!(source.original_path,fs::canonicalize(&adjacent)?);
+        let local=fs::canonicalize(root.path())?;
+        assert_eq!(source.resource_directory.as_ref(),Some(&local));
+        assert_eq!(source.resource_sha256,resources);
+        assert_eq!(source.audio_resources,Some(crate::mcc_audio::pin_classic(&local)?));
         assert_eq!(maps::hash_file(&source.preserved_path)?,expected);
         assert_eq!(maps::hash_file(&map)?,expected);
         Ok(())
