@@ -895,6 +895,7 @@ impl Library {
         if let Some(scene)=&mut p.audio_preview {for emitter in &mut scene.emitters {if emitter.custom_sound.is_some()&&emitter.source_project_id.as_deref()==Some(incoming.id.as_str()){emitter.source_project_id=Some(p.id.clone());}}}
         // Re-ingest referenced OBJ files with integrity checks; never trust a descriptor's compiled mesh or receipt paths.
         p.assets.clear();
+        let mut models=std::collections::BTreeMap::new();
         let dir = self.project_dir(&p.id)?.join("assets");
         for (mut asset,bytes,parsed) in prepared {
             let original_id=asset.id.clone();let new_id=uuid::Uuid::new_v4().to_string();
@@ -917,7 +918,7 @@ impl Library {
                 project::atomic_write(&dir.join(format!("{new_id}.mesh.json")),&mesh,false)?;
                 if let Some(files)=&mut files{files.record_created(&format!("assets/{new_id}.mesh.json"))?;}
                 }
-                for object in &mut p.scene {if object.asset_id.as_deref()==Some(original_id.as_str()){object.asset_id=Some(new_id.clone());}}
+                models.insert(original_id,new_id.clone());
                 asset.vertices=parsed.mesh.positions.len()/3;asset.triangles=parsed.mesh.indices.len()/3;
                 asset.has_uvs=parsed.has_uvs;asset.materials=parsed.materials;
             }else{
@@ -926,13 +927,9 @@ impl Library {
             }
             asset.id=new_id;asset.path=raw;p.assets.push(asset);
         }
-        if p.scene.iter().any(|o| {
-            o.asset_id
-                .as_ref()
-                .is_some_and(|id| !p.assets.iter().any(|a| &a.id == id))
-        }) {
-            return invalid("A scene mesh is missing its asset metadata");
-        }
+        p.ce_scenery_materials=incoming.ce_scenery_materials;
+        p.ce_scenery_lods=incoming.ce_scenery_lods;
+        rebind_imported_models(&mut p,&models)?;
         if let Some(files)=&mut files{files.expect_project(&p)?;}
         let saved=self.save(&p, None);
         if let Some(files)=&mut files{files.record_project()?;}
@@ -941,6 +938,24 @@ impl Library {
         })();
         match result{Ok(project)=>Ok((project,files)),Err(reason)=>Err(abort_import(&mut files,reason))}
     }
+}
+
+// Only verified OBJ files get replacement IDs. Shared near models must resolve
+// through the same table even when they have no individual scene placement.
+fn rebind_imported_models(p:&mut Project, models:&std::collections::BTreeMap<String,String>)->Result<()> {
+    let resolve=|id:&str|models.get(id).cloned().ok_or_else(||crate::SparkError::Invalid(
+        "A scene mesh is missing its asset metadata. Check the OBJ files and detail pairs before exporting again.".into()));
+    for object in &mut p.scene {
+        if let Some(id)=&mut object.asset_id { *id=resolve(id)?; }
+    }
+    for (id,materials) in std::mem::take(&mut p.ce_scenery_materials) {
+        p.ce_scenery_materials.insert(resolve(&id)?,materials);
+    }
+    for (far,mut pair) in std::mem::take(&mut p.ce_scenery_lods) {
+        pair.near_asset_id=resolve(&pair.near_asset_id)?;
+        p.ce_scenery_lods.insert(resolve(&far)?,pair);
+    }
+    p.validate_scenery_lods()
 }
 
 /// Descriptor import preflight uses one bounded in-memory payload, never a new
@@ -968,7 +983,9 @@ fn prepare_project_assets(incoming:&Project)->Result<Vec<(project::Asset,Vec<u8>
         };
         prepared.push((asset.clone(),bytes,parsed));
     }
-    if incoming.scene.iter().any(|object|object.asset_id.as_ref().is_some_and(|id|!ids.contains(id.as_str()))){return invalid("A scene mesh is missing its asset metadata");}
+    let models:std::collections::BTreeSet<_>=prepared.iter()
+        .filter(|(_,_,mesh)|mesh.is_some()).map(|(asset,_,_)|asset.id.as_str()).collect();
+    if incoming.scene.iter().any(|object|object.asset_id.as_ref().is_some_and(|id|!models.contains(id.as_str()))){return invalid("A scene mesh is missing its asset metadata");}
     Ok(prepared)
 }
 
@@ -1112,6 +1129,39 @@ mod asset_source_index_tests {
 #[cfg(test)]
 mod import_ownership_tests {
     use super::*;
+    #[test]
+    fn descriptor_reopens_with_rebound_materials_and_detail_models() -> Result<()> {
+        let root=tempfile::tempdir()?;
+        let library=Library::open(&root.path().join("library"))?;
+        let mut incoming=Project::new("Paired scenery");
+        let wedge=include_str!("../tests/fixtures/static_wedge.obj");
+        let detailed=wedge.replace("f 1/1 4/4 3/3",
+            "v 0.6666667 0.6666667 0\nvt 0.3333333 0.6666667\nf 1/1 4/4 7/5\nf 4/4 3/3 7/5\nf 3/3 1/1 7/5");
+        for (id,text) in [("near",detailed),("far",wedge.to_string())] {
+            let path=root.path().join(format!("{id}.obj"));
+            fs::write(&path,&text)?;
+            let parsed=crate::assets::parse_obj(&text)?;
+            incoming.assets.push(project::Asset{id:id.into(),name:id.into(),kind:"obj".into(),
+                sha256:maps::hash_file(&path)?,path,vertices:parsed.mesh.positions.len()/3,
+                triangles:parsed.mesh.indices.len()/3,has_uvs:parsed.has_uvs,materials:parsed.materials});
+        }
+        let material=incoming.assets[1].materials[0].clone();
+        incoming.ce_scenery_materials.insert("far".into(),[(material.clone(),"props/steel".into())].into());
+        incoming.ce_scenery_lods.insert("far".into(),project::SceneryLod{near_asset_id:"near".into(),
+            near_sha256:incoming.assets[0].sha256.clone(),far_sha256:incoming.assets[1].sha256.clone(),switch_pixels:352});
+        let file=root.path().join("paired.gsproject");
+        project::save_project(&file,&incoming)?;
+        let imported=library.import_project(&file)?;
+        let saved=project::load_project(&library.project_dir(&imported.id)?.join("project.gsproject"))?;
+        let far=&saved.assets[1].id;
+        assert_ne!(far,"far");
+        assert_ne!(saved.assets[0].id,"near");
+        assert_eq!(saved.ce_scenery_materials[far][&material],"props/steel");
+        let pair=&saved.ce_scenery_lods[far];
+        assert_eq!(pair.near_asset_id,saved.assets[0].id);
+        assert_eq!(pair.switch_pixels,352);
+        saved.validate_scenery_lods()
+    }
     #[test]
     fn deferred_database_commit_failure_rolls_back_only_the_new_owned_project() {
         let root=tempfile::tempdir().unwrap();let library=Library::open(&root.path().join("library")).unwrap();
