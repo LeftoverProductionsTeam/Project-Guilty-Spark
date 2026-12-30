@@ -2,8 +2,9 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-CE 75e75567/109d1513/f1126690: 120 tests, CE/MCC ZIP 19→27s dormant void. Rust isolated.
-DDS af0499f0: 45 tests. OBJ f4020271/89956f4b: 78 + types. Save 2b36ed34, import 9ceffccb/271f26b7 + Forge/pickups: isolated types. Pending import_ownership_tests, forge_sidecar_project_tests, installed reopen.
+CE ZIP 75e75567/109d1513/f1126690: 120 tests.
+DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Save/import through 7ae8e1b2 pending native ownership, Forge and reopen.
+MCC profile setup pairs kit + tags. Installed two-profile check pending.
 BSP bends: 42 tests + types, 768 routes, 3840 closed pick shells. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.

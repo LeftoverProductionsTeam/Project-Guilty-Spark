@@ -2427,30 +2427,44 @@ async fn compatibility(app:tauri::AppHandle, id: String) -> Reply<build::Compati
     }).await.map_err(error)?
 }
 #[tauri::command]
-pub(super) async fn prepare_mcc_conversion_tools(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:Option<String>,sdk_archive:Option<PathBuf>)->Reply<String>{
-    prepare_mcc_tags(app,window,project_id,sdk_archive,false).await
+pub(super) async fn prepare_mcc_conversion_tools(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:Option<String>,sdk_archive:Option<PathBuf>,profile_id:Option<String>)->Reply<serde_json::Value>{
+    let scoped=profile_id.is_some();
+    let (kit,tags)=prepare_mcc_tags(app,window,project_id,sdk_archive,profile_id).await?;
+    Ok(if scoped {serde_json::json!({"hekDirectory":kit,"tagsDirectory":tags})} else {serde_json::json!(tags)})
 }
-async fn prepare_mcc_tags(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:Option<String>,sdk_archive:Option<PathBuf>,profile_only:bool)->Reply<String>{
+async fn prepare_mcc_tags(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:Option<String>,sdk_archive:Option<PathBuf>,profile_id:Option<String>)->Reply<(PathBuf,PathBuf)>{
     if !cfg!(windows){return Err("Installed MCC SDK preparation requires its Windows toolchain. Choose native editable tags or open the official setup guide on this platform".into());}
     let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();if let Some(project)=&project_id{check_document_owner(&state,project,&owner)?;}
-        let settings=lock(&state.settings)?.clone();
+        let settings=if let Some(id)=&profile_id {
+            let p=lock(&state.library)?.get(project_id.as_deref().ok_or("Open a map before preparing a profile")?).map_err(error)?;
+            if p.active_build_target.as_ref()!=Some(id)||!p.build_targets.iter().any(|t|&t.id==id&&t.runtime_id==runtime::RuntimeId::MccSteam){
+                return Err("Select the MCC build target again before preparing its tools".into());
+            }
+            dependency_install::selected_settings(&state,Some(&p))?
+        }else{lock(&state.settings)?.clone()};
         if let Some(archive)=&sdk_archive{core::connections::validate_sdk_archive(archive).map_err(error)?;}
-        let kit=settings.hek_directory.clone().filter(|p|p.join("HCEEK.7z").is_file()||sdk_archive.is_some()&&settings.hek_flavor.as_deref()==Some("h1aEk")&&p.join("bin/x64/7zr.exe").is_file()).or_else(||sdk_archive.as_ref().and_then(|archive|archive.parent()).filter(|root|root.join("tool.exe").is_file()&&root.join("bin/x64/7zr.exe").is_file()).map(Path::to_path_buf)).or(lock(&state.installation)?.editing_tools.clone()).ok_or("Install Halo: CE Mod Tools - MCC using Steam Library → Tools, then refresh discovery")?;
         let existing=settings.hek_tags_directory.clone().filter(|p|sdk_archive.is_none()&&settings.hek_flavor.as_deref()==Some("h1aEk")&&p.join("globals/globals.globals").is_file());
+        if let (Some(_),Some(root),Some(tags))=(&profile_id,&settings.hek_directory,&existing) {
+            if root.join("tool.exe").is_file(){return Ok((root.clone(),tags.clone()));}
+        }
+        if profile_id.is_some() && settings.hek_directory.as_ref().is_some_and(|p|!p.join("tool.exe").is_file()||!p.join("bin/x64/7zr.exe").is_file()||sdk_archive.is_none()&&!p.join("HCEEK.7z").is_file()){
+            return Err("Choose the MCC tools folder containing tool.exe and bin/x64/7zr.exe. If HCEEK.7z is separate, choose it in Dependencies.".into());
+        }
+        let kit=settings.hek_directory.clone().filter(|p|p.join("HCEEK.7z").is_file()||sdk_archive.is_some()&&(profile_id.is_some()||settings.hek_flavor.as_deref()==Some("h1aEk"))&&p.join("bin/x64/7zr.exe").is_file()).or_else(||sdk_archive.as_ref().and_then(|archive|archive.parent()).filter(|root|root.join("tool.exe").is_file()&&root.join("bin/x64/7zr.exe").is_file()).map(Path::to_path_buf)).or(lock(&state.installation)?.editing_tools.clone()).ok_or("Install Halo: CE Mod Tools - MCC using Steam Library → Tools, then refresh discovery")?;
         let tags=if let Some(tags)=existing{tags}else{let id=uuid::Uuid::new_v4().to_string();let project=project_id.as_deref().unwrap_or("setup");let archive=sdk_archive.clone().unwrap_or_else(||kit.join("HCEEK.7z"));match core::conversion::prepare_sdk_tags_from_archive(&kit,&archive,&state.root.join("sdk-cache").join(&id),project,&id,|e|event(&app,e)){
             Ok(tags)=>tags,Err(failure)=>{event(&app,JobEvent{job_id:id,project_id:project.into(),phase:"sdk-failed".into(),message:failure.to_string(),progress:100,severity:"error".into(),timestamp:chrono::Utc::now().to_rfc3339()});return Err(error(failure));}
         }};
         // The dependency picker commits to the selected profile after checking
         // its identity again. Never publish that profile's tags as global defaults.
-        if profile_only{return Ok(tags.to_string_lossy().into_owned());}
+        if profile_id.is_some(){return Ok((kit,tags));}
         // Retain newer unrelated preferences after long-running preparation.
         let mut current=lock(&state.settings)?.clone();
         if current.hek_directory!=settings.hek_directory||current.hek_flavor!=settings.hek_flavor||current.hek_tags_directory!=settings.hek_tags_directory {
             return Err("Editing tool choices changed during SDK preparation. Prepared tags were retained; review the new paths before connecting them".into());
         }
-        current.hek_directory=Some(kit);current.hek_flavor=Some("h1aEk".into());current.hek_tags_directory=Some(tags.clone());
-        configure(&app,&state,current)?;Ok(tags.to_string_lossy().into_owned())
+        current.hek_directory=Some(kit.clone());current.hek_flavor=Some("h1aEk".into());current.hek_tags_directory=Some(tags.clone());
+        configure(&app,&state,current)?;Ok((kit,tags))
     }).await.map_err(error)?
 }
 fn event(app: &tauri::AppHandle, e: JobEvent) {

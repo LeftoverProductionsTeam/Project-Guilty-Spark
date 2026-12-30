@@ -136,7 +136,7 @@ fn same_directory(a: &Path, b: &Path) -> bool {
             .zip(fs::canonicalize(b).ok())
             .is_some_and(|(a, b)| a == b)
 }
-fn selected_settings(state: &AppState, project: Option<&Project>) -> Reply<Settings> {
+pub(super) fn selected_settings(state: &AppState, project: Option<&Project>) -> Reply<Settings> {
     let mut settings = lock(&state.settings)?.clone();
     if let Some(target) = project.and_then(|p| {
         p.active_build_target
@@ -842,13 +842,15 @@ pub(super) async fn choose_dependency_path(
         .target
         .clone()
         .ok_or("Dependency picker has no fixed setting")?;
+    let mut prepared_kit=None;
     let folder=if key=="hekSdkArchive" {
         if runtime_id!=runtime::RuntimeId::MccSteam{return Err("MCC SDK preparation needs the MCC source profile. CE uses its separately reviewed compatible tags".into());}
         let selected=rfd::AsyncFileDialog::new().set_title(&action.label).add_filter("Halo SDK archive",&["7z"]).pick_file().await;
         let Some(selected)=selected else{return Ok(DependencyChoiceResult{bootstrap:None,opened:None});};
         core::connections::validate_sdk_archive(selected.path()).map_err(error)?;
-        let tags=super::prepare_mcc_tags(app.clone(),window.clone(),project_id.clone(),Some(selected.path().to_path_buf()),initial_target.is_some()).await?;
-        key="hekTagsDirectory".into();PathBuf::from(tags)
+        let (kit,tags)=super::prepare_mcc_tags(app.clone(),window.clone(),project_id.clone(),Some(selected.path().to_path_buf()),initial_target.clone()).await?;
+        prepared_kit=Some(kit);
+        key="hekTagsDirectory".into();tags
     }else{
         let selected=rfd::AsyncFileDialog::new().set_title(&action.label).pick_folder().await;
         let Some(selected)=selected else{return Ok(DependencyChoiceResult{bootstrap:None,opened:None});};selected.path().to_path_buf()
@@ -901,6 +903,10 @@ pub(super) async fn choose_dependency_path(
                         target.hek_flavor = Some("h1aEk".into());
                     }
                     "hekTagsDirectory" => {
+                        if let Some(kit)=prepared_kit {
+                            target.hek_directory=Some(kit);
+                            target.hek_flavor=Some("h1aEk".into());
+                        }
                         if target.tags_directory.as_ref()!=Some(&folder) {
                             target.ce_compatible_tagset=false;
                         }

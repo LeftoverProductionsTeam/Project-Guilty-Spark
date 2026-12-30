@@ -164,12 +164,16 @@ it('merges prepared SDK tags while preserving unrelated unsaved work and refusin
   current.title = 'Unsaved mission';
   current.buildTargets![0].name = 'Unsaved target';
   saved.buildTargets![0].tagsDirectory = 'H:/managed-sdk/tags';
+  saved.buildTargets![0].hekDirectory = 'H:/MCC';
   saved.title = 'Stale title';
   const merged = mergeDependencyChoice(current, before, opened(saved), 'h1a.sdk');
   expect(merged.project.title).toBe('Unsaved mission');
   expect(merged.project.buildTargets![0].name).toBe('Unsaved target');
   expect(merged.project.buildTargets![0].tagsDirectory).toBe('H:/managed-sdk/tags');
-  expect(merged.project.buildTargets![0].hekDirectory).toBe(before.buildTargets![0].hekDirectory);
+  expect(merged.project.buildTargets![0].hekDirectory).toBe('H:/MCC');
+  const changed = structuredClone(current);
+  changed.buildTargets![0].hekDirectory = 'D:/Different';
+  expect(() => mergeDependencyChoice(changed, before, opened(saved), 'h1a.sdk')).toThrow('retained');
   current.buildTargets![0].tagsDirectory = 'H:/newer-user-choice';
   expect(() => mergeDependencyChoice(current, before, opened(saved), 'h1a.sdk')).toThrow('retained');
 });

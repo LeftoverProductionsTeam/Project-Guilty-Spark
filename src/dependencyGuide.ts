@@ -131,7 +131,9 @@ export function mergeDependencyChoice(
       const fields =
         actionId === 'h1a.choose'
           ? (['hekDirectory', 'hekFlavor'] as const)
-          : actionId === 'tags.choose' || actionId === 'h1a.sdk'
+          : actionId === 'h1a.sdk'
+            ? (['hekDirectory','hekFlavor','tagsDirectory'] as const)
+            : actionId === 'tags.choose'
             ? (['tagsDirectory'] as const)
             : (['invaderDirectory'] as const);
       if (fields.some((key) => latest[key] !== original[key]))

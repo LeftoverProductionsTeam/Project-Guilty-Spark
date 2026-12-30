@@ -1,3 +1,4 @@
+import { mergeDependencyChoice } from '../dependencyGuide';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createLatestRefresh } from '../latestRefresh';
 import { assemblySignature } from '../bspAssembly';
@@ -112,6 +113,8 @@ export default function Build({
       setValidatingCache(false);
     }
   }
+  const setupProject=useRef<typeof project|null>(project);
+  useEffect(()=>{setupProject.current=project;return ()=>{setupProject.current=null;};},[project]);
   const target=project.buildTargets?.find(t=>t.id===project.activeBuildTarget);
   const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',project.quickForge?.runtimeId??data.settings.preferredHalo??'mccSteam');
   const configured=project.buildTargets??[];
@@ -349,7 +352,18 @@ export default function Build({
                   <span>Repair stock CE vehicle tags<small>For Invader MCC builds that fail on the Warthog gunner or Scorpion. Resets three grenade settings, fixes the headlight image and clears three invalid effect links in the build copy. Behavior can change. Modified or missing tags stop the build.</small></span>
                 </label>}
               {!ceTarget&&!unsupportedTarget&&<>
-              <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
+              <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{
+                if(project.activeBuildTarget&&!target)throw new Error('Select an MCC target before preparing tools.');
+                if(target&&dirty)await onSave(false);
+                const paths=await call<string|{hekDirectory:string;tagsDirectory:string}>('prepare_mcc_conversion_tools',{projectId:project.id,profileId:target?.id??null});
+                if(target){
+                  const current=setupProject.current;
+                  if(!current||typeof paths==='string')throw new Error('Reopen the MCC target to connect the prepared tools.');
+                  const saved={...project,buildTargets:project.buildTargets?.map(t=>t.id===target.id?{...t,...paths,hekFlavor:'h1aEk' as const}:t)};
+                  edit(mergeDependencyChoice(current,project,{project:saved,inspection:null},'h1a.sdk').project,'Connect MCC tools and tags');
+                }
+                onRefresh();
+              },target?'MCC tools and tags connected to this target. Save to keep this change.':'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
               <small className="subtle">Find Halo: CE Mod Tools in the Tools section of your Steam Library.</small>
               </>}
               {project.source?.sha256==='b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d'&&<label>Zombie Apocalypse conversion profile<select aria-label="Zombie Apocalypse conversion profile" value={project.conversionProfile??'faithful'} onChange={e=>edit({...project,conversionProfile:e.target.value as Project['conversionProfile']},'Choose Zombie Apocalypse conversion profile')}><option value="faithful">Faithful · require the two original missing custom audio cues</option><option value="zombie-recovery">Recovery edition · omit two unavailable cues and disable one corrupt placement</option></select></label>}
