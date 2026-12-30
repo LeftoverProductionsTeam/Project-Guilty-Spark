@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { isAnimationDrop, isAssetDrop, isModelDrop } from './modelImport';
 
-import { ceTextureOptions } from './haloObj';
+import { ceTextureOptions, verifyCeBitmapLayout } from './haloObj';
+import { crc32 } from 'node:zlib';
+
+it('checks the entire CE bitmap including sequence data and the last mip before handoff',()=>{
+  const dds=Buffer.alloc(144);
+  dds.write('DDS ');dds.write('DXT1',84);
+  dds.writeUInt32LE(4,12);dds.writeUInt32LE(4,16);dds.writeUInt32LE(2,28);
+  dds[143]=42;
+  const tag=Buffer.alloc(300);
+  tag.write('bitm',36);tag[47]=64;tag[57]=7;tag.write('blam',60);tag[69]=1;
+  tag[115]=16;tag[151]=1;tag[163]=1;tag.set(dds.subarray(128),172);
+  tag[223]=1;tag.write('bitm',252);tag[257]=4;tag[259]=4;tag[261]=1;
+  tag[265]=14;tag[267]=3;tag[273]=1;
+  const seal=()=>tag.writeUInt32BE((~crc32(tag.subarray(64)))>>>0,40);
+  seal();
+  expect(verifyCeBitmapLayout(dds,tag)).toEqual({width:4,height:4});
+  tag[223]=0;
+  expect(()=>verifyCeBitmapLayout(dds,tag)).toThrow(/checksum/);
+  tag[223]=1;tag[187]^=1;seal();
+  expect(()=>verifyCeBitmapLayout(dds,tag)).toThrow(/different image data/);
+});
 
 it('keeps direct CE placement independent of the ZIP and tag entry limits',()=>{
   const limit=2*1024*1024;

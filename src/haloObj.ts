@@ -245,6 +245,10 @@ export function verifyCeBitmapLayout(dds:Uint8Array,tag:Uint8Array) {
     view.getUint16(entry+6)!==src.getUint32(12,true)||view.getUint16(entry+8)!==1||
     view.getUint16(entry+12)!==encoding||view.getUint16(entry+14)!==(encoding>=14?3:1)||
     view.getUint16(entry+20)+1!==(src.getUint32(28,true)||1))fail();
+  for(let p=128;p<dds.length;p++)if(dds[p]!==tag[p+44])
+    throw Error('The CE tag has different image data. Reload the preview and try again.');
+  if(view.getUint32(40)!==((~crc32(tag.subarray(64)))>>>0))
+    throw Error('The CE bitmap checksum failed. Reload the preview before exporting.');
   return {width:src.getUint32(16,true),height:src.getUint32(12,true)};
 }
 
@@ -366,8 +370,6 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       const size=verifyCeBitmapLayout(dds,ceBitmap);
       if(size.width!==ceSource.width||size.height!==ceSource.height)
         throw Error('The CE tag does not match this texture. Export the original DDS instead.');
-      for(let p=128;p<dds.length;p++)if(dds[p]!==ceBitmap[p+44])
-        throw Error('The CE tag has different image data. Reload the preview and try again.');
     }
     const includeTiff=haloTiffSize(ceSource)<=SOURCE_FILE_LIMIT&&ceSource.width<=4096&&ceSource.height<=4096;
     const manifest={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,

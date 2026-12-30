@@ -213,6 +213,7 @@ if(process.argv.includes('--zanzibar-section')){
         frame.writeUInt16BE(decoded.width,frame.length-44);
         frame.writeUInt16BE(decoded.height,frame.length-42);
         frame.writeUInt16BE(levels.length-1,frame.length-28);
+        frame.writeUInt32BE((~(await import('node:zlib')).crc32(frame.subarray(64)))>>>0,40);
         const packed=()=>unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded,frame));
         const included=packed(),infoTag=JSON.parse(Buffer.from(included['source.json']).toString());
         assert.equal(infoTag.bitmapTag,'tags/bitmaps/'+manifest.renderMaterials[0]+'.bitmap');

@@ -64,6 +64,8 @@ C-001 editable bitmap check. All five Zanzibar images passed Invader edit and re
 
 C-001 bitmap handoff. All five pinned Zanzibar source TIFFs were compiled with Invader bitmap 32-bit and zero additional mipmaps. Each resulting tag contained the complete 128 × 256 preview converted to BGRA byte for byte. This checks only the base image. Export CE bitmap tag now uses the existing native scenery writer in source. The installed sign check requires the second image's original DXT1 payload and seven levels. Rust and installed verification remain pending.
 
+C-001 source checks. Standalone and ZIP bitmap exports compare every mip byte and the CE body checksum. A synthetic two-level DXT1 test with Node zlib rejected a damaged sequence and a changed final mip even after resealing the latter. Installed seven-level sign verification remains open.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.
