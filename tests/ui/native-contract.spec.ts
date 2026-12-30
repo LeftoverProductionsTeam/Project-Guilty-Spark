@@ -4,6 +4,7 @@ import {workspaceLabel} from '../../src/workspaceCatalog';
 import {readFile} from 'node:fs/promises';
 import {PerspectiveCamera,Vector3} from 'three';
 import {workshopExample} from '../../src/bspWorkshop';
+import {campaignPatrolPoints} from '../../src/nativeOperations';
 import {exportHaloCeTransport,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations} from '../../src/haloScript';
 import {emptyCreatorStudio,blackEchoMission} from '../../src/creatorStudio';
 import {defaultNativePlayerProfile} from '../../src/firefight';
@@ -8183,9 +8184,14 @@ test('a later submenu input keeps focus after navigating a long menu',async({pag
  await expect(input).toBeFocused();await expect(input).toHaveValue('x');
 });
 
-async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false){
+async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false, blockedPassage=false){
  const source=workshopExample({schemaVersion:1,name:'Synthetic Workshop controls',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[.5,.5,.5],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[]});
- source.workshop!.brushes.find(brush=>brush.id==='ramp')!.position=[0,0,3];
+ source.workshop!.brushes.find(brush=>brush.id==='ramp')!.position=blockedPassage?[14,0,0]:[0,0,3];
+ if(blockedPassage){
+   source.workshop!.brushes=source.workshop!.brushes.filter(b=>b.id!=='corridor');
+   source.gameMode='campaign';
+   source.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',position:[28,0,0],startActive:true}];
+ }
  if(surfaceMaterials)source.materials.push({id:'stone',name:'Stone',color:[.6,.4,.3],shaderPath:'levels/test/stone'});
  await page.addInitScript(source=>localStorage.setItem('spark-test-forge',JSON.stringify(source)),source);
  await mockDesktop(page);
@@ -8212,6 +8218,58 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, pre
  await expect(workshop.locator('canvas')).toBeVisible();
  return workshop;
 }
+test('Workshop returns to the same passage after moving a blocker',async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
+ const workshop=await openWorkshopControlFixture(page,false,false,true);
+ const fields=workshop.locator('.bsp-source-fields');
+ await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A$/}).click();
+ const face=fields.getByLabel('BSP source face',{exact:true});
+ await face.selectOption('face-3');
+ const join=fields.locator('.bsp-seam-tools');
+ await join.locator('summary').first().click();
+ await join.getByLabel('Join target volume').selectOption('room-b');
+ await join.getByLabel('Join target face').selectOption('face-5');
+ await join.getByLabel('Fit passage to shared wall area').check();
+ await join.getByLabel('Passage width').fill('5');
+ const squad=join.getByLabel('Squad patrol'),reverse=join.getByLabel('Start at the other door');
+ await squad.selectOption('guards');
+ await reverse.check();
+ const check=join.getByRole('button',{name:'Check path before joining'});
+ await check.click();
+ await join.getByRole('button',{name:'Select blocking object'}).click();
+ await expect(fields.getByLabel('Volume name',{exact:true})).toHaveValue(/Ramp/);
+ const x=fields.getByRole('group',{name:'Position',exact:true}).getByRole('spinbutton',{name:'X',exact:true});
+ await x.fill('0');
+ await x.press('Enter');
+ await expect(fields).toHaveAttribute('aria-busy','false');
+ await fields.getByRole('button',{name:'Return to passage'}).click();
+ await expect(face).toHaveValue('face-3');
+ await expect(join.getByLabel('Join target volume')).toHaveValue('room-b');
+ await expect(join.getByLabel('Join target face')).toHaveValue('face-5');
+ await expect(join.getByLabel('Passage width')).toHaveValue('5');
+ await expect(check).toBeVisible();
+ await check.click();
+ await expect(join).toContainText('No obstacles found');
+ await expect(squad).toHaveValue('guards');
+ await expect(reverse).toBeChecked();
+ await join.getByRole('button',{name:'Create connecting corridor + patrol'}).click();
+ const footer=workshop.locator('footer');
+ await expect(footer).toContainText('4 editable volumes · 2 authored portals');
+ await page.keyboard.press('Control+z');
+ await expect(footer).toContainText('3 editable volumes · 0 authored portals');
+ await page.keyboard.press('Control+y');
+ await expect(footer).toContainText('4 editable volumes · 2 authored portals');
+ await page.keyboard.press('Control+s');
+ const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge);
+ await expect.poll(async()=>(await saved())?.workshop?.portals?.length).toBe(2);
+ const doc=await saved();
+ expect(doc.workshop.brushes.find((b:{id:string})=>b.id==='ramp').position[0]).toBe(0);
+ const guards=doc.campaignEncounters[0];
+ expect(guards.name).toBe('guards');
+ const route=campaignPatrolPoints(guards);
+ expect(route[0].position[0]).toBeGreaterThan(route[route.length-1].position[0]);
+});
+
 test('Workshop precision warning opens both affected volumes',async({page})=>{
  const workshop=await openWorkshopControlFixture(page,false,true);
  const diagnostics=workshop.locator('.bsp-diagnostics');
