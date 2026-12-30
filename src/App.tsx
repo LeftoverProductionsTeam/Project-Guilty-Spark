@@ -478,6 +478,13 @@ export default function App() {
     },
     [notice, refresh],
   );
+  const descriptorHint='Save a .gsproject file. Maps and assets are separate. Put missing originals beside it before opening.';
+  function exportDescriptor(id:string){
+    void action(async()=>{
+      await save(true,id);
+      return call('export_project',{id});
+    },'Project descriptor exported. Keep the original map, OBJ and audio files beside the .gsproject file if their locations change.');
+  }
   const save = useCallback(
     (announce = false,id?:string,forceStage=false): Promise<void> => {
       const p = id?documentsRef.current.documents.find(d=>d.id===id)?.history.current:historyRef.current.current;
@@ -2546,13 +2553,9 @@ export default function App() {
                   <button
                     className="small-button full"
                     aria-label="Export .gsproject"
-                    title="Save and export this project's descriptor"
-                    onClick={() =>
-                      void action(async () => {
-                        await save();
-                        return call('export_project', { id: current.id });
-                      }, 'Project descriptor exported. Referenced source and asset files must remain available.')
-                    }
+                    title={descriptorHint}
+                    disabled={!native||busy||windowWriters[current.id]===false}
+                    onClick={()=>exportDescriptor(current.id)}
                   >
                     <Save size={13} />
                     <span className="sidebar-export-label">Export .gsproject</span>
@@ -2641,8 +2644,8 @@ export default function App() {
                   {id:'new-project',group:'new',label:'Asset Workspace',run:()=>void openCreationWindow('assets'),disabled:busy},
                   ...(current ? [
                     {id:'save-project',label:'Save',shortcut:'Control+s',run:()=>void save(true,current.id).catch(()=>{}),disabled:!native||busy||windowWriters[current.id]===false},
-                    {id:'save-as-project',label:'Save As…',hint:current.source||current.quickForge?'Review a native map copy; structural edits use the existing source compiler.':'Export a .gsproject descriptor; referenced assets stay in their current locations.',run:()=>{if(current.source||current.quickForge){writeMapSession(current.id,'smart-edit.open',true);setWorkspace('build');if(current.quickForge)requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer',{detail:{id:'forge-palette'}})));}else void action(async()=>{const id=current.id;await save(true,id);return call('export_project',{id});},'Project descriptor exported. Referenced source and asset files must remain available.');},disabled:!native||busy||windowWriters[current.id]===false},
-                    {id:'export-project',label:'Export project descriptor…',hint:'.gsproject file; referenced assets stay in their current locations.',run:()=>void action(async()=>{const id=current.id;await save(true,id);return call('export_project',{id});},'Project descriptor exported. Referenced source and asset files must remain available.'),disabled:!native||busy||windowWriters[current.id]===false},
+                    {id:'save-as-project',label:'Save As…',hint:current.source||current.quickForge?'Review a native map copy; structural edits use the existing source compiler.':descriptorHint,run:()=>{if(current.source||current.quickForge){writeMapSession(current.id,'smart-edit.open',true);setWorkspace('build');if(current.quickForge)requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer',{detail:{id:'forge-palette'}})));}else exportDescriptor(current.id);},disabled:!native||busy||windowWriters[current.id]===false},
+                    {id:'export-project',label:'Export project descriptor…',hint:descriptorHint,run:()=>exportDescriptor(current.id),disabled:!native||busy||windowWriters[current.id]===false},
                     ...((current.source||current.quickForge)?[{id:'native-output',label:'Build / export map…',hint:'Review the saved source and native output through the existing build workflow.',run:()=>{setWorkspace('build');if(current.quickForge)requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer',{detail:{id:'forge-palette'}})));},disabled:busy}]:[]),
                     {id:'close-map',label:'Close map',shortcut:'Control+w',run:()=>void closeMap(current.id),disabled:busy},
                   ]:[]),

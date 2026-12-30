@@ -5226,6 +5226,20 @@ test('compact comparison scrolls all rows and preserves filters and full values'
   await testInfo.attach('comparison-layout', {contentType:'application/json',body:Buffer.from(JSON.stringify({largeRows,smallRows:await rows.count(),smallList:await list.evaluate(e=>({height:e.clientHeight,content:e.scrollHeight})),syntheticIpc:true}))});
   expect(await page.evaluate(()=>JSON.stringify((window as any).__sparkMock.projects))).toBe(originals);
 });
+test('descriptor export explains how recipients reconnect missing originals',async({page})=>{
+  await mockDesktop(page);
+  await openFixture(page);
+  await page.evaluate(()=>{
+    const api=(window as any).__TAURI_INTERNALS__,invoke=api.invoke;
+    api.invoke=(command:string,args:unknown)=>command==='export_project'?Promise.resolve('shared.gsproject'):invoke(command,args);
+  });
+  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
+  const button=page.getByRole('button',{name:'Export .gsproject',exact:true});
+  await expect(button).toHaveAttribute('title',/Maps and assets are separate/);
+  await button.click();
+  await expect(page.getByText(/Keep the original map, OBJ and audio files beside/)).toBeVisible();
+});
+
 test('cancelled descriptor export has no success notice and all readiness failures are visible', async ({
   page,
 }) => {

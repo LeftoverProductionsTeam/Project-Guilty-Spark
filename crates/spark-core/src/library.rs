@@ -34,6 +34,25 @@ pub fn export_descriptor(root: &Path, path: &Path, mut snapshot: Project) -> Res
     project::save_project(path, &snapshot)
 }
 
+// Only resolve missing inputs beside the descriptor the recipient opened.
+// Existing hash and format checks still run before any project is admitted.
+fn resolve_missing_input(descriptor:&Path, input:&mut PathBuf)->Result<()> {
+    match fs::symlink_metadata(&*input) {
+        Ok(_) => return Ok(()),
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    let Some(name)=input.file_name() else{return invalid("Missing project input filename");};
+    let adjacent=descriptor.with_file_name(name);
+    validate_local_input_path(&adjacent)?;
+    crate::reject_links(&adjacent)?;
+    if !adjacent.is_file() {
+        return invalid(format!("Place the original {} beside the .gsproject file and open the project again.",name.to_string_lossy()));
+    }
+    *input=adjacent;
+    Ok(())
+}
+
 pub fn validate_local_input_path(path:&Path)->Result<()> {
     let text=path.to_string_lossy();
     let normalized=text.replace('/',"\\");
@@ -850,7 +869,7 @@ impl Library {
     }
     pub fn import_project(&self, path: &Path) -> Result<Project> {
         if let Some(session)=&self.session{return session.import_project(path);}
-        let incoming = project::load_project(path)?;
+        let mut incoming = project::load_project(path)?;
         // A descriptor is data, not approval to contact a file server/device.
         // Admit every referenced input before metadata/hash/open can touch one.
         let mut references = incoming.assets.iter().map(|a|a.path.as_path()).collect::<Vec<_>>();
@@ -861,6 +880,12 @@ impl Library {
         }
         for reference in &references {validate_local_input_path(reference)?;}
         for reference in references {crate::reject_links(reference)?;}
+        if let Some(src)=&mut incoming.source {
+            resolve_missing_input(path,&mut src.original_path)?;
+        }
+        for asset in &mut incoming.assets {
+            resolve_missing_input(path,&mut asset.path)?;
+        }
         let transaction=self.db.unchecked_transaction()?;
         let (project,mut files)=self.import_project_admitted(incoming)?;
         if let Err(reason)=transaction.commit(){return Err(abort_import(&mut files,reason.into()));}
@@ -1202,6 +1227,60 @@ mod import_ownership_tests {
         assert!(rebind_imported_sounds(&mut p,&Default::default()).is_err());
         rebind_imported_sounds(&mut p,&[("a".into(),"first".into()),("b".into(),"second".into())].into())?;
         assert_eq!(p.sound_replacements[0].asset_ids,["second","first"]);
+        Ok(())
+    }
+    #[test]
+    fn descriptor_finds_only_missing_local_assets_and_rejects_wrong_bytes()->Result<()> {
+        let root=tempfile::tempdir()?;
+        let recipient=Library::open(&root.path().join("recipient"))?;
+        let mut p=Project::new("Moved assets");
+        let descriptor=root.path().join("shared.gsproject");
+        let adjacent=root.path().join("wedge.obj");
+        fs::write(&adjacent,include_bytes!("../tests/fixtures/static_wedge.obj"))?;
+        let original=root.path().join("sender").join("wedge.obj");
+        p.assets.push(project::Asset{id:"wedge".into(),name:"wedge".into(),kind:"obj".into(),
+            path:original.clone(),sha256:maps::hash_file(&adjacent)?,vertices:0,triangles:0,has_uvs:false,materials:vec![]});
+        project::save_project(&descriptor,&p)?;
+        fs::create_dir(original.parent().unwrap())?;
+        fs::write(&original,b"changed")?;
+        assert!(recipient.import_project(&descriptor).is_err());
+        fs::remove_file(&original)?;
+        fs::write(&adjacent,b"wrong file")?;
+        assert!(recipient.import_project(&descriptor).is_err());
+        assert!(recipient.list()?.is_empty());
+        fs::write(&adjacent,include_bytes!("../tests/fixtures/static_wedge.obj"))?;
+        let imported=recipient.import_project(&descriptor)?;
+        assert_eq!(imported.assets.len(),1);
+        assert_eq!(maps::hash_file(&imported.assets[0].path)?,p.assets[0].sha256);
+        assert_eq!(project::load_project(&descriptor)?.assets[0].path,original);
+        Ok(())
+    }
+    #[test]
+    #[ignore="requires the local Custom Edition map"]
+    fn relocated_ce_descriptor_reopens()->Result<()> {
+        let map=PathBuf::from(std::env::var_os("SPARK_PASSAGE_BLOODGULCH").unwrap());
+        let root=tempfile::tempdir()?;
+        let sender=Library::open(&root.path().join("sender"))?;
+        let (mut p,_)=sender.import_map(&map,None)?;
+        let adjacent=root.path().join("bloodgulch.map");
+        let descriptor=root.path().join("shared.gsproject");
+        let expected=maps::hash_file(&map)?;
+        p.source.as_mut().unwrap().original_path=root.path().join("missing").join("bloodgulch.map");
+        export_descriptor(&sender.root,&descriptor,p)?;
+        let folder=root.path().join("recipient");
+        let library=Library::open(&folder)?;
+        assert!(library.import_project(&descriptor).unwrap_err().to_string().contains("beside"));
+        fs::write(&adjacent,b"wrong edition")?;
+        assert!(library.import_project(&descriptor).is_err());
+        assert!(library.list()?.is_empty());
+        fs::copy(&map,&adjacent)?;
+        let imported=library.import_project(&descriptor)?;
+        drop(library);
+        let reopened=Library::open(&folder)?.get(&imported.id)?;
+        let source=reopened.source.unwrap();
+        assert_eq!(source.original_path,fs::canonicalize(&adjacent)?);
+        assert_eq!(maps::hash_file(&source.preserved_path)?,expected);
+        assert_eq!(maps::hash_file(&map)?,expected);
         Ok(())
     }
     #[test]
