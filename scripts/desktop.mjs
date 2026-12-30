@@ -177,6 +177,49 @@ async function validateAndPromote(context, releaseDir, verification) {
   }
   return promoteValidatedPlaytest(destination, { verifyOnly: verification === '--verify-only' });
 }
+async function runDesktop(context, request, playtest) {
+  context.env = {
+    ...env,
+    ...context.env,
+    CARGO_HOME: env.CARGO_HOME,
+    RUSTUP_HOME: env.RUSTUP_HOME,
+    PATH: env.PATH,
+    CARGO_PROFILE_DEV_DEBUG: env.CARGO_PROFILE_DEV_DEBUG,
+    CARGO_PROFILE_TEST_DEBUG: env.CARGO_PROFILE_TEST_DEBUG,
+    CARGO_INCREMENTAL: env.CARGO_INCREMENTAL,
+  };
+  const config = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
+  const verification = request[1];
+  if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-only', '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
+    throw Error('Use desktop playtest [--verify-only | --verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
+  const { args, exportTo } = prepareDesktopArguments(playtest
+    ? context.env.SPARK_PRIVATE_NSIS_EXPORT ? ['build', '--bundles', 'nsis', '--', '--locked'] : ['build', '--no-bundle']
+    : request, config, {
+    owned: playtest || Boolean(process.env.SPARK_BUILD_WORKSPACE),
+  });
+  await runDevelopmentCommand(
+    process.execPath,
+    [path.join(root, 'node_modules/@tauri-apps/cli/tauri.js'), ...args],
+    context,
+  );
+  if (playtest)
+    console.log(JSON.stringify({ [verification === '--verify-only' ? 'verified' : 'promoted']: await validateAndPromote(context, path.join(context.env.CARGO_TARGET_DIR, 'release'), verification) }));
+  if (exportTo)
+    console.log(
+      JSON.stringify({
+        exported: await exportDevelopmentBuild(
+          path.join(context.env.CARGO_TARGET_DIR, args.includes('--debug') ? 'debug' : 'release'),
+          path.resolve(exportTo),
+        ),
+      }),
+    );
+}
+
+export async function verifiedPrivateDesktop(context) {
+  await runDesktop(context, ["playtest", "--verify-only"], true);
+  return path.join(context.directory, "playtest-candidate");
+}
+
 async function main() {
   const request = process.argv.slice(2);
   const playtest = request[0] === 'playtest';
@@ -187,41 +230,7 @@ async function main() {
         throw Error('Set SPARK_GEOMETRY_BLENDER to the installed Blender executable before creator verification.');
     }
     await withDevelopmentWorkspace(playtest ? 'desktop-playtest' : 'desktop', async (context) => {
-      context.env = {
-        ...env,
-        ...context.env,
-        CARGO_HOME: env.CARGO_HOME,
-        RUSTUP_HOME: env.RUSTUP_HOME,
-        PATH: env.PATH,
-        CARGO_PROFILE_DEV_DEBUG: env.CARGO_PROFILE_DEV_DEBUG,
-        CARGO_PROFILE_TEST_DEBUG: env.CARGO_PROFILE_TEST_DEBUG,
-        CARGO_INCREMENTAL: env.CARGO_INCREMENTAL,
-      };
-      const config = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
-      const verification = request[1];
-      if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-only', '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
-        throw Error('Use desktop playtest [--verify-only | --verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
-      const { args, exportTo } = prepareDesktopArguments(playtest
-        ? context.env.SPARK_PRIVATE_NSIS_EXPORT ? ['build', '--bundles', 'nsis', '--', '--locked'] : ['build', '--no-bundle']
-        : request, config, {
-        owned: playtest || Boolean(process.env.SPARK_BUILD_WORKSPACE),
-      });
-      await runDevelopmentCommand(
-        process.execPath,
-        [path.join(root, 'node_modules/@tauri-apps/cli/tauri.js'), ...args],
-        context,
-      );
-      if (playtest)
-        console.log(JSON.stringify({ [verification === '--verify-only' ? 'verified' : 'promoted']: await validateAndPromote(context, path.join(context.env.CARGO_TARGET_DIR, 'release'), verification) }));
-      if (exportTo)
-        console.log(
-          JSON.stringify({
-            exported: await exportDevelopmentBuild(
-              path.join(context.env.CARGO_TARGET_DIR, args.includes('--debug') ? 'debug' : 'release'),
-              path.resolve(exportTo),
-            ),
-          }),
-        );
+      await runDesktop(context,request,playtest);
     // Latest only needs one desktop executable and private smoke output.
     }, playtest ? { latestBuild: !request[1] || request[1] === '--verify-only', reservationBytes: 6 * 1024 ** 3 } : undefined);
   } catch (error) {

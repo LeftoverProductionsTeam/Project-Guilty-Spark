@@ -110,7 +110,10 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
     process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG!=='1'||process.env.SPARK_CHECK_DIRECT_PLAY!=='1'))
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
 // Run installed acceptance without rebuilding or retaining a second application.
-if (source==='--installed') {
+const privateCandidate=source==='--candidate';
+if(privateCandidate&&(destination!=='ce-scenery'||process.env.SPARK_QA_ZANZIBAR_SIGN!=='1'))
+  throw Error('Private candidate acceptance requires the CE scenery sign fixture.');
+if (source==='--installed'||privateCandidate) {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
   const workshopOnly=destination==='ce-workshop';
@@ -186,8 +189,11 @@ if (source==='--installed') {
   if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!ceServer&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-surface-groups, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, ce-server, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
-    const app=path.resolve('Latest/GuiltySpark.exe');
-    const metadata=JSON.parse(await fs.readFile('Latest/BUILD.json','utf8'));
+    const buildRoot=privateCandidate
+      ?await (await import('./desktop.mjs')).verifiedPrivateDesktop(context)
+      :path.resolve('Latest');
+    const app=path.join(buildRoot,'GuiltySpark.exe');
+    const metadata=JSON.parse(await fs.readFile(path.join(buildRoot,'BUILD.json'),'utf8'));
     const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const sha=await digest(app);
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
