@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 159 of 475 verified (33.47%), 311 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 160 of 475 verified (33.68%), 310 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
 
@@ -16,7 +16,7 @@
 
 **P08-002 and P8-04** remain open. P08-002 core export preserved the active target, removed local tool and tag paths and compatibility approval, and refused to overwrite a managed project byte-for-byte. Separate recipient library passed import, synthetic tool reassignment, Save, reopen and re-export without leaking those paths (72 s, peak commit 3727 MiB, temporary peak 528,260,489 bytes disposed). Desktop export and reconnect with actual tools remain pending. Core import_ownership_tests passed descriptor reopening with rebound materials and detail models, sound permutation checks and guarded rollback. forge_sidecar_project_tests passed layout serialization, changed-base rejection and legacy pickup migration. Installed recipient transfer still pending.
 
-**Living-14 and C33-controls** remain open. [Two-material OBJ export](COMPATIBILITY_MATRIX.md#split-obj-materials) passed source checks. The installed run will check both sides of the compiled surface and middle-button pan.
+**Living-14 verified** on [two native CE surface revisions](COMPATIBILITY_MATRIX.md#split-surface-acceptance). C33-controls remains open beyond the verified middle-button pan.
 
 **C33-frame** verified from [Windows transparency and restart](CREATOR_HANDOFF.md#L1245), [themed maximize, restore and close](fixtures/c35-bsp-audio-native-verification.json) and [native minimize and resume](CONTINUATION_69_SPARK_FLOW.md#real-desktop-and-native-acceptance). Physical mixed-DPI transfer remains separate.
 
