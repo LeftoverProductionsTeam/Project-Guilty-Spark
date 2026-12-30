@@ -256,8 +256,9 @@ class PackageAcceptance(unittest.TestCase):
         self.assertEqual(hashes, [(self.repo / name).read_bytes() for name in ['SOURCE_SHA256SUMS.txt', 'SOURCE_MANIFEST_SHA256.txt']])
 
     def test_stale_staged_manifests_fail_before_source_packaging_and_repaired_index_can_archive(self):
-        (self.repo / 'src/app.txt').write_text('Reviewed new source', newline='\n')
-        self.run_git('add', 'src/app.txt')
+        (self.repo / '.gitattributes').write_bytes(b'src/app.txt text eol=crlf\n')
+        (self.repo / 'src/app.txt').write_bytes(b'Reviewed new source\r\n')
+        self.run_git('add', '.gitattributes', 'src/app.txt')
         with self.assertRaisesRegex(ValueError, 'Stale staged source checksums'):
             package.source_manifests(self.repo, check=True)
         package.source_manifests(self.repo)
@@ -265,6 +266,9 @@ class PackageAcceptance(unittest.TestCase):
         self.run_git('-c', 'user.name=Release Test', '-c', 'user.email=release-test@example.invalid', 'commit', '-qm', 'Reviewed manifest update')
         self.commit = self.run_git('rev-parse', 'HEAD').strip()
         self.assertGreater(package.source_archive(self.repo, self.commit, self.root / 'source.zip'), 5)
+        with package.zipfile.ZipFile(self.root / 'source.zip') as archive:
+            self.assertEqual(archive.read('src/app.txt'), b'Reviewed new source\n')
+            self.assertEqual(archive.comment, self.commit.encode())
         package.source_manifests(self.repo, check=True)
 
     def test_manifest_generation_refuses_tracked_game_data_without_touching_old_metadata(self):

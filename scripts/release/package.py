@@ -125,32 +125,10 @@ def source_manifests(repo, check=False):
             rows.append((name, oid))
     rows.sort()
     need(0 < len(rows) <= 4094, "Source inventory exceeds bound")
-    request = "".join(oid + "\n" for _, oid in rows).encode("ascii")
-    metadata = subprocess.check_output(["git", "-C", str(repo), "cat-file",
-                                        "--batch-check=%(objectname) %(objecttype) %(objectsize)"], input=request)
-    sizes = metadata.decode("ascii").splitlines()
-    need(len(sizes) == len(rows), "Git source size inventory differs")
-    total, lengths = 0, []
-    for (_, oid), record in zip(rows, sizes):
-        actual, kind, size = record.split()
-        need(actual == oid and kind == "blob" and size.isdecimal(), "Invalid source object")
-        size = int(size)
-        need(size <= 32 * 1024**2, "Source member exceeds 32 MiB")
-        total += size
-        need(total <= 128 * 1024**2, "Source archive exceeds bound")
-        lengths.append(size)
-    payload = subprocess.check_output(["git", "-C", str(repo), "cat-file", "--batch"], input=request)
-    offset, records = 0, []
-    for (name, oid), size in zip(rows, lengths):
-        header = f"{oid} blob {size}\n".encode("ascii")
-        need(payload[offset:offset + len(header)] == header, "Git source payload header differs")
-        offset += len(header)
-        body = payload[offset:offset + size]
-        need(len(body) == size and payload[offset + size:offset + size + 1] == b"\n",
-             "Git source payload is truncated")
-        offset += size + 1
+    records, total = [], 0
+    for name, body in source_blobs(repo, rows):
+        total += len(body)
         records.append(f"{sha(body)}  {name}\n")
-    need(offset == len(payload), "Unexpected source payload bytes")
     text = ("# SHA256  relative paths - all staged source blobs except these two manifests\n" + "".join(records)).encode("utf-8")
     need(total + 2 * len(text) <= 128 * 1024**2, "Source archive exceeds bound")
     for name in sorted(manifests):
@@ -200,30 +178,82 @@ def elf_x64(data):
          struct.unpack_from("<H", data, 18)[0] == 62, "Not a genuine Linux x64 ELF")
 
 
+def source_blobs(repo, rows):
+    """Read exact Git bytes in two bounded batches, independent of checkout filters."""
+    request = "".join(oid + "\n" for _, oid in rows).encode("ascii")
+    metadata = subprocess.check_output(["git", "-C", str(repo), "cat-file",
+                                        "--batch-check=%(objectname) %(objecttype) %(objectsize)"], input=request)
+    sizes = metadata.decode("ascii").splitlines()
+    need(len(sizes) == len(rows), "Git source size inventory differs")
+    total, lengths = 0, []
+    for (_, oid), record in zip(rows, sizes):
+        actual, kind, size = record.split()
+        need(actual == oid and kind == "blob" and size.isdecimal(), "Invalid source object")
+        size = int(size)
+        need(size <= 32 * 1024**2, "Source member exceeds 32 MiB")
+        total += size
+        need(total <= 128 * 1024**2, "Source archive exceeds bound")
+        lengths.append(size)
+    payload = subprocess.check_output(["git", "-C", str(repo), "cat-file", "--batch"], input=request)
+    offset = 0
+    for (name, oid), size in zip(rows, lengths):
+        header = f"{oid} blob {size}\n".encode("ascii")
+        need(payload[offset:offset + len(header)] == header, "Git source payload header differs")
+        offset += len(header)
+        body = payload[offset:offset + size]
+        need(len(body) == size and payload[offset + size:offset + size + 1] == b"\n",
+             "Git source payload is truncated")
+        offset += size + 1
+        yield name, body
+    need(offset == len(payload), "Unexpected source payload bytes")
+
+
 def source_archive(repo, commit, destination):
-    data = git(repo, "archive", "--format=zip", commit)
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        files = [i for i in archive.infolist() if not i.is_dir()]
-        need(len(files) <= 4096, "Source inventory exceeds bound")
-        need(sum(i.file_size for i in files) <= 128 * 1024**2, "Source archive exceeds bound")
+    # git archive applies checkout attributes such as eol=crlf. The manifests
+    # describe raw blobs, including binaries and exact original directives.
+    need(re.fullmatch(r"[0-9a-f]{40}", commit), "Invalid source identity")
+    rows, modes, seen = [], {}, set()
+    for record in git(repo, "ls-tree", "-rz", commit).split(b"\0"):
+        if not record:
+            continue
+        meta, raw = record.split(b"\t", 1)
+        mode, kind, oid = meta.decode("ascii").split()
+        need(kind == "blob" and mode in {"100644", "100755"}, "Source link refused")
+        name = raw.decode("utf-8")
+        public_source_path(name)
+        need(not any(ord(c) < 32 for c in name), "Invalid source path")
+        need(name.casefold() not in seen, "Source path collision")
+        seen.add(name.casefold())
+        rows.append((name, oid))
+        modes[name] = int(mode, 8)
+    need(0 < len(rows) <= 4096, "Source inventory exceeds bound")
+    data, expected = io.BytesIO(), {}
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.comment = commit.encode()
+        for name, body in source_blobs(repo, rows):
+            expected[name] = sha(body)
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = modes[name] << 16
+            archive.writestr(entry, body, compress_type=zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(data) as archive:
         verify_source_checksums(archive)
-        names = set()
-        for item in files:
-            public_source_path(item.filename)
-            need(item.filename.casefold() not in names, "Source path collision")
-            names.add(item.filename.casefold())
-            need((item.external_attr >> 16) & 0o170000 != 0o120000, "Source link refused")
-            need(archive.read(item) == git(repo, "show", f"{commit}:{item.filename}"),
-                 "Source archive differs from committed blob")
+        need(len(archive.infolist()) == len(expected) and all(
+            sha(archive.read(name)) == digest for name, digest in expected.items()
+        ), "Source archive differs from committed blobs")
         need(archive.comment == commit.encode(), "Git archive identity is missing")
         need(archive.testzip() is None, "Source archive CRC failure")
-    Path(destination).write_bytes(data)
-    return len(files)
+    if destination is not None:
+        Path(destination).write_bytes(data.getvalue())
+    return len(rows)
 
 
 def verify_source_checksums(archive):
     manifests = {"SOURCE_SHA256SUMS.txt", "SOURCE_MANIFEST_SHA256.txt"}
-    members = {i.filename for i in archive.infolist() if not i.is_dir()}
+    files = [i for i in archive.infolist() if not i.is_dir()]
+    members = {i.filename for i in files}
+    need(len(files) == len({name.casefold() for name in members}), "Source path collision")
+    need(all((i.external_attr >> 16) & 0o170000 != 0o120000 for i in files), "Source link refused")
     need(manifests <= members, "Committed source checksum manifests are missing")
     text = archive.read("SOURCE_SHA256SUMS.txt")
     need(text == archive.read("SOURCE_MANIFEST_SHA256.txt"), "Source checksum manifests differ")
