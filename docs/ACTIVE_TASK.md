@@ -9,7 +9,7 @@ BSP bends: 42 tests, 768 routes, 3840 shells. Cut/driving pending.
 6d7c9159 + 6d05de59 both Rust tests passed.
 Placement: 36 Zanzibar poses. Installed pending.
 bf1941b9 ZIP 114 tests, 6fa6d976/b5017d3a CE/MCC remap/detach, 411a8a17 376 starts. Install pending.
-P08-002 portable profiles: 4 core tests. Installed export, reconnect, recipient pending.
+P08-002 core recipient Save/reopen/reshare passed. Installed pending.
 H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels (reconstructed headers). Installed pending.
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP dialogue 114 tests, CE/MCC compiled. Installed pending.
 Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.

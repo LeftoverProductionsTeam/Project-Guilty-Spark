@@ -1239,6 +1239,35 @@ mod import_ownership_tests {
         assert!(target.hek_directory.is_none() && target.invader_directory.is_none()
             && target.tags_directory.is_none() && !target.ce_compatible_tagset);
         assert!(incoming.build_targets[0].hek_directory.is_some());
+        // The recipient reconnects their own tools, saves, restarts and shares again.
+        let recipient_root = root.path().join("recipient");
+        let recipient = Library::workspace(&recipient_root)?;
+        let mut local = recipient.import_project(&portable)?;
+        let kit = root.path().join("local-kit");
+        let tags = root.path().join("local-tags");
+        let invader = root.path().join("local-invader");
+        let target = &mut local.build_targets[0];
+        target.hek_directory = Some(kit.clone());
+        target.tags_directory = Some(tags.clone());
+        target.invader_directory = Some(invader.clone());
+        recipient.save_explicit(&local, None)?;
+        drop(recipient);
+        let recipient = Library::workspace(&recipient_root)?;
+        let reopened = recipient.get(&local.id)?;
+        assert_eq!(reopened.active_build_target, incoming.active_build_target);
+        let target = &reopened.build_targets[0];
+        assert_eq!(target.hek_directory.as_ref(), Some(&kit));
+        assert_eq!(target.tags_directory.as_ref(), Some(&tags));
+        assert_eq!(target.invader_directory.as_ref(), Some(&invader));
+        reopened.validate_scenery_lods()?;
+        let onward = root.path().join("onward.gsproject");
+        export_descriptor(&recipient.root, &onward, reopened)?;
+        let onward = project::load_project(&onward)?;
+        assert_eq!(onward.active_build_target, incoming.active_build_target);
+        let target = &onward.build_targets[0];
+        assert!(target.hek_directory.is_none() && target.tags_directory.is_none()
+            && target.invader_directory.is_none() && !target.ce_compatible_tagset);
+        assert_eq!(recipient.get(&local.id)?.build_targets[0].tags_directory.as_ref(), Some(&tags));
         // Older descriptors may still contain paths, so exercise import separately.
         let file=root.path().join("paired.gsproject");
         project::save_project(&file,&incoming)?;
