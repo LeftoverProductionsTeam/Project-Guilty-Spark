@@ -13172,6 +13172,22 @@ finally{
     if(debugPort)await expect.poll(()=>
       fetch('http://127.0.0.1:'+debugPort+'/json/version',{signal:AbortSignal.timeout(1000)})
         .then(()=>true,()=>false),{timeout:10000}).toBe(false);
+    // Windows may add this legacy junction inside the disposable profile.
+    // Unlink only that alias, never follow it or accept a different target.
+    if(process.env.SPARK_QA_LOCAL_PACKAGE==='1'){
+      let parent=root;
+      for(const part of ['recipient','AppData','Local','Microsoft','Windows','INetCache','Content.IE5']){
+        const entry=path.join(parent,part);
+        const stat=await fs.lstat(entry).catch(e=>{if(e.code!=='ENOENT')throw e;});
+        if(!stat)break;
+        if(stat.isSymbolicLink()){
+          if(part!=='Content.IE5'||path.toNamespacedPath(await fs.readlink(entry))!==path.toNamespacedPath(path.join(parent,'IE')))
+            throw Error('Unexpected link in disposable Windows profile');
+          await fs.unlink(entry);
+        }
+        parent=entry;
+      }
+    }
     // Tests own these fresh namespaces, on failure too. A deliberate geometry
     // fixture is the only large retained payload; source recipes/receipts live
     // outside scratch. No abandoned browser profile or full library is kept.
