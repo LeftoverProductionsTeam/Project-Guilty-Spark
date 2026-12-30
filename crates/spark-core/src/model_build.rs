@@ -620,7 +620,9 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             let mut model = prepare_model(&tag, asset, imported, object, &bindings, forge.is_none(), lod.is_some(), imported.collision.is_some())?;
             if let Some(hull)=imported.collision.as_deref() {
                 let physical_paths=collision_paths(&hull.materials,&bindings,imported.mesh.artwork_sha256.as_deref(),forge.is_none())?;
-                let physics=prepare_model(&tag,asset,hull,object,&physical_paths,forge.is_none(),lod.is_some(),false)?;
+                // Physics JMS is consumed by Tool alone. Invader permutation suffixes
+                // would become part of Tool's collision material names.
+                let physics=prepare_model(&tag,asset,hull,object,&physical_paths,false,false,false)?;
                 for path in physics.shader_paths {
                     if !model.shader_paths.contains(&path){model.shader_paths.push(path);}
                 }
@@ -1174,7 +1176,7 @@ impl<T: ModelPlacements> Plan<T> {
                     expected.push(material);
                 }
                 if !impacts.is_empty() {
-                    return invalid(format!("Halo Tool omitted collision material {}. Check the collision groups.", impacts.keys().next().unwrap()));
+                    return invalid(format!("Halo Tool omitted collision material {}. Found {}. Check the collision groups.", impacts.keys().next().unwrap(), names.replace('\n', ", ")));
                 }
                 write.push(collision.clone());
                 read.push(collision);
@@ -1792,7 +1794,7 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = format!("objects/{shader_name}");
         let obj = WEDGE.replace("vt 1 0", "vt 192 0")
             .replace("vt 1 1", "vt 192 232").replace("vt 0 1", "vt 0 232");
-        let hull = WEDGE.replace("example_tutorial_metal_floor", "collision_stone")
+        let hull = WEDGE.replace("example_tutorial_metal_floor", "collision")
             .replacen("f 1/1 5/2", "usemtl collision_ice\nf 1/1 5/2", 1);
         let mut linked = format!("{}\n# spark-collision-v1\n", WEDGE.trim_end());
         for line in hull.lines() { writeln!(linked, "#|{line}").unwrap(); }
@@ -1840,7 +1842,7 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         if !tiled {
             let fields = query(&["-G", "materials[*].name", "-G", "materials[*].material_type", &collision]);
             eprintln!("impact fields {fields:?}");
-            assert_eq!(fields, "gs_collision_art_2\ngs_collision_art_31\nstone\nice");
+            assert_eq!(fields, "gs_0123456789abcdef0123456789ab\ngs_collision_art_31\ndirt\nice");
         }
         let surfaces = query(&["-C", "nodes[0].bsps[0].surfaces", &collision]);
         assert!(surfaces.trim().parse::<usize>().unwrap() >= 5);
