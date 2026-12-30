@@ -111,8 +111,9 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
 // Run installed acceptance without rebuilding or retaining a second application.
 const privateCandidate=source==='--candidate';
-if(privateCandidate&&(destination!=='ce-scenery'||process.env.SPARK_QA_ZANZIBAR_SIGN!=='1'))
-  throw Error('Private candidate acceptance requires the CE scenery sign fixture.');
+if(privateCandidate&&destination!=='ce-surface-groups'&&
+    !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
+  throw Error('Private candidate acceptance requires the CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
