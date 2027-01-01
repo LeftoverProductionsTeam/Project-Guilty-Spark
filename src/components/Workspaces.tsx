@@ -90,7 +90,12 @@ export function Assets({
   onPlace: (assetId: string) => void;
 }) {
   const activity=useWorkspaceActivity();
-  const modelAssets=project.assets.filter(asset=>asset.kind==='obj');
+  const modelAssets=useMemo(()=>project.assets.filter(asset=>asset.kind==='obj'),[project.assets]);
+  const placementCounts=useMemo(()=>{
+    const counts=new Map<string,number>();
+    for(const object of project.scene)if(object.assetId)counts.set(object.assetId,(counts.get(object.assetId)??0)+1);
+    return counts;
+  },[project.scene]);
   const [partOpen,setPartOpen]=useState<boolean|null>(project.shapeDraft?true:null);
   const [chosen, setChosen] = useState<string | null>(modelAssets[0]?.id ?? null);
   const [exchangeFeedback, setExchangeFeedback] = useState<React.ReactNode>(null);
@@ -194,13 +199,14 @@ export function Assets({
             {modelAssets.map((a) => (
               <button
                 key={a.id}
+                data-asset-id={a.id}
                 className={a.id === asset?.id ? 'asset-item selected' : 'asset-item'}
                 onClick={() => {setChosen(a.id);setAssembly(null);setAssemblyError('');}}
               >
                 <Box size={21} />
                 <span>
                   <strong>{a.name}</strong>
-                  <small>{formatNumber(a.triangles)} triangles</small>
+                  <small>{formatNumber(a.triangles)} triangles · {placementCounts.get(a.id)?formatNumber(placementCounts.get(a.id)!)+' placed':'In library'}{meshes[a.id]?.artworkDetailRepeat?' · '+meshes[a.id].artworkDetailRepeat+'× detail':''}</small>
                 </span>
                 <Pill>OBJ</Pill>
               </button>

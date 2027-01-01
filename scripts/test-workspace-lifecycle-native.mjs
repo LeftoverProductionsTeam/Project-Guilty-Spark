@@ -686,6 +686,19 @@ if (source==='--installed'||privateCandidate) {
       throw Error('Missing native middle-button pan evidence: '+(result.ceLocal.pan?.error??'no movement recorded'));
     }
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
+    // Opt in only for a complete two-revision sign run. Promote the tested
+    // executable under this lease rather than rebuilding after QA disposal.
+    if(privateCandidate&&destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'){
+      const proof=result.ceLocal;
+      if(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+        proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length)
+        throw Error('Missing layered scenery export or gameplay acceptance');
+      const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();
+      if(await git('rev-parse','HEAD')!==metadata.sourceCommit||await git('status','--porcelain')||await digest(app)!==sha)
+        throw Error('Candidate changed during scenery verification');
+      const {promoteValidatedPlaytest}=await import('./native-qa-storage.mjs');
+      console.log('Verified CE detail promotion',JSON.stringify(await promoteValidatedPlaytest(buildRoot)));
+    }
     console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
@@ -8770,7 +8783,32 @@ try{
         }else if(signView){
           if(splitGuardian){
             await main.reload();await openProject();await chooseTool(main,"Level editor");
-            await verifyLinkedSign(companions.find(item=>item.guardian));
+            const item=companions.find(item=>item.guardian);
+            await verifyLinkedSign(item);
+            await chooseTool(main,'Asset workshop');
+            const workshop=main.locator('.workshop-page:visible');
+            const row=workshop.locator('button.asset-item[data-asset-id="'+item.assetId+'"]');
+            await row.click();
+            await expect(row).toContainText('6× detail');
+            const include=workshop.getByRole('checkbox',{name:/Include the saved texture and 6× detail/});
+            await include.check();
+            const filename='gs_asset_'+item.assetId.slice(0,8)+'_dds.obj';
+            const obj=await readExportPayload(main,workshop.getByRole('button',{name:'Export selected mesh OBJ',exact:true}),filename);
+            await expect(include).not.toBeChecked();
+            expect(obj.startsWith('# spark-dds-v1 '+guardianPayload+'\n')).toBe(true);
+            expect(obj).toContain('# spark-detail-v1 '+guardianDetail+'\n');
+            expect(obj).toContain('# spark-collision-v1\n');
+            const target=path.join(root,filename);
+            await fs.writeFile(target,obj,{flag:'wx'});
+            const copy=await invoke(main,'import_asset',{id:project.id,path:target,libraryOnly:true});
+            expect(copy.mesh.artworkSha256).toBe(guardianPayload);
+            expect(copy.mesh.artworkDetailSha256).toBe(guardianDetail);
+            expect(copy.mesh.artworkDetailRepeat).toBe(6);
+            expect(copy.mesh.artworkMaterials[item.material]).toBe('metal_thin');
+            expect(copy.mesh.linkedCollisionBounds).toHaveLength(2);
+            expect(copy.project.scene.find(r=>r.id===item.objectId)?.assetId).toBe(item.assetId);
+            evidence.layeredExport={sha:copy.asset.sha256,detail:guardianDetail,repeat:6};
+            console.log('Verified CE detail export',JSON.stringify(evidence.layeredExport));
           }
           evidence.signFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Changed sign artwork in matched CE views',evidence.signFrames);
