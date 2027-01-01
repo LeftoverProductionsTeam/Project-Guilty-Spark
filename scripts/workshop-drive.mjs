@@ -497,10 +497,10 @@ function terrainController(send, cave) {
 // The arched branch leaves Room B at (28, 6), turns at (28, 22) and
 // enters Room C at (44, 22). Verify physical transit with live samples
 // either side of the fitted cuts, not just endpoint proximity.
-function branchController(send) {
+function branchController(send,inset) {
   const samples = [], outbound = [], walking = [];
-  const north = { axis: 1, plane: 7.375, center: 28 };
-  const east = { axis: 0, plane: 42.625, center: 22 };
+  const north = { axis: 1, plane: 6+inset, center: 28 };
+  const east = { axis: 0, plane: 44-inset, center: 22 };
   let last, seated, phase = 'north', parkTick, exitTick, walkStart, drive;
   let attempts = 0;
   const fail = why => new Error('Workshop branch ' + why + ' ' +
@@ -609,11 +609,11 @@ function branchController(send) {
 
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive, expectedWarthog, branch = false, terrain = false, cave = false, crossingPath, crossingVehicle = false }) {
+export async function driveWorkshopRoute({ append, log, alive, expectedWarthog, branch = false, branchInset = 11/8, terrain = false, cave = false, crossingPath, crossingVehicle = false }) {
   if ([terrain, branch, cave, crossingPath].filter(Boolean).length > 1) throw Error('Choose one Workshop route.');
   const deadline = performance.now() + (terrain ? 48000 : branch ? 120000 : 72000);
   const send = async (...keys) => { await append(keys.join(' ') + '\n'); };
-  const advance = branch && branchController(send);
+  const advance = branch && branchController(send,branchInset);
   const road = crossingVehicle && crossingDriver(send, crossingPath);
   const walk = crossingPath ? !road && crossingController(send, crossingPath) : (terrain || cave) && terrainController(send, cave);
   const crossings = [];

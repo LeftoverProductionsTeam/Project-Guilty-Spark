@@ -737,6 +737,8 @@ const ceCtf=ceFlagPair||ceArena&&process.env.SPARK_CE_ARENA_CTF==='1';
 const cePowerups=ceArena&&process.env.SPARK_CE_ARENA_POWERUPS==='1';
 const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
 const ceBranch=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='branch';
+const ceRise=ceBranch&&process.env.SPARK_BRANCH_RISE==='1';
+const branchInset=(ceRise?10.875:11)/8;
 const ceTerrain=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='terrain';
 const ceCave=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='cave';
 const ceVehicleGroup=ceArena&&process.env.SPARK_QA_VEHICLE_GROUP==='1';
@@ -3762,9 +3764,12 @@ function checkWorkshopRoute({positions,indices}) {
   for(const [x,y] of probes){
     const heights=collisionHeights(positions,indices,x,y);
     const label='CE collision at '+x+', '+y+': '+heights.join(', ');
-    expect(heights.some(z=>Math.abs(z)<.005),label).toBe(true);
-    expect(heights.some(z=>z>=2.995),label).toBe(true);
-    expect(heights.every(z=>Math.abs(z)<.005||z>=2.995),label).toBe(true);
+    // Each ramp spans 10.875 units, with a level landing at half height.
+    const run=(n)=>Math.max(0,Math.min(10.875,n));
+    const floor=ceRise?(run(y-6)+run(x-33.125))/21.75:0;
+    expect(heights.some(z=>Math.abs(z-floor)<.005),label).toBe(true);
+    expect(heights.some(z=>z>=floor+2.995),label).toBe(true);
+    expect(heights.every(z=>Math.abs(z-floor)<.005||z>=floor+2.995),label).toBe(true);
   }
   return probes.length;
 }
@@ -4443,7 +4448,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
       return trip;
     }
     const expectedWarthog=proof.workshop?.vehicles?.[0]?.nativePath;
-    const trip=await driveWorkshopRoute({expectedWarthog,crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+    const trip=await driveWorkshopRoute({expectedWarthog,crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,branchInset,append:line=>fs.appendFile(file,line),log:()=>output,alive});
     if(proof.crossingPath){
       expect(trip.returned).toBe(true);
       // CE writes the tag/model receipt to its private debug log, while
@@ -4486,8 +4491,14 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     }else expect(trip.tag).toBe('vehicles/warthog/mp_warthog');
     for(const leg of ceCave||ceTerrain?[]:[trip,trip.onFoot]){
       if(ceBranch){
-        const path=leg===trip?[[1,7.375,1],[0,42.625,1]]:
-          [[0,42.625,-1],[1,7.375,-1],[1,7.375,1],[0,42.625,1]];
+        const north=6+branchInset,east=44-branchInset;
+        const path=leg===trip?[[1,north,1],[0,east,1]]:
+          [[0,east,-1],[1,north,-1],[1,north,1],[0,east,1]];
+        if(ceRise){
+          expect(leg.last.position[2]).toBeGreaterThanOrEqual(.98);
+          if(leg===trip)expect(leg.first.position[2]).toBeLessThan(.75);
+          else expect(leg.crossings[1].after.position[2]).toBeLessThan(.15);
+        }
         expect(leg.crossings.map(c=>[c.axis,c.plane,c.sign])).toEqual(path);
       }else expect(leg.crossings.map(c=>c.x)).toEqual([8,20,20,8]);
       expect(leg.body).toBe(trip.body);
@@ -7820,7 +7831,7 @@ try{
           report.precision=await workshopStructureErrors(main,project.id,null);
           step('Saved the kit folder from the shelf, inspected both volumes and corrected the export warning',report.precision);
         }else{
-          project=(await extendWorkshopDrive(main,straight.project.id,ceBranch?'branch':'straight')).project;
+          project=(await extendWorkshopDrive(main,straight.project.id,ceRise?'rise':ceBranch?'branch':'straight')).project;
           step('Reopened a third room and its fitted bend after Undo and Redo');
         }
       }else if(ceArena){

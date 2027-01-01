@@ -230,8 +230,9 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
 }
 
 /** The optional branch starts the drive in Room B, facing the arched passage. */
-export async function extendWorkshopDrive(main: Page, id: string, route: 'straight' | 'branch' = 'straight'): Promise<OpenProject> {
-  const branch = route === 'branch';
+export async function extendWorkshopDrive(main: Page, id: string, route: 'straight' | 'branch' | 'rise' = 'straight'): Promise<OpenProject> {
+  const rise = route === 'rise';
+  const branch = rise || route === 'branch';
   const starts = [[25.8, .07], [25.8, .13], [25.74, .07], [25.74, .13]];
   const read = (): Promise<OpenProject> => main.evaluate(projectId =>
     (window as any).__TAURI_INTERNALS__.invoke('open_project', { id: projectId }), id);
@@ -264,7 +265,7 @@ export async function extendWorkshopDrive(main: Page, id: string, route: 'straig
   await idle();
   // Room C occupies [44,60] × [16,28]. Leave the east wall of Room B intact.
   const position = fields.getByRole('group', { name: 'Position', exact: true });
-  for (const [axis, value] of [['X', '24'], ['Y', '22']]) {
+  for (const [axis, value] of [['X', '24'], ['Y', '22'], ...(rise ? [['Z','1']] : [])]) {
     const input = position.getByRole('spinbutton', { name: axis, exact: true });
     await input.fill(value);
     await input.press('Enter');
@@ -279,6 +280,7 @@ export async function extendWorkshopDrive(main: Page, id: string, route: 'straig
   await join.getByLabel('Join target face').selectOption('face-5'); // −X
   await join.getByLabel('Passage shape').selectOption(branch ? 'arch' : 'rectangle');
   if (branch) {
+    if(rise)await join.getByLabel('Slope to the other floor').check();
     await join.getByLabel('Passage height').fill('4');
     const widen = join.getByRole('button', { name: 'Widen to fit' });
     const headroom = join.getByLabel('Headroom', { exact: true });
@@ -297,11 +299,11 @@ export async function extendWorkshopDrive(main: Page, id: string, route: 'straig
   await expect(join.getByLabel('Fit visibility portals at both ends')).toBeChecked();
   await expect(join.getByRole('status').filter({ hasText: '90° bend · 32.00 units long' })).toBeVisible();
   await join.getByRole('button', { name: 'Create connecting bend', exact: true }).click();
-  await counts(6, 4);
+  await counts(rise?8:6, 4);
   await main.keyboard.press('Control+z');
   await counts(4, 2);
   await main.keyboard.press('Control+y');
-  await counts(6, 4);
+  await counts(rise?8:6, 4);
   await expect(workshop).toHaveAttribute('data-source-valid', 'true', { timeout: 30000 });
   async function setNumber(scope: Locator, label: string, value: number) {
     const control = scope.getByRole('spinbutton', { name: label, exact: true });
@@ -357,22 +359,26 @@ export async function extendWorkshopDrive(main: Page, id: string, route: 'straig
     expect(saved.spawns).toEqual(straight.spawns);
     expect(saved.placements).toEqual(straight.placements);
   }
-  expect(brushes).toHaveLength(6);
+  expect(brushes).toHaveLength(rise?8:6);
   expect(portals).toHaveLength(4);
-  const [room, first, last] = brushes.slice(3);
-  expect(room).toMatchObject({ name: 'Room C', position: [24, 22, 0], vertices: brushes[2].vertices });
+  const [room, first] = brushes.slice(3);
+  const last=brushes[brushes.length-1];
+  expect(room).toMatchObject({ name: 'Room C', position: [24, 22, rise?1:0], vertices: brushes[2].vertices });
   const ring = branch ? 11 : 4;
   if (branch) {
     expect(first.vertices).toHaveLength(22);
     expect(last.vertices).toHaveLength(22);
-    expect(first.vertices.slice(11, 13)).toEqual([[33, 17, 0], [23, 27, 0]]);
-    expect(first.vertices[17]).toEqual([28, 22, 4]);
+    const corner=rise?brushes[5]:first;
+    const z = rise ? 0.5 : 0;
+    expect(corner.vertices.slice(11, 13)).toEqual([[33, 17, z], [23, 27, z]]);
+    expect(corner.vertices[17]).toEqual([28, 22, z+4]);
   } else {
     expect(first.vertices.slice(4)).toEqual([[30, 20, 0], [26, 24, 0], [26, 24, 3], [30, 20, 3]]);
   }
-  expect(last.vertices.slice(0, ring)).toEqual(first.vertices.slice(ring));
+  for(let i=5;i<brushes.length;i++)
+    expect(brushes[i].vertices.slice(0, ring)).toEqual(brushes[i-1].vertices.slice(ring));
   // Each portal sits one eighth of the short side beyond the room wall.
-  const inset = branch ? 11 / 8 : 14 / 8;
+  const inset = rise ? 10.875 / 8 : branch ? 11 / 8 : 14 / 8;
   for (const [i, leg] of [first, last].entries()) {
     const portal = portals[2 + i];
     expect(portal.fit).toMatchObject({ brushId: leg.id, faceId: i ? 'end' : 'base' });
