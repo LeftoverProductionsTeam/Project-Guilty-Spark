@@ -225,6 +225,11 @@ export function releasedCampaignGroup(doc:QuickForgeDocument|null|undefined,miss
   return unassignedCampaignSpawns(doc,missions.filter(row=>row.id!==id)).find(row=>row===matches[0]);
 }
 
+function escortLabels(name:string,destination:string){
+  const objective='Lead '+name.replaceAll('_',' ')+' to '+destination+'.';
+  return {title:'Escort '+name,objective,hudText:objective};
+}
+
 function clearLabels(name:string){
   const label=name.replaceAll('_',' ');
   return {title:'Clear '+label,objective:'Defeat '+label+'.',hudText:'Defeat '+label+'.'};
@@ -243,8 +248,10 @@ export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly Missi
   if(current.trigger==='escort'&&(current.minimumSurvivors??1)>Math.min(group.count??1,group.difficulty?.normal??group.count??1,group.difficulty?.insane??group.count??1))
     throw Error('Lower the survivor minimum or add more actors on every difficulty.');
   const updated={...current,encounterName:target};
-  if(!previous||current.trigger==='escort')return {quickForge,missions:missions.map(row=>row===current?updated:row)};
-  const old=clearLabels(previous.name),next=clearLabels(target);
+  if(!previous)return {quickForge,missions:missions.map(row=>row===current?updated:row)};
+  const area=doc.logic?.triggers.find(row=>row.nativeName?.toLowerCase()===current.triggerRef?.toLowerCase());
+  const labels=(name:string)=>current.trigger==='escort'?escortLabels(name,area?.name||current.triggerRef||''):clearLabels(name);
+  const old=labels(previous.name),next=labels(target);
   if(current.title===old.title)updated.title=next.title;
   if(current.objective===old.objective)updated.objective=next.objective;
   if(current.hudText===old.hudText)updated.hudText=next.hudText;
@@ -270,9 +277,8 @@ export function addClearObjective(doc:QuickForgeDocument,missions:readonly Missi
   const destinations=escortTo===undefined?[]:doc.logic?.triggers.filter(area=>area.nativeName?.toLowerCase()===escortTo.toLowerCase())??[];
   if(escortTo!==undefined&&(!escortTo.trim()||destinations.length!==1))throw Error('Choose a uniquely named mission area for the escort.');
   const destination=destinations[0];
-  const instruction='Lead '+group.name.replaceAll('_',' ')+' to '+(destination?.name||destination?.nativeName)+'.';
   const beat:MissionBeat=destination?{
-    id,title:'Escort '+group.name,objective:instruction,hudText:instruction,
+    id,...escortLabels(group.name,destination.name||destination.nativeName!),
     trigger:'escort',encounterName:group.name,triggerRef:destination.nativeName,
     minimumSurvivors:1,escortRequiresPlayer:true,hudObjective:true
   }:{id,...clearLabels(group.name),hudObjective:true,trigger:'encounterCleared',encounterName:group.name};

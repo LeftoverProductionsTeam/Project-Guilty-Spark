@@ -52,6 +52,10 @@ it('transfers a campaign spawn to one HUD objective and preserves actor settings
   expect(escorted.missions[0]).toMatchObject({trigger:'escort',triggerRef:'landing',encounterName:group.name,
     escortRequiresPlayer:true,minimumSurvivors:1,hudText:'Lead bridge guards to Landing pad.'});
   expect(escorted.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
+  const switched=replaceClearGroup({...escorted.quickForge,campaignEncounters:[...escorted.quickForge.campaignEncounters,{...group,name:'relay_team'}]},
+    [{...escorted.missions[0],objective:'Protect the medics.'}],'escort','relay_team');
+  expect(switched.missions[0]).toMatchObject({title:'Escort relay_team',objective:'Protect the medics.',
+    hudText:'Lead relay team to Landing pad.',triggerRef:'landing',encounterName:'relay_team'});
   expect(()=>addClearObjective(doc,[],group.name,'escort','missing')).toThrow(/mission area/);
   expect(()=>addClearObjective(areas,escorted.missions,group.name,'again','landing')).toThrow(/already spawns/);
   const next=addClearObjective(doc,[],group.name,'clear');
@@ -379,6 +383,13 @@ it('renames linked campaign areas and conditions without changing custom source 
  project.studio!.missions=[{id:'enter',title:'Enter',objective:'Enter',trigger:'triggerVolume',triggerRef:'yard',encounterName:''},
   {id:'pause',title:'Wait',objective:'Wait',trigger:'timer',timerSeconds:3,conditionVolume:'yard',encounterName:''}];
  const before=await attachNativeCampaignMission(project,'manual');
+ const mixed=structuredClone(project);
+ mixed.studio!.missions[0].triggerRef='YARD';
+ mixed.studio!.missions[1].conditionVolume='Yard';
+ const revised=await renameCampaignArea(mixed,'a','garden');
+ expect(revised.studio!.missions[0].triggerRef).toBe('garden');
+ expect(revised.studio!.missions[1].conditionVolume).toBe('garden');
+ await expect(renameCampaignArea(mixed,'a','')).rejects.toThrow(/unlink/);
  const after=await renameCampaignArea(before,'a','courtyard');
  const {binding,module}=await reviewNativeCampaignMission(after);
  expect(binding.activation).toBe('manual');

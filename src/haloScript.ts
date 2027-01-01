@@ -862,7 +862,8 @@ export async function renameCampaignBinding(project:Project,id:string,name:strin
     ...doc.logic!.devices.filter(row=>!control||row.placementId!==id),...doc.placements];
   if(others.some(row=>row.nativeName?.toLowerCase()===old.toLowerCase()))
     throw Error('Two objects share this name. Resolve the duplicate before moving objective references.');
-  if(old.startsWith('extraction_')&&studio?.missions.some(row=>row.trigger==='forerunnerExtractionSettled'||row.triggerRef===old&&row.squadNumber!=null))
+  const refersToOld=(ref?:string|null)=>ref?.toLowerCase()===old.toLowerCase();
+  if(old.startsWith('extraction_')&&studio?.missions.some(row=>row.trigger==='forerunnerExtractionSettled'||refersToOld(row.triggerRef)&&row.squadNumber!=null))
     throw Error('Extraction uses fixed names. Change the display name instead.');
   const sources=doc.logic?.handwrittenSources??[];
   const custom=sources.find(s=>!s.content.startsWith(nativeMissionBinding)&&
@@ -870,9 +871,9 @@ export async function renameCampaignBinding(project:Project,id:string,name:strin
   if(custom)throw Error('Review '+custom.filename+' before renaming '+old+'. Custom scripts stay unchanged.');
   let linked=false;
   const missions=studio?.missions.map(beat=>{
-    const arrival=beat.triggerRef===old&&(control?beat.trigger==='deviceActivated':['triggerVolume','escort','manual'].includes(beat.trigger));
-    const condition=!!area&&beat.conditionVolume===old;
-    const door=kind==='door'&&beat.doorAction?.name===old;
+    const arrival=refersToOld(beat.triggerRef)&&(control?beat.trigger==='deviceActivated':['triggerVolume','escort','manual'].includes(beat.trigger));
+    const condition=!!area&&refersToOld(beat.conditionVolume);
+    const door=kind==='door'&&refersToOld(beat.doorAction?.name);
     if(!arrival&&!condition&&!door)return beat;
     linked=true;
     return {...beat,...(door?{doorAction:{...beat.doorAction!,name:target}}:{}),...(arrival?{triggerRef:target}:{}),...(condition?{conditionVolume:target}:{})};
