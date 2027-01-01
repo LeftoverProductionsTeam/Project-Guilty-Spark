@@ -298,7 +298,7 @@ if (source==='--installed'||privateCandidate) {
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
-        ...(guardianButton?{SPARK_QA_ARK_ROOT:installed,SPARK_QA_GUARDIAN_BUTTON:'1'}:{}),
+        ...(guardianButton?{SPARK_QA_ARK_ROOT:installed,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_GUARDIAN_BUTTON:'1'}:{}),
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(arkButtons?{SPARK_QA_ALTERNATE:path.join(context.directory,'custom-runtime'),SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PROP_SWAP:'1'}:{}),
         ...(h2Button?{SPARK_QA_SAVE_H2:h2SavePlay?'1':'0',SPARK_QA_ARK_ROOT:installed,SPARK_QA_H2_SKIP_OPENING:'1'}:{}),
