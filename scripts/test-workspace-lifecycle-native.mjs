@@ -2406,6 +2406,24 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     HALO_SCREENSHOT_DIR:logs,HALO_SCREENSHOT_EVERY:'300',HALO_SCREENSHOT_LIMIT:'7',HALO_SCREENSHOT_WINDOW:'1',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false'});
   if(view)game.HALO_EXIT_AFTER='58';
+  if(h2&&restored){
+    // ChupathingyCE/chupathingyce 245c9bff3c h2_menu.c and h2_progress.c:
+    // Select Level is absent on a new profile. Seed prerequisite progress
+    // only in the profile Ark itself creates in this empty QA save root.
+    const saves=path.join(dir,'saves');
+    assertion(await fs.readdir(saves)).toEqual([]);
+    const setup={...game,HALO_H2_MENU_PATH:'campaign',HALO_EXIT_AFTER:'12'};
+    for(const key of Object.keys(setup))if(/^HALO_(SCREENSHOT|TEST_COMMANDS)/.test(key))delete setup[key];
+    await run(exe,['--mode='+mode],{...context,deadlineSeconds:45},{cwd:dir,env:setup,stdio:'ignore'});
+    const profiles=path.join(saves,'u','UDATA');
+    const ids=(await fs.readdir(profiles)).filter(n=>/^[a-f0-9]{12}$/i.test(n));
+    assertion(ids).toHaveLength(1);
+    const profile=path.join(profiles,ids[0]);
+    assertion((await fs.stat(path.join(profile,'blam.sav'))).isFile()).toBe(true);
+    const progress=await assertQaOutputPath(path.join(profile,'campaign_h2.txt'),{reservationBytes:64});
+    await fs.writeFile(progress,'completed f\ndifficulty 1\nlast 3\n',{flag:'wx'});
+    console.log('Outskirts QA only: synthetic prerequisite progress, no saved mission');
+  }
   console.log(title+' private captures',logs);
   const stdout=await fs.open(path.join(logs,'stdout.log'),'wx'),stderr=await fs.open(path.join(logs,'stderr.log'),'wx');
   let log='';
