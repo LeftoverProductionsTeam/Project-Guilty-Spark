@@ -166,6 +166,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const activeProject=useRef<string|null>(project.id);
   useEffect(()=>{activeProject.current=project.id;return()=>{activeProject.current=null;};},[project.id]);
   const [error, setError] = useState('');
+  const [soundFailure,setSoundFailure]=useState<{beat:string;message:string}>();
   const [includingSound,setIncludingSound]=useState(false);
   const [soundBrowser,setSoundBrowser]=useState<string>();
   const [cueSources,setCueSources]=useMapState<Record<string,string>>(project.id,'mission-cue-sources',{});
@@ -597,7 +598,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     const emitter=direct??input.audioPreview?.emitters.find(emitter=>emitter.id===cueSources[beatId]);
     const selection=reconnect?beat?.soundCue:emitter;
     if(!beat||!selection){setError(reconnect?'Choose a recovered objective with a saved radio cue.':'Choose a saved native one-shot sound from Map sounds first.');return;}
-    const release=beginProjectMutation(input.id);setIncludingSound(true);setError('');
+    const release=beginProjectMutation(input.id);setIncludingSound(true);setSoundFailure(undefined);setError('');
     let saveFailure:Error|undefined;
     try{
       const binding=await prepareMissionSound(input,selection,sourceInspection),latest=latestProject.current;
@@ -612,7 +613,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       notify('Native sound included and linked to this objective. Preview uses the source; Save and prepare mission again before building.','success');
     }catch(problem){
       saveFailure=Error('Save stopped because the radio sound could not be included. Check its source and try again.');
-      if(activeProject.current===input.id)setError(String(problem));
+      if(activeProject.current===input.id){
+        if(direct)setSoundFailure({beat:beatId,message:problem instanceof Error?problem.message:String(problem)});
+        else setError(String(problem));
+      }
     }finally{release(saveFailure);setIncludingSound(false);}
   }
   function useScenarioPose(id:string){
@@ -1189,7 +1193,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           </select></label>
           {!missionSoundUnavailable(project,sourceInspection)&&<>
             <button type="button" disabled={includingSound} aria-expanded={soundBrowser===beat.id}
-              onClick={()=>setSoundBrowser(soundBrowser===beat.id?undefined:beat.id)}>Choose sound from another map</button>
+              onClick={()=>{setSoundFailure(undefined);setSoundBrowser(soundBrowser===beat.id?undefined:beat.id);}}>Choose sound from another map</button>
+            {soundFailure?.beat===beat.id&&<div role="alert"><Notice>{soundFailure.message}</Notice></div>}
             {soundBrowser===beat.id&&<MissionSoundSource key={project.id} busy={includingSound} include={sound=>void includeMissionSound(beat.id,false,sound)}/>}
           </>}
           <div className="studio-fields"><label>From Map sounds<select disabled={includingSound} aria-label={'Rehearsal sound '+(i+1)} value={cueSources[beat.id]??''}

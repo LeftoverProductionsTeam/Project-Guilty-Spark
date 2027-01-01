@@ -129,8 +129,9 @@ try {
 
   if(process.env.SPARK_QA_MISSION_PICKUP==='1'){
     const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
-    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'haloCustomEdition',autoBuild:false}});
     const donor=process.env.SPARK_QA_MISSION_SOUND;
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'haloCustomEdition',autoBuild:false,
+      ...(donor?{invaderDirectory:path.resolve('tools/invader'),resourceDirectory:path.dirname(path.resolve(donor))}:{})}});
     if(donor){
       const engine=path.dirname(path.dirname(path.resolve(donor)));
       await call('register_runtime',{registration:{id:'qa-radio',runtimeId:'openCe',root:engine,
@@ -205,7 +206,11 @@ try {
       const sounds=radio.getByLabel('One-shot sound',{exact:true});
       await sounds.selectOption(await sounds.locator('option').filter({hasText:/alertfriend$/i}).getAttribute('value'));
       await radio.getByText('Use sound for objective',{exact:true}).click();
-      await expect(linked).toHaveValue(/^[a-f0-9-]{36}$/i,{timeout:90000});
+      await expect.poll(async()=>{
+        const failure=radio.getByRole('alert');
+        if(await failure.count())throw Error('Campaign sound import: '+await failure.first().innerText());
+        return linked.inputValue();
+      },{timeout:90000}).toMatch(/^[a-f0-9-]{36}$/i);
       soundId=await linked.inputValue();
       await tab.focus();await page.keyboard.press('Control+z');await expect(linked).not.toHaveValue(soundId);
       await page.keyboard.press('Control+y');await expect(linked).toHaveValue(soundId);
