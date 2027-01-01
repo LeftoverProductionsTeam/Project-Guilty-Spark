@@ -8892,6 +8892,19 @@ test('Campaign clear objective refreshes prepared combat before the ending in on
    const p=(window as any).__sparkMock.saved;
    return !p?.quickForge?.campaignEncounters[0].startActive&&p?.quickForge?.logic.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content;
  })).toMatch(/ai_place guards[\s\S]*ai_living_count guards[\s\S]*rally[\s\S]*game_won/);
+ const repeat=page.getByRole('button',{name:'Add reinforcement wave',exact:true});
+ if(!await rows.first().evaluate(el=>el.parentElement?.hasAttribute('open')))await rows.first().click();
+ await revealPagedControl(repeat);await repeat.click();
+ await expect(rows).toHaveCount(3);
+ await expect(rows.nth(1)).toContainText('Reinforcements 2');
+ await expect(rows.last()).toContainText('Mission end');
+ await page.keyboard.press('Control+z');await expect(rows).toHaveCount(2);
+ await page.keyboard.press('Control+y');await expect(rows).toHaveCount(3);
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.saved;
+   return p?.quickForge?.logic.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content;
+ })).toMatch(/ai_place guards[\s\S]*ai_living_count guards[\s\S]*ai_place guards[\s\S]*ai_living_count guards[\s\S]*rally[\s\S]*game_won/);
 });
 test('Campaign terminal rename keeps its door and prepared objective together through history and Save',async({page})=>{
  await setupRescueSource(page);

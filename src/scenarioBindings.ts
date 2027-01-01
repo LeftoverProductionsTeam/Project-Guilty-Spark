@@ -239,10 +239,14 @@ function clearLabels(name:string){
 export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly MissionBeat[],id:string,name:string){
   const current=missions.find(row=>row.id===id);
   if(!current||!['encounterCleared','escort'].includes(current.trigger))throw Error('Select a clear or escort objective first.');
-  const previous=releasedCampaignGroup(doc,missions,id);
+  const oldName=current.encounterName.split('/')[0].toLowerCase();
+  const originals=doc.campaignEncounters?.filter(group=>group.name.toLowerCase()===oldName);
+  const previous=originals?.length===1?originals[0]:undefined;
   const {quickForge,missions:[assigned]}=addClearObjective(doc,[],name,id);
   const target=assigned.encounterName;
-  const conflict=missionFightConflict(missions.filter(row=>row!==current),[target]);
+  const sameClear=current.trigger==='encounterCleared'&&current.squadNumber==null&&target.toLowerCase()===oldName;
+  const conflict=missionFightConflict(missions.filter(row=>row!==current&&
+    !(sameClear&&row.trigger==='encounterCleared'&&row.squadNumber==null)),[target]);
   if(conflict)throw Error(conflict);
   const group=quickForge.campaignEncounters.find(row=>row.name===target)!;
   if(current.trigger==='escort'&&(current.minimumSurvivors??1)>Math.min(group.count??1,group.difficulty?.normal??group.count??1,group.difficulty?.insane??group.count??1))
@@ -253,6 +257,9 @@ export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly Missi
   const labels=(name:string)=>current.trigger==='escort'?escortLabels(name,area?.name||current.triggerRef||''):clearLabels(name);
   const old=labels(previous.name),next=labels(target);
   if(current.title===old.title)updated.title=next.title;
+  const wave=current.title.match(/^Reinforcements ([0-9]+) · (.+)$/);
+  if(current.trigger==='encounterCleared'&&wave?.[2]===oldName.replaceAll('_',' '))
+    updated.title='Reinforcements '+wave[1]+' · '+target.replaceAll('_',' ');
   if(current.objective===old.objective)updated.objective=next.objective;
   if(current.hudText===old.hudText)updated.hudText=next.hudText;
   return {quickForge,missions:missions.map(row=>row===current?updated:row)};

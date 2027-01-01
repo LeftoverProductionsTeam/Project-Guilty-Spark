@@ -921,6 +921,24 @@ export async function addCampaignClearObjective(project:Project,name:string,id:s
   return applyCampaignGroupEdit(project,{...project,quickForge,studio:{...studio,missions}});
 }
 
+/** Reuse a defeated group in the same linear mission without copying its checkpoint or scene. */
+export async function addCampaignReinforcements(project:Project,sourceId:string,id:string){
+  const {studio,quickForge}=project;
+  const source=studio?.missions.find(row=>row.id===sourceId);
+  if(!studio||!quickForge||source?.trigger!=='encounterCleared'||source.squadNumber!=null||!source.encounterName||source.encounterName.includes('/'))
+    throw Error('Choose a whole enemy group in a shared combat objective.');
+  const name=source.encounterName.toLowerCase();
+  const owners=studio.missions.filter(row=>['escort','encounterCleared'].includes(row.trigger)&&row.encounterName.split('/')[0].toLowerCase()===name);
+  if(owners.some(row=>row.trigger!=='encounterCleared'||row.squadNumber!=null||row.encounterName.includes('/')))
+    throw Error('Use a separate group for escorts or independently controlled squads.');
+  if(quickForge.campaignEncounters?.some(group=>group.name.toLowerCase()===name&&group.startActive))
+    throw Error('Move this group from map start to the combat objective first.');
+  const assigned=addClearObjective(quickForge,[],name,id);
+  const beat={...assigned.missions[0],title:'Reinforcements '+(owners.length+1)+' · '+name.replaceAll('_',' '),encounterTeam:source.encounterTeam};
+  const missions=insertMissionObjective(studio.missions,beat);
+  return applyCampaignGroupEdit(project,{...project,quickForge:assigned.quickForge,studio:{...studio,missions}});
+}
+
 /** Apply placement ownership and its generated script as one history entry. */
 export async function assignCampaignGroup(project:Project,id:string,name:string,squad=false){
   const {studio,quickForge}=project;

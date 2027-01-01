@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { disconnectObjectiveEvent, reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, addCampaignClearObjective, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { disconnectObjectiveEvent, reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, addCampaignReinforcements, addCampaignClearObjective, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup,CampaignScriptComparison} from './LogicEvents';
@@ -313,17 +313,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       }
     });
   }
-  async function clearObjective(name:string,escortTo?:string){
+  async function clearObjective(name:string,escortTo?:string,repeatId?:string){
     const doc=project.quickForge;
     if(!doc)return;
     const existing=studio.missions.find(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name);
-    if(existing){revealObjective(existing.id);return}
+    if(existing&&!repeatId){revealObjective(existing.id);return}
     try{
       const id=freshId();
-      const result=await addCampaignClearObjective(project,name,id,escortTo);
+      const result=await (repeatId?addCampaignReinforcements(project,repeatId,id):addCampaignClearObjective(project,name,id,escortTo));
       if(activeProject.current!==project.id)return;
       if(latestProject.current!==project)throw Error('The mission changed. Choose the group again.');
-      if(edit(result.project,(escortTo?'Add escort objective for ':'Add clear objective for ')+name)===false)return;
+      if(edit(result.project,(repeatId?'Add reinforcements for ':escortTo?'Add escort objective for ':'Add clear objective for ')+name)===false)return;
       setError(result.warning);
       revealObjective(id);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
@@ -1001,6 +1001,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             {project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName||group.name+'/source_squad'===beat.encounterName)&&
               <label><input type="checkbox" checked={beat.encounterName.endsWith('/source_squad')}
                 onChange={event=>replaceGroup(beat.id,beat.encounterName.split('/')[0],event.target.checked)}/>Only the starting squad</label>}
+            {beat.trigger==='encounterCleared'&&beat.squadNumber==null&&project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName&&!group.startActive)&&
+              <button type="button" title="Add another fight with this group before the mission ends. Move the new objective to choose when reinforcements arrive." onClick={()=>clearObjective(beat.encounterName,undefined,beat.id)}>Add reinforcement wave</button>}
             {releasedCampaignGroup(project.quickForge,studio.missions,beat.id)&&<small>Switching groups leaves the previous group inactive.</small>}
             {project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName&&group.startActive)&&
               <button type="button" onClick={()=>replaceGroup(beat.id,beat.encounterName)}>Spawn at this step instead of map start</button>}

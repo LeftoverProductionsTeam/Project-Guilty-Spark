@@ -72,6 +72,14 @@ it('transfers a campaign spawn to one HUD objective and preserves actor settings
   expect(revised.quickForge.campaignEncounters[1].startActive).toBe(false);
   expect(replacement.startActive).toBe(true);
   expect(()=>replaceClearGroup(source,[...next.missions,{...next.missions[0],id:'other',encounterName:replacement.name}],'clear',replacement.name)).toThrow(/already spawns/);
+  const wave={...next.missions[0],id:'again',title:'Reinforcements 2 · bridge guards'};
+  const series=[next.missions[0],wave];
+  expect(releasedCampaignGroup(source,series,'again')).toBeUndefined();
+  const moved=replaceClearGroup(source,series,'again',replacement.name);
+  expect(moved.missions[0]).toBe(series[0]);
+  expect(moved.missions[1]).toMatchObject({title:'Reinforcements 2 · tower guards',hudText:'Defeat tower guards.'});
+  expect(replaceClearGroup(source,series,'again',group.name).missions).toEqual(series);
+  expect(()=>replaceClearGroup(source,[{...series[0],squadNumber:1},wave],'again',group.name)).toThrow(/already spawns/);
   expect(unassignedCampaignSpawns(next.quickForge,next.missions)).toEqual([]);
   const inactive=next.quickForge.campaignEncounters[0];
   expect(releasedCampaignGroup(next.quickForge,next.missions,'clear')).toBe(inactive);
@@ -443,6 +451,13 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  const linked=await addCampaignClearObjective({...extended,quickForge:doc},'bridge','clear');
  expect(linked.warning).toBe('');
  const saved=JSON.parse(JSON.stringify(linked.project));
+ const {addCampaignReinforcements}=await import('./haloScript');
+ const again=await addCampaignReinforcements(saved,'clear','return');
+ expect(again.warning).toBe('');
+ const replay=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(again.project)));
+ expect(replay.module.content).toMatch(/ai_place bridge[\s\S]*= \(ai_living_count bridge\) 0[\s\S]*ai_place bridge[\s\S]*owned_exit[\s\S]*game_won/);
+ expect(again.project.quickForge!.campaignEncounters).toHaveLength(saved.quickForge.campaignEncounters.length);
+ await expect(addCampaignReinforcements(escort,'guide','wrong')).rejects.toThrow(/enemy group/);
  const checked=await reviewNativeCampaignMission(saved);
  expect(checked.binding.activation).toBe('startup');
  expect(checked.module.content).toMatch(/ai_place bridge[\s\S]*ai_living_count bridge[\s\S]*owned_exit[\s\S]*game_won/);
