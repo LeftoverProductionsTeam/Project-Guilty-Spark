@@ -13,13 +13,17 @@ use std::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<_> = std::env::args().collect();
     if a.len() < 5 {
-        return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic | --campaign-draft] [--snapshot frozen-project.gsproject]".into());
+        return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic | --campaign-draft [--include-sound MAP TAG]] [--snapshot frozen-project.gsproject]".into());
     }
+    let mut sound=None;
     let mut snapshot=None;let mut i=5;
-    while i<a.len(){match a[i].as_str(){"--ce"|"--logic"|"--campaign-draft"=>i+=1,"--snapshot" if i+1<a.len()&&snapshot.is_none()=>{snapshot=Some(Path::new(&a[i+1]));i+=2;},_=>return Err("Unknown or incomplete acceptance argument".into())}}
+    while i<a.len(){match a[i].as_str(){
+        "--include-sound" if i+2<a.len()&&sound.is_none()=>{sound=Some((&a[i+1],&a[i+2]));i+=3;},
+        "--ce"|"--logic"|"--campaign-draft"=>i+=1,"--snapshot" if i+1<a.len()&&snapshot.is_none()=>{snapshot=Some(Path::new(&a[i+1]));i+=2;},_=>return Err("Unknown or incomplete acceptance argument".into())}}
     if snapshot.is_some()&&a.iter().any(|flag|flag=="--ce"||flag=="--logic"){return Err("A frozen snapshot is rebuilt exactly; do not combine it with template modifiers".into());}
     let ce = a.iter().any(|flag|flag=="--ce");
     let campaign = a.iter().any(|flag|flag=="--campaign-draft");
+    if sound.is_some()&&!campaign{return Err("Use --include-sound MAP TAG only with --campaign-draft".into());}
     if campaign && (!ce || a.iter().any(|flag|flag=="--logic")) {
         return Err("Campaign draft requires --ce and cannot include the corridor fixture".into());
     }
@@ -84,6 +88,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // through --snapshot. Never compile an unedited draft by accident.
         d.name = format!("vr_{}", &p.id[..8]);
         p.quick_forge = Some(d);
+        if let Some((map,path))=sound {
+            use spark_core::{library::Library,build::Toolchain,tag_exchange,native_asset_imports};
+            let library=Library::open(root)?;
+            let (source,inspection)=library.import_map(Path::new(map),None)?;
+            let names=inspection.tags.iter().filter(|tag|tag.class=="snd!"&&tag.path.replace('\\',"/").eq_ignore_ascii_case(path)).collect::<Vec<_>>();
+            let [tag]=names.as_slice() else{return Err("Expected one matching native sound".into())};
+            let tools=Toolchain{invader_directory:Some(a[3].clone().into()),base_tags_directory:Some(a[2].clone().into()),
+                h1a_directory:Some(a[1].clone().into()),..Default::default()};
+            let extracted=tag_exchange::extract_selected_tag(&source,&inspection,&tools,root,&uuid::Uuid::new_v4().to_string(),
+                tag.id,Arc::new(AtomicBool::new(false)),|_|{})?;
+            let binding=native_asset_imports::prepare(&p,&source,&inspection,&extracted,&tools,root,
+                &uuid::Uuid::new_v4().to_string(),tag.id,&AtomicBool::new(false),|_|{})?;
+            p.native_asset_imports.push(binding);
+        }
         project::save_project(&root.join("campaign.gsproject"), &p)?;
         return Ok(());
     }
@@ -134,10 +152,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         invader_directory: Some(a[3].clone().into()),
         hek_flavor: Some("h1aEk".into()),
     };
+    // Reuse only the owned QA draft's import library, never a live project folder.
+    let mut build_root=root.to_path_buf();
+    if !reopened.native_asset_imports.is_empty() {
+        let managed=std::path::PathBuf::from(std::env::var("SPARK_GENERATED_ROOT")?).canonicalize()?;
+        let draft=snapshot.and_then(Path::parent).ok_or("Missing source draft")?;
+        let owned=managed.join("draft");
+        spark_core::reject_links(&owned)?;
+        if draft.canonicalize()?!=owned||root.canonicalize()?.parent()!=Some(managed.as_path()){
+            return Err("Native imports require the isolated campaign draft and a sibling output".into());
+        }
+        let original=project::load_project(&draft.join("campaign.gsproject"))?;
+        if original.id!=reopened.id||original.native_asset_imports!=reopened.native_asset_imports {
+            return Err("The imported campaign source changed".into());
+        }
+        build_root=draft.join("jobs");
+    }
     let receipt = forge_build::run_job(
         &reopened,
         &tools,
-        root,
+        &build_root,
         &uuid::Uuid::new_v4().to_string(),
         false,
         vec![],

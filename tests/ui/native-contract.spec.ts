@@ -8673,10 +8673,12 @@ test('Black Echo draft uses one project history action and selects its native ar
   p.nativeAssetImports=[{id:'12345678-1234-4234-8234-123456789012',sourceProjectId:p.id,sourceSha256:'a'.repeat(64),tagId:42,tagClass:'snd!',tagPath:'sound/radio distress',nativePath:'gs_assets_12345678123442348234123456789012/sound/radio distress',receiptSha256:'b'.repeat(64),fileCount:1}];
   const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke,source=w.__sparkMock.projects.b;
   source.project.source={...source.project.source,sha256:'b'.repeat(64)};source.inspection.sha256='b'.repeat(64);source.inspection.header.version=5;
-  source.inspection.tags=[{id:77,class:'actv',path:'characters/marine_armored/marine_armored assault rifle',fields:[],references:[]}];
+  source.inspection.tags=[{id:77,class:'actv',path:'characters/marine_armored/marine_armored assault rifle',fields:[],references:[]},
+    {id:78,class:'snd!',path:'sound/dialog/alertfriend',fields:[],references:[]},{id:79,class:'lsnd',path:'sound/dialog/alertloop',fields:[],references:[]}];
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
    if(command==='discover_asset_sources')return{maps:[{id:'xbox-actors',name:'Xbox a10',location:'Synthetic Xbox source',engine:'Xbox',cacheVersion:5,archive:false,bytes:100}],notices:[],elapsedMs:1};
    if(command==='open_asset_source')return[structuredClone(source)];
+   if(command==='prepare_native_asset_import'&&args.tagId===78)return{id:'87654322-1234-4234-8234-123456789012',sourceProjectId:source.project.id,sourceSha256:'b'.repeat(64),tagId:78,tagClass:'snd!',tagPath:source.inspection.tags[1].path,nativePath:'gs_assets_87654322123442348234123456789012/sound/dialog/alertfriend',receiptSha256:'d'.repeat(64),fileCount:1};
    if(command==='prepare_native_asset_import'&&args.tagId===77)return{id:'87654321-1234-4234-8234-123456789012',sourceProjectId:source.project.id,sourceSha256:'b'.repeat(64),tagId:77,tagClass:'actv',tagPath:source.inspection.tags[0].path,nativePath:'gs_assets_87654321123442348234123456789012/characters/marine_armored/marine_armored assault rifle',receiptSha256:'c'.repeat(64),fileCount:100};
    return invoke(command,args);
   };
@@ -8690,6 +8692,17 @@ test('Black Echo draft uses one project history action and selects its native ar
  await page.keyboard.press('Control+z');await expect(page.locator('.studio-record')).toHaveCount(0);await page.keyboard.press('Control+s');await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(0);
  await page.keyboard.press('Control+y');await expect(page.locator('.studio-record')).toHaveCount(7);await openMissionBeats(page);await page.keyboard.press('Control+s');await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(5);
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio.missions.length)).toBe(7);
+ const radio=page.locator('.studio-mission-record').first().locator('details').filter({has:page.locator('summary').filter({hasText:/^Radio \/ sound cue/})});
+ await revealPagedControl(radio.locator(':scope > summary'));await radio.locator(':scope > summary').click();
+ await radio.getByText('Choose sound from another map',{exact:true}).click();
+ await radio.getByRole('combobox',{name:'Discovered asset source'}).selectOption('xbox-actors');
+ await radio.getByText('Browse sounds',{exact:true}).click();
+ await radio.getByLabel('Find a sound').fill('ALERT');
+ const pick=radio.getByLabel('One-shot sound',{exact:true});await expect(pick.locator('option')).toHaveCount(2);
+ await pick.selectOption('78');await radio.getByText('Use sound for objective',{exact:true}).click();
+ const linked=radio.getByLabel('Mission sound 1',{exact:true});await expect(linked).toHaveValue('87654322-1234-4234-8234-123456789012');
+ await page.keyboard.press('Control+z');await expect(linked).not.toHaveValue('87654322-1234-4234-8234-123456789012');
+ await radio.locator(':scope > summary').click();
  const ai=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Campaign AI encounters/})});await ai.locator(':scope > summary').click();
  const sources=ai.locator('details').filter({has:page.locator('summary').filter({hasText:/^Include actors from a map/})});await sources.locator(':scope > summary').click();
  const browser=sources.locator('.asset-source-browser');await browser.locator('summary').click();await browser.getByRole('button',{name:'Rescan',exact:true}).click();

@@ -40,6 +40,9 @@ import PowerupStudio from './PowerupStudio';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
 import {useMapState,readMapSession,writeMapSession} from '../mapSession';
+import AssetSourceBrowser from './AssetSourceBrowser';
+import {createEmitter, type SoundEmitter} from '../spatialAudio';
+import type {OpenProject} from '../types';
 import SoundAudition from './SoundAudition';
 import {attachAssetImport} from '../nativeAssetImport';
 import {prepareMissionSound,missionSoundUnavailable,missionSoundCueForImport} from '../nativeSoundPlacement';
@@ -91,6 +94,31 @@ function SquadBriefingCheck({beat}:{beat:MissionBeat}) {
 }
 
 /** Project-backed design tools; none of these controls execute commands in a game. */
+function MissionSoundSource({busy,include}:{busy:boolean;include:(sound:SoundEmitter)=>void}){
+  const [source,setSource]=useState<OpenProject>(),[query,setQuery]=useState(''),[choice,setChoice]=useState('');
+  const matches=useMemo(()=>{
+    const term=query.trim().toLowerCase().replaceAll('\\','/');
+    return source?.inspection?.tags.filter(tag=>tag.class==='snd!'&&tag.path.toLowerCase().replaceAll('\\','/').includes(term))??[];
+  },[source,query]);
+  const tag=matches.find(item=>String(item.id)===choice);
+  const hash=source?.inspection?.sha256;
+  return <fieldset disabled={busy}>
+    <AssetSourceBrowser initialOpen actionLabel="Browse sounds" onLoaded={item=>{setSource(item);setChoice('');setQuery('');}}/>
+    {source&&<><strong>{source.project.title}</strong>
+      <label>Find a sound<input type="search" value={query} onChange={event=>{setQuery(event.target.value);setChoice('');}}/></label>
+      <label>One-shot sound<select aria-label="One-shot sound" value={choice} onChange={event=>setChoice(event.target.value)}>
+        <option value="">Choose a sound</option>
+        {matches.slice(0,100).map(item=><option key={item.id} value={item.id}>{item.path}</option>)}
+      </select></label>
+      {matches.length>100&&<small>Showing 100 of {matches.length}. Narrow your search to see more.</small>}
+      {!matches.length&&<small>{query?'No matches. Try a shorter name.':'No one-shot sounds found. Choose another map.'}</small>}
+      {tag&&hash&&<><SoundAudition key={hash+choice} label="Preview selected sound" volume={1} enabled
+        tracks={async()=>[{projectId:source.project.id,sourceHash:hash,tagId:tag.id}]}/>
+        <button type="button" onClick={()=>include({...createEmitter(tag.id,tag.path),sourceProjectId:source.project.id,sourceSha256:hash})}>Use sound for objective</button></>}
+    </>}
+  </fieldset>;
+}
+
 export default function CreatorStudio({ kitTarget, project, inspection, edit, notify, onOpenRuntimes, onBuild, onLevelEditor, onMachinima, entries, onSave, readOnly, onScenario }: {
   kitTarget?: string|null;
   project: Project;
@@ -139,6 +167,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   useEffect(()=>{activeProject.current=project.id;return()=>{activeProject.current=null;};},[project.id]);
   const [error, setError] = useState('');
   const [includingSound,setIncludingSound]=useState(false);
+  const [soundBrowser,setSoundBrowser]=useState<string>();
   const [cueSources,setCueSources]=useMapState<Record<string,string>>(project.id,'mission-cue-sources',{});
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
   const pendingGroup=removal?.missions===studio.missions&&removal
@@ -562,10 +591,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function selectMissionSound(beat:MissionBeat,binding:NativeAssetImport){
     updateBeat(beat.id,{soundCue:missionSoundCueForImport(binding,beat.soundCue)});
   }
-  async function includeMissionSound(beatId:string,reconnect=false){
+  async function includeMissionSound(beatId:string,reconnect=false,direct?:SoundEmitter){
     if(includingSound)return;
     const input=latestProject.current,beat=input.studio?.missions.find(beat=>beat.id===beatId);
-    const emitter=input.audioPreview?.emitters.find(emitter=>emitter.id===cueSources[beatId]);
+    const emitter=direct??input.audioPreview?.emitters.find(emitter=>emitter.id===cueSources[beatId]);
     const selection=reconnect?beat?.soundCue:emitter;
     if(!beat||!selection){setError(reconnect?'Choose a recovered objective with a saved radio cue.':'Choose a saved native one-shot sound from Map sounds first.');return;}
     const release=beginProjectMutation(input.id);setIncludingSound(true);setError('');
@@ -579,6 +608,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       const next=attachAssetImport(latest,binding);
       if(edit({...next,studio:{...latest.studio!,missions:latest.studio!.missions.map(row=>row.id===beatId?{...row,soundCue:cue}:row)}},reconnect?'Reconnect saved native mission sound':'Include native mission radio sound')===false)
         throw Error('Return to the editing window to include this sound.');
+      if(direct)setSoundBrowser(undefined);
       notify('Native sound included and linked to this objective. Preview uses the source; Save and prepare mission again before building.','success');
     }catch(problem){
       saveFailure=Error('Save stopped because the radio sound could not be included. Check its source and try again.');
@@ -1157,6 +1187,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             {beat.soundCue&&!project.nativeAssetImports?.some(binding=>binding.id===beat.soundCue!.importId&&binding.tagClass==='snd!')&&<option value={beat.soundCue.importId}>Missing included sound · choose again</option>}
             {(project.nativeAssetImports??[]).filter(binding=>binding.tagClass==='snd!').map(binding=><option key={binding.id} value={binding.id}>{binding.tagPath}</option>)}
           </select></label>
+          {!missionSoundUnavailable(project,sourceInspection)&&<>
+            <button type="button" disabled={includingSound} aria-expanded={soundBrowser===beat.id}
+              onClick={()=>setSoundBrowser(soundBrowser===beat.id?undefined:beat.id)}>Choose sound from another map</button>
+            {soundBrowser===beat.id&&<MissionSoundSource key={project.id} busy={includingSound} include={sound=>void includeMissionSound(beat.id,false,sound)}/>}
+          </>}
           <div className="studio-fields"><label>From Map sounds<select disabled={includingSound} aria-label={'Rehearsal sound '+(i+1)} value={cueSources[beat.id]??''}
             onChange={event=>setCueSources({...cueSources,[beat.id]:event.target.value})}>
             <option value="">Choose a saved one-shot</option>
