@@ -1800,8 +1800,28 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
                 .env("HALO_LOG_ROOT",dir.join("logs")).env("HALO_CONFIG_PATH",dir.join("config.toml"))
                 .env("HALO_CONFIG_FILE",dir.join("config.toml")).env("HALO_H3_START_MISSION",mission)
                 .env("HALO_NET_JOIN_FROM_CLIPBOARD","never").env("HALO_PACK_MENUS",mode);
+            // Only the disposable desktop suite may request a bounded capture.
+            // Never pass caller-selected arguments, output paths or commands to Ark.
+            if std::env::var("SPARK_QA_ARK_BUTTON").as_deref()==Ok("1"){
+                if !std::env::var_os("SPARK_GENERATED_ROOT").is_some_and(|p|PathBuf::from(p).join("acceptance/library")==state.root)
+                    || !matches!(mission,"010_jungle"|"sc100"){
+                    return Err("Campaign capture requires the guarded desktop workspace.".into());
+                }
+                let logs=state.root.join(format!("preview-{mission}"));
+                fs::create_dir(&logs).map_err(error)?;
+                cmd.env("HALO_EXIT_AFTER","58").env("HALO_CONSOLE_LOG","all")
+                    .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","640x480")
+                    .env("HALO_HIDDEN_WINDOW","1").env("HALO_NO_AUDIO","1").env("HALO_MAX_FPS","30")
+                    .env("HALO_SCREENSHOT_DIR",&logs).env("HALO_SCREENSHOT_EVERY","300")
+                    .env("HALO_SCREENSHOT_LIMIT","7").env("HALO_SCREENSHOT_WINDOW","1")
+                    .stdout(fs::File::create_new(logs.join("stdout.log")).map_err(error)?)
+                    .stderr(fs::File::create_new(logs.join("stderr.log")).map_err(error)?);
+            }
             let mut game=ce_host_native::OwnedProcess::spawn(&mut cmd)?;
             let status=game.child.wait().map_err(error)?;
+            if maps::hash_file(&level.join(format!("{mission}.map"))).map_err(error)?!=sha{
+                return Err("The preview map changed during play. Reopen the saved copy.".into());
+            }
             if !status.success(){return Err(format!("Ark exited unexpectedly ({status}). Check MCC shared files and Forerunner."));}
             Ok(format!("Closed {mission} preview. Your map is unchanged."))
         })();

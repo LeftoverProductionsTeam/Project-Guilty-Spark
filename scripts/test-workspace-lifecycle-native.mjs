@@ -1,6 +1,6 @@
 import {privateCaptureEnv} from "./workshop-drive.mjs";
 import {campaignProfileArgs,checkCampaignProfile,readExportPayload} from './native-qa-export.mjs';
-import { seedQaPlayer, adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
+import { editorBudget, seedQaPlayer, adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
 // journals; never substitutes IPC responses or touches the user's projects.
 import fs from 'node:fs/promises';
@@ -143,7 +143,8 @@ const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b875
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
 const tagCopy=destination==='ce-tag-copy';
-if(privateCandidate&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+const arkButtons=destination==='mcc-campaign-revisions'&&process.env.SPARK_QA_ARK_BUTTON==='1';
+if(privateCandidate&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -272,7 +273,7 @@ if (source==='--installed'||privateCandidate) {
         if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
       }
     }
-    const runtimeSha=ceView||ce||playJoin||h2Revision||playConverted?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    const runtimeSha=arkButtons||ceView||ce||playJoin||h2Revision||playConverted?await digest(path.join(runtime,'forerunner.exe')):undefined;
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
@@ -286,6 +287,7 @@ if (source==='--installed'||privateCandidate) {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
+        ...(arkButtons?{SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PROP_SWAP:'1'}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1',SPARK_CHECK_GEN3_SWAPS:process.env.SPARK_CHECK_GEN3_SWAPS??'0',SPARK_CHECK_EXTERNAL_VORBIS:process.env.SPARK_CHECK_EXTERNAL_VORBIS??'0',SPARK_CHECK_LINKED_INSPECTOR:process.env.SPARK_CHECK_LINKED_INSPECTOR??'0'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
@@ -525,7 +527,12 @@ if (source==='--installed'||privateCandidate) {
       else if(convert)await verifyConvertedWeapon(context,runDevelopmentCommand,installed,digest,result.rename);
       return;
     }
-    await context.beginRendering('editor');
+    await context.beginRendering(arkButtons?'large':'editor');
+    if(arkButtons){
+      const sample=await windowsResources([context.directory],context.commandGuard);
+      intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned+editorBudget());
+      if(Math.min(sample.ram,sample.commit)<5120+4481+2604)throw Error('Insufficient room for Spark and Ark together');
+    }
     try {
       await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(mapDrop||ceView||ceInterface||ceServer||demo||zones||performanceTake?[map]:axes||ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
@@ -717,6 +724,7 @@ if (source==='--installed'||privateCandidate) {
       console.log('Split surface receipts',JSON.stringify(result.ceLocal));
       throw Error('Missing native middle-button pan evidence: '+(result.ceLocal.pan?.error??'no movement recorded'));
     }
+    if(arkButtons&&(!result.placements.every(p=>p.play?.frames>0&&p.play.captures>1&&p.swap)||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))throw Error('Missing edited Ark playtest or changed runtime');
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
     if(tagCopy&&(!result.ceLocal.tagCopy?.compiledModel||result.ceLocal.tagCopy.cache!==result.ceLocal.gameSha256||
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
@@ -2412,11 +2420,15 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(await hash(target)).toBe(sha);
     }
   }
+  await checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
+}
+
+async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin}){
   // Ark reports the selected real file set separately from its virtual D: path.
   // Reject another root or mission even when it would render a similar scene.
   const roots=[...log.matchAll(h2?/halo2: the player's Halo 2 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:h3?/halo3: the player's Halo 3 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:/halo3odst: the player's Halo 3: ODST files \(mcc\) are in ([^;\r\n]+)/gi)];
   assertion([...new Set(roots.map(m=>m[1].trim()))]).toEqual([set]);
-  assertion((await fs.readdir(level)).sort()).toEqual([mission+'.map',...dependencies,...(h2?[]:['info'])].sort());
+  if(level)assertion((await fs.readdir(level)).sort()).toEqual([mission+'.map',...dependencies,...(h2?[]:['info'])].sort());
   if(h2){
     assertion(/h2 level: 03a_oldmombasa: a direct level .* from d:[\\/]maps_halo2[\\/]03a_oldmombasa\.map/i.test(log),'Outskirts virtual level path').toBe(true);
     assertion(/h2 menu: starting scenarios\\solo\\03a_oldmombasa\\03a_oldmombasa at difficulty 1\b/i.test(log)).toBe(true);
@@ -2466,6 +2478,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   assertion(new Set(captures.map(c=>c.sha)).size).toBeGreaterThan(1);
   // Rendering and even a checkpoint request cannot prove that a save completed.
   // Review actual captures for the HUD before recording player acceptance.
+  return {frames,captures:captures.length};
 }
 
 // Uses Addison Bair's timed cue interface in LeftoverProductionsTeam/Project-Forerunner,
@@ -7518,6 +7531,11 @@ try{
       return {...changed,receipt};
     }
     const sequential=scenario==='mcc-campaign-revisions';
+    const preview=sequential&&process.env.SPARK_QA_ARK_BUTTON==='1';
+    if(preview){
+      const runtime=process.env.SPARK_QA_ARK_ROOT;
+      await reviewRuntime({id:'private-ark-check',runtimeId:'openCe',root:runtime,executable:path.join(runtime,'forerunner.exe'),dataRoot:runtime,version:null,networkVersion:null});
+    }
     async function frameProps(dialog,map,game,file,original,view){
       const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
       const before=await inspect(map),changes=[];
@@ -7607,6 +7625,22 @@ try{
         evidence.swap={baseline:sha,from,to,name,at:offsets[3]-8};
         evidence.sha=changed.sha;
         console.log('Campaign replacement',JSON.stringify(evidence.swap),changed.sha);
+      }
+      if(preview){
+        const library=path.join(root,'library'),logs=path.join(library,'preview-'+file);
+        const pin={exe:await digest(path.join(process.env.SPARK_QA_ARK_ROOT,'Ark','chupathingy.exe')),
+          notices:await digest(path.join(process.env.SPARK_QA_ARK_ROOT,'Ark','THIRD-PARTY-NOTICES.txt'))};
+        await button('Play campaign').click();
+        const done=dialog.getByRole('status').filter({hasText:'Closed '+file+' preview.'});
+        const alert=dialog.getByRole('alert');
+        await expect(done.or(alert)).toBeVisible({timeout:140000});
+        if(await alert.count())throw Error(await alert.innerText());
+        const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
+        const h3=game==='halo3';
+        evidence.play=await checkArkCampaignLog({log,h2:false,h3,set:h3?'maps_halo3_mcc':'maps_halo3odst',mission:file,logs,title:game,revision:evidence.sha,pin});
+        expect(await digest(finalPath)).toBe(evidence.sha);
+        expect(await digest(map)).toBe(original);
+        expect((await fs.readdir(library)).filter(n=>n.startsWith('ark-'))).toEqual([]);
       }
       await stageCampaign(finalPath,game,file);
       report.placements.push(evidence);
