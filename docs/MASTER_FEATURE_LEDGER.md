@@ -4,7 +4,7 @@
 
 **P05-003** passed the original arena build requirement using the retained [Windows 66d4c03e arena playtest](CREATOR_HANDOFF.md#pickup-game-modes). The same map survived ZIP reimport and ran in Slayer and paired Team King. Separate computers and full-round completion remain outside this result.
 
-**Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
+**Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed installed editing, Undo/Redo, reopening and native render and collision readback. Traversal of this edit remains unverified. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
 
 **Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. MCC playback remains open.
 

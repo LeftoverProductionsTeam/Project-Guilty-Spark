@@ -212,7 +212,7 @@ try {
     await shader.press('Tab');
     await expect.poll(async()=>{await save();return (await state()).materials[0].shaderPath})
       .toBe('levels/test/bloodgulch/shaders/cap_metal');
-    const sky = sources.getByRole('textbox').last();
+    const sky = sources.getByLabel('Halo sky tag',{exact:true});
     await sky.fill('levels/test/bloodgulch/bloodgulch');
     await sky.press('Tab');
     await expect.poll(async()=>{await save();return (await state()).skyPath}).toBe('levels/test/bloodgulch/bloodgulch');
@@ -340,7 +340,7 @@ try {
     await page.locator('.bsp-source-list button').first().click();
     receipt.floorSnap = {original, raised, landed};
   }
-  await page.getByRole('button', { name: 'Room', exact: true }).click();
+  await page.getByLabel('Native BSP Workshop').getByRole('button', { name: 'Room', exact: true }).click();
   const top = page.getByLabel('top orthographic editing view'),
     box = await top.boundingBox();
   const world = (x, y) => ({
@@ -360,7 +360,7 @@ try {
   await page.keyboard.press('Control+z');
   await expect(page.locator('.bsp-workshop footer')).toContainText('4 editable volumes');
   await page.locator('.bsp-source-list button').first().click();
-  await page.getByRole('button', { name: 'Clip', exact: true }).click();
+  await page.getByLabel('Native BSP Workshop').getByRole('button', { name: 'Clip', exact: true }).click();
   await page.getByRole('button', { name: 'Clip and cap brush', exact: true }).click();
   await expect(page.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
   await save();
@@ -521,20 +521,20 @@ try {
     const details = page
       .locator('.bsp-source-fields details')
       .filter({ has: page.locator('summary', { hasText: 'Halo material paths & player starts' }) });
-    await details.locator('summary').click();
+    await details.locator(':scope > summary').click();
     const shader = page.getByRole('textbox', { name: 'Shader path surface', exact: true });
     await shader.fill('levels/test/tutorial/shaders/example_tutorial_metal_floor');
     await shader.press('Tab');
     await expect(page.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
-    const sky = details.getByRole('textbox').last();
+    const sky = details.getByLabel('Halo sky tag',{exact:true});
     await sky.fill('levels/test/bloodgulch/bloodgulch');
     await sky.press('Tab');
     await expect(page.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
-    await details.locator('summary').click();
+    await details.locator(':scope > summary').click();
     const portals = page
       .locator('.bsp-source-fields details')
       .filter({ has: page.locator('summary', { hasText: 'Doorway portal' }) });
-    await portals.locator('summary').click();
+    await portals.locator(':scope > summary').click();
     await page.getByRole('button', { name: 'Add exact doorway portal', exact: true }).click();
     await expect(page.locator('.bsp-workshop footer')).toContainText('1 authored portals');
     const doorX = page.getByRole('spinbutton', { name: 'Doorway X', exact: true });
@@ -597,7 +597,7 @@ try {
     const sources = page
       .locator('.bsp-source-fields details')
       .filter({ has: page.locator('summary', { hasText: 'Halo material paths & player starts' }) });
-    await sources.locator('summary').click();
+    await sources.locator(':scope > summary').click();
     await page
       .getByRole('combobox', { name: 'Workshop texture source', exact: true })
       .selectOption(textureSource.project.id);
@@ -605,7 +605,7 @@ try {
       {timeout: 60000}).toBeGreaterThan(0);
     receipt.compiledMaterialPreviews = Number(await page.getByLabel('Native BSP Workshop').getAttribute('data-textures'));
     receipt.exactCompiledTextureRendered = true;
-    await sources.locator('summary').click();
+    await sources.locator(':scope > summary').click();
   }
   else beforeExtrusion = await editClickedSurface();
   if (corner) {
