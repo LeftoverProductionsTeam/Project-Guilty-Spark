@@ -1247,6 +1247,7 @@ export default function EditionMaps() {
                               return (
                                 <label key={map.sha + '-' + tagIndex + '-' + j + '-' + step}>
                                   {field.label}
+                                  {field.reference && tagClass==='itmc' && <small>Ark can use the collection name instead of this weapon. To change one spawn, choose Placements → Pickup.</small>}
                                   {field.reference ? (
                                     <select
                                       aria-label={field.label}
@@ -1477,7 +1478,7 @@ export default function EditionMaps() {
                             <small role="status">Ark uses normal size here. Choose a size above 0.01 and below 100 for preview.</small>}
                           {pose.length >= 7 && item && !item.ai && (
                             <label>
-                              Asset
+                              {item.kind==='Pickup'?'Collection at this pickup':'Asset'}
                               <select
                                 disabled={pending}
                                 aria-label="Asset from this map"

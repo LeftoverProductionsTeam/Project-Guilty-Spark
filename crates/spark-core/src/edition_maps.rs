@@ -613,6 +613,18 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         }
         spans.push((first, last));
         let mut choices = vec![];
+        // MCC H2 netgame rows reference an item collection directly at 0x58.
+        // Use only unique local datum identities. Vehicle collections are a separate class.
+        if mcc && kind == "Pickup" {
+            for (index, record) in records.iter().enumerate() {
+                if record.class == "itmc" && record.datum != u32::MAX &&
+                    ids.get(&record.datum) == Some(&Some(index)) {
+                    if let Some((_, name)) = identities.get(&record.datum) {
+                        choices.push((u16::try_from(index).map_err(|_| bad())?, name.clone()));
+                    }
+                }
+            }
+        }
         if skip == 8 {
             let palette = base + field + if stubbs { 12 } else { 8 };
             let n = u(palette)?;
@@ -669,8 +681,13 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 }
             }
             if !choices.is_empty() {
-                let slot = r.u16(offset - 8)?;
-                if let Some((_, name)) = choices.iter().find(|(i, _)| *i == slot) {
+                let slot = if kind == "Pickup" {
+                    ids.get(&r.u32(offset + 28)?).copied().flatten()
+                        .filter(|_| r.fourcc(offset + 24).is_ok_and(|class| class == "itmc"))
+                        .map(|i| i as u16)
+                } else { Some(r.u16(offset - 8)?) };
+                if let Some((slot, name)) = choices.iter().find(|(i, _)| Some(*i) == slot) {
+                    let slot = *slot;
                     pose.push(slot as f32);
                     label.push_str(" · ");
                     label.push_str(name.rsplit(['/', '\\']).next().unwrap_or(name));
@@ -1296,6 +1313,14 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 {
                     return invalid("Choose a compatible asset from this map.");
                 }
+                if item.kind == "Pickup" {
+                    let record = doc.records.get(v as usize).ok_or_else(bad)?;
+                    if record.class != "itmc" { return Err(bad()); }
+                    let at = item.offset + 28;
+                    decoded[at..at + 4].copy_from_slice(&record.datum.to_le_bytes());
+                    edits.extend(at..at + 4);
+                    continue;
+                }
                 let slot = item.offset - 8;
                 decoded[slot..slot + 2].copy_from_slice(&(v as u16).to_le_bytes());
                 edits.extend(slot..slot + 2);
@@ -1636,6 +1661,18 @@ mod tests {
                 assert_eq!(follow(shader, "Shader template"), 0xe1ab429e);
                 assert!(doc.external.iter().any(|&i| doc.records[i].datum == 0xe1ab429e));
             }
+            if doc.sha == "97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e" {
+                let mut pads = Vec::new();
+                for point in [[-3.47,6.43,-7.95], [6.77,-2.59,-5.84], [4.30,-8.73,-11.15]] {
+                    let row = doc.objects.iter().find(|o| o.kind == "Pickup" &&
+                        o.pose.iter().zip(point).all(|(v, p)| (v-p).abs() < 0.35)).unwrap();
+                    eprintln!("Lockout {} {:?}", row.label, row.pose);
+                    assert_eq!(row.pose.len(), 7);
+                    pads.push(row.pose[6]);
+                }
+                assert_eq!(pads[0], pads[1]);
+                assert_ne!(pads[1], pads[2]);
+            }
             let dest = tmp.path().join(format!("edit{i}.map"));
             let mut changes: Vec<_> = doc
                 .objects
@@ -1702,6 +1739,8 @@ mod tests {
                         let area = if let Some(ai) = obj.ai.as_ref().filter(|a| i >= a.axes) {
                             let p = ai.choices[i - ai.axes].offset;
                             p..p + 2
+                        } else if i == 6 && obj.kind == "Pickup" {
+                            obj.offset + 28..obj.offset + 32
                         } else if i == 6 {
                             obj.offset - 8..obj.offset - 6
                         } else {
