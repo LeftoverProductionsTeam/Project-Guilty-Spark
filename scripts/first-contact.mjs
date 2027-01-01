@@ -13,7 +13,7 @@ import {
   capturePlan,
 } from './native-qa-storage.mjs';
 
-export async function verifyFirstContact(stageCopiedCampaign) {
+export async function verifyFirstContact(stageCopiedCampaign, firingTest = false) {
   const hooks = registerHooks({
     resolve(s, c, next) {
       try {
@@ -27,7 +27,8 @@ export async function verifyFirstContact(stageCopiedCampaign) {
   try {
     const { attachNativeCampaignMission } = await import('../src/haloScript.ts');
     const { emptyCreatorStudio } = await import('../src/creatorStudio.ts');
-    const { drawWorkshopShape, joinWorkshopFaces, connectWorkshopRooms } = await import('../src/bspWorkshop.ts');
+    const { drawWorkshopShape, joinWorkshopFaces, connectWorkshopRooms } =
+      await import('../src/bspWorkshop.ts');
     const workshop = { schemaVersion: 1, brushes: [], portals: [] };
     const first = drawWorkshopShape(workshop, 'room', [-8, -6, 0], [8, 6, 5], 'surface', 'hangar');
     workshop.brushes.push(first);
@@ -176,7 +177,12 @@ export async function verifyFirstContact(stageCopiedCampaign) {
 
       const { renameCampaignArea, reviewNativeCampaignMission } = await import('../src/haloScript.ts');
       doc.logic ??= { schemaVersion: 1, triggers: [], devices: [], rules: [] };
-      doc.logic.devices.push({ placementId: 'gate', nativeName: 'exit_gate', initialPosition: 0, powered: true });
+      doc.logic.devices.push({
+        placementId: 'gate',
+        nativeName: 'exit_gate',
+        initialPosition: 0,
+        powered: true,
+      });
       doc.logic.triggers.push({
         id: 'landing',
         name: 'Landing',
@@ -272,9 +278,16 @@ export async function verifyFirstContact(stageCopiedCampaign) {
           arrival.quickForge,
           arrival.quickForge.workshop.brushes.find((b) => b.id === 'room' + x),
         );
-        arrival = await addCampaignArrival({ ...arrival, quickForge: document }, id, false, 'startup', undefined, {
-          showObjective: true,
-        });
+        arrival = await addCampaignArrival(
+          { ...arrival, quickForge: document },
+          id,
+          false,
+          'startup',
+          undefined,
+          {
+            showObjective: true,
+          },
+        );
       }
 
       let prepared = (await addCampaignClearObjective(arrival, 'relay_guard', 'clear')).project;
@@ -333,6 +346,29 @@ export async function verifyFirstContact(stageCopiedCampaign) {
           expected += ['east_flank', 'breach', 'boarding_party'].includes(id) ? 2 : 1;
         }
       }
+      const guards = [];
+      if (firingTest) {
+        const { campaignTacticalModes } = await import('../src/nativeOperations.ts');
+        for (const side of [-1, 1]) {
+          // The closer point is deliberately excluded for both guards.
+          const group = side < 0 ? 'b' : 'a';
+          const guard = {
+            ...doc.campaignEncounters[0],
+            name: 'airlock_' + group,
+            position: [5, side, 0.1],
+            starts: [{ id: 'lookout', position: [5, side, 0.1], facingRadians: Math.PI }],
+            combat: {
+              points: [
+                { id: 'left', group: 'a', position: [3, -4, 0.1] },
+                { id: 'right', group: 'b', position: [3, 4, 0.1] },
+              ],
+              groups: Object.fromEntries(campaignTacticalModes.map((mode) => [mode, [group]])),
+            },
+          };
+          guards.push(guard);
+          prepared.quickForge.campaignEncounters.push(guard);
+        }
+      }
       const { module } = await reviewNativeCampaignMission(prepared);
       console.log('Trace final', module.content.length, expected);
       if (
@@ -369,7 +405,8 @@ export async function verifyFirstContact(stageCopiedCampaign) {
         HALO_NETWORK_TEST_KILL: '0',
         HALO_VIRTUAL_GAMEPADS: '1',
         HALO_KEY_ACTION: 'E',
-        HALO_TEST_INPUT: 'menu:' + [...Array(82).fill('wait,hold:W'), ...Array(139).fill('fire,wait')].join(','),
+        HALO_TEST_INPUT:
+          'menu:' + [...Array(82).fill('wait,hold:W'), ...Array(139).fill('fire,wait')].join(','),
         HALO_EXIT_AFTER: '438',
         HALO_SCREENSHOT_EVERY: '210',
         HALO_SCREENSHOT_LIMIT: '12',
@@ -390,6 +427,21 @@ export async function verifyFirstContact(stageCopiedCampaign) {
       console.log('Trace logs', path.join(dir, 'logs'));
       const file = path.join(dir, 'logs', 'session.log'),
         stream = await fs.open(file, 'wx');
+      if (firingTest) {
+        Object.assign(env, { HALO_TEST_INPUT: '', HALO_NETWORK_TEST_AIM_AI: '0', HALO_EXIT_AFTER: '19' });
+        try {
+          await runDevelopmentCommand(
+            path.join(dir, 'forerunner.exe'),
+            [],
+            { ...c, deadlineSeconds: 45 },
+            { cwd: dir, env, stdio: ['ignore', stream.fd, stream.fd] },
+          );
+        } finally {
+          await stream.close();
+        }
+        for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
+        return verifyFiringGroups(await fs.readFile(file, 'utf8'), guards);
+      }
       const inputFile = (env.HALO_TEST_INPUT_FILE = path.join(dir, 'logs', 'controller.txt'));
       const sourceLog = await fs.open(file, 'r');
       let busy = false,
@@ -491,6 +543,35 @@ export async function verifyFirstContact(stageCopiedCampaign) {
   }
 }
 
+function verifyFiringGroups(log, guards) {
+  const tracks = new Map();
+  for (const [, tick, id, x, y, z, h, dead] of log.matchAll(
+    /network test: actor (\d+) host (\w+) \w+ ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) [-.\d]+ ([01]) /g,
+  )) {
+    if (+h <= 0 || dead === '1') continue;
+    if (!tracks.has(id)) tracks.set(id, []);
+    tracks.get(id).push({ tick: +tick, pos: [+x, +y, +z] });
+  }
+  const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  for (const guard of guards) {
+    const choices = [...tracks.values()].filter((t) => distance(t[0].pos, guard.position) < 0.6);
+    assertion(choices.length, guard.name + ' at start').toBe(1);
+    const track = choices[0];
+    const target = guard.combat.points.find((p) => p.group === guard.combat.groups.attacking[0]);
+    const other = guard.combat.points.find((p) => p !== target);
+    const nearest = (p) => Math.min(...track.map((t) => distance(t.pos, p.position)));
+    console.log(
+      'Firing group',
+      guard.name,
+      nearest(target),
+      nearest(other),
+      JSON.stringify(track.filter((_, i) => i % 15 === 0)),
+    );
+    assertion(nearest(target), guard.name + ' eligible point').toBeLessThan(0.6);
+    assertion(nearest(other), guard.name + ' excluded point').toBeGreaterThan(1);
+  }
+}
+
 // Only the source map's actors belong to this mission. A player's credited
 // kills can exclude other deaths, and checkpoint retries can inflate the score.
 export function verifyRoute(log, starts, sound, expected) {
@@ -538,7 +619,8 @@ export function verifyRoute(log, starts, sound, expected) {
       cameras: [+first[1], +second[1]],
     }),
   );
-  if (defeats < expected || (+score[3] === 0 && actors.size !== expected)) throw Error('Incomplete actor history');
+  if (defeats < expected || (+score[3] === 0 && actors.size !== expected))
+    throw Error('Incomplete actor history');
   const walk = cameras
     .filter((m) => m.index < first.index && m[2] === 'playing')
     .map((m) => [+m[1], ...m[3].split(' ').map(Number)]);

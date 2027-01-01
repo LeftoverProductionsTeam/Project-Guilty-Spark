@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 165 of 475 verified (34.74%), 305 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 166 of 475 verified (34.95%), 304 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
 
@@ -10,7 +10,9 @@
 
 P04-001, P04-002, P05-004, P4-07 and P7-03 passed solo CE gameplay. Run `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --first-contact` with the pinned local inputs. Spark saved, reopened and compiled seven connected rooms and generated mission scripts. Automated input reached the closed gate, crossed all six links, fought through checkpoint retries (three player deaths), triggered radio at tick 9472 and reached both camera positions at 9480 and 9540. After 319 seconds, four samples confirmed entry at a native start in be_native.
 
-Map SHA-256 `d078f7eec542378d4d2d6001b0cc980f8d90f19effbd4423cf9fc99d14a36cb9`, Forerunner `400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c`. This run used source authoring and dummy audio. Installed editor reproduction, audible playback, human pacing, firing-position use and multiplayer remain separate checks.
+Map SHA-256 `d078f7eec542378d4d2d6001b0cc980f8d90f19effbd4423cf9fc99d14a36cb9`, Forerunner `400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c`. This run used source authoring and dummy audio. Installed editor reproduction, audible playback, human pacing and multiplayer remain separate checks.
+
+**P04-003** passed with the above gate, triggers and checkpoint retries plus two solo CE firing-group builds on the same runtime. With fixed starts (5, ±1) the guards approached their nearer assigned points (3, ±4) within 0.461 units on c8d9392b219801f1e7fa0d361bad1c801b0d6aa11474c78c627bc25657e2ee25. After swapping eligible groups, both crossed the room to the farther points within 0.403 units and remained over 3.59 from excluded points on 7025c792dc30c24d9dc5adb91d69d44cca8276b412aaa2d134f6ff39b69dcdb9. Both projects reopened exactly and passed native compilation. Reproduce the crossed case with `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --firing-groups`.
 
 **Living-21** remains open. [Mission and Firefight startup](COMPATIBILITY_MATRIX.md#mission-and-firefight-startup) passed automatic and manual mission compilation on Custom Edition and MCC CE, including native rejection of a missing trigger. Installed mission download and gameplay remain pending.
 
