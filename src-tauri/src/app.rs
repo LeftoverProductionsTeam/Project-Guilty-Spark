@@ -1722,6 +1722,97 @@ async fn edition_map_model(source: core::edition_maps::Source, sha: String, inde
 }
 
 #[tauri::command]
+async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String)->Reply<String>{
+    tauri::async_runtime::spawn_blocking(move || {
+        static SESSION: Mutex<()> = Mutex::new(());
+        let _session=SESSION.try_lock().map_err(|_|"Close the current campaign preview first.")?;
+        let state=app.state::<AppState>();
+        let mcc=lock(&state.installation)?.mcc_path.clone().ok_or("Connect MCC in Start here first.")?;
+        let reg=runtime_registration(&state,runtime::RuntimeId::OpenCe)
+            .map_err(|_|"Connect Forerunner in Games & tools first.")?;
+        let review=reg.reviewed_companion.as_ref().ok_or("Review Forerunner in Games & tools first.")?;
+        runtime_connections::verify_companion_review(&reg.executable,review)?;
+        let ark=reg.executable.parent().ok_or("Missing Forerunner folder.")?.join("Ark");
+        core::reject_links(&source.path).map_err(error)?;
+        if !source.path.is_absolute() || !source.path.extension().is_some_and(|s|s.eq_ignore_ascii_case("map")){
+            return Err("Save a standalone campaign map first.".into());
+        }
+        let layout=core::edition_gen3::edit_layout(source).map_err(error)?;
+        if layout.sha!=sha{return Err("The map changed. Reopen it before playing.".into());}
+        let (title,mode,prefix)=match layout.game.as_str(){
+            "Halo 3 · MCC"=>("halo3","halo3_mcc","levels\\solo\\"),
+            "Halo 3: ODST · MCC"=>("halo3odst","halo3odst","levels\\atlas\\"),
+            _=>return Err("Choose a Halo 3 or ODST campaign map.".into()),
+        };
+        let scenario=layout.scenario.to_ascii_lowercase();
+        let (mission,leaf)=scenario.strip_prefix(prefix).and_then(|p|p.split_once('\\'))
+            .filter(|(a,b)|a==b&&!a.is_empty()&&a.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'))
+            .ok_or("Select a single-player campaign mission.")?;
+        let maps=mcc.join(title).join("maps");
+        let original=maps.join(format!("{leaf}.map"));
+        core::reject_links(&original).map_err(error)?;
+        if !original.is_file(){return Err(format!("Install the {mission} campaign files in MCC first."));}
+        let dir=state.root.join(format!("ark-{}",uuid::Uuid::new_v4()));
+        let level=dir.join(format!("maps_{mode}"));
+        // Installed ChupathingyCE/chupathingyce 245c9bff3c, same release and notices as the campaign acceptance pair.
+        let mut files=vec![
+            (ark.join("chupathingy.exe"),dir.join("forerunner-odst.exe"),"08797a0e33c3978993d28b1aa401026998ca6c014c05eb082882473497657b0e"),
+            (ark.join("SDL3.dll"),dir.join("SDL3.dll"),"1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"),
+            (ark.join("THIRD-PARTY-NOTICES.txt"),dir.join("THIRD-PARTY-NOTICES.txt"),"fbf98ef567a7e1aa791dd15db7631f5b69b90ff3424352cdcb0750797f0d6a0c"),
+            (ark.join("assets_halo/maps/bloodgulch.map"),dir.join("assets_halo/maps/bloodgulch.map"),"50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f"),
+            (layout.source.path,level.join(format!("{mission}.map")),sha.as_str()),
+        ];
+        for name in ["shared.map","campaign.map","info/halo3.campaign",&format!("info/{mission}.mapinfo")]{
+            files.push((maps.join(name),level.join(name),""));
+        }
+        let mut bytes=0u64;
+        for (path,_,_) in &files{
+            core::reject_links(path).map_err(error)?;
+            let size=fs::metadata(path).map_err(|e|format!("Check {} ({e})",path.display()))?.len();
+            bytes=bytes.checked_add(size).ok_or("Campaign files are too large.")?;
+        }
+        let store=core::storage::Store::for_output(&dir).map_err(error)?;
+        let lease=store.reserve(&dir,None,core::storage::estimate_copy(files.len(),bytes),
+            core::storage::Category::Staging,"Offline campaign preview").map_err(error)?;
+        fs::create_dir(&dir).map_err(error)?;
+        lease.mark_owned().map_err(error)?;
+        let result=(||->Reply<String>{
+            for path in ["logs","cache","saves","assets_halo/maps"]{fs::create_dir_all(dir.join(path)).map_err(error)?;}
+            fs::create_dir_all(level.join("info")).map_err(error)?;
+            for (src,dst,pin) in files{
+                let expected=if pin.is_empty(){maps::hash_file(&src).map_err(error)?}else{pin.to_owned()};
+                fs::copy(&src,&dst).map_err(error)?;
+                if maps::hash_file(&dst).map_err(error)?!=expected{
+                    return Err(format!("{} changed or does not match the supported Ark release. Check your installation.",src.display()));
+                }
+            }
+            let mut cmd=std::process::Command::new(dir.join("forerunner-odst.exe"));
+            for (key,_) in std::env::vars_os(){
+                if key.to_string_lossy().to_ascii_uppercase().starts_with("HALO_"){cmd.env_remove(key);}
+            }
+            for key in ["UPDATE_AUTO","NET_ONLINE","NET_LIST_GAMES","NET_PUBLIC_LOBBY","NET_REPORT_HOSTED","NET_REPORT_GAMES","NET_ALLOW_UPNP","MAP_TORRENTS","WORKSHOP_MAPS","USAGE_STATS","NET_MAP_SHARE","NET_MAP_SEED","NET_MAP_DOWNLOAD"]{
+                cmd.env(format!("HALO_{key}"),"false");
+            }
+            if title=="halo3"{cmd.env("HALO_H3_MENUS","mcc");}
+            cmd.current_dir(&dir).arg(format!("--mode={mode}"))
+                .env("HALO_DATA_ROOT",&dir).env("HALO_RENDERER","bgfx")
+                .env("HALO_CACHE_ROOT",dir.join("cache")).env("HALO_SAVE_ROOT",dir.join("saves"))
+                .env("HALO_LOG_ROOT",dir.join("logs")).env("HALO_CONFIG_PATH",dir.join("config.toml"))
+                .env("HALO_CONFIG_FILE",dir.join("config.toml")).env("HALO_H3_START_MISSION",mission)
+                .env("HALO_NET_JOIN_FROM_CLIPBOARD","never").env("HALO_PACK_MENUS",mode);
+            let mut game=ce_host_native::OwnedProcess::spawn(&mut cmd)?;
+            let status=game.child.wait().map_err(error)?;
+            if !status.success(){return Err(format!("Ark exited unexpectedly ({status}). Check MCC shared files and Forerunner."));}
+            Ok(format!("Closed {mission} preview. Your map is unchanged."))
+        })();
+        let cleanup=lease.finish_disposable().map_err(error);
+        let message=result?;
+        cleanup?;
+        Ok(message)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         if source.member.is_some() || !source.path.is_absolute() ||
@@ -5010,6 +5101,7 @@ pub fn run() {
             edition_map_open,
             edition_map_save,
             edition_map_check,
+            edition_map_play,
             edition_map_model,
             edition_map_collision,
             edition_map_bitmap,

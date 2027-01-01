@@ -776,7 +776,20 @@ export default function EditionMaps() {
       setPending(false);
     }
   }
-  async function save() {
+  async function playCampaign(saved: Layout) {
+    setPending(true);
+    setError('');
+    setNotice('Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
+    try {
+      setNotice(await call<string>('edition_map_play', { source: saved.source, sha: saved.sha }));
+    } catch (e) {
+      setNotice('');
+      setError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
+  async function save(play = false) {
     if (!map || !edits.size || pending) return;
     setPending(true);
     setError('');
@@ -804,6 +817,7 @@ export default function EditionMaps() {
         setTags(tags);
         selectTag(tagIndex);
         setNotice('Saved and reopened ' + saved.source.path);
+        if (play) await playCampaign(saved);
       }
     } catch (e) {
       setError(String(e));
@@ -929,6 +943,13 @@ export default function EditionMaps() {
                   <Save size={14} />
                   Save a copy{edits.size ? ' · ' + edits.size : ''}
                 </button>
+                {((map.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
+                  (map.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario))) &&
+                  <button disabled={pending || !!map.source.member}
+                    title="Open an offline copy in Forerunner Ark. Preview saves are discarded when you exit."
+                    onClick={() => void (edits.size ? save(true) : playCampaign(map))}>
+                    {edits.size ? 'Save a copy & play' : 'Play campaign'}
+                  </button>}
                 {map.game.startsWith('Halo 2 ·')&&<button disabled={pending||!!edits.size||!!map.source.member}
                   title={edits.size||map.source.member?'Save a standalone copy first.':'Inspect the saved scenario and BSPs without starting a game.'}
                   onClick={()=>void checkMap()}>Check with Forerunner</button>}

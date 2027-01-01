@@ -297,6 +297,13 @@ Installed Windows f8367908 used **Map library → Other Halo games & Stubbs → 
 
 The [native copy test](../crates/spark-core/src/edition_gen3_tests.rs) changed two placements per map and compared every byte, including the name index beside each edited asset. Salvation b986213a → 8419ab37, ODST C100 e2becff1 → 9a3cff2d and Reach Sword Base 94447df7 → d4e3fbbc passed. This edits compiled maps. It does not rebuild source tags or certify gameplay.
 
+**Edited campaign gameplay.** Installed Spark 3f724bf1, restored ChupathingyCE 245c9bff3c (Ark 08797a0e, notices fbf98ef5). The Windows editor moved scenery and a crate, saved, replaced the crate from the local palette, undid, redid and saved again. Replacing only the two-byte index in memory reproduced each pinned pre-swap map hash. The guarded launch used that mission and its shared files in an isolated directory. Both missions reached first person with a visible weapon and HUD.
+
+- Sierra 117 (010_jungle, left) 4498e75a → 23b1eab6 → 1aaeb75245f2581e2dbec2e45d73b52b8fa08ac0698e0b7abd485ddd75b97f0d. Rusty barrel slot 21, three squads at tick 11, saves at 55, 173 and 340, 1326 frames. Vertical lines visible. 84.386 s, peak temporary 2,336,631,136 bytes.
+- Tayari Plaza (sc100, right) 284caa64 → 9e7e4cf1 → c6f8e53d → 9fd35370f9161c7fd6db52651d2d1d32a337ace8655da91d8f703422119081c9. Small barricade slot 20, mission scene 100 and four Phantom drop groups at tick 3, 1305 frames. Sharp horizontal sky boundary visible. 81.012 s, peak temporary 1,485,188,502 bytes.
+
+Originals unchanged, temporary copies disposed. The checks used SPARK_QA_PROP_SWAP=1 with SPARK_QA_PROP_VIEW left or right. They do not establish player interaction with the new props, correct collision, graphics parity or an in-editor Play button for these games.
+
 Both [installed checks](../scripts/test-workspace-lifecycle-native.mjs) used the [same controls](../tests/ui/helpers/gen3Placement.ts) in an isolated library. Temporary output was disposed. The [C100 scenery check](#game-and-runtime-acceptance) remains separate because C100 has no local crates.
 
 ## Reusable upstream evidence and build measurements
