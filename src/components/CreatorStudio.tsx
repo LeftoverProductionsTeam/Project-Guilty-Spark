@@ -258,6 +258,16 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     setError('');
     edit({ ...project, studio: next }, label);
   };
+  const checkpoints=useMemo(()=>campaignRetryCheckpoints(studio.missions),[studio.missions]);
+  function retryTarget(index:number){
+    const target=checkpoints.fallback.get(index);
+    if(target==null)return <small role="alert">Add a shared checkpoint on an earlier, unconditional objective before retrying this rescue.</small>;
+    const source=studio.missions[target];
+    return <div className="studio-wide">
+      <button type="button" onClick={()=>revealObjective(source.id)}>View checkpoint {target+1} · {source.title||'Untitled'}</button>
+      <small>Failure returns everyone to the latest safe save. A newer save takes priority over this checkpoint.</small>
+    </div>;
+  }
   const objectiveList=useRef<HTMLDivElement>(null);
   function revealObjective(id:string){
     if(missionView==='setup')setMissionView('steps');
@@ -901,7 +911,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <div className="studio-objective-grid" ref={objectiveList}>
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" data-objective-id={beat.id} key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
-        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:missionAreaLabel(beat),weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
+        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:missionAreaLabel(beat),weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}
+          {beat.checkpoint&&<small>{beat.waitForCheckpoint||checkpoints.required.has(i)?'Safe checkpoint':'Checkpoint'}</small>}
+          {beat.escortFailure==='retryCheckpoint'&&<small>{checkpoints.fallback.has(i)?'Retry':'Needs checkpoint'}</small>}
+          {beat.completeMission&&<small>{beat.nextLevel?'Next map':'Mission end'}</small>}</summary>
         {openBeats[beat.id]===true&&<div className="studio-beat-body">
         <div className="studio-beat-list-tools studio-beat-order">
           <button type="button" disabled={i === 0} title="Move objective earlier" aria-label={'Move objective '+(i+1)+' earlier'} onClick={()=>reorderObjective(i,-1)}><ArrowUp size={13}/>Earlier</button>
@@ -1082,6 +1095,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             <option value="stop" disabled={studio.missions.some(row=>row.conditionResult?.beatId===beat.id)}>Stop this mission · world stays active</option><option value="continue">Continue to failure handling</option>
             <option value="retryCheckpoint" disabled={beat.escortFailure!=='retryCheckpoint'&&(beat.squadNumber!=null||studio.missions.some(row=>row.trigger==='forerunnerExtractionSettled'||row.conditionResult?.beatId===beat.id)||!studio.missions.slice(0,i).some(isCampaignRetryCheckpoint))}>Retry from last safe checkpoint</option>
           </select></label>
+          {beat.escortFailure==='retryCheckpoint'&&retryTarget(i)}
           <p className="studio-hint">{beat.transportInsertion?'The transport controller releases the group after first insertion.':beat.squadNumber?'The mission creates the group using its selected or authored team.':'The mission creates the group using its selected team. The default assigns the human team and player-human allegiance.'}
             {' '}{beat.escortRoute?'Survivors take the selected route to the rally, then follow players.':beat.squadNumber?'Survivors follow a current squad participant.':'Survivors follow the closest players.'}
             All remaining survivors must reach the selected native volume, with at least this many alive. A player entering alone cannot complete rescue.
@@ -1197,7 +1211,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <div className="studio-native-completion"><label className="checkbox-label" title="For a later rescue retry, the next objective waits here until the party is safe and the checkpoint is saved."><input type="checkbox" checked={beat.checkpoint===true}
             disabled={beat.completeMission===true&&beat.checkpoint!==true}
             onChange={event=>updateBeat(beat.id,{checkpoint:event.target.checked?true:undefined,waitForCheckpoint:undefined})}/>Save a checkpoint after this objective</label>
-          {beat.checkpoint && (campaignRetryCheckpoints(studio.missions).has(i)
+          {beat.checkpoint && (checkpoints.required.has(i)
             ? <small>Rescue retries require a safe save before the next objective.</small>
             : <label className="checkbox-label" title="Combat can delay the next objective until the game can save safely."><input type="checkbox" checked={beat.waitForCheckpoint===true}
                 onChange={event=>updateBeat(beat.id,{waitForCheckpoint:event.target.checked?true:undefined})}/>Wait for a safe save before continuing</label>)}

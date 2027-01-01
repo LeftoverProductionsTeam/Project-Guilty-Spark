@@ -201,7 +201,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;if(beat.escortFailure==='continue')globals.push('(global boolean gs_result_'+(index+1)+'_done false)','(global boolean gs_result_'+(index+1)+'_failed false)');});
   const scripted:string[]=['(script dormant gs_mission', options.waitForLogic?'  (sleep_until gs_logic_ready 1)':'  (sleep 1)'];
   if(options.cinematicIntro)scripted.push('  (sleep_until (> (list_count (players)) 0) 1)','  (gs_cinematic)');
-  const retryCheckpoints = campaignRetryCheckpoints(studio.missions);
+  const retryCheckpoints = campaignRetryCheckpoints(studio.missions).required;
   let optionalStart=0;
   studio.missions.forEach((beat,local)=>{const i=indices?.[local]??local;
     if(early&&local===1)optionalStart=scripted.length;

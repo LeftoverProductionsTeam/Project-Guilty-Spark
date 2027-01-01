@@ -526,15 +526,17 @@ export function isCampaignRetryCheckpoint(beat:MissionBeat):boolean {
 }
 
 export function campaignRetryCheckpoints(missions:MissionBeat[]) {
-  const retryCheckpoints = new Set<number>();
+  const required = new Set<number>();
+  const fallback = new Map<number,number>();
   let lastCheckpoint: number | undefined;
   for (const [index, beat] of missions.entries()) {
     if (beat.escortFailure === 'retryCheckpoint' && lastCheckpoint !== undefined) {
-      retryCheckpoints.add(lastCheckpoint);
+      required.add(lastCheckpoint);
+      fallback.set(index,lastCheckpoint);
     }
     if (isCampaignRetryCheckpoint(beat)) lastCheckpoint = index;
   }
-  return retryCheckpoints;
+  return {required,fallback};
 }
 
 export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {

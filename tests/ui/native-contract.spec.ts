@@ -8785,12 +8785,29 @@ test('shared mission decisions bind alternate paths and preserve grouped Undo an
  await expect(page.getByLabel('Optional condition 2',{exact:true})).toHaveValue('new_area');
 });
 
-test('rescue failure routes use reviewed source and preserve result conditions through Save and reopen',async({page})=>{
+async function setupRescueSource(page:Page){
  await mockDesktop(page);
  await page.evaluate(profile=>{const p=(window as any).__sparkMock.projects.a.project;
   p.quickForge={schemaVersion:1,name:'Rescue source',template:'customBlank',runtimeId:'mccSteam',gameMode:'campaign',startingProfile:profile,geometry:[],materials:[],placements:[],spawns:[],objectives:[],campaignEncounters:[{name:'survivors',actorPath:'characters/marine_armored/marine_armored assault rifle',position:[0,0,0],startActive:false,count:2,spacing:1}],logic:{schemaVersion:1,triggers:[{id:'rally',nativeName:'rally',name:'Rally',position:[0,0,0],rotation:[0,0,0],dimensions:[4,4,4],visible:true,locked:false}],devices:[],rules:[]}};
   p.studio={schemaVersion:1,missions:[{id:'rescue',title:'Rescue',objective:'Escort',trigger:'escort',encounterName:'survivors',triggerRef:'rally',minimumSurvivors:1,checkpoint:true},{id:'success',title:'Continue mission',objective:'Success route',trigger:'manual',encounterName:''},{id:'failure',title:'Recover operation',objective:'Failure route',trigger:'manual',encounterName:''}],shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
  },defaultNativePlayerProfile());
+}
+test('Campaign rescue jumps to the checkpoint used by the native retry',async({page})=>{
+ await setupRescueSource(page);
+ await page.evaluate(()=>{
+   (window as any).__sparkMock.projects.a.project.studio.missions.unshift({id:'land',title:'Landing',objective:'Regroup',trigger:'timer',timerSeconds:3,encounterName:'',checkpoint:true});
+ });
+ await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+ const arrival=page.locator('.studio-mission-record').first();
+ await page.getByRole('combobox',{name:'On rescue failure 2',exact:true}).selectOption('retryCheckpoint');
+ await expect(arrival.locator('.studio-beat-summary')).toContainText('Safe checkpoint');
+ await arrival.locator('.studio-beat-summary').click();
+ await page.getByRole('button',{name:'View checkpoint 1 · Landing'}).click();
+ await expect(arrival.locator('.studio-beat-summary')).toBeFocused();
+ await expect(arrival).toHaveAttribute('open','');
+});
+test('rescue failure routes use reviewed source and preserve result conditions through Save and reopen',async({page})=>{
+ await setupRescueSource(page);
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();await chooseTool(page,'Creator Studio');await openMissionBeats(page);
  const records=page.locator('.studio-record'),rescue=records.nth(0);
  await rescue.getByRole('combobox',{name:'On rescue failure 1',exact:true}).selectOption('continue');
@@ -13726,11 +13743,12 @@ test('Campaign areas become native objectives from the Inspector with history an
  await expect(wait).toHaveCount(0);
  await page.keyboard.press('Control+z');
  await expect(wait).toBeChecked();
+ await expect(arrival.locator('summary.studio-beat-summary')).toContainText('Safe checkpoint');
  await selectArea('Hangar');
  await inspector.getByText('End mission here').click();
  await expect(inspector).toContainText('Used by Hangar');
  await inspector.getByText('Open Mission Director').click();
- await expect(page.locator('.studio-mission-record[open] > summary').filter({hasText:'Hangar'})).toBeVisible();
+ await expect(page.locator('.studio-mission-record[open] > summary').filter({hasText:'Hangar'})).toContainText('Mission end');
  await page.getByRole('tab',{name:'Game modes',exact:true}).click();
  await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
  await page.getByLabel('Trigger or object',{exact:true}).selectOption({label:'Hangar'});

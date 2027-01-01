@@ -104,7 +104,7 @@ it('keeps CE resource filenames out of linked missions without changing MCC name
   expect(validCampaignLevel('sounds_2',609)).toBe(true);
   expect(validCampaignLevel('../sounds_2',609)).toBe(false);
 });
-import { missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
+import { campaignRetryCheckpoints, missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
   it('counts continuous occupancy for timed area objectives and resets broken holds',()=>{
@@ -251,6 +251,10 @@ describe('Project-integrated Creator Studio', () => {
     expect(()=>exportHaloCeMission(missing)).toThrow(/earlier unconditional checkpoint/);
     const twoCheckpoints=structuredClone(studio);
     twoCheckpoints.missions.unshift({...studio.missions[0],id:'arrival',title:'Arrival'});
+    expect(campaignRetryCheckpoints(twoCheckpoints.missions).fallback.get(2)).toBe(1);
+    const optional=structuredClone(twoCheckpoints);
+    optional.missions[1].conditionVolume='landing_zone';
+    expect(campaignRetryCheckpoints(optional.missions)).toEqual({required:new Set([0]),fallback:new Map([[2,0]])});
     const twoCheckpointScript=exportHaloCeMission(twoCheckpoints).content;
     expect(twoCheckpointScript).toMatch(/; 1: Arrival[^\n]*[\s\S]*?\(game_save\)\s*; 2: Insertion[^\n]*[\s\S]*?\(game_save_no_timeout\)/);
     expect(twoCheckpointScript.match(/\(game_save_no_timeout\)/g)).toHaveLength(1);
