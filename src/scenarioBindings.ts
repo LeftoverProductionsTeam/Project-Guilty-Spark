@@ -297,7 +297,7 @@ export function requireUniqueCampaignBindings(doc:QuickForgeDocument,dependencie
     const [kind,ref]=dependency.split(':');
     if(!ref)continue;
     const index=kind==='trigger_volume'?areas:kind==='ai_encounter'?groups:
-      ['vehicle','device','device_control','object','weapon_object','waypoint_object'].includes(kind)?objects:null;
+      ['vehicle','device','device_control','device_machine','object','weapon_object','waypoint_object'].includes(kind)?objects:null;
     const matches=index?.get(ref.split('/')[0].toLowerCase());
     if(!matches||matches.length<2)continue;
     const label=index===areas?'Trigger volume is ambiguous':index===groups?'Multiple groups share this name':'Object name is ambiguous';
@@ -438,6 +438,20 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     if(dependency.startsWith('weapon_object:')){
       const [,name,path]=dependency.split(':'),matches=(nativeWeapons??[]).filter(row=>row.tagPath===path&&!row.startingEquipment).flatMap(row=>(row.objects??[]).filter(object=>object.name===name&&object.notPlacedAutomatically&&!object.createIssue));
       return {dependency,status:matches.length===1?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:matches.length===1?'Unique named source weapon with automatic placement disabled. Native compilation/readback and actual creation/pickup remain separate checks.':'Read current recovered mission source and choose one unique named weapon with automatic placement disabled and no starting-profile grant.'};
+    }
+    if(dependency.startsWith('device_machine:')){
+      const name=dependency.slice('device_machine:'.length);
+      if(source?.gameMode==='campaign'&&!source.native){
+        const links=source.logic?.devices.filter(row=>referenceMatches(row.nativeName,name))??[];
+        const placed=source.placements.filter(row=>row.id===links[0]?.placementId);
+        const valid=links.length===1&&links[0].nativeName===name&&links[0].powered&&placed.length===1&&placed[0].tagClass==='mach';
+        return {dependency,status:valid?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
+          detail:valid?'Powered machine linked.':'Place a machine, give it a unique name and enable power in Logic & Events.'};
+      }
+      const matches=nativeDevices?.filter(row=>referenceMatches(row.name,name))??[];
+      const valid=matches.length===1&&matches[0].name===name&&matches[0].class==='mach';
+      return {dependency,status:valid?'presentInNativeSource' as const:'absentInNativeSource' as const,
+        detail:valid?'Named machine found. Check its power in the map.':'Select a unique machine in the inspected scenario.'};
     }
     if(nativeDevices&&dependency.startsWith('device_control:')&&!(source?.gameMode==='campaign'&&!source.native)){
       const name=dependency.slice('device_control:'.length),matches=nativeDevices.filter(row=>referenceMatches(row.name,name));

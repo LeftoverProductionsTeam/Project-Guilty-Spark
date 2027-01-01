@@ -165,6 +165,7 @@ export interface MissionBeat {
   hudObjective?: boolean | null;
   hudText?: string | null;
   checkpoint?: boolean | null;
+  doorAction?: {name:string;open:boolean;wait?:boolean}|null;
   waitForCheckpoint?: boolean | null;
   completeMission?: boolean | null;
   nextLevel?: string | null;
@@ -542,6 +543,8 @@ export function campaignRetryCheckpoints(missions:MissionBeat[]) {
 export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {
   const groups=new Map<string,{volume:string;firstBeat:MissionBeat;index:number}>();
   for(const [index,beat] of missions.entries()){
+    if(beat.doorAction!=null&&(beat.squadNumber!=null||typeof beat.doorAction.name!=='string'||!scriptIdent.test(beat.doorAction.name)||typeof beat.doorAction.open!=='boolean'||(beat.doorAction.wait!==undefined&&typeof beat.doorAction.wait!=='boolean')||Object.keys(beat.doorAction).some(key=>!['name','open','wait'].includes(key))))
+      throw Error('Choose one named door for a shared objective.');
     if(beat.waitForCheckpoint===true&&beat.checkpoint!==true)throw Error('Enable a checkpoint before waiting for a safe save.');
     if(beat.areaRule!=null&&(beat.trigger!=='triggerVolume'||beat.transportInsertion!=null||!['all','leave','hold','holdAll'].includes(beat.areaRule)))throw Error('Choose a player arrival rule or an aircraft insertion for this area.');
     if((beat.areaRule==='hold'||beat.areaRule==='holdAll')&&

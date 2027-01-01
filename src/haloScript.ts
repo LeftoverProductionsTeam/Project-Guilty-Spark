@@ -371,6 +371,12 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     if(scope)scripted.push('  (if '+running+' (begin');
     scripted.push(...cueLines(beat,i,'complete'),...sceneCall(beat,i,'complete'));
     scripted.push('  (print "gs objective complete")');
+    if(beat.doorAction){
+      const door=ensureName(beat.doorAction.name,'Objective '+(i+1)+' door');
+      deps.push('device_machine:'+door);
+      scripted.push('  (device_set_position '+door+' '+(beat.doorAction.open?1:0)+')');
+      if(beat.doorAction.wait)scripted.push(...wait(beat.doorAction.open?'(>= (device_get_position '+door+') 0.99)':'(<= (device_get_position '+door+') 0.01)',1));
+    }
     if (retryCheckpoints.has(local) || beat.waitForCheckpoint===true) {
       // Keep following objectives from spawning enemies before the native safe save.
       scripted.push('  (game_save_no_timeout)', '  (sleep 1)', '  (sleep_until (not (game_saving)) 1)');
@@ -602,7 +608,7 @@ export interface NativeMissionBinding {
 }
 
 // Exhaustive against the saved beat type: new creator fields must remain reviewable.
-const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,areaRule:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,waitForCheckpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
+const nativeMissionBeatFields={doorAction:true,resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,areaRule:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,waitForCheckpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
 export async function nativeMissionHash(body:string):Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))]
     .map(value=>value.toString(16).padStart(2,'0')).join('');
@@ -662,7 +668,7 @@ export function sameMissionData(a:NativeMissionBinding['missions'],b:NativeMissi
   const normalize=(values:NativeMissionBinding['missions'])=>values.map(beat=>({...beat,
     squadNumber:beat.squadNumber??null,squadBriefing:beat.squadBriefing===true,allowSharedPresentation:beat.allowSharedPresentation??null,earlyExtraction:beat.earlyExtraction===true,resetOnDeployment:beat.resetOnDeployment===true,guidance:beat.guidance?{flag:beat.guidance.flag??null,object:beat.guidance.object??null,height:beat.guidance.height}:null,
     areaRule:beat.areaRule??null,transportInsertion:beat.transportInsertion??null,encounterTeam:beat.encounterTeam??null,triggerRef:beat.triggerRef??null,weaponPath:beat.weaponPath??null,createWeaponObject:beat.createWeaponObject??null,timerSeconds:beat.timerSeconds??null,minimumSurvivors:beat.minimumSurvivors??null,escortRequiresPlayer:beat.escortRequiresPlayer===true,escortRoute:beat.escortRoute??null,escortFailure:beat.escortFailure??null,conditionResult:beat.conditionResult??null,
-    hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,...(beat.waitForCheckpoint===true?{waitForCheckpoint:true}:{}),completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
+    hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,...(beat.doorAction?{doorAction:{name:beat.doorAction.name,open:beat.doorAction.open,...(beat.doorAction.wait?{wait:true}:{})}}:{}),...(beat.waitForCheckpoint===true?{waitForCheckpoint:true}:{}),completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
   return sameJson(normalize(a),normalize(b));
 }
 export function validateRegionalMission(missions: CreatorStudioDocument['missions']): void {
@@ -841,11 +847,11 @@ export function renameCampaignArea(project:Project,id:string,name:string){
 }
 
 /** Keep scenario names, objectives and their generated source in one history entry. */
-export async function renameCampaignBinding(project:Project,id:string,name:string,kind:'area'|'terminal'):Promise<Project>{
+export async function renameCampaignBinding(project:Project,id:string,name:string,kind:'area'|'terminal'|'door'):Promise<Project>{
   const doc=project.quickForge,studio=project.studio;
   if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Open an editable campaign.');
   const area=kind==='area'?doc.logic?.triggers.find(row=>row.id===id):undefined;
-  const control=kind==='terminal'?doc.placements.find(row=>row.id===id&&row.tagClass==='ctrl'):undefined;
+  const control=kind!=='area'?doc.placements.find(row=>row.id===id&&row.tagClass===(kind==='door'?'mach':'ctrl')):undefined;
   const node=area?{type:'trigger' as const,value:area}:control?{type:'placement' as const,value:control}:null;
   if(!node)throw Error('Select an editable campaign '+kind+'.');
   const quickForge=setNativeLogicName(doc,node,name);
@@ -866,9 +872,10 @@ export async function renameCampaignBinding(project:Project,id:string,name:strin
   const missions=studio?.missions.map(beat=>{
     const arrival=beat.triggerRef===old&&(control?beat.trigger==='deviceActivated':['triggerVolume','escort','manual'].includes(beat.trigger));
     const condition=!!area&&beat.conditionVolume===old;
-    if(!arrival&&!condition)return beat;
+    const door=kind==='door'&&beat.doorAction?.name===old;
+    if(!arrival&&!condition&&!door)return beat;
     linked=true;
-    return {...beat,...(arrival?{triggerRef:target}:{}),...(condition?{conditionVolume:target}:{})};
+    return {...beat,...(door?{doorAction:{...beat.doorAction!,name:target}}:{}),...(arrival?{triggerRef:target}:{}),...(condition?{conditionVolume:target}:{})};
   });
   if(linked&&!target)throw Error('Choose a name or unlink this '+kind+' in Mission Director first.');
   if(!linked||!studio||!missions){

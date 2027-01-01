@@ -9061,6 +9061,8 @@ test('objective camera scenes select saved ranges and preserve source history wi
  await mockDesktop(page);await page.evaluate(profile=>{const p=(window as any).__sparkMock.projects.a.project;
   p.nativeAssetImports=[{id:'12345678-1234-4234-8234-123456789012',sourceProjectId:p.id,sourceSha256:'a'.repeat(64),tagId:42,tagClass:'snd!',tagPath:'sound/radio distress',nativePath:'gs_assets_12345678123442348234123456789012/sound/radio distress',receiptSha256:'b'.repeat(64),fileCount:1}];
   p.quickForge={schemaVersion:1,name:'Objective scene source',template:'customBlank',runtimeId:'mccSteam',gameMode:'campaign',startingProfile:profile,geometry:[],materials:[],placements:[],spawns:[],objectives:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[]}};
+  p.quickForge.placements.push({id:'airlock',name:'Airlock',tagClass:'mach',tagPath:'devices/door',tagId:8,sourceProjectId:p.id,sourceSha256:'a'.repeat(64),position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
+  p.quickForge.logic.devices.push({placementId:'airlock',nativeName:'airlock',initialPosition:1,powered:true});
   p.studio={schemaVersion:1,missions:[{id:'finish',title:'Return home',objective:'Return',trigger:'timer',timerSeconds:1,encounterName:'',completeMission:true}],shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
  },defaultNativePlayerProfile());await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Cinematic timeline',exact:true}).click();
  for(const name of ['Return view','Other view']){await page.getByRole('button',{name:'Add shot',exact:true}).click();await page.locator('.studio-record').last().getByRole('textbox',{name:'Name',exact:true}).fill(name);}
@@ -9069,6 +9071,13 @@ test('objective camera scenes select saved ranges and preserve source history wi
  await row.locator('summary').filter({hasText:'Radio / sound cue'}).click();
  await row.getByLabel('Mission sound 1',{exact:true}).selectOption('12345678-1234-4234-8234-123456789012');
  await row.getByLabel('Cue timing 1',{exact:true}).selectOption('scene');
+ await row.locator('.studio-native-objective > summary').click();
+ const door=row.getByLabel('Objective machine 1',{exact:true});await revealPagedControl(door);await door.selectOption('airlock');
+ const position=row.getByLabel('Machine position 1',{exact:true});await position.selectOption('closed');
+ await page.getByRole('tab',{name:'Mission director',exact:true}).focus();
+ await page.keyboard.press('Control+z');await expect(position).toHaveValue('open');
+ await page.keyboard.press('Control+y');await expect(position).toHaveValue('closed');
+ const waitForDoor=row.getByLabel('Wait for movement before saving or continuing');await waitForDoor.check();
  const build=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});await build.locator(':scope > summary').click();const intro=build.getByRole('checkbox',{name:'Play saved camera shots as the mission intro',exact:true});await expect(intro).not.toBeChecked();await build.getByRole('button',{name:'Prepare mission for native build',exact:true}).click();await expect(build).toContainText('A mission binding is attached.');
  await page.keyboard.press('Control+s');const source=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.logic?.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content);await expect.poll(source).toContain('(script static void gs_scene_1');const prepared=await source();expect(prepared).not.toContain('(script static void gs_cinematic');expect(prepared.indexOf('(gs_scene_1)')).toBeLessThan(prepared.indexOf('(game_won)'));
  expect(prepared).toMatch(/sound_impulse_start [^\n]+\s+\(gs_scene_1\)\s+\(sleep_until \(<= \(sound_impulse_time/);
@@ -9077,6 +9086,10 @@ test('objective camera scenes select saved ranges and preserve source history wi
  await page.getByRole('tab',{name:'Cinematic timeline',exact:true}).click();await expect(page.locator('.studio-record').first().getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Return view');await page.getByRole('tab',{name:'Mission director',exact:true}).focus();await page.keyboard.press('Control+z');await expect(page.locator('.studio-record').first().getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Changed local view');await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Mission director',exact:true}).click();if(!await enabled.isVisible())await scene.locator(':scope > summary').click();await expect(enabled).toBeChecked();await expect(scene.getByRole('combobox',{name:'Mission scene timing 1',exact:true})).toHaveValue('complete');
  await expect(row.getByLabel('Cue timing 1',{exact:true})).toHaveValue('scene');
+ await expect(door).toHaveValue('airlock');await expect(position).toHaveValue('closed');
+ await expect(waitForDoor).toBeChecked();
+ expect(prepared).toContain('(device_set_position airlock 0)');
+ expect(prepared).toContain('(sleep_until (<= (device_get_position airlock) 0.01) 1)');
  await enabled.uncheck();if(!await intro.isVisible())await build.locator(':scope > summary').click();await build.getByRole('button',{name:'Prepare mission for native build',exact:true}).click();await page.keyboard.press('Control+s');await expect.poll(source).not.toContain('(script static void gs_scene_1');
  await expect(row.getByLabel('Cue timing 1',{exact:true})).toHaveValue('complete');
  expect(await source()).toContain('sound_impulse_start');

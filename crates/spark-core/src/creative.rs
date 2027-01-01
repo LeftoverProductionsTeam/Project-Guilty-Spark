@@ -147,7 +147,16 @@ pub struct MissionGuidance {
 impl MissionGuidance {fn target(&self)->Option<&str>{match(&self.flag,&self.object){(Some(name),None)|(None,Some(name))=>Some(name),_=>None}}}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MissionDoorAction {
+    pub name:String,
+    pub open:bool,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub wait:Option<bool>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MissionBeat {
+    #[serde(default,skip_serializing_if="Option::is_none")] pub door_action:Option<MissionDoorAction>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub squad_briefing:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub squad_number:Option<u8>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub allow_shared_presentation:Option<bool>,
@@ -490,6 +499,16 @@ pub fn native_mission_binding(project:&crate::project::Project,doc:&crate::quick
                 return invalid(format!("Mission '{}' references missing optional-condition volume '{}'",beat.title,name));
             }
         }
+        if let Some(action)=&beat.door_action {
+            let mut devices=doc.logic.iter().flat_map(|logic|&logic.devices)
+                .filter(|row|row.native_name.as_deref().is_some_and(|name|name.eq_ignore_ascii_case(&action.name)));
+            let Some(device)=devices.next() else{return invalid("The objective door is missing. Choose a named machine.");};
+            let mut placed=doc.placements.iter().filter(|row|row.id==device.placement_id);
+            if devices.next().is_some()||device.native_name.as_ref()!=Some(&action.name)||!device.powered||
+                !placed.next().is_some_and(|row|row.tag_class=="mach")||placed.next().is_some(){
+                return invalid("Choose a unique powered machine for the objective door.");
+            }
+        }
         match beat.trigger.as_str() {
             "triggerVolume"=>{
                 let name=beat.trigger_ref.as_deref().unwrap_or("");
@@ -750,6 +769,17 @@ pub(crate) fn verify_native_mission_with_hud(binding:&NativeMissionBinding,map:&
             expected.push(("gs_guard".into(),2));
         }
     }
+    if binding.missions.iter().any(|beat|beat.door_action.is_some()){
+        let markers=crate::maps::scenario_logic_readback(cache,map)?;
+        for action in binding.missions.iter().filter_map(|beat|beat.door_action.as_ref()){
+            let mut matches=markers.names.iter().enumerate().filter(|(_,row)|row.name.eq_ignore_ascii_case(&action.name));
+            let Some((index,row))=matches.next() else{return invalid("The compiled objective door is missing.");};
+            if matches.next().is_some()||row.name!=action.name||row.object_index<0||
+                markers.devices.iter().filter(|d|d.class=="mach"&&d.index==row.object_index as usize&&d.name_index==index as i16).count()!=1{
+                return invalid("The compiled objective door does not identify one machine.");
+            }
+        }
+    }
     if !scoped.is_empty(){
         if map.header.version!=609||map.header.extended{return invalid("Independent squad missions require standard CE609 Forerunner content");}
         if binding.missions.iter().any(|beat|beat.squad_number.is_none()){expected.push(("gs_shared_mission".into(),1));}
@@ -974,6 +1004,9 @@ impl CreatorStudio {
         }
         let mut branches:HashMap<&str,(&str,Option<u8>)>=HashMap::new();
         for (index,beat) in self.missions.iter().enumerate() {
+            if beat.door_action.as_ref().is_some_and(|action|beat.squad_number.is_some()||!script_ident(&action.name)){
+                return invalid("Choose one named door for a shared objective.");
+            }
             if beat.wait_for_checkpoint==Some(true)&&beat.checkpoint!=Some(true){return invalid("Enable a checkpoint before waiting for a safe save.");}
             if let Some(cue)=&beat.cinematic_cue {
                 let first=self.shots.iter().position(|shot|shot.id==cue.first_shot_id);let last=self.shots.iter().position(|shot|shot.id==cue.last_shot_id);
@@ -1585,6 +1618,27 @@ mod tests {
         let mut bad=doc.clone();bad.placements.remove(0);assert!(native_mission_binding(&project,&bad).unwrap_err().to_string().contains("technology weapon"));
         let mut bad=doc;bad.runtime_id=crate::runtime::RuntimeId::MccSteam;assert!(native_mission_binding(&project,&bad).is_err());
         let restored:CreatorStudio=serde_json::from_slice(&serde_json::to_vec(project.studio.as_ref().unwrap()).unwrap()).unwrap();assert_eq!(restored.missions,binding.missions);
+    }
+
+    #[test]
+    fn mission_door_requires_a_unique_powered_machine() {
+        let mut project=crate::project::Project::new("Gate");
+        let mut document=studio();
+        document.missions.push(serde_json::from_value(serde_json::json!({"id":"pass","title":"Enter","objective":"Wait for the gate","trigger":"timer","timerSeconds":2,"encounterName":"","doorAction":{"name":"entry_gate","open":true}})).unwrap());
+        document.validate().unwrap();
+        let body="; binding fixture\n";
+        let binding=NativeMissionBinding{schema_version:1,cinematic_intro:None,cinematic:None,missions:document.missions.clone(),activation:"manual".into(),source_sha256:crate::studio_native::digest(body.as_bytes())};
+        project.studio=Some(document);
+        let mut doc=crate::quickforge::create_arena("Gate","customBlank").unwrap();
+        doc.game_mode="campaign".into();
+        doc.placements.push(serde_json::from_value(serde_json::json!({"id":"gate","name":"Gate","tagPath":"devices/door","tagClass":"mach","position":[0,0,0],"rotation":[0,0,0],"team":0,"respawnSeconds":0})).unwrap());
+        doc.logic=Some(serde_json::from_value(serde_json::json!({"schemaVersion":1,"triggers":[],"devices":[{"placementId":"gate","nativeName":"entry_gate","initialPosition":0,"powered":true}],"rules":[],"handwrittenSources":[{"filename":"gs_mission.hsc","content":format!("{}{}\n{}",NATIVE_MISSION_BINDING,serde_json::to_string(&binding).unwrap(),body)}]})).unwrap());
+        assert_eq!(native_mission_binding(&project,&doc).unwrap().unwrap().missions,binding.missions);
+        doc.placements[0].tag_class="ctrl".into();
+        assert!(native_mission_binding(&project,&doc).is_err());
+        doc.placements[0].tag_class="mach".into();
+        doc.logic.as_mut().unwrap().devices[0].powered=false;
+        assert!(native_mission_binding(&project,&doc).is_err());
     }
 
     #[test]

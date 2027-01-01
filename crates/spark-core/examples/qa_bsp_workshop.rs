@@ -13,17 +13,19 @@ use std::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<_> = std::env::args().collect();
     if a.len() < 5 {
-        return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic | --campaign-draft [--include-sound MAP TAG]] [--snapshot frozen-project.gsproject]".into());
+        return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic | --campaign-draft [--include-sound MAP TAG] [--include-machine MAP TAG]] [--snapshot frozen-project.gsproject]".into());
     }
     let mut sound=None;
+    let mut machine=None;
     let mut snapshot=None;let mut i=5;
     while i<a.len(){match a[i].as_str(){
+        "--include-machine" if i+2<a.len()&&machine.is_none()=>{machine=Some((&a[i+1],&a[i+2]));i+=3;},
         "--include-sound" if i+2<a.len()&&sound.is_none()=>{sound=Some((&a[i+1],&a[i+2]));i+=3;},
         "--ce"|"--logic"|"--campaign-draft"=>i+=1,"--snapshot" if i+1<a.len()&&snapshot.is_none()=>{snapshot=Some(Path::new(&a[i+1]));i+=2;},_=>return Err("Unknown or incomplete acceptance argument".into())}}
     if snapshot.is_some()&&a.iter().any(|flag|flag=="--ce"||flag=="--logic"){return Err("A frozen snapshot is rebuilt exactly; do not combine it with template modifiers".into());}
     let ce = a.iter().any(|flag|flag=="--ce");
     let campaign = a.iter().any(|flag|flag=="--campaign-draft");
-    if sound.is_some()&&!campaign{return Err("Use --include-sound MAP TAG only with --campaign-draft".into());}
+    if (sound.is_some()||machine.is_some())&&!campaign{return Err("Use asset imports only with --campaign-draft".into());}
     if campaign && (!ce || a.iter().any(|flag|flag=="--logic")) {
         return Err("Campaign draft requires --ce and cannot include the corridor fixture".into());
     }
@@ -88,12 +90,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // through --snapshot. Never compile an unedited draft by accident.
         d.name = format!("vr_{}", &p.id[..8]);
         p.quick_forge = Some(d);
-        if let Some((map,path))=sound {
+        for (class,source_tag) in [("snd!",sound),("mach",machine)] {
+            let Some((map,path))=source_tag else {continue};
             use spark_core::{library::Library,build::Toolchain,tag_exchange,native_asset_imports};
             let library=Library::open(root)?;
             let (source,inspection)=library.import_map(Path::new(map),None)?;
-            let names=inspection.tags.iter().filter(|tag|tag.class=="snd!"&&tag.path.replace('\\',"/").eq_ignore_ascii_case(path)).collect::<Vec<_>>();
-            let [tag]=names.as_slice() else{return Err("Expected one matching native sound".into())};
+            let names=inspection.tags.iter().filter(|tag|tag.class==class&&tag.path.replace('\\',"/").eq_ignore_ascii_case(path)).collect::<Vec<_>>();
+            let [tag]=names.as_slice() else{return Err("Expected one matching native asset".into())};
             let tools=Toolchain{invader_directory:Some(a[3].clone().into()),base_tags_directory:Some(a[2].clone().into()),
                 h1a_directory:Some(a[1].clone().into()),..Default::default()};
             let extracted=tag_exchange::extract_selected_tag(&source,&inspection,&tools,root,&uuid::Uuid::new_v4().to_string(),

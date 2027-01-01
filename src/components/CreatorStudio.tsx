@@ -514,6 +514,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   }
   function sourceAreas(name:string){return project.quickForge?.native?[]:project.quickForge?.logic?.triggers.filter(trigger=>trigger.nativeName===name)??[];}
   function nativeControl(name:string){if(!name)return null;const rows=nativeAreas?.scenarioDevices?.filter(row=>row.class==='ctrl'&&row.name===name)??[];return rows.length===1?rows[0]:null;}
+  const doors=useMemo(()=>{
+    if(project.quickForge&&!project.quickForge.native){
+      const machines=new Set(project.quickForge.placements.filter(p=>p.tagClass==='mach').map(p=>p.id));
+      return (project.quickForge.logic?.devices??[]).flatMap(row=>row.nativeName&&machines.has(row.placementId)?[{name:row.nativeName,powered:row.powered}]:[]);
+    }
+    return (nativeAreas?.scenarioDevices??[]).flatMap(row=>row.name&&row.class==='mach'?[{name:row.name,powered:true}]:[]);
+  },[project.quickForge,nativeAreas]);
   function sourceControls(){return (project.quickForge?.logic?.devices??[]).filter(device=>device.nativeName&&project.quickForge?.placements.some(placement=>placement.id===device.placementId&&placement.tagClass==='ctrl'));}
   function canSelectMissionControl(name:string){return sourceControls().filter(row=>row.nativeName===name).length===1||!readingNativeAreas&&!nativeAreas?.deviceEditIssue&&!!nativeControl(name);}
   function nativeArea(name:string){const rows=nativeAreas?.scenarioVolumes?.map((original,index)=>({original,index})).filter(row=>row.original.name===name)??[];return rows.length===1?rows[0]:null;}
@@ -1264,6 +1271,21 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             value={beat.hudText??''} onChange={event=>updateBeat(beat.id,{hudText:event.target.value})}/></label>}</div>
           <details className="studio-native-notes"><summary>HUD setup &amp; native limitations</summary><p className="studio-hint">HUD text is separate from direction notes: 1–254 UTF-16 characters, no percent signs or control characters.
             {project.quickForge&&!project.quickForge.native?'The prepared native build creates a standard message tag; a script-only export does not include that tag.':'For recovered source, Save and use Runtime & Tools → Details → Edit or attach scenario HaloScript → Campaign objective HUD messages. Review HaloScript calls to these message names separately.'}</p><p className="studio-hint">The engine can refuse unsafe checkpoints. Completion follows the selected campaign configuration. Prepare again after changes; HUD display, checkpoint restoration and level progression need game verification.</p></details>
+          {(beat.squadNumber==null||beat.doorAction)&&<div className="studio-fields">
+            <label>Door or lift on completion<select aria-label={'Objective machine '+(i+1)} value={beat.doorAction?.name??''}
+              onChange={event=>updateBeat(beat.id,{doorAction:event.target.value?{name:event.target.value,open:beat.doorAction?.open??true}:undefined})}>
+              <option value="">Leave unchanged</option>
+              {beat.doorAction&&!doors.some(row=>row.name===beat.doorAction!.name)&&<option value={beat.doorAction.name}>{beat.doorAction.name} · missing</option>}
+              {doors.map((row,index)=><option key={index} disabled={!row.powered} value={row.name}>{row.name}{row.powered?'':' · power off'}</option>)}
+            </select></label>
+            {beat.doorAction&&<label>Move to<select aria-label={'Machine position '+(i+1)} value={beat.doorAction.open?'open':'closed'}
+              onChange={event=>updateBeat(beat.id,{doorAction:{...beat.doorAction!,open:event.target.value==='open'}})}>
+              <option value="open">Open / end position</option><option value="closed">Close / start position</option>
+            </select></label>}
+            {beat.doorAction&&<label className="checkbox-label" title="A blocked or unpowered machine can stop mission progress."><input type="checkbox"
+              checked={!!beat.doorAction.wait} onChange={event=>updateBeat(beat.id,{doorAction:{...beat.doorAction!,wait:event.target.checked||undefined}})}/>Wait for movement before saving or continuing</label>}
+            {!doors.length&&<small>{project.quickForge&&!project.quickForge.native?'Name and power a placed machine in Logic & Events.':'Read the scenario to find named machines.'}</small>}
+          </div>}
           <div className="studio-native-completion"><label className="checkbox-label" title="For a later rescue retry, the next objective waits here until the party is safe and the checkpoint is saved."><input type="checkbox" checked={beat.checkpoint===true}
             disabled={beat.completeMission===true&&beat.checkpoint!==true}
             onChange={event=>updateBeat(beat.id,{checkpoint:event.target.checked?true:undefined,waitForCheckpoint:undefined})}/>Save a checkpoint after this objective</label>

@@ -322,11 +322,12 @@ export async function editableCampaignSource(project:Project,activation:Activati
   return content;
 }
 
-type MissionMatch={kind:'Area'|'Control'|'Group'|'Weapon';source:string;target:string;choices:string[];scope?:string;context?:string};
+type MissionMatch={kind:'Area'|'Door'|'Control'|'Group'|'Weapon';source:string;target:string;choices:string[];scope?:string;context?:string};
 function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['studio']>['missions']){
   const controls=new Set(doc.placements.filter(row=>row.tagClass==='ctrl').map(row=>row.id));
   const choices={
     Area:(doc.logic?.triggers??[]).map(row=>row.nativeName),
+    Door:(doc.logic?.devices??[]).filter(row=>row.powered&&doc.placements.some(p=>p.id===row.placementId&&p.tagClass==='mach')).map(row=>row.nativeName),
     Control:(doc.logic?.devices??[]).filter(row=>controls.has(row.placementId)).map(row=>row.nativeName),
     Group:(doc.campaignEncounters??[]).map(row=>row.name),
     Weapon:missionPickupChoices(doc),
@@ -341,6 +342,7 @@ function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['stu
     add('Area',beat.conditionVolume);
     if(beat.trigger==='weaponOwned')add('Weapon',beat.weaponPath);
     if(beat.trigger==='triggerVolume'||beat.trigger==='escort')add('Area',beat.triggerRef);
+    if(beat.doorAction)add('Door',beat.doorAction.name);
     if(beat.trigger==='deviceActivated')add('Control',beat.triggerRef);
     if(beat.trigger==='escort'||beat.trigger==='encounterCleared')add('Group',beat.encounterName.split('/')[0]);
   }
@@ -365,7 +367,7 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
       names.set(scope+kind+source,target);
       continue;
     }
-    const prefix=kind==='Area'?'trigger_volume':kind==='Control'?'device_control':'ai_encounter';
+    const prefix=kind==='Area'?'trigger_volume':kind==='Door'?'device_machine':kind==='Control'?'device_control':'ai_encounter';
     requireUniqueCampaignBindings(doc,[prefix+':'+target]);
     names.set(scope+kind+source,target);
   }
@@ -401,6 +403,7 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
     }
     if(beat.conditionVolume)next.conditionVolume=binding('Area'+beat.conditionVolume,'condition')??beat.conditionVolume;
     if(beat.trigger==='triggerVolume'||beat.trigger==='escort')next.triggerRef=binding('Area'+beat.triggerRef)??beat.triggerRef;
+    if(beat.doorAction)next.doorAction={...beat.doorAction,name:binding('Door'+beat.doorAction.name)??beat.doorAction.name};
     if(beat.trigger==='deviceActivated')next.triggerRef=binding('Control'+beat.triggerRef)??beat.triggerRef;
     if(beat.trigger==='escort'||beat.trigger==='encounterCleared'){
       const [source,...suffix]=beat.encounterName.split('/');
@@ -439,6 +442,7 @@ function matchRevisionTargets(matches:MissionMatch[],prior:NonNullable<Project['
         context:(i+1)+'. '+beat.title+(role==='condition'?' · Start condition':' · Objective')});
       if(row.kind==='Area'&&beat.conditionVolume===row.source)add(local.conditionVolume??'','condition');
       if(row.kind==='Area'&&(beat.trigger==='triggerVolume'||beat.trigger==='escort')&&beat.triggerRef===row.source)add(local.triggerRef??'');
+      if(row.kind==='Door'&&beat.doorAction?.name===row.source)add(local.doorAction?.name??'');
       if(row.kind==='Control'&&beat.trigger==='deviceActivated'&&beat.triggerRef===row.source)add(local.triggerRef??'');
       if(row.kind==='Group'&&['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===row.source)add(local.encounterName.split('/')[0]);
       if(row.kind==='Weapon'&&beat.trigger==='weaponOwned'&&beat.weaponPath===row.source )add(local.weaponPath??'');

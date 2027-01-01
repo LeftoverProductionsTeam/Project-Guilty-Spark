@@ -959,6 +959,25 @@ it('owns native survivor creation once and rejects impossible population or dest
 });
 
 
+it('moves a powered machine after combat before saving and follows renames',async()=>{
+ const project=campaignDraft(),doc=project.quickForge!;
+ doc.placements=[{id:'door',name:'Gate',tagClass:'mach',tagPath:'devices/door',tagId:8,sourceProjectId:'owned',sourceSha256:'a'.repeat(64),position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false}];
+ doc.logic!.devices=[{placementId:'door',nativeName:'entry_gate',initialPosition:0,powered:true}];
+ doc.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt',position:[0,0,0],count:1,spacing:1,startActive:false}];
+ project.studio!.missions=[{id:'gate',title:'Clear the gate',objective:'Defeat guards',trigger:'encounterCleared',encounterName:'guards',doorAction:{name:'entry_gate',open:true,wait:true},checkpoint:true},
+ {id:'close',title:'Seal the gate',objective:'Wait',trigger:'timer',timerSeconds:10,encounterName:'',doorAction:{name:'entry_gate',open:false}}];
+ const prepared=await attachNativeCampaignMission(project,'startup');
+ const {renameCampaignBinding}=await import('./haloScript');
+ const renamed=await renameCampaignBinding(prepared,'door','exit_gate','door');
+ const {module}=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(renamed)));
+ expect(module.content).toMatch(/ai_living_count guards[\s\S]*device_set_position exit_gate 1[\s\S]*game_save[\s\S]*device_set_position exit_gate 0/);
+ expect(module.content).toContain('(sleep_until (>= (device_get_position exit_gate) 0.99) 1)');
+ expect(module.content).not.toContain('entry_gate');
+ await expect(renameCampaignBinding(prepared,'door','','door')).rejects.toThrow(/unlink/);
+ doc.logic!.devices[0].powered=false;
+ await expect(attachNativeCampaignMission(project,'startup')).rejects.toThrow(/machine|door|device/i);
+});
+
 it('authors terminal activation through native source bindings and refuses missing, active or incompatible controls',async()=>{
  const project=campaignDraft(),doc=project.quickForge!;project.history=[];
  doc.placements=[{id:'terminal',name:'Communications terminal',tagClass:'ctrl',tagPath:'devices/control',tagId:7,sourceProjectId:'owned',sourceSha256:'a'.repeat(64),position:[2,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false}];

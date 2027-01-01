@@ -237,10 +237,10 @@ export default function LogicEvents({
   const applyNativeBinding=(name:string)=>{
     if(!node)return false;
     try {
-      if(campaignEdit&&(node.type==='trigger'||controlSelected)&&doc.gameMode==='campaign'&&!doc.native&&nativeBindingName&&name.trim()!==nativeBindingName){
+      if(campaignEdit&&(node.type==='trigger'||controlSelected||machineSelected)&&doc.gameMode==='campaign'&&!doc.native&&nativeBindingName&&name.trim()!==nativeBindingName){
         const {project,edit}=campaignEdit;
         const release=beginProjectMutation(project.id);
-        const kind=node.type==='trigger'?'area':'terminal';
+        const kind=node.type==='trigger'?'area':machineSelected?'door':'terminal';
         void renameCampaignBinding(project,node.value.id,name,kind).then(next=>{
           if(currentCampaign.current?.project!==project||edit(next,'Rename campaign '+kind+' and update objectives')===false)
             throw Error('The map changed. Select the '+kind+' and try again.');
