@@ -221,6 +221,55 @@ pub(crate) fn prepare(
     )?;
     Ok(())
 }
+// IDs and file offsets change during compilation. Compare the named slots
+// exposed by the native reader, including repeated slots with the same label.
+fn verify_redirect(
+    owner: &Tag,
+    original: &Tag,
+    compiled_owner: &Tag,
+    duplicate: &Tag,
+) -> Result<()> {
+    let mut expected = std::collections::HashMap::new();
+    for reference in &owner.references {
+        if reference.target_id == original.id {
+            *expected.entry(reference.label.as_str()).or_insert(0usize) += 1;
+        }
+    }
+    let mut found = false;
+    for reference in &compiled_owner.references {
+        if reference.target_id == duplicate.id && reference.class == duplicate.class {
+            found = true;
+            if let Some(count) = expected.get_mut(reference.label.as_str()) {
+                *count = count.saturating_sub(1);
+            }
+        }
+    }
+    if let Some((field, _)) = expected.iter().find(|(_, count)| **count != 0) {
+        return invalid(format!(
+            "Compiled {} did not link {field} to {}. Check the selected owner and any other edits to that field, then rebuild.",
+            owner.path, duplicate.path
+        ));
+    }
+    // Some classes expose no reference slots. Keep their existing editable
+    // dependency verification in prepare without claiming field readback.
+    if !found && !compiled_owner.references.is_empty() {
+        return invalid(format!("Compiled {} does not reference its copy {}", owner.path, duplicate.path));
+    }
+    Ok(())
+}
+
+fn compiled_tag<'a>(tags: &'a [Tag], class: &str, path: &str) -> Result<&'a Tag> {
+    let key = normalized(path);
+    let mut matches = tags.iter().filter(|t| t.class == class && normalized(&t.path) == key);
+    let tag = matches.next().ok_or_else(|| SparkError::Invalid(format!(
+        "Compiler did not include {path} ({class}). Check the duplicate and its owner."
+    )))?;
+    if matches.next().is_some() {
+        return invalid(format!("More than one compiled {class} uses {path}. Choose a unique path and rebuild."));
+    }
+    Ok(tag)
+}
+
 pub(crate) fn verify_compiled(
     project: &Project,
     source: &MapInspection,
@@ -229,31 +278,9 @@ pub(crate) fn verify_compiled(
     for p in &project.tag_duplicates {
         let original = find(source, p.source_tag_id)?;
         let owner = find(source, p.owner_tag_id)?;
-        let duplicate = compiled
-            .tags
-            .iter()
-            .find(|t| t.class == original.class && normalized(&t.path) == normalized(&p.path))
-            .ok_or_else(|| {
-                SparkError::Invalid(format!(
-                    "Compiler did not include duplicate {}; build not accepted",
-                    p.path
-                ))
-            })?;
-        let compiled_owner = compiled
-            .tags
-            .iter()
-            .find(|t| t.class == owner.class && normalized(&t.path) == normalized(&owner.path))
-            .ok_or_else(|| {
-                SparkError::Invalid("Duplicate tag's owner was dropped by the compiler".into())
-            })?;
-        if !compiled_owner.references.is_empty()
-            && !compiled_owner
-                .references
-                .iter()
-                .any(|r| r.target_id == duplicate.id)
-        {
-            return invalid("Compiled owner does not reference its duplicate");
-        }
+        let duplicate = compiled_tag(&compiled.tags, &original.class, &p.path)?;
+        let compiled_owner = compiled_tag(&compiled.tags, &owner.class, &owner.path)?;
+        verify_redirect(owner, original, compiled_owner, duplicate)?;
         if duplicate.data_offset.is_some()
             && compiled.tags.iter().any(|t| {
                 t.class == original.class
@@ -276,6 +303,70 @@ pub(crate) fn verify_compiled(
 mod owned_sdk_tests {
     use super::*;
     use std::sync::{atomic::AtomicBool, Arc};
+    #[test]
+    fn duplicate_readback_requires_the_selected_slots_and_unique_paths() {
+        let tag = |id, class: &str, path: &str| Tag {
+            id, index: 0, class: class.into(), path: path.into(), data_offset: Some(32),
+            external: false, fields: vec![], references: vec![], primary_bitmap_status: None,
+            shader_preview: None,
+        };
+        let slot = |target_id, label: &str, offset| maps::TagReference {
+            target_id, label: label.into(), class: "mod2".into(), offset,
+        };
+        let original = tag(1, "mod2", "pistol");
+        let copy = tag(9, "mod2", "spark/copy");
+        let mut owner = tag(2, "weap", "pistol");
+        owner.references.push(slot(1, "Model", 100));
+        let mut built = tag(8, "weap", "pistol");
+        assert!(verify_redirect(&owner, &original, &built, &copy).is_err());
+        built.references.push(slot(9, "First-person model", 400));
+        assert!(verify_redirect(&owner, &original, &built, &copy).is_err());
+        built.references.push(slot(9, "Model", 200));
+        verify_redirect(&owner, &original, &built, &copy).unwrap();
+        owner.references.push(slot(1, "Model", 300));
+        assert!(verify_redirect(&owner, &original, &built, &copy).is_err());
+        built.references.push(slot(9, "Model", 500));
+        verify_redirect(&owner, &original, &built, &copy).unwrap();
+        let tags = [copy, tag(10, "mod2", r"SPARK\COPY")];
+        assert!(compiled_tag(&tags, "mod2", "spark/copy").is_err());
+    }
+
+    #[test]
+    #[ignore = "Reads an owned campaign map. Mutates only the in-memory inspection."]
+    fn duplicate_readback_campaign_model_slots() {
+        let path = std::path::PathBuf::from(std::env::var("SPARK_CAMPAIGN_MAP").unwrap());
+        let source = maps::inspect_map(&path, path.parent()).unwrap();
+        let pistol = "weapons/pistol/pistol";
+        let model = compiled_tag(&source.tags, "mod2", pistol).unwrap();
+        let weapon = compiled_tag(&source.tags, "weap", pistol).unwrap();
+        assert!(weapon.references.iter().any(|r| r.label == "Model" && r.target_id == model.id));
+        let mut project = Project::new("Campaign model readback");
+        project.tag_duplicates.push(TagDuplicate {
+            id: uuid::Uuid::new_v4().to_string(),
+            source_tag_id: model.id,
+            owner_tag_id: weapon.id,
+            path: "spark/acceptance/pistol_campaign_model".into(),
+        });
+        validate_source(&project, &source).unwrap();
+        let mut altered = source.clone();
+        let mut copy = model.clone();
+        copy.id = 0x12345678;
+        assert!(altered.tags.iter().all(|tag| tag.id != copy.id));
+        copy.path = project.tag_duplicates[0].path.clone();
+        copy.data_offset = Some(model.data_offset.unwrap()+1);
+        altered.tags.push(copy.clone());
+        assert!(verify_compiled(&project, &source, &altered).is_err());
+        let owner_index = altered.tags.iter().position(|t| t.id == weapon.id).unwrap();
+        for reference in &mut altered.tags[owner_index].references {
+            if reference.target_id == model.id { reference.target_id = copy.id; }
+        }
+        verify_compiled(&project, &source, &altered).unwrap();
+        altered.tags[owner_index].references.clear();
+        assert!(verify_compiled(&project, &source, &altered).is_err());
+        assert_eq!(maps::hash_file(&path).unwrap(), source.sha256);
+        println!("Campaign {} model {:08x} owner {:08x}", source.sha256, model.id, weapon.id);
+    }
+
     #[test]
     #[ignore = "Requires the owner's installed MCC maps, SDK tags and Invader; writes an isolated local job"]
     fn owned_campaign_tag_duplicate_and_ui_cache_compile() {
@@ -313,11 +404,12 @@ mod owned_sdk_tests {
             path: "spark/acceptance/pistol_campaign_model".into(),
         });
         let id = uuid::Uuid::new_v4().to_string();
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/continuation33/native-gameplay");
-        fs::create_dir_all(&root).unwrap();
-        let workspace = root.join(format!("map-tag-native-{id}"));
-        fs::create_dir(&workspace).unwrap();
+        let root = env("SPARK_GENERATED_ROOT");
+        let scratch = tempfile::Builder::new()
+            .prefix("campaign-duplicate-")
+            .tempdir_in(&root)
+            .unwrap();
+        let workspace = scratch.path().to_path_buf();
         let tags = workspace.join("tags");
         let cancel = Arc::new(AtomicBool::new(false));
         let inventory =
@@ -460,6 +552,6 @@ mod owned_sdk_tests {
             false,
         )
         .unwrap();
-        println!("Native campaign duplicate and UI caches compiled; receipts in {}. Game loading remains pending.",workspace.display());
+        println!("Native campaign duplicate and UI cache readback: {receipt}");
     }
 }
