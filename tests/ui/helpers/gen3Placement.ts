@@ -160,6 +160,34 @@ export async function checkH2Loadout(main: Page, file: string, game: string) {
     return first.innerText();
   }
   const label = await firstStart();
+  if (process.env.SPARK_QA_H2_ALTERNATE) {
+    const starts = dialog.locator('.edition-list button');
+    const second = starts.filter({hasText:/ · Start 2$/}).first();
+    const name = (await second.innerText()).replace(/ · Start 2$/, '');
+    await second.click();
+    const squad = dialog.getByRole('button', {name:/^Select squad · /});
+    const count = Number((await squad.innerText()).split(' · ').pop());
+    expect(count).toBeGreaterThan(1);
+    await squad.click();
+    const pivot = dialog.getByLabel('Group pivot', {exact:true});
+    await expect(pivot.locator('option:checked')).toContainText(name + ' · Start 2');
+    await expect(pivot.locator('option')).toHaveCount(count);
+    const members = await pivot.locator('option').allTextContents();
+    for (let n = 1; n <= count; n++)
+      expect(members.some(text => text.endsWith(' · ' + name + ' · Start ' + n))).toBe(true);
+    const axis = dialog.getByRole('spinbutton', {name:'X',exact:true});
+    const originalX = await axis.inputValue();
+    await axis.fill(String(Number(originalX) + 1));
+    await axis.press('Enter');
+    await expect(button('Save a copy · ' + count)).toBeEnabled();
+    await button('Undo').click();
+    await expect(axis).toHaveValue(originalX);
+    await expect(button('Save a copy')).toBeDisabled();
+    await button('End group · ' + count).click();
+    await dialog.getByLabel('Placement type', {exact:true}).selectOption('AI start');
+    await starts.first().click();
+    await expect(starts.first()).toHaveText(label);
+  }
   const original = await source.getAttribute('title');
   expect(original?.split(/[\\/]/).pop()?.toLowerCase()).toBe(file + '.map');
   const selections = () => Promise.all(fields.map(async field => Number(await field.inputValue())));
