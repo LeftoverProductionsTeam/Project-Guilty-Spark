@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { disconnectObjectiveEvent, reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { disconnectObjectiveEvent, reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, addCampaignClearObjective, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup,CampaignScriptComparison} from './LogicEvents';
@@ -31,7 +31,7 @@ import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelp
 import {SOURCE_TREE_LIMIT} from '../sourceZip';
 import { campaignCompletionSequences, prepareEditableCampaign, applyEditableCampaign, editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
-import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
+import { releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests, newManualTest, editManualTest} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
@@ -283,19 +283,18 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       }
     });
   }
-  function clearObjective(name:string){
+  async function clearObjective(name:string){
     const doc=project.quickForge;
     if(!doc)return;
     const existing=studio.missions.find(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name);
     if(existing){revealObjective(existing.id);return}
     try{
       const id=freshId();
-      const {missions,quickForge}=addClearObjective(doc,studio.missions,name,id);
-      const next={...studio,missions};
-      const issues=validateCreatorStudio(next);
-      if(issues.length)throw Error(issues.join('; '));
-      if(edit({...project,quickForge,studio:next},'Add clear objective for '+name)===false)return;
-      setError('');
+      const result=await addCampaignClearObjective(project,name,id);
+      if(activeProject.current!==project.id)return;
+      if(latestProject.current!==project)throw Error('The mission changed. Choose the group again.');
+      if(edit(result.project,'Add clear objective for '+name)===false)return;
+      setError(result.warning);
       revealObjective(id);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
   }

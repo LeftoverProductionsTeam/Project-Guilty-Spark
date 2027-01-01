@@ -8,7 +8,7 @@ import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
 import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, campaignRetryCheckpoints, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {addHandwrittenSource, copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 export { haloSourceDeclarations, type HaloSourceDeclaration } from './scenarioBindings.ts';
-import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
+import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, addClearObjective, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { editWaveTimeline, isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
@@ -895,6 +895,13 @@ export async function addCampaignArrival(project:Project,triggerId:string,finish
   return attachNativeCampaignMission({...project,quickForge,studio:next},activation,intro);
 }
 
+export async function addCampaignClearObjective(project:Project,name:string,id:string){
+  const studio=project.studio??emptyCreatorStudio();
+  if(!project.quickForge)throw Error('Open an editable campaign first.');
+  const {missions,quickForge}=addClearObjective(project.quickForge,studio.missions,name,id);
+  return applyCampaignGroupEdit(project,{...project,quickForge,studio:{...studio,missions}});
+}
+
 /** Apply placement ownership and its generated script as one history entry. */
 export async function assignCampaignGroup(project:Project,id:string,name:string,squad=false){
   const {studio,quickForge}=project;
@@ -902,7 +909,11 @@ export async function assignCampaignGroup(project:Project,id:string,name:string,
   const assigned=replaceClearGroup(quickForge,studio.missions,id,name);
   const missions=assigned.missions.map(row=>squad&&row.id===id
     ?{...row,encounterName:row.encounterName+'/source_squad'}:row);
-  const next={...project,quickForge:assigned.quickForge,studio:{...studio,missions}};
+  return applyCampaignGroupEdit(project,{...project,quickForge:assigned.quickForge,studio:{...studio,missions}});
+}
+
+async function applyCampaignGroupEdit(project:Project,next:Project&{studio:CreatorStudioDocument}){
+  const quickForge=project.quickForge!;
   const issues=validateCreatorStudio(next.studio);
   if(issues.length)throw Error(issues.join(' '));
   if(!quickForge.logic?.handwrittenSources?.some(source=>
