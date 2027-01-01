@@ -178,7 +178,10 @@ function ShaderField({ material, value, choices, assign, shaderId, preview, onOp
   shaderId?: number; preview: string; onOpenShader?: (id: number) => void;
   material: string; value: string; choices: ReturnType<typeof ceShaderChoices>; assign: (path: string) => void;
 }) {
-  const [custom, setCustom] = useState(!!value && value !== privatePath && !choices.some(([path]) => path === value));
+  // Mesh artwork and shader choices can arrive after selection on reopen.
+  // Only keep the manual entry box open if the creator explicitly chose it.
+  const [manualEntry, setCustom] = useState(false);
+  const custom = manualEntry || (!!value && value !== privatePath && !choices.some(([path]) => path === value));
   const [error, setError] = useState('');
   return <div style={{display:'grid',gap:4,minWidth:0}}>
     <label style={{overflowWrap:'anywhere'}}>{material}
