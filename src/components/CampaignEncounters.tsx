@@ -90,7 +90,7 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
       <label>Height<input type="number" step="any" value={height} onChange={e=>setHeight(e.target.value)}/></label>
       <label>Floor depth<input type="number" step="any" value={drop} onChange={e=>setDrop(e.target.value)}/></label>
     </div>
-    <small>Checks each start to point 0 and the route in order, including side clearance and floor gaps. An approach waypoint changes the route for the whole squad. Test actual AI paths and random movement in play.</small>
+    <small>Checks each start to point 0 and the route in order, including side clearance, level turns and floor gaps. An approach waypoint changes the route for the whole squad. Test actual AI paths and random movement in play.</small>
     <button type="button" disabled={placing} onClick={check}>Check route</button>
     {report&&<div role="status">
       {report.results.some(hit=>hit.reason==='Open space below the route')&&
@@ -99,7 +99,9 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
         <div key={(hit.startIndex===undefined?'point':'start')+hit.from}>
           <strong>{hit.startIndex===undefined?'Point '+hit.from:'Start '+hit.startIndex} → Point {hit.to}</strong> · {hit.reason} · {hit.part}, {Number(hit.distance.toFixed(3))} units from start
           <div className="button-row">
-            {hit.startIndex!==undefined?<button type="button" disabled={placing||starts[hit.from].visible===false} onClick={()=>selectStart(starts[hit.from].id)}>Select start {hit.from}</button>:
+            {hit.part==='Turning clearance'?<button type="button" disabled={placing||!select||patrol[hit.to].visible===false}
+              onClick={()=>select?.(patrol[hit.to].id)}>Select turn at point {hit.to}</button>:
+            hit.startIndex!==undefined?<button type="button" disabled={placing||starts[hit.from].visible===false} onClick={()=>selectStart(starts[hit.from].id)}>Select start {hit.from}</button>:
             <button type="button" disabled={placing||patrol[hit.from].visible===false} onClick={()=>{
               select?.(patrol[hit.from].id);
             }}>Select point {hit.from}</button>}

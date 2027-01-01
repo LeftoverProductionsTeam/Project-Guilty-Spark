@@ -1570,7 +1570,25 @@ function routeObstacles(source:BspWorkshopSource){
     if(lo>=-1e-8)return;
     return hi<=1e-8?b:clipBrush(b,n,d,'route');
   }
-  return (a:Vec3,delta:Vec3,left:Vec3,across:Vec3,width:number,height:number,drop:number)=>{
+  return (a:Vec3,delta:Vec3,left:Vec3,across:Vec3,width:number,height:number,drop:number,pivot?:Vec3)=>{
+    // A turn sweeps a disk. Clip with its bounding square first, then
+    // test the actual remaining faces so empty square corners stay clear.
+    function touchesTurn(poly:Vec3[]){
+      if(!pivot)return true;
+      let positive=false,negative=false;
+      for(let i=0;i<poly.length;i++){
+        const p=poly[i],q=poly[(i+1)%poly.length];
+        const x=p[0]-pivot[0],y=p[1]-pivot[1],dx=q[0]-p[0],dy=q[1]-p[1];
+        const length2=dx*dx+dy*dy;
+        const t=length2?Math.max(0,Math.min(1,-(x*dx+y*dy)/length2)):0;
+        if(Math.hypot(x+t*dx,y+t*dy)<width/2-1e-8)return true;
+        const side=x*dy-y*dx;
+        if(side>1e-10)positive=true;
+        if(side< -1e-10)negative=true;
+      }
+      // The center lies inside a non-degenerate convex projection.
+      return positive!==negative;
+    }
     // The floor rises along travel, but stays level across a diagonal ramp.
     const forward:Vec3=[across[1],-across[0],0];
     const depth=dot(forward,delta);
@@ -1600,7 +1618,7 @@ function routeObstacles(source:BspWorkshopSource){
         return;
       }
       const area=poly.reduce((s,p,i)=>s+cross(sub(p,low),sub(poly[(i+1)%poly.length],low))[2],0);
-      if(Math.abs(area)>1e-10)first={t,reason:'Open space below the route'};
+      if(Math.abs(area)>1e-10&&touchesTurn(poly))first={t,reason:'Open space below the route'};
     }
     for(const room of rooms){
       const below=intersect(footprint,room);
@@ -1625,7 +1643,8 @@ function routeObstacles(source:BspWorkshopSource){
         }
         return;
       }
-      first={t,reason,brushId};
+      if(!pivot||b.faces.some(f=>touchesTurn(f.vertices.map(i=>b.vertices[i]))))
+        first={t,reason,brushId};
     }
     for(const solid of solids){
       let part:BspBrush|undefined=solid;
@@ -1724,6 +1743,15 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
       const hit=obstruction(a,delta,left,[across[0]/span,across[1]/span,0],width,height,drop);
       if(hit&&(!first||hit.t*length+1e-5<first.distance))
         first={...indices,brushId:hit.brushId,part:hit.reason==='Open space below the route'?'Floor gap':'Passage clearance',reason:hit.reason,distance:hit.t*length};
+    }
+    // Adjacent rectangular sweeps miss the outside of a bend. Test the
+    // pivot at level joints only: a horizontal disk would cut a rising floor.
+    const next=points[j+1]??(loop?points[0]:undefined);
+    if(!first && (stationary || (next && Math.abs(delta[2])<1e-6 && Math.abs(next[2]-b[2])<1e-6 &&
+        dot(delta,sub(next,b))<flat*Math.hypot(next[0]-b[0],next[1]-b[1])*(1-1e-9)))){
+      const hit=obstruction(add(b,[-width/2,0,0]),[width,0,0],[0,1,0],[0,1,0],width,height,drop,b);
+      if(hit)first={...indices,brushId:hit.brushId,part:stationary?'Start clearance':'Turning clearance',
+        reason:hit.reason,distance:length};
     }
     if(first)results.push(first);
   }

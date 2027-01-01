@@ -1016,6 +1016,31 @@ it('checks all squad approaches and repairs a shared route without reordering lo
   assert.equal(check(inside)[0].reason,'Blocked by Fence');
 });
 
+it('checks the outside of a level turn without blocking clear corners or openings',()=>{
+  const room=boxBrush('room','space',[-6,-6,0],[6,6,4],'m');
+  const post=boxBrush('post','solid',[.28,-.34,.4],[.32,-.30,.6],'m');
+  const source={schemaVersion:1 as const,brushes:[room,post],portals:[]};
+  const path:[number,number,number][]=[[-4,0,.1],[0,0,.1],[0,4,.1]];
+  const check=()=>reviewWorkshopPatrol(source,path,false,1,2,.25);
+  for(const i of [0,1])assert.deepEqual(reviewWorkshopPatrol(source,path.slice(i,i+2),false,1,2,.25),[]);
+  const [hit]=check();
+  assert.equal(hit.brushId,'post');
+  assert.equal(hit.part,'Turning clearance');
+  assert.equal(hit.to,1);
+  const squad:NativeEncounterAppend={name:'guard',actorPath:'guard',position:[0,0,.1],startActive:true,
+    patrol:{points:[{id:'first',position:[0,0,.1],facingRadians:0,weight:1,waitSeconds:[0,0]}]}};
+  assert.equal(reviewSquadPatrol(source,squad,1,2,.25)[0].part,'Start clearance');
+  assert.equal(hit.distance,4);
+  assert.equal(reviewWorkshopPatrol(source,[...path].reverse(),false,1,2,.25)[0].brushId,'post');
+  post.position=[.14,-.12,0];
+  assert.deepEqual(check(),[]);
+  post.position=[0,0,0];
+  source.brushes.push(boxBrush('clear','cut',[.24,-.4,.2],[.4,-.2,.8],'m'));
+  assert.deepEqual(check(),[]);
+  source.brushes=[room,boxBrush('hole','space',[.28,-.34,-1],[.32,-.30,1],'m')];
+  assert.equal(check()[0].reason,'Open space below the route');
+});
+
 it('finds off-center obstructions between probes and respects overlapping openings',()=>{
   const room=boxBrush('room','space',[-6,-4,0],[6,4,5],'m');
   const post=boxBrush('post','solid',[-.01,.21,.4],[.01,.41,.6],'m');
