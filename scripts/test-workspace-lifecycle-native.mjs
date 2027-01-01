@@ -109,6 +109,12 @@ const worldTracing=process.env.SPARK_QA_WORLD_TRACING;
 if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='--installed'||
     process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG!=='1'||process.env.SPARK_CHECK_DIRECT_PLAY!=='1'))
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
+if(source==='--first-contact'){
+  if(destination||process.argv.length!==3)throw Error('Run --first-contact by itself');
+  const {verifyFirstContact}=await import('./first-contact.mjs');
+  await verifyFirstContact(stageCopiedCampaign);
+  process.exit(0);
+}
 if(source==='--route-play'){
   if(destination||Object.keys(process.env).some(key=>key.startsWith('SPARK_SQUAD_')&&process.env[key]))throw Error('Use route play by itself');
   const {verifyPatrolPlay}=await import('./cargo.mjs');
@@ -2556,7 +2562,7 @@ async function observeCampaign(env,cues,seconds,buttonFile){
   };
 }
 
-async function verifyCopiedCampaign(context,run,build,engine,bankMap){
+async function stageCopiedCampaign(context,build,engine,bankMap){
   const output=await assertQaOutputPath(path.resolve(build.output),{reservationBytes:0});
   const map=path.basename(output,'.map');
   const hash=async file=>{
@@ -2586,6 +2592,10 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
+  return {output,map,hash,dir,banks,files,copy,runtime,logs,env};
+}
+async function verifyCopiedCampaign(context,run,build,engine,bankMap){
+  const {output,map,hash,dir,banks,files,copy,runtime,logs,env}=await stageCopiedCampaign(context,build,engine,bankMap);
   if(build.commandPoints)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.05',HALO_EXIT_AFTER:'28',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0'});
   if(build.crew)console.log('Crew cache',build.sha256);
   if(build.single||build.crew||build.kitWeapon)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});

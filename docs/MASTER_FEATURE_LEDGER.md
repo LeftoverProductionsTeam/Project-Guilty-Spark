@@ -1,10 +1,16 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 160 of 475 verified (33.68%), 310 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 165 of 475 verified (34.74%), 305 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
 
-**Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. In-game playback and First Contact remain open.
+**Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. MCC playback remains open.
+
+## First Contact
+
+P04-001, P04-002, P05-004, P4-07 and P7-03 passed solo CE gameplay. Run `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --first-contact` with the pinned local inputs. Spark saved, reopened and compiled seven connected rooms and generated mission scripts. Automated input reached the closed gate, crossed all six links, fought through checkpoint retries (three player deaths), triggered radio at tick 9472 and reached both camera positions at 9480 and 9540. After 319 seconds, four samples confirmed entry at a native start in be_native.
+
+Map SHA-256 `d078f7eec542378d4d2d6001b0cc980f8d90f19effbd4423cf9fc99d14a36cb9`, Forerunner `400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c`. This run used source authoring and dummy audio. Installed editor reproduction, audible playback, human pacing, firing-position use and multiplayer remain separate checks.
 
 **Living-21** remains open. [Mission and Firefight startup](COMPATIBILITY_MATRIX.md#mission-and-firefight-startup) passed automatic and manual mission compilation on Custom Edition and MCC CE, including native rejection of a missing trigger. Installed mission download and gameplay remain pending.
 

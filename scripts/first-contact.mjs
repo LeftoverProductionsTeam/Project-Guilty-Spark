@@ -1,0 +1,570 @@
+// Opt-in, disposable CE mission acceptance. Run from the repository root with
+// node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --first-contact
+// Only the installed local runtime, owned maps and native tools are used.
+import { registerHooks } from 'node:module';
+import { expect as assertion } from '@playwright/test';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  withDevelopmentWorkspace,
+  runDevelopmentCommand,
+  windowsResources,
+  intensivePressure,
+  capturePlan,
+} from './native-qa-storage.mjs';
+
+export async function verifyFirstContact(stageCopiedCampaign) {
+  const hooks = registerHooks({
+    resolve(s, c, next) {
+      try {
+        return next(s, c);
+      } catch (e) {
+        if (!c.parentURL?.endsWith('.ts') || !s.startsWith('.') || e.code !== 'ERR_MODULE_NOT_FOUND') throw e;
+        return next(s + '.ts', c);
+      }
+    },
+  });
+  try {
+    const { attachNativeCampaignMission } = await import('../src/haloScript.ts');
+    const { emptyCreatorStudio } = await import('../src/creatorStudio.ts');
+    const { drawWorkshopShape, joinWorkshopFaces, connectWorkshopRooms } = await import('../src/bspWorkshop.ts');
+    const workshop = { schemaVersion: 1, brushes: [], portals: [] };
+    const first = drawWorkshopShape(workshop, 'room', [-8, -6, 0], [8, 6, 5], 'surface', 'hangar');
+    workshop.brushes.push(first);
+    const last = drawWorkshopShape(workshop, 'room', [20, -6, 0], [36, 6, 5], 'surface', 'relay');
+    workshop.brushes.push(last);
+    const passage = joinWorkshopFaces(first, 'face-3', last, 'face-5', 'corridor', 'Airlock', 0.125, {
+      width: 1.35,
+      height: 1.05,
+    });
+
+    const engine = path.resolve('D:/Project Forerunner/Latest');
+    const donor = path.join(engine, 'maps_ce/be_native.map'),
+      kit = path.resolve('D:/Games/SteamLibrary/steamapps/common/HCEEK'),
+      inv = path.resolve('tools/invader');
+    const doorMap = path.join(engine, 'maps/a10.map');
+    await withDevelopmentWorkspace('workspace-lifecycle', async (c) => {
+      const hash = async (file) => {
+        const sha = (await import('node:crypto')).createHash('sha256');
+        for await (const part of (await fs.open(file, 'r')).createReadStream()) sha.update(part);
+        return sha.digest('hex');
+      };
+      assertion(await hash(donor)).toBe('bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90');
+      assertion(await hash(doorMap)).toBe('f7461e5b6eaf0314c4f03a1c6e43752b06ae3e4782b70b240a8c15e5f634b3ce');
+      const run = (cmd, args) => runDevelopmentCommand(cmd, args, c),
+        root = c.directory,
+        tags = path.join(root, 'tags'),
+        draft = path.join(root, 'draft'),
+        result = path.join(root, 'check');
+      const cargo = path.resolve('.toolchain/cargo'),
+        bin = path.join(cargo, 'bin');
+      Object.assign(c.env, {
+        CARGO_HOME: cargo,
+        RUSTUP_HOME: path.resolve('.toolchain/rustup'),
+        PATH: bin + ';' + c.env.PATH,
+        CARGO_PROFILE_DEV_DEBUG: '0',
+        CARGO_INCREMENTAL: '0',
+      });
+      await run(path.join(bin, 'cargo.exe'), [
+        'build',
+        '--locked',
+        '--offline',
+        '-p',
+        'spark-core',
+        '--example',
+        'qa_bsp_workshop',
+      ]);
+      const exe = path.join(c.env.CARGO_TARGET_DIR, 'debug/examples/qa_bsp_workshop.exe');
+      await fs.mkdir(tags);
+      await run(path.join(inv, 'invader-extract.exe'), ['-n', '-m', path.dirname(donor), '-t', tags, donor]);
+      await run(exe, [
+        kit,
+        tags,
+        inv,
+        draft,
+        '--ce',
+        '--campaign-draft',
+        '--include-machine',
+        doorMap,
+        'levels/a10/devices/doors/door small/door small',
+        '--include-sound',
+        donor,
+        'sound/dialog/marines/bisenti/conditional/combat2/groupcomm/alertfriend',
+      ]);
+      const p = JSON.parse(await fs.readFile(path.join(draft, 'campaign.gsproject'), 'utf8')),
+        doc = p.quickForge;
+      const doorBinding = p.nativeAssetImports.find((item) => item.tagClass === 'mach'),
+        doorPath = doorBinding.nativePath;
+      console.log('Trace machine donor', doorBinding.sourceSha256, doorPath);
+      doc.placements.push({
+        id: 'gate',
+        name: 'Gate',
+        tagClass: 'mach',
+        tagPath: doorPath,
+        sourceProjectId: doorBinding.sourceProjectId,
+        sourceSha256: doorBinding.sourceSha256,
+        tagId: doorBinding.tagId,
+        position: [14, 0, 0.01],
+        rotation: [0, 0, 0],
+        team: 0,
+        respawnSeconds: 0,
+        visible: true,
+        locked: false,
+      });
+      Object.assign(doc, connectWorkshopRooms({ ...doc, workshop, geometry: [] }, passage, true));
+      const { lineUpCampaignStarts } = await import('../src/forge.ts');
+      doc.spawns = doc.spawns.slice(0, 1);
+      let previous = last;
+      for (const x of [56, 84, 112, 140, 168]) {
+        const room = drawWorkshopShape(
+          doc.workshop,
+          'room',
+          [x - 8, x === 168 ? -10 : -6, 0],
+          [x === 168 ? x + 14 : x + 8, x === 168 ? 10 : 6, x === 112 ? 9 : 5],
+          'surface',
+          'room' + x,
+        );
+        room.name = {
+          56: 'Communications',
+          84: 'Service deck',
+          112: 'Reactor',
+          140: 'Discharge chamber',
+          168: 'Evacuation',
+        }[x];
+        doc.workshop.brushes.push(room);
+        const link = joinWorkshopFaces(previous, 'face-3', room, 'face-5', 'link' + x, 'Access ' + x, 0.125, {
+          width: 3,
+          height: 2,
+        });
+        Object.assign(doc, connectWorkshopRooms(doc, link, true));
+        previous = room;
+      }
+      const old = doc.spawns[0];
+      doc.spawns = lineUpCampaignStarts(doc, first, 1, 0, 2, true);
+      assertion(doc.spawns[0].id).toBe(old.id);
+      p.studio = {
+        ...emptyCreatorStudio(),
+        missions: [
+          {
+            id: 'wait',
+            title: 'Airlock',
+            objective: 'Wait for release',
+            trigger: 'timer',
+            timerSeconds: 17,
+            doorAction: { name: 'exit_gate', open: true, wait: true },
+            encounterName: '',
+          },
+        ],
+      };
+
+      const startFile = path.join(root, 'starts.txt'),
+        fd = await fs.open(startFile, 'wx');
+      try {
+        await runDevelopmentCommand(
+          path.join(inv, 'invader-edit.exe'),
+          ['-t', tags, '-G', 'player_starting_locations[*].position', 'be_native.scenario'],
+          c,
+          { stdio: ['ignore', fd.fd, 'inherit'] },
+        );
+      } finally {
+        await fd.close();
+      }
+      const starts = (await fs.readFile(startFile, 'utf8'))
+        .trim()
+        .split(/\r?\n/)
+        .map((l) => l.split(',').map(Number));
+
+      const { renameCampaignArea, reviewNativeCampaignMission } = await import('../src/haloScript.ts');
+      doc.logic ??= { schemaVersion: 1, triggers: [], devices: [], rules: [] };
+      doc.logic.devices.push({ placementId: 'gate', nativeName: 'exit_gate', initialPosition: 0, powered: true });
+      doc.logic.triggers.push({
+        id: 'landing',
+        name: 'Landing',
+        nativeName: 'old_zone',
+        position: [23, 0, 1],
+        rotation: [0, 0, 0],
+        dimensions: [5, 5, 3],
+        visible: true,
+        locked: false,
+      });
+      p.studio.missions.splice(2, 0, {
+        id: 'reach',
+        title: 'Secure landing area',
+        objective: 'Reach the landing zone',
+        trigger: 'triggerVolume',
+        triggerRef: 'old_zone',
+        checkpoint: true,
+        waitForCheckpoint: true,
+        encounterName: '',
+      });
+      p.studio.shots = [
+        {
+          id: 'landing_cam',
+          name: 'Landing',
+          durationMs: 2000,
+          cameraPosition: [163, -4, 2],
+          lookAt: [169, 0, 1],
+          fov: 60,
+          subtitle: '',
+        },
+        {
+          id: 'closing_cam',
+          name: 'Departure',
+          durationMs: 2200,
+          cameraPosition: [170, -4, 3],
+          lookAt: [169, 0, 1],
+          fov: 70,
+          subtitle: '',
+          easing: 'cut',
+        },
+      ];
+      p.studio.missions.push({
+        id: 'ending',
+        title: 'Area secured',
+        objective: 'Hold for pickup',
+        trigger: 'timer',
+        timerSeconds: 2,
+        encounterName: '',
+        completeMission: true,
+        nextLevel: 'be_native',
+        cinematicCue: { phase: 'complete', firstShotId: 'landing_cam', lastShotId: 'closing_cam' },
+      });
+      const binding = p.nativeAssetImports.find((item) => item.tagClass === 'snd!');
+      console.log('Trace binding', binding.nativePath, binding.receiptSha256);
+      p.studio.missions.at(-1).soundCue = {
+        importId: binding.id,
+        soundPath: binding.nativePath.replaceAll('\\', '/'),
+        phase: 'scene',
+        gain: 0.65,
+        delayMs: 500,
+        caption: 'Stay together.',
+      };
+      doc.name = 'First Contact';
+      doc.startingProfile = {
+        ...(await import('../src/firefight.ts')).defaultNativePlayerProfile(),
+        ...doc.startingProfile,
+        primaryReserved: 120,
+        secondaryWeapon: 'weapons/assault rifle/assault rifle',
+        secondaryLoaded: 60,
+        secondaryReserved: 600,
+      };
+      doc.campaignEncounters = [
+        {
+          name: 'relay_guard',
+          actorPath: 'characters/grunt/grunt minor plasma pistol',
+          position: [175, 0, 0.1],
+          startActive: true,
+          team: 'covenant',
+          count: 1,
+          spacing: 1,
+        },
+      ];
+      const { addCampaignClearObjective } = await import('../src/haloScript.ts');
+      let arrival = await renameCampaignArea(
+        await attachNativeCampaignMission(p, 'startup', false),
+        'landing',
+        'landing_zone',
+      );
+      const { workshopArrivalArea } = await import('../src/forge.ts');
+      const { addCampaignArrival } = await import('../src/haloScript.ts');
+      for (const x of [56, 84, 112, 140, 168]) {
+        const { document, id } = workshopArrivalArea(
+          arrival.quickForge,
+          arrival.quickForge.workshop.brushes.find((b) => b.id === 'room' + x),
+        );
+        arrival = await addCampaignArrival({ ...arrival, quickForge: document }, id, false, 'startup', undefined, {
+          showObjective: true,
+        });
+      }
+
+      let prepared = (await addCampaignClearObjective(arrival, 'relay_guard', 'clear')).project;
+      for (const [name, x, y, count] of [
+        ['west_flank', 173, -3, 1],
+        ['east_flank', 177, 3, 2],
+        ['boarding_party', 170, 7, 2],
+        ['breach', 174, -7, 2],
+        ['rearguard', 164, -5, 1],
+      ]) {
+        prepared.quickForge.campaignEncounters.push({
+          ...doc.campaignEncounters[0],
+          name,
+          position: [x, y, 0.1],
+          count,
+        });
+        prepared = (await addCampaignClearObjective(prepared, name, name)).project;
+      }
+
+      const { addCampaignReinforcements } = await import('../src/haloScript.ts');
+      const phases = [
+        ['west_flank', 'rearguard', 'breach', 'clear', 'east_flank'],
+        ['boarding_party', 'west_flank', 'east_flank', 'breach', 'rearguard', 'clear'],
+        ['breach', 'boarding_party', 'rearguard', 'west_flank', 'east_flank', 'clear'],
+        ['rearguard', 'clear', 'east_flank', 'breach', 'west_flank', 'boarding_party'],
+        ['boarding_party', 'breach', 'west_flank', 'east_flank', 'rearguard', 'clear'],
+      ];
+      let expected = 9;
+      for (const [stage, ids] of phases.entries()) {
+        const { insertMissionObjective } = await import('../src/creatorStudio.ts');
+        const title = [
+          'Restore the shield generator',
+          'Cover the evacuation beacon',
+          'Keep the landing pad clear',
+          'Hold until the Pelican turns back',
+          'Protect the last transport',
+        ][stage];
+        const nextDoc = structuredClone(prepared);
+        nextDoc.studio.missions = insertMissionObjective(prepared.studio.missions, {
+          id: 'defense_' + stage,
+          title,
+          objective: title,
+          hudText: title,
+          hudObjective: true,
+          trigger: 'timer',
+          timerSeconds: 7,
+          checkpoint: true,
+          waitForCheckpoint: true,
+          encounterName: '',
+        });
+        prepared = await attachNativeCampaignMission(nextDoc, 'startup', false);
+        for (const id of ids) {
+          const next = await addCampaignReinforcements(prepared, id, 'wave_' + stage + '_' + id);
+          if (next.warning) throw Error(next.warning);
+          prepared = next.project;
+          expected += ['east_flank', 'breach', 'boarding_party'].includes(id) ? 2 : 1;
+        }
+      }
+      const { module } = await reviewNativeCampaignMission(prepared);
+      console.log('Trace final', module.content.length, expected);
+      if (
+        !module.content.includes('(device_set_position exit_gate 1)') ||
+        !module.content.includes('(sleep_until (>= (device_get_position exit_gate) 0.99) 1)')
+      )
+        throw Error('No machine command');
+      if (
+        module.content.includes('old_zone') ||
+        !module.content.includes('(game_save_no_timeout)') ||
+        !module.content.includes('landing_zone')
+      )
+        throw Error('Stale area link');
+      const snapshot = path.join(draft, 'timed.gsproject');
+      await fs.writeFile(snapshot, JSON.stringify(prepared), { flag: 'wx' });
+      await run(exe, [kit, tags, inv, result, '--snapshot', snapshot]);
+      const a = JSON.parse(await fs.readFile(path.join(result, 'acceptance.json'), 'utf8'));
+      console.log(
+        'Acceptance',
+        a.customEditionBuildVerified,
+        a.sourceReopenedExactly,
+        a.receipt.status,
+        a.receipt.message,
+        a.receipt.sha256,
+        Object.keys(a.receipt).join(','),
+      );
+      if (!a.customEditionBuildVerified || !a.sourceReopenedExactly) throw Error('Native validation failed');
+
+      const build = a.receipt.build;
+      const { dir, files, map, env, runtime } = await stageCopiedCampaign(c, build, engine, donor);
+      Object.assign(env, {
+        HALO_NETWORK_TEST_AIM_AI: '1',
+        HALO_NETWORK_TEST_SHOOT: '0',
+        HALO_NETWORK_TEST_KILL: '0',
+        HALO_VIRTUAL_GAMEPADS: '1',
+        HALO_KEY_ACTION: 'E',
+        HALO_TEST_INPUT: 'menu:' + [...Array(82).fill('wait,hold:W'), ...Array(139).fill('fire,wait')].join(','),
+        HALO_EXIT_AFTER: '438',
+        HALO_SCREENSHOT_EVERY: '210',
+        HALO_SCREENSHOT_LIMIT: '12',
+        HALO_NETWORK_TEST_ITEMS: '1',
+        HALO_NETWORK_TEST_ACTORS: '0.1',
+      });
+      console.log('Identity', map, build.sha256, runtime);
+      const dest = path.join(dir, 'maps_ce', 'be_native.map');
+      await fs.copyFile(donor, dest, fs.constants.COPYFILE_EXCL);
+      files.push([dest, await hash(donor)]);
+      delete env.HALO_NO_AUDIO;
+      env.SDL_AUDIO_DRIVER = 'dummy';
+      env.SDL_AUDIODRIVER = 'dummy';
+      await c.beginRendering('large');
+      const sample = await windowsResources([dir], c.commandGuard);
+      intensivePressure(sample, true, 0, true, capturePlan(sample.vram, true).planned);
+      if (Math.min(sample.ram, sample.commit) < 7670) throw Error('Insufficient campaign headroom');
+      console.log('Trace logs', path.join(dir, 'logs'));
+      const file = path.join(dir, 'logs', 'session.log'),
+        stream = await fs.open(file, 'wx');
+      const inputFile = (env.HALO_TEST_INPUT_FILE = path.join(dir, 'logs', 'controller.txt'));
+      const sourceLog = await fs.open(file, 'r');
+      let busy = false,
+        stop = false,
+        tail = '',
+        lastDeath = 0,
+        switchTick = -1,
+        observedRifle = false,
+        problem,
+        task = Promise.resolve();
+      async function drive() {
+        const buf = Buffer.alloc(262144);
+        let n;
+        do {
+          n = (await sourceLog.read(buf, 0, buf.length, null)).bytesRead;
+          tail += buf.toString('utf8', 0, n);
+        } while (n === buf.length);
+        const lines = tail.split('\n');
+        tail = lines.pop();
+        for (const line of lines) {
+          if (line.includes('network test: script impulse') || line.includes('camera (163.0 -4.0 2.0)')) {
+            stop = true;
+            await fs.writeFile(inputFile, 'wait');
+            return;
+          }
+          const m = line.match(
+            /network test: tick (\d+) player 0: .*? h([-\d.]+)\/.*? 2a:132 2a:(\d+) 126:(\d+) s-?\d+ k(\d+) d(\d+)/,
+          );
+          if (!m) continue;
+          const [, t, h, pistol, rifle, kills, deaths] = m.map(Number);
+          if (deaths > lastDeath) {
+            lastDeath = deaths;
+            switchTick = -1;
+            observedRifle = false;
+            console.log('Trace retry', t, deaths, kills, pistol, rifle);
+          }
+          if (switchTick >= 0 && rifle < 660) observedRifle = true;
+          if (
+            h > 0 &&
+            t > 4500 &&
+            pistol <= 26 &&
+            rifle > 0 &&
+            !observedRifle &&
+            (switchTick < 0 || t - switchTick > 240)
+          ) {
+            switchTick = t;
+            console.log('Trace switch', t, pistol, rifle, kills, deaths);
+            await fs.writeFile(inputFile, 'y,' + Array(105).fill('fire,wait').join(','));
+          }
+        }
+      }
+      const watcher = setInterval(() => {
+        if (!stop && !busy) {
+          busy = true;
+          task = drive()
+            .catch((e) => {
+              problem = e;
+              stop = true;
+            })
+            .finally(() => {
+              busy = false;
+            });
+        }
+      }, 1050);
+      try {
+        await runDevelopmentCommand(
+          path.join(dir, 'forerunner.exe'),
+          [],
+          { ...c, deadlineSeconds: 450 },
+          { cwd: dir, env, stdio: ['ignore', stream.fd, stream.fd] },
+        );
+      } finally {
+        clearInterval(watcher);
+        await task;
+        await sourceLog.close();
+        await stream.close();
+        if (problem) throw problem;
+        const log = await fs.readFile(file, 'utf8');
+        console.log(
+          'Runtime',
+          log
+            .split(/\r?\n/)
+            .filter((l) => /Custom Edition map|error|failed|network test: items /i.test(l))
+            .slice(0, 7)
+            .join('\n'),
+        );
+      }
+      for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
+      console.log(
+        'Trace shots',
+        (await fs.readdir(path.join(dir, 'logs'))).filter((f) => f.endsWith('.bmp')).join(','),
+      );
+      const stdout = await fs.readFile(file, 'utf8');
+
+      verifyRoute(stdout, starts, binding.nativePath, expected);
+    });
+  } finally {
+    hooks.deregister();
+  }
+}
+
+// Only the source map's actors belong to this mission. A player's credited
+// kills can exclude other deaths, and checkpoint retries can inflate the score.
+export function verifyRoute(log, starts, sound, expected) {
+  const cameras = [
+    ...log.matchAll(/network test: tick (\d+).*?\| (playing|game over) to .*? camera \(([^)]+)\)/g),
+  ];
+  const cue = log
+    .split(/\r?\n/)
+    .find(
+      (line) =>
+        line.includes('network test: script impulse') &&
+        line.replaceAll('\\', '/').includes(sound.replaceAll('\\', '/')),
+    )
+    ?.match(/impulse (\d+) local 1 sound (-?\d+)/);
+  if (!cue || cue[2] === '-1') throw Error('Missing local radio playback handle');
+  const first = cameras.find((m) => m[3] === '163.0 -4.0 2.0' && +m[1] >= +cue[1] && +m[1] - cue[1] <= 30);
+  const second = cameras.find((m) => m[3] === '170.0 -4.0 3.0' && first && m.index > first.index);
+  if (!first || !second) throw Error('Missing ordered evacuation camera pair');
+  const cut = log.indexOf('be_native.map', second.index);
+  if (cut < 0) throw Error('No named destination after the second camera');
+  const source = log.slice(0, cut);
+  const actors = new Map();
+  for (const row of source.matchAll(
+    /network test: actor (\d+) host (\w+) \w+ ([-.\d]+) ([-.\d]+) [-.\d]+ ([-.\d]+) [-.\d]+ ([01]) /g,
+  )) {
+    const [, tick, id, x, y, health, dead] = row;
+    if (!actors.has(id)) actors.set(id, { tick: +tick, x: +x, y: +y });
+    actors.get(id).dead = dead === '1' && +health <= 0;
+  }
+  const scores = [...source.matchAll(/network test: tick (\d+) player 0: .*? k(\d+) d(\d+)/g)];
+  const score = scores.at(-1);
+  if (!score) throw Error('No source telemetry');
+  const defeats = [...actors.values()].filter((a) => a.dead).length;
+  const seconds = +score[1] / 30;
+  console.log(
+    'First Contact',
+    JSON.stringify({
+      actors: actors.size,
+      defeats,
+      expected,
+      kills: +score[2],
+      deaths: +score[3],
+      seconds,
+      radio: +cue[1],
+      cameras: [+first[1], +second[1]],
+    }),
+  );
+  if (defeats < expected || (+score[3] === 0 && actors.size !== expected)) throw Error('Incomplete actor history');
+  const walk = cameras
+    .filter((m) => m.index < first.index && m[2] === 'playing')
+    .map((m) => [+m[1], ...m[3].split(' ').map(Number)]);
+  if (!walk.some(([t, x, y]) => t <= 510 && x > 13 && x < 14 && Math.abs(y) < 0.3))
+    throw Error('No closed gate contact');
+  let previous = 510;
+  for (const center of [23, 56, 84, 112, 140, 171]) {
+    const visit = walk.find(([t, x, y]) => t > previous && Math.abs(x - center) < 1.5 && Math.abs(y) < 1);
+    if (!visit) throw Error('No ordered arrival at ' + center);
+    previous = visit[0];
+  }
+  const entry = cameras.filter((m) => m.index > cut && m[2] === 'playing').slice(0, 4);
+  console.log(
+    'Destination entry',
+    entry.map((m) => [+m[1], m[3]]),
+  );
+  if (
+    entry.length !== 4 ||
+    +entry[0][1] >= +score[1] ||
+    !starts.some(([x, y, z]) =>
+      entry.every((m) => {
+        const [a, b, h] = m[3].split(' ').map(Number);
+        return Math.hypot(x - a, y - b) < 0.2 && Math.abs(h - z) < 1;
+      }),
+    )
+  )
+    throw Error('No stable entry at a destination scenario start');
+  if (seconds < 300 || seconds > 480) throw Error('Outside the five to eight minute mission window');
+}

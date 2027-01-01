@@ -143,7 +143,7 @@ export const academyLessons:Lesson[]=[
     step('weld','Try opt-in mesh assembly','Choose two imported meshes; snap and optionally weld matching open boundaries.','Overlapping closed solids are not a valid automatic BSP union.','assets','none'),
     step('tag','Stage real dependency tags','In Tag Browser run the explicitly authorized Invader extraction/staging flow.','This copies owned .tag files in managed folders, not into stock maps.','tags','placement','manualGate'),
   ]},
-  {id:'campaign',title:'First Contact: scripted campaign',difficulty:'Advanced',goal:'Create mission beats and camera movement, then close the source-to-game gap.',outcome:'HaloScript source files with documented scenario dependencies; gameplay remains unverified.',steps:[
+  {id:'campaign',title:'First Contact: scripted campaign',difficulty:'Advanced',goal:'Create mission beats and camera movement, then close the source-to-game gap.',outcome:'A mission script pack with a list of required scenario assets. Build and play your map to check the result.',steps:[
     step('director','Author the mission','Use Creator Studio to add beats and triggers.','Mission logic is only useful when the scenario has matching objects and AI encounters.','creator','studio'),
     step('camera','Add cinematic shots','Add camera markers and timeline keyframes.','The export uses HaloScript syntax but needs valid scenario camera names.','creator','studio'),
     step('export','Export the HCEEK script source pack','Review source ZIP dependencies before placing scripts in your legal Editing Kit tree.','Scripts are not automatically compiled into the campaign.','creator','studio'),

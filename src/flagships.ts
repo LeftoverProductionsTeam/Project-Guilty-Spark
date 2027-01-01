@@ -8,6 +8,6 @@ export const FLAGSHIP_VISION:readonly {id:string;title:string;status:FlagshipSta
   {id:'conversion',title:'Halo conversion',status:'In active development',detail:'Preserved source, recursive dependencies and native MCC/CE builds. Playable conversion to every runtime is not yet accepted.',workspace:'build'},
   {id:'connected',title:'Live Link & SparkLink',status:'Available now',detail:'Supported MCC game-object edits and private three-process native/BSP collaboration on one computer. Other runtime live writes and cross-computer acceptance remain open.',workspace:'live'},
   {id:'online',title:'Multiplayer Hub',status:'Available now',detail:'Runtime-aware discovery and managed CE hosting/client joining. Engines keep their own protocols; no universal lobby bridge.',workspace:'runtimes'},
-  {id:'creator',title:'Campaigns & cinematics',status:'In active development',detail:'Native mission/script source, camera takes and Recording Director. A complete First Contact mission still needs end-to-end gameplay.',workspace:'creator'},
+  {id:'creator',title:'Campaigns & cinematics',status:'In active development',detail:'Create mission objectives and camera sequences. First Contact has been played through in solo Halo CE.',workspace:'creator'},
 ];
 export const FLAGSHIP_RESEARCH='Future research: expanded co-op, 128-player acceptance, engine streaming, split-screen and VR.';
