@@ -434,7 +434,7 @@ export function missionPickupSpawn(doc:NonNullable<Project['quickForge']>,path:s
   if(!missionPickupChoices(doc).includes(path))return {issue:'Choose a placed weapon outside the starting loadout.'};
   const item=matches[0];
   if(doc.logic?.rules.some(rule=>rule.enabled&&rule.actions.some(action=>action.kind==='releaseSupplies'&&action.targetId===item.id)))
-    return {issue:'Remove this weapon from Release supplies before scheduling it here.'};
+    return {eventControlled:true,issue:'Release supplies controls this weapon. Remove it from that event to schedule it here.'};
   const suffix=item.id?.replace(/[^a-zA-Z0-9]/g,'').toLowerCase().slice(0,23);
   if(!suffix)return {issue:'Place the weapon again to give it a usable identity.'};
   return {name:'gs_pick_'+suffix};

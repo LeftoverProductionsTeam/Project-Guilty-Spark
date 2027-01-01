@@ -773,6 +773,24 @@ it('creates a placed pickup on its objective and rebinds it to the receiving map
  const next=await prepareEditableCampaign(recipient,review);
  expect(next.studio!.missions[0].createWeaponObject).toBe('gs_pick_west02');
  expect((await reviewNativeCampaignMission(next)).module.content).toContain('(object_create gs_pick_west02)');
+ // A sender update must retain the recipient's local choice even if both weapons exist.
+ const alternate='weapons/alternate';
+ recipient.quickForge!.placements.push({...recipient.quickForge!.placements[0],id:'east_03',tagPath:alternate});
+ const mapped=await reviewEditableCampaign(recipient,zip.bytes);
+ mapped.matches.find(row=>row.kind==='Weapon')!.target=alternate;
+ const local=await prepareEditableCampaign(recipient,mapped);
+ const revision=await reviewEditableCampaign(local,zip.bytes,true);
+ expect(revision.matches.find(row=>row.kind==='Weapon')?.target).toBe(alternate);
+ revision.confirmRevision=true;
+ const updated=await prepareEditableCampaign(local,revision);
+ expect(updated.studio!.missions[0].weaponPath).toBe(alternate);
+ expect(updated.studio!.missions[0].createWeaponObject).toBe('gs_pick_east03');
+ const rules=sender.quickForge!.logic!.rules;
+ rules.push({id:'release',name:'Supply drop',enabled:true,once:true,event:{kind:'timer',seconds:5},actions:[{kind:'releaseSupplies',targetId:'Tech-01'}]});
+ expect(missionPickupSpawn(sender.quickForge!,path).eventControlled).toBe(true);
+ await expect(attachNativeCampaignMission(sender,'startup')).rejects.toThrow(/Release supplies/);
+ rules[0].enabled=false;
+ expect(missionPickupSpawn(sender.quickForge!,path).name).toBe(spawn.name);
  add(sender,'other');
  await expect(attachNativeCampaignMission(sender,'startup')).rejects.toThrow(/exactly one/);
 });

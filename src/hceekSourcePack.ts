@@ -441,7 +441,7 @@ function matchRevisionTargets(matches:MissionMatch[],prior:NonNullable<Project['
       if(row.kind==='Area'&&(beat.trigger==='triggerVolume'||beat.trigger==='escort')&&beat.triggerRef===row.source)add(local.triggerRef??'');
       if(row.kind==='Control'&&beat.trigger==='deviceActivated'&&beat.triggerRef===row.source)add(local.triggerRef??'');
       if(row.kind==='Group'&&['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===row.source)add(local.encounterName.split('/')[0]);
-      if(row.kind==='Weapon'&&beat.trigger==='weaponOwned'&&beat.weaponPath===row.source )add(beat.createWeaponObject?'':local.weaponPath??'');
+      if(row.kind==='Weapon'&&beat.trigger==='weaponOwned'&&beat.weaponPath===row.source )add(local.weaponPath??'');
     });
     const target=(name:string)=>name!==row.source&&row.choices.includes(name)?name:'';
     // A shared source can have different local destinations, even within one objective.
