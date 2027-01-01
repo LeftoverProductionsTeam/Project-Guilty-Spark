@@ -112,6 +112,38 @@ async function verifyMenuEvents(page,preview,pcm){
   }
 }
 
+// Measure the real WebView backing beneath each text run. Glass and the
+// window tint make the theme's declared background alone insufficient.
+async function paletteReadability(choice){
+  const copy=choice.locator('.interface-theme-copy');
+  await expect(copy).toBeVisible();
+  const png=await copy.screenshot({animations:'disabled',scale:'css'});
+  return copy.evaluate(async(el,bytes)=>{
+    const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+    const canvas=document.createElement('canvas');
+    canvas.width=image.width;canvas.height=image.height;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(image,0,0);image.close();
+    const light=(r,g,b)=>[r,g,b].reduce((sum,c,i)=>{
+      const v=c/255;
+      return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+    },0);
+    const box=el.getBoundingClientRect();
+    return ['strong','small'].map(selector=>{
+      const text=el.querySelector(selector),rect=text.getBoundingClientRect();
+      const y=Math.max(0,Math.round(rect.top-box.top));
+      const pixels=ctx.getImageData(0,y,canvas.width,Math.min(canvas.height-y,Math.round(rect.height))).data;
+      const levels=[];
+      for(let i=0;i<pixels.length;i+=4)levels.push(light(pixels[i],pixels[i+1],pixels[i+2]));
+      levels.sort((a,b)=>a-b);
+      const bg=levels[Math.floor(levels.length/2)];
+      const ink=light(...getComputedStyle(text).color.match(/[\d.]+/g).map(Number));
+      return {selector,contrast:(ink+.05)/(bg+.05),rendered:(levels.at(-1)+.05)/(bg+.05),
+        clipped:text.scrollWidth>text.clientWidth+1||text.scrollHeight>text.clientHeight+1};
+    });
+  },Array.from(png));
+}
+
 export async function verifyCeInterface(page,map,invoke,restart){
   const sourceSha=hashes['ui.map'],bitmapTagId=3798204656,tagId=3802661170;
   await checkOriginals(map);
@@ -129,16 +161,25 @@ export async function verifyCeInterface(page,map,invoke,restart){
   await page.keyboard.press('Control+s');
   await expect.poll(async()=> (await invoke(page,'bootstrap')).entries.some(entry=>entry.id===projectId && !entry.sessionOnly)).toBe(true);
   await tab(page,'Appearance');
-  const palettes={};
+  const palettes={},readability={};
   for(const theme of ['halo-ce','unsc','covenant','dark-glow','forerunner']){
     const choice=page.locator('.interface-theme-option.interface-theme-'+theme);
-    await choice.click();
+    await choice.focus();
+    await page.keyboard.press('Enter');
     await expect(choice).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('html')).toHaveAttribute('data-gs-theme',theme);
     palettes[theme]=await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
     expect(palettes[theme]).toBeTruthy();
+    await page.mouse.move(1,1);
+    readability[theme]=await paletteReadability(choice);
+    console.log('Theme text',theme,JSON.stringify(readability[theme]));
   }
   expect(new Set(Object.values(palettes)).size).toBe(5);
+  for(const [theme,samples] of Object.entries(readability))for(const row of samples){
+    expect(row.clipped,theme+' '+row.selector).toBe(false);
+    expect(row.contrast,theme+' '+row.selector).toBeGreaterThanOrEqual(4.5);
+    expect(row.rendered,theme+' '+row.selector).toBeGreaterThan(2);
+  }
   await tab(page,'Header art');
   await page.getByLabel('Search local Halo bitmaps').fill('hud_counter_numbers');
   await page.getByLabel('Select owned bitmap tag').selectOption(String(bitmapTagId));
@@ -284,5 +325,5 @@ export async function verifyCeInterface(page,map,invoke,restart){
     recipient=true;
   }
   await checkOriginals(map);
-  return {sourceSha,palettes,frames,themeTransfer,recipient,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+  return {sourceSha,palettes,readability,frames,themeTransfer,recipient,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }
