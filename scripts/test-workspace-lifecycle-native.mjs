@@ -7901,7 +7901,7 @@ try{
     await chooseTool(main,'Map library');
     report.directories=[];
     const guardianOnly=process.env.SPARK_QA_GUARDIAN_MATERIAL==='1';
-    for(const [game,file] of guardianOnly?[['halo3','guardian']]:[['halo3','005_intro'],['halo3odst',runtime?'sc100':'c100'],['haloreach','20_sword_slayer']]){
+    for(const [game,file] of guardianOnly?[['halo3','guardian']]:[['halo3','005_intro'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
       const dir=path.join(root,game,'maps');
       await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
@@ -12121,7 +12121,7 @@ try{
         }
         const base=process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection';
         await chooseTool(main,'Map library');
-        for(const [game,file] of [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
+        for(const [game,file] of [['halo3','salvation'],['halo3odst',runtime?'sc100':'c100'],['haloreach','20_sword_slayer']]){
           const map=path.join(base,game,'maps',file+'.map');
           const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
           const before=await inspect(map);
