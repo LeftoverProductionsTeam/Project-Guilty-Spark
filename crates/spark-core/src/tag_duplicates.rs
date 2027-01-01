@@ -578,6 +578,7 @@ mod owned_sdk_tests {
             "campaignOutputSha256":compiled.sha256,"uiOutputSha256":compiled_ui.sha256,
             "campaignType":compiled.header.scenario_type,"uiType":compiled_ui.header.scenario_type,
             "campaignScriptsPreserved":true,"tagDuplicateVerified":true,"sourceAndSdkPreserved":true,
+            "pistolDefinition":compiled_tag(&compiled.tags, "weap", &owner.path).unwrap().id,
             "campaignTags":compiled.tags.len(),"uiTags":compiled_ui.tags.len(),"engineLoadPending":true});
         project::atomic_write(
             &workspace.join("native-map-tag-acceptance.json"),

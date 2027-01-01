@@ -122,7 +122,7 @@ if(source==='--a10-play'){
     const proof=JSON.parse(await fs.readFile(path.join(context.directory,'a10.json'),'utf8'));
     assertion(proof).toMatchObject({campaignType:0,tagDuplicateVerified:true,campaignScriptsPreserved:true});
     const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-    await verifyConvertedWeapon(context,run,path.resolve('D:/Project Forerunner/Latest'),hash,{copy:proof.campaignOutputSha256},true);
+    await verifyConvertedWeapon(context,run,path.resolve('D:/Project Forerunner/Latest'),hash,{copy:proof.campaignOutputSha256,pistolDefinition:proof.pistolDefinition},true);
   });
   process.exit(0);
 }
@@ -1502,7 +1502,12 @@ async function verifyConvertedWeapon(context,run,installed,hash,receipt,campaign
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_NET_COOP_PUBLIC:'false',
     HALO_NET_LIST_GAMES:'false',HALO_NETWORK_TEST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_DISPLAY_MODE:'windowed',HALO_NETWORK_TEST_ITEMS:'1',HALO_SCREENSHOT_LIMIT:'2'});
+  const exercisePistol=campaign&&source==='--a10-play'&&destination==='pistol';
   if(campaign)Object.assign(env,{HALO_EXIT_AFTER:'36',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',HALO_TEST_INPUT:''});
+  if(exercisePistol)Object.assign(env,{HALO_EXIT_AFTER:'40',
+    HALO_NETWORK_TEST_PICKUP:'4',HALO_NETWORK_TEST_PICKUP_WEAPON:'pistol',HALO_VIRTUAL_GAMEPADS:'1',
+    HALO_NETWORK_TEST_CUES:'9 (game_save_no_timeout)|19 (game_revert)',
+    HALO_TEST_INPUT:'menu:'+Array(10).fill('wait,hold:E,fire,wait').join(',')});
   const trace=path.join(logs,'session.log'),stream=await fs.open(trace,'wx');
   try{
     await run(exe,[],{...context,deadlineSeconds:48},{cwd:dir,env,stdio:['ignore',stream.fd,stream.fd]});
@@ -1523,7 +1528,23 @@ async function verifyConvertedWeapon(context,run,installed,hash,receipt,campaign
     assertion(living.some(m=>+m[1]>=60)).toBe(true);
     const pistols=[...log.replaceAll('\\','/').matchAll(/network test: item (\d+) (\d+) [^\r\n]* weapons\/pistol\/pistol\b/g)];
     assertion(new Set(pistols.map(m=>m[2])).size).toBeGreaterThan(0);
-    console.log('A10 loaded pistol instances',new Set(pistols.map(m=>m[2])).size,runtime);
+    if(!exercisePistol)return;
+    const ammo=[...log.matchAll(/network test: magazine (\d+) player 0 local \d+ slot \d+ unit \w+ weapon (\w+) definition (\w+) loaded (\d+) reserve \d+ state \d+ fired (-?\d+)/g)]
+      .filter(m=>parseInt(m[3],16)===receipt.pistolDefinition)
+      .map(m=>({tick:+m[1],weapon:m[2],loaded:+m[4],fired:+m[5]}));
+    const rewind=log.match(/co-op: reverted (\d+) ticks, clock kept at (\d+)/);
+    console.log('A10 pistol',runtime,receipt.pistolDefinition,JSON.stringify(ammo.slice(0,24)),log.split(/\r?\n/).filter(l=>/stands on weapon|network test: cue|co-op: reverted|checkpoint/i.test(l)).slice(0,10));
+    const restored=Number(rewind?.[2])-Number(rewind?.[1]);
+    const saved=ammo.find(row=>row.tick>=restored&&row.tick<restored+30);
+    const after=ammo.find(row=>row.tick>=Number(rewind?.[2])&&row.tick<Number(rewind?.[2])+30);
+    const shot=ammo.find((row,i)=>i>0&&row.weapon===ammo[i-1].weapon&&row.loaded<ammo[i-1].loaded&&
+      row.fired>ammo[i-1].tick&&row.fired<=row.tick&&row.fired>restored&&row.tick<Number(rewind?.[2]));
+    const saveCue=log.match(/cue at tick (\d+):\s*\(game_save_no_timeout\)/);
+    const checks={held:ammo.length>0,shot:!!shot,rewound:Number(rewind?.[1])>0,
+      requestedSave:restored>=Number(saveCue?.[1]),restoredMagazine:!!saved&&!!shot&&!!after&&
+        saved.weapon===shot.weapon&&after.weapon===saved.weapon&&saved.loaded>shot.loaded&&after.loaded===saved.loaded};
+    console.log('A10 checkpoint',JSON.stringify({restored,saved,shot,after,checks}));
+    assertion(checks).toEqual({held:true,shot:true,rewound:true,requestedSave:true,restoredMagazine:true});
     return;
   }
   const snapshots=nativeItemFrames(stdout.includes('network test: items ')?stdout:debug);
