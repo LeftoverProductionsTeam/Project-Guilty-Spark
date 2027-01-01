@@ -17,8 +17,9 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
   const firingTest = mode === '--firing-groups';
   const mixTest = mode === '--scene-mix';
   const actorTest = mode === '--scene-actor' || mixTest;
-  const paired = mode === '--scene-pair';
-  const scenes = paired || actorTest || mode === '--campaign-scenes';
+  const fullPair = mode === '--first-contact-pair';
+  const paired = fullPair || mode === '--scene-pair';
+  const scenes = mode === '--scene-pair' || actorTest || mode === '--campaign-scenes';
   const hooks = registerHooks({
     resolve(s, c, next) {
       try {
@@ -379,6 +380,9 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         ['rearguard', 'clear', 'east_flank', 'breach', 'west_flank', 'boarding_party'],
         ['boarding_party', 'breach', 'west_flank', 'east_flank', 'rearguard', 'clear'],
       ];
+      // Two players cleared the solo roster in 264 seconds. Use authored
+      // reinforcement stages rather than changing the runtime population scale.
+      if (fullPair) phases.splice(4, 0, [...phases[1]], [...phases[2]]);
       let expected = 9;
       for (const [stage, ids] of phases.entries()) {
         const { insertMissionObjective } = await import('../src/creatorStudio.ts');
@@ -387,6 +391,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           'Cover the evacuation beacon',
           'Keep the landing pad clear',
           'Hold until the Pelican turns back',
+          ...(fullPair ? ['Repel the boarding teams', 'Secure the western approach'] : []),
           'Protect the last transport',
         ][stage];
         const nextDoc = structuredClone(prepared);
@@ -667,6 +672,13 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           HALO_SCREENSHOT_LIMIT: '2',
           HALO_TEST_INPUT: 'menu:' + [...Array(21).fill('wait,hold:W'), ...Array(32).fill('wait')].join(','),
         });
+        if (fullPair)
+          Object.assign(env, {
+            HALO_NETWORK_TEST_AIM_AI: '1',
+            HALO_EXIT_AFTER: '438',
+            HALO_TEST_INPUT:
+              'menu:' + [...Array(86).fill('wait,hold:W'), ...Array(135).fill('fire,wait')].join(','),
+          });
         const join = {
           ...env,
           HALO_NETWORK_TEST: 'join',
@@ -686,12 +698,14 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
             const file = path.join(cwd, 'logs', 'session.log'),
               stream = await fs.open(file, 'wx');
             try {
-              await runDevelopmentCommand(
-                path.join(cwd, 'forerunner.exe'),
-                [],
-                { ...c, deadlineSeconds: 88 },
-                { cwd, env: settings, stdio: ['ignore', stream.fd, stream.fd] },
-              );
+              if (fullPair) await runCombat(c, cwd, settings, file, stream);
+              else
+                await runDevelopmentCommand(
+                  path.join(cwd, 'forerunner.exe'),
+                  [],
+                  { ...c, deadlineSeconds: 88 },
+                  { cwd, env: settings, stdio: ['ignore', stream.fd, stream.fd] },
+                );
             } finally {
               await stream.close();
             }
@@ -700,6 +714,23 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         );
         for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
         for (const result of results) if (result.status === 'rejected') throw result.reason;
+        if (fullPair) {
+          const traces = results.map((r) => r.value);
+          for (const log of traces) {
+            const rows = log
+              .split(/\r?\n/)
+              .filter((l) => l.includes('network test: tick ') && l.includes(' player 1: ('));
+            console.log(
+              'Combat pair',
+              rows.length,
+              rows.at(-1)?.slice(0, 290),
+              log.includes('be_native.map'),
+              log.includes('camera (170.0 -4.0 3.0)'),
+            );
+          }
+          checkScenePeers(traces, starts, true);
+          return verifyRoute(traces[0], starts, binding.nativePath, expected, true);
+        }
         return checkScenePeers(
           results.map((r) => r.value),
           starts,
@@ -796,92 +827,10 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         }
         return verifyFiringGroups(log, guards);
       }
-      const inputFile = (env.HALO_TEST_INPUT_FILE = path.join(dir, 'logs', 'controller.txt'));
-      const sourceLog = await fs.open(file, 'r');
-      let busy = false,
-        stop = false,
-        tail = '',
-        lastDeath = 0,
-        switchTick = -1,
-        observedRifle = false,
-        problem,
-        task = Promise.resolve();
-      async function drive() {
-        const buf = Buffer.alloc(262144);
-        let n;
-        do {
-          n = (await sourceLog.read(buf, 0, buf.length, null)).bytesRead;
-          tail += buf.toString('utf8', 0, n);
-        } while (n === buf.length);
-        const lines = tail.split('\n');
-        tail = lines.pop();
-        for (const line of lines) {
-          if (line.includes('network test: script impulse') || line.includes('camera (163.0 -4.0 2.0)')) {
-            stop = true;
-            await fs.writeFile(inputFile, 'wait');
-            return;
-          }
-          const m = line.match(
-            /network test: tick (\d+) player 0: .*? h([-\d.]+)\/.*? 2a:132 2a:(\d+) 126:(\d+) s-?\d+ k(\d+) d(\d+)/,
-          );
-          if (!m) continue;
-          const [, t, h, pistol, rifle, kills, deaths] = m.map(Number);
-          if (deaths > lastDeath) {
-            lastDeath = deaths;
-            switchTick = -1;
-            observedRifle = false;
-            console.log('Trace retry', t, deaths, kills, pistol, rifle);
-          }
-          if (switchTick >= 0 && rifle < 660) observedRifle = true;
-          if (
-            h > 0 &&
-            t > 4500 &&
-            pistol <= 26 &&
-            rifle > 0 &&
-            !observedRifle &&
-            (switchTick < 0 || t - switchTick > 240)
-          ) {
-            switchTick = t;
-            console.log('Trace switch', t, pistol, rifle, kills, deaths);
-            await fs.writeFile(inputFile, 'y,' + Array(105).fill('fire,wait').join(','));
-          }
-        }
-      }
-      const watcher = setInterval(() => {
-        if (!stop && !busy) {
-          busy = true;
-          task = drive()
-            .catch((e) => {
-              problem = e;
-              stop = true;
-            })
-            .finally(() => {
-              busy = false;
-            });
-        }
-      }, 1050);
       try {
-        await runDevelopmentCommand(
-          path.join(dir, 'forerunner.exe'),
-          [],
-          { ...c, deadlineSeconds: 450 },
-          { cwd: dir, env, stdio: ['ignore', stream.fd, stream.fd] },
-        );
+        await runCombat(c, dir, env, file, stream);
       } finally {
-        clearInterval(watcher);
-        await task;
-        await sourceLog.close();
         await stream.close();
-        if (problem) throw problem;
-        const log = await fs.readFile(file, 'utf8');
-        console.log(
-          'Runtime',
-          log
-            .split(/\r?\n/)
-            .filter((l) => /Custom Edition map|error|failed|network test: items /i.test(l))
-            .slice(0, 7)
-            .join('\n'),
-        );
       }
       for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
       console.log(
@@ -897,7 +846,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
   }
 }
 
-function checkScenePeers(logs, starts) {
+function checkScenePeers(logs, starts, full = false) {
   const peers = logs.map((log, i) => {
     const frames = [
       ...log.matchAll(
@@ -927,10 +876,28 @@ function checkScenePeers(logs, starts) {
   for (const [i, { frames, log }] of peers.entries()) {
     const slot = frames[0][3];
     let cursor = -1;
-    for (const point of ['-5.0 -3.0 3.0', '5.0 2.0 2.0', '163.0 -4.0 2.0', '170.0 -4.0 3.0']) {
+    for (const point of [
+      ...(full ? [] : ['-5.0 -3.0 3.0', '5.0 2.0 2.0']),
+      '163.0 -4.0 2.0',
+      '170.0 -4.0 3.0',
+    ]) {
       const shot = frames.find((m) => m.index > cursor && m[3] === slot && m[4] === point);
       if (!shot) throw Error('Missing camera ' + point + ' on peer ' + i);
       cursor = shot.index;
+    }
+    if (full) {
+      let previous = -1;
+      for (const x of [23, 56, 84, 112, 140, 171]) {
+        const arrival = frames.find(
+          (m) =>
+            m.index > previous &&
+            m.index < cursor &&
+            m[3] === slot &&
+            Math.abs(Number(m[4].split(' ')[0]) - x) < 1.5,
+        );
+        if (!arrival) throw Error('Peer ' + i + ' missed room ' + x);
+        previous = arrival.index;
+      }
     }
     const cut = log.indexOf('be_native.map', cursor);
     if (cut < 0) throw Error('No campaign transition on peer ' + i);
@@ -1063,7 +1030,7 @@ function verifyFiringGroups(log, guards) {
 
 // Only the source map's actors belong to this mission. A player's credited
 // kills can exclude other deaths, and checkpoint retries can inflate the score.
-export function verifyRoute(log, starts, sound, expected) {
+export function verifyRoute(log, starts, sound, expected, paired = false) {
   const cameras = [
     ...log.matchAll(/network test: tick (\d+).*?\| (playing|game over) to .*? camera \(([^)]+)\)/g),
   ];
@@ -1108,7 +1075,9 @@ export function verifyRoute(log, starts, sound, expected) {
       cameras: [+first[1], +second[1]],
     }),
   );
-  if (defeats < expected || (+score[3] === 0 && actors.size !== expected))
+  const deaths =
+    +score[3] + (paired ? Number([...source.matchAll(/ player 1: .*? k\d+ d(\d+)/g)].at(-1)?.[1] ?? 0) : 0);
+  if (defeats < expected || (deaths === 0 && actors.size !== expected))
     throw Error('Incomplete actor history');
   const walk = cameras
     .filter((m) => m.index < first.index && m[2] === 'playing')
@@ -1202,4 +1171,98 @@ function verifySceneMix(audio, log, track) {
   }
   const ratio = peaks[1] / peaks[0];
   if (ratio < 1.7 || ratio > 2.3) throw Error('Backing gain did not follow the authored levels');
+}
+
+async function runCombat(c, dir, env, file, stream) {
+  const inputFile = (env.HALO_TEST_INPUT_FILE = path.join(dir, 'logs', 'controller.txt'));
+  const sourceLog = await fs.open(file, 'r');
+  let busy = false,
+    stop = false,
+    tail = '',
+    lastDeath = 0,
+    switchTick = -1,
+    observedRifle = false,
+    problem,
+    task = Promise.resolve();
+  async function drive() {
+    const buf = Buffer.alloc(262144);
+    let n;
+    do {
+      n = (await sourceLog.read(buf, 0, buf.length, null)).bytesRead;
+      tail += buf.toString('utf8', 0, n);
+    } while (n === buf.length);
+    const lines = tail.split('\n');
+    tail = lines.pop();
+    for (const line of lines) {
+      if (line.includes('network test: script impulse') || line.includes('camera (163.0 -4.0 2.0)')) {
+        stop = true;
+        await fs.writeFile(inputFile, 'wait');
+        return;
+      }
+      const slot = line.match(/\| local ([01]) camera/)?.[1];
+      if (slot === undefined) continue;
+      const player = line.split(' player ' + slot + ': ')[1]?.split(' player ')[0];
+      if (!player) continue;
+      const m = (line.split(' player ')[0] + ' player 0: ' + player).match(
+        /network test: tick (\d+) player 0: .*? h([-\d.]+)\/.*? 2a:132 2a:(\d+) 126:(\d+) s-?\d+ k(\d+) d(\d+)/,
+      );
+      if (!m) continue;
+      const [, t, h, pistol, rifle, kills, deaths] = m.map(Number);
+      if (deaths > lastDeath) {
+        lastDeath = deaths;
+        switchTick = -1;
+        observedRifle = false;
+        console.log('Trace retry', t, deaths, kills, pistol, rifle);
+      }
+      if (switchTick >= 0 && rifle < 660) observedRifle = true;
+      if (
+        h > 0 &&
+        t > 4500 &&
+        pistol <= 26 &&
+        rifle > 0 &&
+        !observedRifle &&
+        (switchTick < 0 || t - switchTick > 240)
+      ) {
+        switchTick = t;
+        console.log('Trace switch', t, pistol, rifle, kills, deaths);
+        await fs.writeFile(inputFile, 'y,' + Array(105).fill('fire,wait').join(','));
+      }
+    }
+  }
+  const watcher = setInterval(() => {
+    if (!stop && !busy) {
+      busy = true;
+      task = drive()
+        .catch((e) => {
+          problem = e;
+          stop = true;
+        })
+        .finally(() => {
+          busy = false;
+        });
+    }
+  }, 1050);
+  try {
+    await runDevelopmentCommand(
+      path.join(dir, 'forerunner.exe'),
+      [],
+      { ...c, deadlineSeconds: 450 },
+      { cwd: dir, env, stdio: ['ignore', stream.fd, stream.fd] },
+    );
+  } finally {
+    clearInterval(watcher);
+    await task;
+    await sourceLog.close();
+
+    if (problem) throw problem;
+    const log = await fs.readFile(file, 'utf8');
+    console.log(
+      'Runtime',
+      log
+        .split(/\r?\n/)
+        .filter((l) => /Custom Edition map|error|failed|network test: items /i.test(l))
+        .slice(0, 7)
+        .join('\n'),
+    );
+  }
 }
