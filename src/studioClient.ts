@@ -31,6 +31,37 @@ export interface StudioView {
   acknowledgedOperations?: number;
   operationLimit?: number;
 }
+export function creatorColor(id: string) {
+  let hue = 180;
+  for (const character of id) hue = (hue * 31 + character.charCodeAt(0)) % 360;
+  return 'hsl(' + hue + ', 74%, 65%)';
+}
+
+export type WorkshopPresence = ReadonlyMap<string, { names: string; color: string }>;
+export function workshopPresence(
+  view: Pick<StudioView,'authorId'|'participants'|'selectionPresence'|'document'> | null,
+  previous: WorkshopPresence,
+): WorkshopPresence {
+  const next = new Map<string, { names: string; color: string }>();
+  if (view?.selectionPresence && view.authorId && view.document.workshop) {
+    for (const person of view.participants ?? []) {
+      if (!person.online || person.id === view.authorId) continue;
+      for (const id of new Set(person.selectedObjects)) {
+        if (!view.document.workshop.brushes.some(b => b.id === id)) continue;
+        const marker = next.get(id);
+        if (marker) marker.names += ', ' + person.name;
+        else next.set(id, { names: person.name, color: creatorColor(person.id) });
+      }
+    }
+  }
+  if (previous.size !== next.size) return next;
+  for (const [id, marker] of next) {
+    const prior = previous.get(id);
+    if (prior?.names !== marker.names || prior.color !== marker.color) return next;
+  }
+  return previous;
+}
+
 export interface WorkshopTransform {
   brushId: string;
   position: [number, number, number];

@@ -624,11 +624,21 @@ async function sharedDoorway(a,b,c) {
     .filter({hasText:actor.slug}).locator('.studio-person-selection');
   await expect(selectedBy(b)).toHaveText('Selected Corridor',{timeout:12000});
   await expect(selectedBy(c)).toHaveText('Selected Room B',{timeout:12000});
+  const roomMarker=workshop(a).locator('.bsp-source-list button').filter({hasText:'Room B'}).locator('.bsp-peer');
+  await expect(roomMarker).toHaveText('● editor-c');
+  const remoteRoom=workshop(a).locator('g[data-peer-selection="editor-c"] polygon[data-brush="room-b"]');
+  await expect(remoteRoom.first()).toHaveCSS('stroke-width','2px');
+  await expect(remoteRoom.first()).toHaveCSS('stroke-dasharray',/5px.*3px/);
   await corridor(c);
   await expect(selectedBy(c)).toHaveText('Selected Corridor',{timeout:12000});
   await expect(selectedBy(b)).toHaveText('Selected Corridor');
   expect((await view(a)).revision).toBe(base.revision);
-  await mark('sharedDoorwaySelection',{distinct:true,revision:base.revision});
+  await expect(roomMarker).toHaveCount(0);
+  const joint=workshop(a).locator('.bsp-source-list button').filter({hasText:'Corridor'}).locator('.bsp-peer');
+  await expect(joint).toContainText('editor-b');
+  await expect(joint).toContainText('editor-c');
+  await expect(joint).not.toContainText('owner');
+  await mark('sharedDoorwaySelection',{distinct:true,spatial:true,revision:base.revision});
   await a.page.getByRole('button',{name:'Close SparkLink',exact:true}).click();
   await workshop(b).getByRole('button',{name:'Edit fitted portals · 1',exact:true}).click();
   await workshop(b).getByRole('button',{name:'Move portal 1',exact:true}).click();
@@ -690,6 +700,7 @@ async function sharedDoorway(a,b,c) {
   for(const actor of actors){
     await start(actor,true);
     reopened.push(await checkLocal(actor,expected));
+    await expect(workshop(actor).locator('.bsp-peer,[data-peer-selection]')).toHaveCount(0);
   }
   expect(new Set(reopened).size).toBe(1);
   await mark('sharedDoorwayReopened',{copies:reopened.length,source:reopened[0]});

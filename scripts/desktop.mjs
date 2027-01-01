@@ -74,7 +74,9 @@ async function validateAndPromote(context, releaseDir, verification) {
     ],{...context,env:{...context.env,SPARK_DOORWAY_CANDIDATE:exported.files[0].sha256}});
     const report=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(!report.complete||report.appSha256!==exported.files[0].sha256||!report.acceptanceScope.candidateDoorway||
-      !report.stages.sharedDoorwayReturn)throw Error('Missing shared doorway acceptance');
+      !report.stages.sharedDoorwaySelection?.spatial || !report.stages.sharedDoorwayReturn ||
+      report.stages.sharedDoorwayReopened?.copies!==3 || report.stages.sharedDoorwayIndependentRevision?.unchangedCopies!==2)
+      throw Error('Missing shared doorway selection, editing or independent reopen acceptance');
   }
   if(context.env.SPARK_QA_GUARDIAN_MATERIAL==='1'){
     const mcc=path.resolve(context.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection');

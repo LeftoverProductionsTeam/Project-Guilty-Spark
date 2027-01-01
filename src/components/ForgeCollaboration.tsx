@@ -11,7 +11,7 @@ import { verifyForerunnerHostPhysics, verifyForerunnerLocalForge } from '../runt
 import ForerunnerGuestForge from './ForerunnerGuestForge';
 import { localForge, mergeForge, portableForge } from '../forgeSession';
 import {
-  announceStudio,
+  announceStudio, creatorColor,
   studioDifferences,
   type StudioInfo as Info,
   type StudioView as View,
@@ -38,12 +38,6 @@ type NetworkInterface = {
 function draftChangeLabel(target:string) {
   const labels:Record<string,string> = {campaignEncounters:'AI squad',count:'Amount',placements:'Object',spawns:'Start',objectives:'Objective',nativeLighting:'Lighting',startingProfile:'Loadout'};
   return target.split('/').map(part=>Object.hasOwn(labels,part)?labels[part]:part.replace(/([a-z])([A-Z])/g,'$1 $2')).join(' · ');
-}
-
-function creatorColor(id: string) {
-  let hue = 180;
-  for (const character of id) hue = (hue * 31 + character.charCodeAt(0)) % 360;
-  return 'hsl(' + hue + ' 74% 65%)';
 }
 
 export default function ForgeCollaboration({

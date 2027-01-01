@@ -30,7 +30,7 @@ import useEndToFloor from '../useEndToFloor';
 import { useMapState } from '../mapSession';
 import { beginProjectMutation } from '../projectMutation';
 import { mergeForge } from '../forgeSession';
-import type { WorkshopPreview } from '../studioClient';
+import { workshopPresence, type WorkshopPresence, type StudioView, type WorkshopPreview } from '../studioClient';
 import {
   placeWorkshopPrimitive, placeLibrarySection,
   clipBrush, workshopCutLine, cutWorkshopVolume, type CutResult, type WorkshopCut,
@@ -201,11 +201,13 @@ function BrushOutline({
   brush,
   active,
   onSelect,
+  peerColor,
   preview = false,
 }: {
   brush: BspBrush;
   active: boolean;
   onSelect: () => void;
+  peerColor?: string;
   preview?: boolean;
 }) {
   const geometry = useMemo(() => sourceGeometry(brush), [brush]);
@@ -219,7 +221,7 @@ function BrushOutline({
         side={THREE.DoubleSide}
       />
       <Edges
-        color={preview ? '#ffc96b' : active ? '#a3ffe3' : brush.role === 'space' ? '#708db0' : brush.role === 'cut' ? '#b49ce6' : '#daaa78'}
+        color={preview ? '#ffc96b' : active ? '#a3ffe3' : peerColor ? peerColor : brush.role === 'space' ? '#708db0' : brush.role === 'cut' ? '#b49ce6' : '#daaa78'}
         threshold={15}
       />
     </mesh>
@@ -303,7 +305,7 @@ function Ortho({
   onBrush,
   onMove,
   onGesture,
-  ghosts, cutParts, keepCut, onCut,
+  ghosts, presence, cutParts, keepCut, onCut,
 }: {
   projectId: string;
   view: Exclude<BspView, 'perspective'>;
@@ -318,6 +320,7 @@ function Ortho({
   onMove: (b: BspBrush) => void;
   onGesture: (v: boolean) => void;
   ghosts: BspBrush[];
+  presence: WorkshopPresence;
   cutParts?:BspBrush[];
   keepCut:CutResult;
   onCut:(brush:BspBrush,plane:WorkshopCut)=>void;
@@ -540,10 +543,12 @@ function Ortho({
         </g>
       ))}
       {brushes.map((b) => (
-        <g key={b.id}>
+        <g key={b.id} data-peer-selection={presence.get(b.id)?.names}>
+          {presence.has(b.id) && <title>{b.name} · Selected by {presence.get(b.id)?.names}</title>}
           {b.faces.map((f) => (
             <polygon
               key={f.id}
+              style={selected?.brushId !== b.id && presence.has(b.id) ? {stroke: presence.get(b.id)?.color, strokeWidth: 2, strokeDasharray:'5 3'} : undefined}
               data-brush={b.id}
               data-face={f.id}
               points={f.vertices
@@ -769,6 +774,7 @@ export default function BspWorkshop(props: Props) {
     gestureBasis = useRef<QuickForgeDocument | null>(null),
     alive = useRef(true),
     operation = useRef(false);
+  const [presence,setPresence] = useState<WorkshopPresence>(() => new Map());
   const [peerPreviews, setPeerPreviews] = useState<(WorkshopPreview & { expiresAt: number })[]>([]);
   const [retainedDraft, setRetainedDraft] = useState<{
     basis: QuickForgeDocument;
@@ -779,16 +785,18 @@ export default function BspWorkshop(props: Props) {
       const d = (
         event as CustomEvent<{
           projectId: string;
-          view?: { authorId?: string; workshopPreviews?: WorkshopPreview[] } | null;
+          view?: StudioView | null;
+          paused?: boolean;
         }>
       ).detail;
-      if (d?.projectId === projectId)
-        setPeerPreviews(
-          (d.view?.workshopPreviews ?? [])
-            .filter((p) => p.author !== d.view?.authorId)
-            .map((p) => ({ ...p, expiresAt: performance.now() + p.remainingMs })),
-        );
+      if (d?.projectId !== projectId) return;
+      const view = d.paused ? null : d.view ?? null;
+      setPresence(previous => workshopPresence(view,previous));
+      const previews = (view?.workshopPreviews ?? []).filter(p => p.author !== view?.authorId);
+      setPeerPreviews(current => !previews.length && !current.length ? current :
+        previews.map(p => ({ ...p, expiresAt: performance.now() + p.remainingMs })));
     };
+    setPresence(new Map());
     setPeerPreviews([]);
     const timer = setInterval(
       () =>
@@ -1424,6 +1432,7 @@ export default function BspWorkshop(props: Props) {
                         key={b.id}
                         brush={b}
                         active={brush?.id === b.id}
+                        peerColor={presence.get(b.id)?.color}
                         onSelect={() => setSelection({ brushId: b.id })}
                       />
                     ))}
@@ -1457,6 +1466,7 @@ export default function BspWorkshop(props: Props) {
                     view={view}
                     brushes={w.brushes}
                     ghosts={ghosts}
+                    presence={presence}
                     selected={selection}
                     tool={tool}
                     grid={grid}
@@ -1536,10 +1546,12 @@ export default function BspWorkshop(props: Props) {
               <button
                 key={b.id}
                 className={brush?.id === b.id ? 'selected' : ''}
-                title={`${b.name} · ${b.role === 'space' ? 'Playable room / passage' : b.role === 'cut' ? 'Cut through solid brushes' : 'Solid geometry'}. Select to rename or reshape.`}
+                aria-description={presence.has(b.id) ? 'Selected by ' + presence.get(b.id)?.names : undefined}
+                title={`${b.name}${presence.has(b.id) ? ' · Selected by ' + presence.get(b.id)?.names : ''} · ${b.role === 'space' ? 'Playable room / passage' : b.role === 'cut' ? 'Cut through solid brushes' : 'Solid geometry'}. Select to rename or reshape.`}
                 onClick={() => setSelection({ brushId: b.id })}
               >
                 {b.role === 'space' ? '◇' : b.role === 'cut' ? '◌' : '◆'} {b.name}
+                {presence.has(b.id) && <small aria-hidden="true" className="bsp-peer" style={{color:presence.get(b.id)?.color}}>● {presence.get(b.id)?.names}</small>}
               </button>
             ))}
           </div>

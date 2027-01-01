@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { studioDifferences } from './studioClient';
+import { workshopExample } from './bspWorkshop';
+import { creatorColor, workshopPresence, studioDifferences } from './studioClient';
 import { DEFAULT_ENVIRONMENT } from './environment';
 import type { QuickForgeDocument } from './forge';
 const base: QuickForgeDocument = {
@@ -16,6 +17,21 @@ const base: QuickForgeDocument = {
   spawns: [],
   objectives: [],
 };
+
+it('shows only other online creators on Workshop volumes without invalidating unchanged polls', () => {
+  const document = workshopExample({...base, materials:[{id:'surface',name:'metal',shaderPath:null,color:[1,1,1]}]});
+  const person = (id:string, online=true) => ({
+    id, name:id, role:'editor' as const, online, selectedObjects:['corridor','corridor','unknown'],
+  });
+  const view = {document, selectionPresence:true, authorId:'self',
+    participants:[person('self'),person('Lee'),person('offline',false),person('Sam')]};
+  const markers = workshopPresence(view,new Map());
+  expect([...markers]).toEqual([['corridor',{names:'Lee, Sam',color:creatorColor('Lee')}]]);
+  expect(workshopPresence(structuredClone(view),markers)).toBe(markers);
+  expect(workshopPresence({...view,participants:[person('Sam')]},markers).get('corridor')?.names).toBe('Sam');
+  expect(workshopPresence({...view,selectionPresence:false},markers).size).toBe(0);
+  expect(workshopPresence(null,markers).size).toBe(0);
+});
 describe('shared conflict review', () => {
   it('shows campaign difficulty fields added only by a peer and removed locally',()=>{
     const mine=structuredClone(base),shared=structuredClone(base);

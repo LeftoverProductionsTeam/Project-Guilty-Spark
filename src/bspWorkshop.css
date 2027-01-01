@@ -134,7 +134,7 @@
 }
 .bsp-source-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 3px;
 }
 .bsp-source-list > b {
@@ -149,7 +149,15 @@
 .bsp-workflow-guide li p {margin:3px 0;font-size:11px;}
 .bsp-workflow-guide button {font-size:10px;min-height:24px;padding:3px 5px;}
 .bsp-workflow-guide small {display:block;color:var(--muted);font-size:10px;line-height:1.45;}
+.bsp-source-list .bsp-peer {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .bsp-source-list button {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 4px 5px;
   min-height: 25px;
   font-size: 10px;
