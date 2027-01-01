@@ -145,7 +145,8 @@ const patrol=destination==='ce-ground-patrol';
 const tagCopy=destination==='ce-tag-copy';
 const arkButtons=destination==='mcc-campaign-revisions'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const arkSave=destination==='ce-interface'&&process.env.SPARK_QA_ARK_BUTTON==='1'&&process.env.SPARK_CHECK_GEN3_SWAPS==='1';
-if(privateCandidate&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+const profileCheck=privateCandidate&&destination==='mcc-h2-revision';
+if(privateCandidate&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -295,6 +296,7 @@ if (source==='--installed'||privateCandidate) {
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(arkButtons?{SPARK_QA_ALTERNATE:path.join(context.directory,'custom-runtime'),SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PROP_SWAP:'1'}:{}),
+        ...(profileCheck?{SPARK_QA_H2_ALTERNATE:installed}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{...(arkSave?{SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_CHECK_CE_INTERFACE:'1',SPARK_CHECK_GEN3_SWAPS:process.env.SPARK_CHECK_GEN3_SWAPS??'0',SPARK_CHECK_EXTERNAL_VORBIS:process.env.SPARK_CHECK_EXTERNAL_VORBIS??'0',SPARK_CHECK_LINKED_INSPECTOR:process.env.SPARK_CHECK_LINKED_INSPECTOR??'0'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
@@ -738,7 +740,10 @@ if (source==='--installed'||privateCandidate) {
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
       throw Error('Missing native CE weapon model copy or loaded cache match');
     // Promote the exact tested executable under this lease.
-    if(privateCandidate&&((ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
+    const promoteProfiles=profileCheck&&process.env.SPARK_PROMOTE_PROFILES==='1';
+    if(promoteProfiles&&(!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
+      await digest(path.join(installed,'forerunner.exe'))!==runtimeSha))throw Error('Missing reviewed profile acceptance or changed installation');
+    if(privateCandidate&&(promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
       if(ceInterface&&process.env.SPARK_CHECK_GEN3_SWAPS==='1'&&
@@ -748,7 +753,7 @@ if (source==='--installed'||privateCandidate) {
         throw Error('Missing linked Inspector playback');
       if(ceInterface&&(!result.ceInterface?.recipient||!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
         throw Error('Missing native theme transfer and playback acceptance');
-      if(!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+      if(!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
         throw Error('Missing layered scenery export or gameplay acceptance');
       const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();
@@ -7374,7 +7379,10 @@ try{
     const pickups=scenario==='mcc-h2-pickups'||scenario==='mcc-h2-pickup-play';
     const revise=pickups||scenario==='mcc-h2-revision'||scenario==='mcc-h2-play';
     const loadout=revise||scenario==='mcc-h2-loadout';
+    const alternate=process.env.SPARK_QA_H2_ALTERNATE;
+    const reviewH2=(id,folder)=>reviewRuntime({id,runtimeId:'openCe',root:folder,executable:path.join(folder,'forerunner.exe'),dataRoot:folder,version:null,networkVersion:null});
     if(revise){
+      if(alternate)await reviewH2('alternate-h2',alternate);
       const root=path.resolve(process.env.SPARK_QA_H2_REVIEW);
       await reviewRuntime({id:'private-h2-check',runtimeId:'openCe',root,executable:path.join(root,'forerunner.exe'),dataRoot:root,version:null,networkVersion:null});
     }
@@ -7542,6 +7550,21 @@ try{
       field.value=value;
       expect(copy.definitions).toEqual(after.definitions);
       const changed={revision,weapon,old,value,definitions:Object.keys(copy.definitions).length,tags:copy.tags.length};
+      if(alternate){
+        const picker=dialog.getByRole('combobox',{name:'Forerunner installation'});
+        await expect(picker.locator('option')).toHaveCount(2);
+        await picker.selectOption('alternate-h2');
+        // Repoint the same ID to a byte-identical executable in a different folder.
+        // Only the disposable Spark profile changes. Neither installation is modified.
+        await reviewH2('alternate-h2',process.env.SPARK_QA_H2_REVIEW);
+        await check.click();
+        await expect(dialog.getByRole('alert')).toContainText('selected installation changed');
+        expect(await digest(second)).toBe(revision);
+        await reviewH2('alternate-h2',alternate);
+        await reviewH2('private-h2-check',process.env.SPARK_QA_H2_REVIEW);
+        await expect(picker).toHaveValue('alternate-h2');
+        changed.staleRefused=true;
+      }
       console.log('Revised campaign weapon',JSON.stringify(changed));
       await check.click();
       const result=dialog.getByRole('status').filter({hasText:'Forerunner checked'});

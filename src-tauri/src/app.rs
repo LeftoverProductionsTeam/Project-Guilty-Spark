@@ -1887,7 +1887,13 @@ async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Sourc
         };
         let path=layout.source.path;
         let file=path.to_str().ok_or("Choose a Unicode map path.")?;
+        let current=edition_runtime(&state,profile.as_ref(),true)?;
+        if current.id!=reg.id || current.executable!=reg.executable {
+            return Err("Forerunner changed while reading the map. Reopen the editor and select the installation again.".into());
+        }
+        runtime_connections::verify_companion_review(&current.executable,review)?;
         let bytes=runtime_connections::companion_query(&reg.executable,&["--halo2-check-map",file])?;
+        edition_runtime(&state,profile.as_ref(),true)?;
         if maps::hash_file(&path).map_err(error)?!=sha ||
             maps::hash_file(&reg.executable).map_err(error)?!=review.executable_sha256{
             return Err("The map or Forerunner changed during inspection. Reopen the map and review the runtime.".into());
