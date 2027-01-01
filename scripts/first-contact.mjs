@@ -556,7 +556,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
             : '',
           HALO_NETWORK_TEST_AIM_AI: '0',
           HALO_EXIT_AFTER: scenes ? '62' : '19',
-          ...(scenes ? { HALO_SCREENSHOT_EVERY: '6', HALO_SCREENSHOT_LIMIT: '22' } : {}),
+          ...(scenes ? { HALO_MAX_FPS: '30', HALO_SCREENSHOT_EVERY: '3', HALO_SCREENSHOT_LIMIT: '135' } : {}),
         });
         try {
           await runDevelopmentCommand(
@@ -587,9 +587,23 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
                 sum += bmp[offset] + bmp[offset + 1] + bmp[offset + 2];
                 n += 3;
               }
-            light.push([name, Math.round(sum / n)]);
+            light.push([name, Math.round(sum / n), (await fs.stat(path.join(logs, name))).mtimeMs]);
           }
-          console.log('Scene luminance', JSON.stringify(light));
+          console.log('Scene luminance', JSON.stringify(light.map(([, value]) => value)));
+          const flash = light.findIndex(
+            ([, value], i) => i > 15 && value > 135 && value - light[i - 1][1] > 45,
+          );
+          if (flash < 0) throw Error('Missing opening scene flash');
+          const opening = light.slice(0, flash).filter(([, , time]) => light[flash][2] - time < 2400);
+          const dark = opening.findLastIndex(([, value]) => value < 22);
+          const steady = opening.slice(-5).reduce((sum, [, value]) => sum + value, 0) / 5;
+          const clear = opening.findIndex(([, value], i) => i > dark && value >= steady * 0.9);
+          if (dark < 0 || clear <= dark || steady < 45) throw Error('No measurable camera fade from black');
+          const rise = opening[clear][2] - opening[dark][2];
+          const untilFlash = light[flash][2] - opening[dark][2];
+          console.log('Scene fade', { rise, untilFlash, steady });
+          if (rise < 250 || rise > 1050 || untilFlash < 1550 || untilFlash > 2250)
+            throw Error('Unexpected camera fade timing');
           return verifyScenes(log, starts, binding.nativePath, actorTest);
         }
         return verifyFiringGroups(log, guards);
