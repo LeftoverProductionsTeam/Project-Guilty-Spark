@@ -366,8 +366,9 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
   const [slots,setSlots]=useState<ShaderTexture[]>();
   const panel=useRef<HTMLDivElement>(null);
   const [transfer,setTransfer]=useState(false);
+  const [mapping,setMapping]=useState(false);
   const copied=useSyncExternalStore(subscribeTexture,currentTexture,currentTexture);
-  async function send(row:ShaderTexture,exportTag:boolean){
+  async function send(row:ShaderTexture,exportTag:boolean,transform?:number[]|null){
     if(transfer||!row.dds||!row.image)return;
     const target=panel.current;
     const previous=currentTexture();
@@ -392,13 +393,13 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
         setStatus('CE bitmap prepared with all original levels.');
       }else{
         if(previous!==currentTexture())throw Error('Another texture was copied. Choose Copy again to replace it.');
-        copyTexture(new File([bytes],stem+'.dds',{type:'image/vnd-ms.dds'}));
+        copyTexture(new File([bytes],stem+'.dds',{type:'image/vnd-ms.dds'}),transform??undefined);
         setStatus('Copied '+(row.image.mipmaps+1)+' levels. Select imported scenery in Details and choose Use copied texture.');
       }
     }catch(error){setStatus(String(error));}
     finally{setTransfer(false);}
   }
-  const previews=useMemo(()=>new Set(slots?.filter(row=>row.dds).map(row=>row.datum)),[slots]);
+  const previews=useMemo(()=>new Map(slots?.filter(row=>row.dds).map(row=>[row.datum,row])),[slots]);
   const [loading,setLoading]=useState(false);
   const [expanded,setExpanded]=useState(false);
   async function toggle(){
@@ -416,19 +417,23 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
     <button type="button" disabled={transfer} aria-expanded={expanded} onClick={()=>void toggle()}>{expanded?'Hide textures':'Show textures'}</button>
     {expanded && <div role="status">
       {loading?'Reading textures…':status || (slots?.length===0?'No bitmap references.':null)}
-      {slots?.some(row=>row.dds)&&<small style={{display:'block'}}>CE copies the image and its mipmaps. Shader effects, color settings and scale stay in Halo 3.</small>}
+      {slots?.some(row=>row.dds)&&<small style={{display:'block'}}>CE copies the image and mipmaps. Shader effects and color settings stay in Halo 3. Bitmap tags contain no scale or offset.</small>}
+      {slots?.some(row=>row.transform)&&<label><input type="checkbox" checked={mapping} disabled={transfer}
+        onChange={e=>setMapping(e.target.checked)}/> Copy scale and offset for CE scenery</label>}
       {copied&&slots?.some(row=>copied.name.endsWith('_'+row.datum.toString(16)+'.dds'))&&
         <button type="button" onClick={()=>{copyTexture(null);setStatus('');}}>Clear copy</button>}
-      {slots?.map(row=><p key={row.slot} style={{display:'flow-root'}}>
+      {slots?.map(row=>{
+        const imageSlot=previews.get(row.datum);
+        return <p key={row.slot} style={{display:'flow-root'}}>
         {row.dds && <MaterialThumbnail dds={row.dds}/>}
         {!row.dds && <small>{previews.has(row.datum)?'Same image as above':'Preview unavailable'} · </small>}
         <strong title={row.usage??undefined}>Slot {row.slot+1}{row.usage && <> · {Object.hasOwn(textureRoles,row.usage)?textureRoles[row.usage]:row.usage.replaceAll('_',' ')}</>}</strong> · {row.path}<br/>
         <small>{describeImage(row.image)}</small><br/>
         {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}
-        {row.dds&&row.image&&<><br/>{row.image.format===33?<small>Two-channel normal map · CE cannot use this format directly</small>:
-          ceMaterialFits(row.image)?<><button type="button" disabled={transfer} onClick={()=>void send(row,false)}>Copy texture for CE</button>
-          <button type="button" disabled={transfer} onClick={()=>void send(row,true)}>Export CE bitmap tag</button></>:<small>CE needs power-of-two dimensions up to 4096 and a DDS up to 16 MiB.</small>}</>}
-      </p>)}
+        {imageSlot&&(row.dds||mapping&&row.transform)&&row.image&&<><br/>{row.image.format===33?<small>Two-channel normal map · CE cannot use this format directly</small>:
+          ceMaterialFits(row.image)?<><button type="button" disabled={transfer} onClick={()=>void send(imageSlot,false,mapping?row.transform:null)}>Copy texture for CE</button>
+          {row.dds&&<button type="button" disabled={transfer} onClick={()=>void send(row,true)}>Export CE bitmap tag</button>}</>:<small>CE needs power-of-two dimensions up to 4096 and a DDS up to 16 MiB.</small>}</>}
+      </p>})}
     </div>}
   </div>;
 }

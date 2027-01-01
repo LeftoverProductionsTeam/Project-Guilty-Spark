@@ -204,16 +204,20 @@ pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource
 }
 
 pub fn revise_artwork_slots(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>)->Result<ModelSource>{
+    revise_artwork_mapping(path,expected,encoded,slots,None)
+}
+
+pub fn revise_artwork_mapping(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<[f32;4]>)->Result<ModelSource>{
     if encoded.len()>22_369_624 {return invalid("Choose a saved DDS up to 16 MiB");}
     let bytes=read_local(path)?;
     if crate::hex_bytes(Sha256::digest(&bytes))!=expected {
         return invalid("The model changed. Reopen the placement before replacing its texture");
     }
     let source=std::str::from_utf8(&bytes).map_err(|_|crate::SparkError::Invalid("Expected a UTF-8 OBJ".into()))?;
-    with_revised_artwork(source,encoded,slots)
+    with_mapped_artwork(source,encoded,slots,mapping)
 }
 
-fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)])->Result<()>{
+fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)],mapping:Option<[f32;4]>)->Result<()>{
     if slots.is_empty() || slots.len()>256 {return invalid("Choose the materials using the new texture");}
     let mut rest=body;
     if assets::transfer_origin(body).is_some(){
@@ -222,6 +226,7 @@ fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)])->Res
         text.push_str(&body[..split]);
         rest=&body[split..];
     }
+    if let Some([u,v,x,y])=mapping {text.push_str(&format!("# CE artwork UV {u} {v} {x} {y}\n"));}
     for (name,id) in slots {
         if name.is_empty() || name.len()>128 || name.contains(char::is_control) || name.contains('#')
             || (id!="-" && !crate::model_build::IMPACTS.contains(&id.as_str())) {
@@ -230,14 +235,19 @@ fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)])->Res
         text.push_str(&format!("# CE texture {id} {name}\n"));
     }
     for line in rest.split_inclusive('\n').take_while(|s|s.starts_with('#')){
-        if !line.starts_with("# CE texture ") && !line.starts_with("# CE impact "){text.push_str(line);}
+        if !line.starts_with("# CE artwork UV ") && !line.starts_with("# CE texture ") && !line.starts_with("# CE impact "){text.push_str(line);}
         rest=&rest[line.len()..];
     }
     text.push_str(rest);
     Ok(())
 }
 
+#[cfg(test)]
 fn with_revised_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>)->Result<ModelSource>{
+    with_mapped_artwork(source,encoded,slots,None)
+}
+
+fn with_mapped_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<[f32;4]>)->Result<ModelSource>{
     use base64::{engine::general_purpose::STANDARD,Engine};
     let (body,prior)=match assets::linked_artwork(source)? {
         Some((body,prior,_))=>(body,Some(prior)),
@@ -249,7 +259,7 @@ fn with_revised_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]
         normalized=STANDARD.encode(&dds);
         normalized.as_str()
     }else{encoded};
-    if prior.as_deref()==Some(encoded){
+    if prior.as_deref()==Some(encoded) && slots.is_none(){
         return invalid("This model already contains this texture. Choose Use saved texture in CE build");
     }
     drop(prior);
@@ -263,8 +273,9 @@ fn with_revised_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]
     }
     text.push_str("# end-spark-dds\n");
     if text.len()+body.len()>BYTE_LIMIT as usize {return invalid("Choose a smaller texture. The combined model exceeds 64 MiB");}
-    if let Some(selected)=slots {append_artwork_body(&mut text,body,selected)?;}
+    if let Some(selected)=slots {append_artwork_body(&mut text,body,selected,mapping)?;}
     else {text.push_str(body);}
+    if text==source{return invalid("This texture and mapping are already applied.");}
     let imported=assets::parse_obj(&text)?;
     if !imported.complete_uvs || imported.materials.is_empty() {
         return invalid("Choose a model with a material and complete texture coordinates");
@@ -447,6 +458,22 @@ mod tests {
         let updated=with_revised_artwork(&old,&encoded,Some(&slots))?;
         assert_eq!(updated.imported.mesh.artwork_materials.get("sides").unwrap(),"glass");
         assert_eq!(updated.imported.mesh.artwork_materials.len(),1);
+        let mapped=with_mapped_artwork(std::str::from_utf8(&updated.bytes).unwrap(),&encoded,Some(&slots),Some([5.,2.5,0.25,-0.25]))?;
+        let mesh=&mapped.imported.mesh;
+        let base=&updated.imported.mesh;
+        for part in &mesh.parts {
+            for j in part.index_start..part.index_start+part.index_count {
+                let a=base.indices[j] as usize;
+                let b=mesh.indices[j] as usize;
+                assert_eq!(&base.positions[a*3..a*3+3],&mesh.positions[b*3..b*3+3]);
+                assert_eq!(&base.normals[a*3..a*3+3],&mesh.normals[b*3..b*3+3]);
+                let (u,v)=(base.uvs[a*2],base.uvs[a*2+1]);
+                let expected=if part.name=="sides"{[u*5.+0.25,1.-((1.-v)*2.5-0.25)]}else{[u,v]};
+                assert_eq!(&mesh.uvs[b*2..b*2+2],&expected);
+            }
+        }
+        let restored=with_revised_artwork(std::str::from_utf8(&mapped.bytes).unwrap(),&encoded,Some(&slots))?;
+        assert_eq!(restored.bytes,updated.bytes);
         assert!(updated.imported.mesh.artwork_impact.is_none());
         assert!(with_revised_artwork(&old,&encoded,Some(&[("bad\nline".into(),"-".into())])).is_err());
         assert_eq!(revised.imported.materials.len(),2);

@@ -2748,7 +2748,7 @@ async fn copy_project_asset(
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, path: Option<PathBuf>, expected_sha256: Option<String>, library_only: Option<bool>, copied: Option<core::asset_sources::CopiedModel>, artwork:Option<(String,String,Option<String>,String)>, artwork_slots:Option<Vec<(String,String)>>) -> Reply<Option<AssetResult>> {
+async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, path: Option<PathBuf>, expected_sha256: Option<String>, library_only: Option<bool>, copied: Option<core::asset_sources::CopiedModel>, artwork:Option<(String,String,Option<String>,String)>, artwork_slots:Option<Vec<(String,String)>>, artwork_uv:Option<[f32;4]>) -> Reply<Option<AssetResult>> {
     let owner=window.label().to_string();
     if let Some((asset_id,asset_sha,source_sha,encoded))=artwork {
         if path.is_some() || copied.is_some() || expected_sha256.is_some() || library_only!=Some(true) {
@@ -2761,7 +2761,7 @@ async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: S
                 let lib=lock(&state.library)?;
                 owned_obj_preview_path(&lib,&id,&asset_id,&asset_sha,source_sha.as_deref())?
             };
-            let model=core::asset_sources::revise_artwork_slots(&original,&asset_sha,&encoded,artwork_slots.as_deref()).map_err(error)?;
+            let model=core::asset_sources::revise_artwork_mapping(&original,&asset_sha,&encoded,artwork_slots.as_deref(),artwork_uv).map_err(error)?;
             check_document_owner(&state,&id,&owner)?;
             let lib=lock(&state.library)?;
             if owned_obj_preview_path(&lib,&id,&asset_id,&asset_sha,source_sha.as_deref())?!=original {

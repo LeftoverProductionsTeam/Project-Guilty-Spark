@@ -201,6 +201,51 @@ fn artwork_impact_accepts_only_known_header_values() {
 
 /// Import actual OBJ texture coordinates, normals, and consecutive material groups.
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
+// Apply after normal generation so a texture seam never changes shading.
+// Source OBJ coordinates remain untouched when replacing a prior assignment.
+fn artwork_uvs(text:&str,mesh:&mut MeshData)->Result<()> {
+    let mut rows=text.lines().take_while(|line|line.starts_with('#'))
+        .filter_map(|line|line.strip_prefix("# CE artwork UV "));
+    let Some(row)=rows.next() else {return Ok(());};
+    let values=row.split_whitespace().take(5).map(str::parse::<f32>).collect::<std::result::Result<Vec<_>,_>>()
+        .map_err(|_|SparkError::Invalid("Invalid saved texture scale or offset".into()))?;
+    if rows.next().is_some() || values.len()!=4 || !values.iter().all(|v|v.is_finite()) ||
+        mesh.artwork_materials.is_empty() || mesh.uvs.len()/2!=mesh.positions.len()/3 {
+        return invalid("Choose a mapped material with complete texture coordinates.");
+    }
+    let mut shared=HashSet::new();
+    for part in &mesh.parts {
+        if !mesh.artwork_materials.contains_key(&part.name) {
+            shared.extend(mesh.indices[part.index_start..part.index_start+part.index_count].iter().copied());
+        }
+    }
+    let mut mapped=HashMap::new();
+    for part in &mesh.parts {
+        if !mesh.artwork_materials.contains_key(&part.name){continue;}
+        for index in &mut mesh.indices[part.index_start..part.index_start+part.index_count] {
+            if let Some(&new)=mapped.get(index){*index=new;continue;}
+            let i=*index as usize;
+            let u=mesh.uvs[i*2]*values[0]+values[2];
+            let v=1.-((1.-mesh.uvs[i*2+1])*values[1]+values[3]);
+            if !u.is_finite() || !v.is_finite(){return invalid("Texture coordinates exceed the supported range.");}
+            let next=if shared.contains(index) {
+                let n=mesh.positions.len()/3;
+                if n>=MAX_VERTICES {return invalid("Too many vertices to split this material seam.");}
+                mesh.positions.extend_from_within(i*3..i*3+3);
+                mesh.normals.extend_from_within(i*3..i*3+3);
+                mesh.uvs.extend_from_slice(&[u,v]);
+                n as u32
+            }else{
+                mesh.uvs[i*2..i*2+2].copy_from_slice(&[u,v]);
+                *index
+            };
+            mapped.insert(*index,next);
+            *index=next;
+        }
+    }
+    Ok(())
+}
+
 pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if text.len() > 64 * 1024 * 1024 { return invalid("OBJ limit is 64 MiB"); }
     let (text,artwork_sha256,artwork_header,artwork_bytes)=match read_artwork(text)? {
@@ -241,6 +286,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         visible.mesh.artwork_impact=artwork_sha256.as_ref().and_then(|_| artwork_impact(render));
         if artwork_sha256.is_some() {
             visible.mesh.artwork_materials=artwork_materials(render,Some(&visible.materials))?;
+            artwork_uvs(render,&mut visible.mesh)?;
         }
         visible.mesh.artwork_sha256=artwork_sha256;
         visible.artwork_header=artwork_header;
@@ -371,6 +417,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         mesh.artwork_materials=artwork_materials(text,Some(&material_names))?;
     }
     computed_normals(&mut mesh,&declared_normals);
+    if mesh.artwork_sha256.is_some(){artwork_uvs(text,&mut mesh)?;}
     if !referenced_uvs {mesh.uvs.clear();}
     if polygons {warnings.push("Polygon faces were fan-triangulated. Concave polygons should be triangulated in the source DCC tool.".into());}
     if referenced_uvs && partial_uvs {warnings.push("Some face corners lack UVs; untextured corners received (0, 0).".into());}

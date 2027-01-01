@@ -7825,7 +7825,11 @@ try{
               await dialog.getByLabel('Search map tags').fill('sky_guardian_treebark_a');
               const row=dialog.locator('tbody tr').filter({hasText:'sky_guardian_treebark_a'});
               await row.getByRole('button',{name:'Show textures'}).click();
-              await row.getByRole('button',{name:'Copy texture for CE'}).click();
+              if(process.env.SPARK_QA_GUARDIAN_UV==='1'){
+                await row.getByLabel('Copy scale and offset for CE scenery').check();
+                await expect(row.getByRole('button',{name:'Copy texture for CE'})).toHaveCount(2);
+                await row.locator('p').filter({hasText:'Base color'}).getByRole('button',{name:'Copy texture for CE'}).click();
+              }else await row.getByRole('button',{name:'Copy texture for CE'}).click();
               await expect(row.getByRole('status')).toContainText('Copied 11 levels',{timeout:30000});
               const digest=crypto.createHash('sha256');
               for await(const bytes of createReadStream(guardian))digest.update(bytes);
@@ -7896,7 +7900,7 @@ try{
           // Compare the exact remaining source including the complete linked hull.
           const revisedBody=await body(assetId,payloadSha256);
           expect(revisedBody).toBe(firstBody.replace(origin+'# CE impact metal_thin\n',
-            origin+'# CE texture metal_thin '+sign.material+'\n'));
+            origin+(guardian&&process.env.SPARK_QA_GUARDIAN_UV==='1'?'# CE artwork UV 5 2.5 0 0\n':'')+'# CE texture metal_thin '+sign.material+'\n'));
           Object.assign(linked,{guardian:!!guardian,assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
         };
       }

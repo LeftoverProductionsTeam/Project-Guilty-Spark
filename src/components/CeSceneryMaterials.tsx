@@ -3,7 +3,7 @@ import { artworkTargets } from '../ceSceneryRevision';
 import { ceImpactMaterials } from '../haloObj';
 import { impactSuffix, usesSavedTexture, ceShaderChoices, ceShaderPath, savedSceneryPath, type CeMapShaders } from '../ceScenery';
 import { decodeBoundedBase64 } from '../boundedBase64';
-import { copyTexture, currentTexture, subscribeTexture } from '../haloDds';
+import { copyTexture, currentTexture, subscribeTexture, textureMapping } from '../haloDds';
 import { ArtworkReview, sceneryArtworkTarget, type LocalBitmapPreview } from './MaterialBitmapSwap';
 import type { Asset, CeSceneryLod, Project, Tag } from '../types';
 import { Notice, NumberField } from './ui';
@@ -133,6 +133,7 @@ function PlacementTexture({apply,groups,multiple,ids}:{apply:ReplaceTexture;grou
     {file&&<button type="button" disabled={saving||!selected} title={file.name} onClick={()=>void replace(file)}>
       {all?'Use copied texture on all placements':'Use copied texture on this placement'}
     </button>}
+    {file&&textureMapping(file)&&<small>Includes scale and offset · {textureMapping(file)!.join(', ')}</small>}
     <small style={{overflowWrap:'anywhere'}}>{file&&file.name+' · '}{all?'One shared copy is saved in the Asset Library. Undo restores all placements together.':'Saves a separate model in the Asset Library. Other placements keep their textures.'}</small>
     {error&&<small role="alert">{error}</small>}
   </>;

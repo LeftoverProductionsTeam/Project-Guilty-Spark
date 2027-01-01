@@ -3,6 +3,7 @@ import {currentModelCopy,setModelCopy,matchingModelCopy,isAnimationDrop, isAsset
 import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {placeImportedScenery, isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
+import {textureMapping} from './haloDds';
 import {artworkRevisionSlots,checkArtworkPlacements,checkArtworkTargets,reviewedGeometryRevision,reviseSceneryArtwork} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
 import {nativePreviewResource,releaseNativePreviewResources} from './nativePreviewResources';
@@ -1664,7 +1665,7 @@ export default function App() {
         reader.readAsDataURL(file);
       });
       const artworkSlots=artworkRevisionSlots(current(),original,selected);
-      const result=await call<AssetResult>('import_asset',{id:projectId,libraryOnly:true,artworkSlots,
+      const result=await call<AssetResult>('import_asset',{id:projectId,libraryOnly:true,artworkSlots,artworkUv:textureMapping(file),
         artwork:[assetId,original.sha256,source,encoded]});
       const latest=current();
       if(JSON.stringify(artworkRevisionSlots(latest,original,selected))!==JSON.stringify(artworkSlots)||
