@@ -90,9 +90,9 @@ import type {
 import type {ViewportAsset} from './viewportAssets';
 import {createEmitter,emptySoundScene} from './spatialAudio';
 import { browserBootstrap, call, native } from './api';
-import { artLayers, applyInterfacePreferences, readInterfacePreferences, saveInterfacePreferences, INTERFACE_STORAGE_KEY } from './interfacePreferences';
+import { borderDefaults, artCrop, artLayers, applyInterfacePreferences, readInterfacePreferences, saveInterfacePreferences, INTERFACE_STORAGE_KEY } from './interfacePreferences';
 import { useWorkspaceBackground } from './useWorkspaceBackground';
-import type { CueName, LocalCueReference } from './interfacePreferences';
+import type { BorderLayer, InterfacePreferences, CueName, LocalCueReference } from './interfacePreferences';
 import {useInterfaceScale} from './useInterfaceScale';
 import { UiCuePlayer } from './uiCuePlayer';
 import { pinOwnedInterfaceBitmap, matchesOwnedInterfaceBitmap, decodeBoundedInterfaceBitmap } from './ownedInterfaceBitmap';
@@ -177,6 +177,69 @@ function rememberedWorkspace(project: Project, inspection?: MapInspection | null
   const stored = readMapSession<Workspace>(project.id, 'workspace', fallback);
   return stored !== 'machinima' && mapWorkspaces.includes(stored) ? stored : fallback;
 }
+function useLocalArt(current:Project|null,inspection:MapInspection|null,
+  bitmapPreference:InterfacePreferences['bitmap'],pinBank:(bank:string)=>void,crop?:BorderLayer['crop']){
+  const [ownedHeaderArt,setOwnedHeaderArt] = useState<{url:string;tagId:number}|null>(null);
+  const [ownedHeaderLoading,setOwnedHeaderLoading] = useState(false);
+  const [ownedHeaderStatus,setOwnedHeaderStatus] = useState('No local Halo bitmap selected.');
+
+  // The profile stores a pinned tag and optional frame indices. Art is decoded
+  // from a local, exact-source preserved map after opening that project, then
+  // held in a revocable, memory-only blob URL. No copied game image is saved.
+  useEffect(() => {
+    let disposed=false;
+    let ownedUrl:string|null=null;
+    setOwnedHeaderArt(null);
+    setOwnedHeaderLoading(false);
+    if(!bitmapPreference) {setOwnedHeaderStatus('No local Halo bitmap selected.');return;}
+    if(!current || !matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)) {
+      const changedBank=current?.id===bitmapPreference.projectId && bitmapPreference.resourceSha256 &&
+        bitmapResourceSha256(current.source)?.toLowerCase()!==bitmapPreference.resourceSha256;
+      setOwnedHeaderStatus(changedBank?'The saved bitmap resource changed. Reconnect the original resources or choose the image again.':
+        'Open the exact Halo source map to restore this local artwork.');return;
+    }
+    if(!native){setOwnedHeaderStatus('Game-owned artwork requires the desktop app.');return;}
+    const selected=bitmapPreference;
+    setOwnedHeaderLoading(true);
+    setOwnedHeaderStatus('Reading verified local bitmap…');
+    void (async()=>{
+      try {
+        const {projectId,bitmapTagId,sprite}=selected;
+        const layout=sprite?await readOwnedBitmapLayout(current,bitmapTagId):undefined;
+        if(disposed)return;
+        const imageIndex=layout && sprite?bitmapSequenceFrame(layout,sprite.sequence,sprite.frame).imageIndex:0;
+        const response=await nativePreviewResource<OwnedBitmapPreview>('preview_owned_cache_bitmap',
+          {projectId,bitmapTagId,imageIndex,mipLevel:0},selected.sourceSha256,textureResourceScope(current.source));
+        if(disposed)return;
+        const image=decodeBoundedInterfaceBitmap(response,selected,bitmapResourceSha256(current.source),layout);
+        // Legacy choices and inline tags can still get their pixels from an external bank.
+        // Record its actual verified identity only after the native read and decode succeed.
+        const bank=response.resourceSha256;
+        if(!selected.resourceSha256 && bank){
+          pinBank(bank);
+          return;
+        }
+        const canvas=document.createElement('canvas');
+        const area=crop?artCrop(image.width,image.height,crop):{x:0,y:0,width:image.width,height:image.height};
+        canvas.width=area.width;canvas.height=area.height;
+        const ctx=canvas.getContext('2d');
+        if(!ctx)throw new Error('Local WebView canvas is unavailable');
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(image.pixels),image.width,image.height),-area.x,-area.y);
+        const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not encode local bitmap preview')),'image/png'));
+        if(disposed)return;
+        ownedUrl=URL.createObjectURL(blob);
+        setOwnedHeaderArt({url:ownedUrl,tagId:selected.bitmapTagId});
+        setOwnedHeaderStatus(`${sprite?`Sprite frame ${sprite.frame+1}`:`Verified local bitmap #${bitmapTagId}`} · ${area.width} × ${area.height}. The image stays in memory while this map is open.`);
+      } catch(error) {
+        if(!disposed)setOwnedHeaderStatus(`Bitmap preview unavailable: ${String(error)}`);
+      } finally{if(!disposed)setOwnedHeaderLoading(false);}
+    })();
+    return()=>{disposed=true;if(ownedUrl)URL.revokeObjectURL(ownedUrl);};
+  },[bitmapPreference,current?.id,current?.source?.sha256,inspection?.sha256,
+     textureResourceScope(current?.source),crop?.left,crop?.right,crop?.top,crop?.bottom]);
+  return {art:ownedHeaderArt,loading:ownedHeaderLoading,status:ownedHeaderStatus};
+}
+
 export default function App() {
   const [data, setData] = useState<Bootstrap>(browserBootstrap);
   const [ready, setReady] = useState(!native);
@@ -329,64 +392,15 @@ export default function App() {
     setWorkspace(target);
   };
   function selectSettingsTab(tab:WorkflowRoute['settingsTab']){setSettingsTab(tab);setWorkspace('settings');}
-  const [ownedHeaderArt,setOwnedHeaderArt] = useState<{url:string;tagId:number}|null>(null);
-  const [ownedHeaderLoading,setOwnedHeaderLoading] = useState(false);
-  const [ownedHeaderStatus,setOwnedHeaderStatus] = useState('No local Halo bitmap selected.');
   const bitmapPreference=interfacePreferences.bitmap;
-  // The profile stores a pinned tag and optional frame indices. Art is decoded
-  // from a local, exact-source preserved map after opening that project, then
-  // held in a revocable, memory-only blob URL. No copied game image is saved.
-  useEffect(() => {
-    let disposed=false;
-    let ownedUrl:string|null=null;
-    setOwnedHeaderArt(null);
-    setOwnedHeaderLoading(false);
-    if(!bitmapPreference) {setOwnedHeaderStatus('No local Halo bitmap selected.');return;}
-    if(!current || !matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)) {
-      const changedBank=current?.id===bitmapPreference.projectId && bitmapPreference.resourceSha256 &&
-        bitmapResourceSha256(current.source)?.toLowerCase()!==bitmapPreference.resourceSha256;
-      setOwnedHeaderStatus(changedBank?'The saved bitmap resource changed. Reconnect the original resources or choose the image again.':
-        'Open the exact Halo source map to restore this local artwork.');return;
-    }
-    if(!native){setOwnedHeaderStatus('Game-owned artwork requires the desktop app.');return;}
-    const selected=bitmapPreference;
-    setOwnedHeaderLoading(true);
-    setOwnedHeaderStatus('Reading verified local bitmap…');
-    void (async()=>{
-      try {
-        const {projectId,bitmapTagId,sprite}=selected;
-        const layout=sprite?await readOwnedBitmapLayout(current,bitmapTagId):undefined;
-        if(disposed)return;
-        const imageIndex=layout && sprite?bitmapSequenceFrame(layout,sprite.sequence,sprite.frame).imageIndex:0;
-        const response=await nativePreviewResource<OwnedBitmapPreview>('preview_owned_cache_bitmap',
-          {projectId,bitmapTagId,imageIndex,mipLevel:0},selected.sourceSha256,textureResourceScope(current.source));
-        if(disposed)return;
-        const image=decodeBoundedInterfaceBitmap(response,selected,bitmapResourceSha256(current.source),layout);
-        // Legacy choices and inline tags can still get their pixels from an external bank.
-        // Record its actual verified identity only after the native read and decode succeed.
-        const bank=response.resourceSha256;
-        if(!selected.resourceSha256 && bank){
-          setInterfacePreferences(previous=>previous.bitmap===selected?
-            {...previous,bitmap:{...selected,resourceSha256:bank}}:previous);
-          return;
-        }
-        const canvas=document.createElement('canvas');
-        canvas.width=image.width;canvas.height=image.height;
-        const ctx=canvas.getContext('2d');
-        if(!ctx)throw new Error('Local WebView canvas is unavailable');
-        ctx.putImageData(new ImageData(new Uint8ClampedArray(image.pixels),image.width,image.height),0,0);
-        const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not encode local bitmap preview')),'image/png'));
-        if(disposed)return;
-        ownedUrl=URL.createObjectURL(blob);
-        setOwnedHeaderArt({url:ownedUrl,tagId:selected.bitmapTagId});
-        setOwnedHeaderStatus(`${sprite?`Sprite frame ${sprite.frame+1}`:`Verified local bitmap #${bitmapTagId}`} · ${image.width} × ${image.height}. The image stays in memory while this map is open.`);
-      } catch(error) {
-        if(!disposed)setOwnedHeaderStatus(`Bitmap preview unavailable: ${String(error)}`);
-      } finally{if(!disposed)setOwnedHeaderLoading(false);}
-    })();
-    return()=>{disposed=true;if(ownedUrl)URL.revokeObjectURL(ownedUrl);};
-  },[bitmapPreference,current?.id,current?.source?.sha256,inspection?.sha256,
-     textureResourceScope(current?.source)]);
+  const {art:ownedHeaderArt,loading:ownedHeaderLoading,status:ownedHeaderStatus}=useLocalArt(current,inspection,bitmapPreference,bank=>{
+    setInterfacePreferences(p=>p.bitmap&&p.bitmap===bitmapPreference?{...p,bitmap:{...p.bitmap,resourceSha256:bank}}:p);
+  });
+  const border=interfacePreferences.borderLayer;
+  const borderArt=useLocalArt(current,inspection,border?.image??null,bank=>{
+    setInterfacePreferences(p=>p.borderLayer&&p.borderLayer.image===border?.image?
+      {...p,borderLayer:{...p.borderLayer,image:{...p.borderLayer.image,resourceSha256:bank}}}:p);
+  },border?.crop);
   const historyRef = useRef(history);
   historyRef.current = history;
   const documentsRef=useRef(documents);
@@ -2275,6 +2289,13 @@ export default function App() {
       homeModelSettings={<ShowcaseChoice data={data}/>}
       sourceTags={current?.source && inspection?.sha256.toLowerCase()===current.source.sha256.toLowerCase()?inspection.tags:undefined}
       bitmapProject={current}
+      borderPreview={borderArt.art?.url} borderStatus={borderArt.status}
+      onChooseBorder={(id,sprite)=>{try{
+        if(!current||!inspection)throw Error('Open a map before choosing a border.');
+        const image=pinOwnedInterfaceBitmap(current,inspection,id);
+        if(sprite)image.sprite=sprite;
+        setInterfacePreferences(p=>({...p,borderLayer:{...borderDefaults,...p.borderLayer,image,crop:borderDefaults.crop}}));
+      }catch(error){notice(String(error),'error');}}}
       bitmapStatus={ownedHeaderStatus} bitmapLoading={ownedHeaderLoading} bitmapUrl={ownedHeaderArt?.url}
       onOpenMap={()=>setWorkspace('library')}
       soundSource={current?.source&&inspection?.sha256===current.source.sha256?{id:current.id,title:current.title,hash:inspection.sha256}:undefined}
@@ -2433,6 +2454,9 @@ export default function App() {
     matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)
     ? 'linear-gradient(90deg,rgba(7,17,26,.96) 0%,rgba(9,24,35,.9) 44%,rgba(8,22,33,.58) 100%),url("'+ownedHeaderArt.url+'")'
     : undefined;
+  const frameLayer=border&&borderArt.art?.tagId===border.image.bitmapTagId&&matchesOwnedInterfaceBitmap(border.image,current,inspection)
+    ?{'--gs-frame-image':'url("'+borderArt.art.url+'")','--gs-frame-slice':border.slice+'%',
+      '--gs-frame-width':border.width+'px','--gs-frame-inset':border.inset+'px','--gs-frame-opacity':border.opacity/100}:null;
   const workspaceArt=artLayers(interfacePreferences.workspaceFrame);
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
@@ -2443,9 +2467,10 @@ export default function App() {
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}
         data-map-art={artImage && interfacePreferences.bitmapBackground ? 'true' : undefined}
-        style={artImage && interfacePreferences.bitmapBackground ? {'--gs-map-art':artImage,
+        data-art-border={frameLayer?border?.target:undefined}
+        style={{...frameLayer,...(artImage && interfacePreferences.bitmapBackground ? {'--gs-map-art':artImage,
           '--gs-art-position':workspaceArt.backgroundPosition,'--gs-art-size':workspaceArt.backgroundSize,
-          '--gs-art-repeat':workspaceArt.backgroundRepeat} as React.CSSProperties : undefined}>
+          '--gs-art-repeat':workspaceArt.backgroundRepeat} : {})} as React.CSSProperties}>
         <NavigationShell className="application gs-drawers" data-panel-window={requestedPanel(location.search,workspace)??undefined} inert={closing || undefined} onWheelCapture={event=>{const field=event.target;if(field instanceof HTMLInputElement&&field.type==='number'&&document.activeElement===field)field.blur();}}>
           <header
             id="gs-window-header"

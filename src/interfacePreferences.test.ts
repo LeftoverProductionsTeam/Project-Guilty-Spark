@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_INTERFACE, INTERFACE_STORAGE_KEY, readInterfacePreferences,
   sanitizeInterfacePreferences, saveInterfacePreferences, validCueRef,
-  artLayers, applyInterfacePreferences, exportThemeProfile, importThemeProfile,
+  artCrop, borderDefaults, artLayers, applyInterfacePreferences, exportThemeProfile, importThemeProfile,
 } from './interfacePreferences';
 
 it('shares references across libraries without exposing media, project names or playback settings',()=>{
@@ -41,6 +41,24 @@ it('keeps independent artwork alignment through restart and transfer, including 
   for(const corrupt of [{...frame,x:-1},{...frame,y:101},{...frame,fit:'url(bad)'}]){
     expect(()=>importThemeProfile(JSON.stringify({...old,headerFrame:corrupt}),prefs,()=>undefined)).toThrow();
     expect(sanitizeInterfacePreferences({...prefs,headerFrame:corrupt}).headerFrame).toEqual(DEFAULT_INTERFACE.headerFrame);
+  }
+});
+
+it('relinks a cropped nine-slice border without leaking project data or disturbing colors-only imports',()=>{
+  const image={projectId:'private',sourceSha256:'c'.repeat(64),bitmapTagId:44,sprite:{sequence:0,frame:7},pixels:'private'};
+  const borderLayer={...borderDefaults,image,crop:{top:25,bottom:25,left:50,right:0}};
+  const profile=exportThemeProfile({...DEFAULT_INTERFACE,borderLayer});
+  expect(profile).not.toContain('private');
+  expect(importThemeProfile(profile,DEFAULT_INTERFACE,()=>undefined,true).borderLayer).toBeNull();
+  expect(()=>importThemeProfile(profile,DEFAULT_INTERFACE,()=>undefined)).toThrow(/matching map/);
+  const copy=importThemeProfile(profile,DEFAULT_INTERFACE,()=> 'guest');
+  expect(copy.borderLayer?.image.projectId).toBe('guest');
+  expect(exportThemeProfile(copy)).toBe(profile);
+  expect(artCrop(18,12,borderLayer.crop)).toEqual({x:9,y:3,width:9,height:6});
+  for(const patch of [{crop:{...borderLayer.crop,right:50}},{slice:50},{inset:-1},{opacity:200},{target:'invalid'}]){
+    const raw=JSON.parse(profile);
+    Object.assign(raw.borderLayer,patch);
+    expect(()=>importThemeProfile(JSON.stringify(raw),DEFAULT_INTERFACE,()=> 'guest')).toThrow();
   }
 });
 

@@ -5,7 +5,7 @@ import type { InterfaceSprite } from '../ownedInterfaceBitmap';
 import { readOwnedBitmapLayout, type OwnedBitmapLayout } from '../ownedBitmapLayout';
 import { textureResourceScope } from '../textureResourceScope';
 import type {ReactNode} from 'react';
-import type { ArtFrame, InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
+import type { BorderLayer, ArtFrame, InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
 import { downloadLocalText } from '../exportHelpers';
 import { cueNames, DEFAULT_INTERFACE, exportThemeProfile, importThemeProfile } from '../interfacePreferences';
 import { PageTitle, Pill } from './ui';
@@ -31,9 +31,9 @@ function matching<T extends {path:string}>(tags:T[],query:string){
 
 type ChooseArt = (id:number,background:boolean,sprite?:InterfaceSprite)=>void;
 
-function ArtActions({project,tagId,saved,busy,choose,clear}:{
+function ArtActions({project,tagId,saved,busy,choose,chooseBorder,clear}:{
   project?:Project|null; tagId?:number; saved:InterfacePreferences['bitmap'];
-  busy:boolean; choose:ChooseArt; clear:()=>void;
+  busy:boolean; choose:ChooseArt; chooseBorder:(id:number,sprite?:InterfaceSprite)=>void; clear:()=>void;
 }){
   const [layout,setLayout]=useState<OwnedBitmapLayout|null>(null);
   const [sprite,setSprite]=useState<InterfaceSprite|undefined>(()=>
@@ -79,6 +79,7 @@ function ArtActions({project,tagId,saved,busy,choose,clear}:{
         onClick={()=>tagId!==undefined&&choose(tagId,false,selected)}>Header only</button>
       <button type="button" className="primary" disabled={disabled}
         onClick={()=>tagId!==undefined&&choose(tagId,true,selected)}>Use as background</button>
+      <button type="button" disabled={disabled} onClick={()=>tagId!==undefined&&chooseBorder(tagId,selected)}>Use as border</button>
       <button type="button" disabled={!saved} onClick={()=>{setSprite(undefined);clear();}}>Clear local art</button>
     </div>
   </>;
@@ -86,7 +87,7 @@ function ArtActions({project,tagId,saved,busy,choose,clear}:{
 
 export default function InterfaceStudio({
   background, preferences, onChange, onPreview, onOpenTags,
-  sourceTags, bitmapProject, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
+  sourceTags, bitmapProject, bitmapStatus, bitmapLoading, bitmapUrl, borderPreview, borderStatus, onChooseBorder, onChooseBitmap, onClearBitmap,
   soundSource, onAssignSound, onOpenMap, onSoundResources,
   homeModelSettings,scaleStatus,resolveMedia,
 }: {
@@ -104,6 +105,9 @@ export default function InterfaceStudio({
   bitmapLoading: boolean;
   bitmapUrl?: string;
   bitmapProject?: Project|null;
+  borderPreview?:string;
+  borderStatus:string;
+  onChooseBorder:(id:number,sprite?:InterfaceSprite)=>void;
   onChooseBitmap: ChooseArt;
   onClearBitmap: ()=>void;
   resolveMedia?:Parameters<typeof importThemeProfile>[2];
@@ -114,6 +118,8 @@ export default function InterfaceStudio({
   const [desktopOrb,setDesktopOrb]=useMapState('global','workspace.desktopOrb',false);
   const [launchVoiceStatus]=useMapState('global','home.voice.status','One matching character line per launch; no repeats until all recoverable lines have played.');
   const section=['appearance','window','sounds','art'].includes(savedSection)?savedSection:'appearance';
+  const layer=preferences.borderLayer;
+  const setBorder=(patch:Partial<BorderLayer>|null)=>onChange({...preferences,borderLayer:layer&&patch?{...layer,...patch}:null});
   const [editWorkspace,setEditWorkspace]=useState(false);
   const artTarget=preferences.bitmapBackground&&editWorkspace?'workspaceFrame':'headerFrame';
   const framing=preferences[artTarget];
@@ -302,10 +308,35 @@ export default function InterfaceStudio({
         {bitmaps.length>100 && <small>Showing the first 100 of {bitmaps.length}. Type part of an image name to narrow the list.</small>}
         <ArtActions key={JSON.stringify([bitmapProject?.id,textureResourceScope(bitmapProject?.source),selectedBitmap?.id])}
           project={bitmapProject} tagId={selectedBitmap?.id} saved={preferences.bitmap} busy={bitmapLoading}
-          choose={onChooseBitmap} clear={()=>{onClearBitmap();setChosenBitmap(null);}}/>
+          chooseBorder={onChooseBorder} choose={onChooseBitmap} clear={()=>{onClearBitmap();setChosenBitmap(null);}}/>
       </> : <p>Open a Halo map with bitmap tags to choose an image. <button onClick={onOpenMap}>Open a map</button></p>}
       {preferences.bitmapBackground&&<button type="button" onClick={()=>onChange({...preferences,bitmapBackground:false})}>Restore workspace background</button>}
       <p role="status" className="interface-bitmap-status"><ShieldCheck size={14}/>{bitmapStatus}</p>
+      {layer&&<fieldset className="art-layout">
+        <legend>Border layer</legend>
+        <div className="art-layout-tools">
+          <select aria-label="Border placement" value={layer.target}
+            onChange={e=>setBorder({target:e.target.value as BorderLayer['target']})}>
+            <option value="both">Top bar and workspace</option><option value="header">Top bar</option><option value="workspace">Workspace</option>
+          </select>
+          <button type="button" onClick={()=>setBorder(null)}>Remove border</button>
+        </div>
+        {borderPreview?<div aria-label="Border preview" role="img" style={{height:72,
+          borderImage:'url("'+borderPreview+'") '+layer.slice+'% / '+layer.width+'px stretch',opacity:layer.opacity/100}}/>:<small role="status">{borderStatus}</small>}
+        <small>Keep the corners fixed and stretch the edges. The center stays clear.</small>
+        {([['slice','Corner slice',1,49,'%'],['width','Thickness',1,64,'px'],['inset','Inset',0,64,'px'],['opacity','Opacity',0,100,'%']] as const).map(([key,name,min,max,unit])=>
+          <label key={key}>{name}<input aria-label={name} type="range" min={min} max={max} value={layer[key]}
+            onChange={e=>setBorder({[key]:e.target.valueAsNumber})}/><output>{layer[key]}{unit}</output></label>)}
+        <details>
+          <summary>Crop border image</summary>
+          {borderPreview&&<img className="border-source-preview" alt="Cropped border" src={borderPreview}/>}
+          {(['left','top','right','bottom'] as const).map((key,i)=>
+            <label key={key}>Crop {key}<input aria-label={'Crop '+key} type="range" min={0}
+              max={99-layer.crop[(['right','bottom','left','top'] as const)[i]]} value={layer.crop[key]}
+              onChange={e=>setBorder({crop:{...layer.crop,[key]:e.target.valueAsNumber}})}/><output>{layer.crop[key]}%</output></label>)}
+          <button type="button" onClick={()=>setBorder({crop:{left:0,top:0,right:0,bottom:0}})}>Reset crop</button>
+        </details>
+      </fieldset>}
       {bitmapUrl && <fieldset className="art-layout">
         <legend>Artwork layout</legend>
         <div className="art-layout-tools">

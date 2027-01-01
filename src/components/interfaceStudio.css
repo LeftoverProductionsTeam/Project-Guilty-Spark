@@ -47,6 +47,7 @@
 @media(min-width:1100px){.application .interface-behavior-settings{grid-template-columns:repeat(3,minmax(0,1fr));}}
 .application .interface-behavior-settings .interface-control{padding:0;}
 
+.border-source-preview { display:block; max-width:100%; max-height:7rem; margin:.5rem auto; }
 .art-layout { display:grid; gap:.45rem; min-width:0; border:1px solid var(--line); border-radius:.5rem; }
 .art-layout-tools { display:flex; flex-wrap:wrap; gap:.35rem; }
 .art-layout-tools select { width:auto; max-width:100%; }

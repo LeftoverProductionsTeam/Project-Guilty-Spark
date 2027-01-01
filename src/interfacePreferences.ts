@@ -36,7 +36,40 @@ export function artLayers({fit,x,y}:ArtFrame){
     backgroundRepeat:fit==='tile'?'no-repeat, repeat':'no-repeat',
   };
 }
+export type BorderLayer={
+  image:LocalInterfaceBitmapRef;
+  crop:{left:number;right:number;top:number;bottom:number};
+  slice:number; width:number; inset:number; opacity:number;
+  target:'header'|'workspace'|'both';
+};
+export const borderDefaults:Omit<BorderLayer,'image'>={
+  crop:{left:0,right:0,top:0,bottom:0},slice:25,width:8,inset:0,opacity:70,target:'both'
+};
+function cleanImage(value:unknown):LocalInterfaceBitmapRef|null{
+  if(!validLocalInterfaceBitmapRef(value))return null;
+  return {projectId:value.projectId,bitmapTagId:value.bitmapTagId,sourceSha256:value.sourceSha256.toLowerCase(),
+    ...(value.resourceSha256?{resourceSha256:value.resourceSha256.toLowerCase()}:{}),
+    ...(value.sprite?{sprite:{sequence:value.sprite.sequence,frame:value.sprite.frame}}:{})};
+}
+function cleanBorder(value:unknown):BorderLayer|null{
+  if(!isRecord(value)||!isRecord(value.crop))return null;
+  const image=cleanImage(value.image);
+  const {slice,width,inset,opacity,target}=value;
+  const {left,right,top,bottom}=value.crop;
+  const range=(n:unknown,a:number,b:number):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=a&&n<=b;
+  if(!image||!range(left,0,99)||!range(right,0,99)||!range(top,0,99)||!range(bottom,0,99)||
+     left+right>=100||top+bottom>=100||!range(slice,1,49)||!range(width,1,64)||
+     !range(inset,0,64)||!range(opacity,0,100)||(target!=='header'&&target!=='workspace'&&target!=='both'))return null;
+  return {image,crop:{left,right,top,bottom},slice,width,inset,opacity,target};
+}
+export function artCrop(width:number,height:number,crop:BorderLayer['crop']){
+  const x=Math.min(width-1,Math.round(width*crop.left/100));
+  const y=Math.min(height-1,Math.round(height*crop.top/100));
+  return {x,y,width:Math.max(1,Math.round(width*(100-crop.right)/100)-x),
+    height:Math.max(1,Math.round(height*(100-crop.bottom)/100)-y)};
+}
 export interface InterfacePreferences {
+  borderLayer:BorderLayer|null;
   headerFrame:ArtFrame;
   workspaceFrame:ArtFrame;
   schemaVersion: 1;
@@ -97,6 +130,7 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   headerFrame:{...defaultFrame},
   workspaceFrame:{...defaultFrame},
   bitmapBackground: false,
+  borderLayer:null,
   bitmap: null,
 };
 export const INTERFACE_STORAGE_KEY = 'guilty-spark:interface-v1';
@@ -161,11 +195,8 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     headerFrame:readFrame(v.headerFrame)??{...defaultFrame},
     workspaceFrame:readFrame(v.workspaceFrame)??{...defaultFrame},
     bitmapBackground:v.bitmapBackground===true && validLocalInterfaceBitmapRef(v.bitmap),
-    bitmap: validLocalInterfaceBitmapRef(v.bitmap) ? {
-      projectId:v.bitmap.projectId,bitmapTagId:v.bitmap.bitmapTagId,sourceSha256:v.bitmap.sourceSha256.toLowerCase(),
-      ...(v.bitmap.resourceSha256?{resourceSha256:v.bitmap.resourceSha256.toLowerCase()}:{}),
-      ...(v.bitmap.sprite?{sprite:{sequence:v.bitmap.sprite.sequence,frame:v.bitmap.sprite.frame}}:{}),
-    } : null,
+    bitmap:cleanImage(v.bitmap),
+    borderLayer:cleanBorder(v.borderLayer),
   };
 }
 // A theme travels between libraries. Local workspace IDs, paths, labels,
@@ -187,6 +218,7 @@ export function exportThemeProfile(input:InterfacePreferences) {
   }
   const bitmap=p.bitmap?{...p.bitmap,projectId:undefined}:null;
   return JSON.stringify({format:'spark-theme-v1',appearance,cues,bitmap,bitmapBackground:p.bitmapBackground,
+    borderLayer:p.borderLayer?{...p.borderLayer,image:{...p.borderLayer.image,projectId:undefined}}:undefined,
     headerFrame:p.headerFrame,workspaceFrame:p.workspaceFrame},null,2);
 }
 
@@ -212,6 +244,16 @@ export function importThemeProfile(text:string,current:InterfacePreferences,
     next[key]=frame;
   }
   const missing=(hash:string)=>new Error('Open the matching map ('+hash.slice(0,10)+') with its resources, then import again. Or choose Colors only to keep your artwork and sounds.');
+  next.borderLayer=null;
+  if(raw.borderLayer!==undefined){
+    if(!isRecord(raw.borderLayer)||!isRecord(raw.borderLayer.image))throw invalid();
+    const layer=cleanBorder({...raw.borderLayer,image:{...raw.borderLayer.image,projectId:'pending'}});
+    if(!layer)throw invalid();
+    const ref=layer.image;
+    const projectId=resolve(ref.sourceSha256,ref.bitmapTagId,'bitm',ref.resourceSha256);
+    if(!projectId)throw missing(ref.sourceSha256);
+    next.borderLayer={...layer,image:{...ref,projectId}};
+  }
   if(raw.bitmap!==null){
     if(!isRecord(raw.bitmap))throw invalid();
     const ref={...raw.bitmap,projectId:'pending'};

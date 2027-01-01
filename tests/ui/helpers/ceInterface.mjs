@@ -280,6 +280,49 @@ export async function verifyCeInterface(page,map,invoke,restart){
     frames.push({frame,visible});
   }
   const layout=page.getByRole('group',{name:'Artwork layout',exact:true});
+  const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+  const original=await invoke(page,'plugin:window|inner_size',{label});
+  let compact;
+  try{
+    await invoke(page,'plugin:window|set_size',{label,value:{Logical:{width:800,height:600}}});
+    await expect.poll(async()=>{
+      const size=await invoke(page,'plugin:window|inner_size',{label});
+      const scale=await invoke(page,'plugin:window|scale_factor',{label});
+      return Math.max(Math.abs(size.width/scale-800),Math.abs(size.height/scale-600));
+    }).toBeLessThan(3);
+    await layout.scrollIntoViewIfNeeded();
+    compact=await layout.evaluate(el=>{
+      const controls=[...el.querySelectorAll('select,button,input,img')];
+      const {left,right}=el.getBoundingClientRect();
+      return {width:innerWidth,height:innerHeight,overflow:el.scrollWidth-el.clientWidth,
+        clipped:controls.filter(c=>{
+          const box=c.getBoundingClientRect();
+          return box.left<Math.max(left,0)-1||box.right>Math.min(right,innerWidth)+1||!box.width;
+        }).map(c=>c.outerHTML.slice(0,100))};
+    });
+    expect(compact.clipped).toEqual([]);
+    expect(compact.overflow).toBeLessThanOrEqual(1);
+    const anchor=layout.locator('.art-anchor');
+    const box=await anchor.boundingBox();
+    await anchor.click({position:{x:box.width*.25,y:box.height*.75}});
+    const point=(await settings(page)).headerFrame;
+    expect(Math.abs(point.x-25)).toBeLessThanOrEqual(2);
+    expect(Math.abs(point.y-75)).toBeLessThanOrEqual(2);
+    await expect(page.locator('#gs-window-header')).toHaveCSS('background-position','50% 50%, '+point.x+'% '+point.y+'%');
+    const reset=layout.getByRole('button',{name:'Reset layout'});
+    await reset.focus();
+    await page.keyboard.press('Tab');
+    await expect(layout.getByRole('slider',{name:/Horizontal/})).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(layout.getByRole('slider',{name:/Vertical/})).toBeFocused();
+    await page.keyboard.press('End');
+    await expect.poll(async()=>(await settings(page)).headerFrame.y).toBe(100);
+    await reset.press('Enter');
+    await expect.poll(async()=>(await settings(page)).headerFrame).toEqual({fit:'cover',x:50,y:50});
+    compact.point=point;
+  }finally{
+    await invoke(page,'plugin:window|set_size',{label,value:{Physical:original}});
+  }
   await layout.getByLabel('Image fit').selectOption('contain');
   await layout.getByRole('slider',{name:/Horizontal/}).press('End');
   await layout.getByLabel('Edit artwork on').selectOption('workspaceFrame');
@@ -432,5 +475,5 @@ export async function verifyCeInterface(page,map,invoke,restart){
   const linked=process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'?await verifySoundInspector(await restart()):undefined;
   const vorbis=process.env.SPARK_CHECK_EXTERNAL_VORBIS==='1'?await verifySoundInspector(await restart(),true):undefined;
   if(vorbis)await checkOriginals(map);
-  return {vorbis,sourceSha,palettes,readability,frames,themeTransfer,recipient,linked,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+  return {compact,vorbis,sourceSha,palettes,readability,frames,themeTransfer,recipient,linked,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }
