@@ -12224,6 +12224,15 @@ try{
           expect(copy.objects[0].pose[7]).toBe(edit.multiplier);
           expect(copy.objects[0].pose[7]).not.toBe(before.objects[0].pose[7]);
           expect(copy.objects[0].label).toContain(replacement.name);
+          expect(edit.pickups.length).toBe(file==='sc100'?3:file==='salvation'?2:0);
+          for(const change of edit.pickups){
+            const idx=before.objects.findIndex(o=>o.kind===change.kind);
+            expect(idx).toBeGreaterThan(0);
+            const row=before.objects[idx];
+            expect(row.pose[6]).toBe(Number(change.from));
+            row.pose[6]=Number(change.to);
+            row.label=change.name+' · '+row.label.split(' · ').at(-1);
+          }
           expect(copy.objects.slice(1)).toEqual(before.objects.slice(1));
           expect((await inspect(map)).sha).toBe(before.sha);
           await dialog.getByLabel('Close map editor').click();

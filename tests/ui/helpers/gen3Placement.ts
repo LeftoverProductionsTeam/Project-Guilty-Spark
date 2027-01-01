@@ -65,10 +65,28 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
     await button('Redo').click();
     await expect(asset).toHaveValue(other.id);
   }
+  const pickups: {kind:string; from:string; to:string; name:string}[]=[];
+  if(swap && (basename==='salvation'||basename==='sc100')){
+    const category=dialog.getByLabel('Placement type',{exact:true});
+    for(const kind of (basename==='sc100'?['Vehicles','Equipment','Weapons']:['Equipment','Weapons'])){
+      await category.selectOption(kind);
+      const from=await asset.inputValue();
+      const choices=await asset.locator('option').evaluateAll(nodes=>nodes.map(o=>({id:o.value,name:o.text})));
+      const other=choices.find(o=>o.name!==choices.find(c=>c.id===from)?.name);
+      if(!other)throw Error('No alternate placement for '+kind);
+      await asset.selectOption(other.id);
+      await button('Undo').click();
+      await expect(asset).toHaveValue(from);
+      await button('Redo').click();
+      await expect(asset).toHaveValue(other.id);
+      pickups.push({kind,from,to:other.id,name:other.name});
+    }
+    await category.selectOption('Scenery');
+  }
   const destination = dialog.getByLabel('Save destination', { exact: true });
   await destination.selectOption('exports');
   await expect(destination).toHaveValue('exports');
-  await (play ? button('Save a copy & play') : save).click();
+  await (play ? button('Save a copy & play') : button('Save a copy · '+(1+pickups.length))).click();
   const status = dialog.getByRole('status').filter({ hasText: play ? /^Closed sc100 preview\..*Saved and reopened / : /^Saved and reopened / });
   const alert = dialog.getByRole('alert');
   await expect(status.or(alert)).toBeVisible({ timeout: play ? 140000 : timeout });
@@ -95,7 +113,12 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
     await expect(asset).toHaveValue(replacement.to);
     await expect(asset.locator('option:checked')).toHaveText(replacement.name);
   }
-  return { game, file, oldX, newX, persisted, savedPath, replacement, multiplier };
+  for(const change of pickups){
+    await dialog.getByLabel('Placement type',{exact:true}).selectOption(change.kind);
+    await expect(asset).toHaveValue(change.to);
+    await expect(asset.locator('option:checked')).toHaveText(change.name);
+  }
+  return { game, file, oldX, newX, persisted, savedPath, replacement, multiplier, pickups };
 }
 
 /** Exercise the crate category independently of the previously verified scenery X edit. */
