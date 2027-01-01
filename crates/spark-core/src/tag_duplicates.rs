@@ -402,7 +402,7 @@ mod owned_sdk_tests {
             )
         };
         let (source_tags, kit, invader, campaign_path, ui_path) = (
-            env("SPARK_MAP_TAGS"),
+            std::env::var_os("SPARK_MAP_TAGS").map(std::path::PathBuf::from),
             env("SPARK_MAP_KIT"),
             env("SPARK_MAP_INVADER"),
             env("SPARK_CAMPAIGN_MAP"),
@@ -438,11 +438,28 @@ mod owned_sdk_tests {
         let workspace = scratch.path().to_path_buf();
         let tags = workspace.join("tags");
         let cancel = Arc::new(AtomicBool::new(false));
-        let inventory =
-            crate::forge_build::stage_tags(&source_tags, &tags, &cancel, |_, _, _, _| {}).unwrap();
+        // A fresh scratch root has no sibling SDK caches to reuse. Never
+        // modify a retained preparation or stage two copies of the archive.
+        let archive = kit.join("HCEEK.7z");
+        let mut archive_digest = None;
+        let inventory = if let Some(source) = &source_tags {
+            Some(crate::forge_build::stage_tags(source, &tags, &cancel, |_, _, _, _| {}).unwrap())
+        } else {
+            let prepared = workspace.join("prepared");
+            let input = crate::conversion::prepare_sdk_tags(
+                &kit, &prepared, &project.id, &id, |_| {},
+            ).unwrap();
+            assert_eq!(input, prepared.join("tags"));
+            let meta: serde_json::Value = serde_json::from_slice(
+                &fs::read(prepared.join("sdk-provenance.json")).unwrap(),
+            ).unwrap();
+            archive_digest = Some(meta["sourceSha256"].as_str().unwrap().to_owned());
+            fs::rename(input, &tags).unwrap();
+            None
+        };
         let tools = Toolchain {
             h1a_directory: Some(kit.clone()),
-            base_tags_directory: Some(source_tags.clone()),
+            base_tags_directory: Some(source_tags.clone().unwrap_or_else(|| tags.clone())),
             invader_directory: Some(invader),
             ..Default::default()
         };
@@ -494,13 +511,8 @@ mod owned_sdk_tests {
         let campaign_output = output.join(&name);
         let compiled = maps::inspect_map(&campaign_output, None).unwrap();
         verify_compiled(&project, &campaign, &compiled).unwrap();
-        assert!(
-            campaign
-                .scripts
-                .iter()
-                .all(|s| compiled.scripts.iter().any(|t| t.name == s.name)),
-            "Campaign script names changed"
-        );
+        assert!(!campaign.scripts.is_empty(), "Expected a scripted campaign");
+        build::verify_original_scripts(&campaign.scripts, &compiled.scripts).unwrap();
         let tool = crate::conversion::native_tool(&tools).unwrap();
         let ui_log = runner
             .run(
@@ -550,14 +562,15 @@ mod owned_sdk_tests {
                 );
             }
         }
-        for relative in [file(source).unwrap(), file(owner).unwrap()] {
-            assert_eq!(
-                maps::hash_file(&source_tags.join(safe_relative(&relative).unwrap())).unwrap(),
-                inventory
-                    .get(&relative.replace('\\', "/"))
-                    .cloned()
-                    .unwrap()
-            );
+        if let (Some(source_tags), Some(inventory)) = (source_tags, inventory) {
+            for relative in [file(source).unwrap(), file(owner).unwrap()] {
+                assert_eq!(
+                    maps::hash_file(&source_tags.join(safe_relative(&relative).unwrap())).unwrap(),
+                    inventory.get(&relative.replace('\\', "/")).cloned().unwrap()
+                );
+            }
+        } else {
+            assert_eq!(maps::hash_file(&archive).unwrap(), archive_digest.unwrap());
         }
         assert_eq!(maps::hash_file(&campaign_path).unwrap(), campaign.sha256);
         assert_eq!(maps::hash_file(&ui_path).unwrap(), ui.sha256);
