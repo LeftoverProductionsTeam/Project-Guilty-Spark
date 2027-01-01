@@ -2363,7 +2363,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const lightingId=native&&!props.activeJob&&!props.dirty&&!staleReceipt&&!project.source&&studioRole!=='viewer'&&
     receipt?.status==='validated'?playableId:undefined;
   const showLighting=!!lightingId&&gpuBuild===lightingId&&expandedBuild;
-  const pickupWarning = report?.issues.find(issue=>issue.code==='PICKUP_INSIDE_SOLID');
+  const buriedPlacement = report?.issues.find(issue=>issue.code==='PICKUP_INSIDE_SOLID'||issue.code==='DEVICE_INSIDE_SOLID');
   function focusBlockedPlacement(id?:string){
     if(!id||!doc.placements.some(p=>p.id===id))return;
     select(id,false,false);
@@ -4526,8 +4526,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </button>
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
-            {pickupWarning&&<button type="button" title={pickupWarning.message}
-              onClick={()=>focusBlockedPlacement(pickupWarning.brushIds[0])}>Locate buried pickup</button>}
+            {buriedPlacement&&<button type="button" title={buriedPlacement.message}
+              onClick={()=>focusBlockedPlacement(buriedPlacement.brushIds[0])}>{buriedPlacement.code==='DEVICE_INSIDE_SOLID'?'Locate buried device':'Locate buried pickup'}</button>}
             {!showBuildContent && attemptProblem?.status === 'failed' && structureMatches && showStructureErrors}
             {floorRepair&&<button type="button" disabled={assetBusy||studioRole==='viewer'||props.immersiveWritable===false||previewBusy||bspBusy}
               title="Lift unlocked hill and teleporter markers just above the floor. Undo restores their positions."
@@ -5092,7 +5092,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   className={`forge-issue ${issue.severity}`}
                   key={`${issue.code}-${i}`}
                   onClick={() => {
-                    if(issue.code==='PICKUP_INSIDE_SOLID'||(issue.code==='PLACEMENT_OUTSIDE_ROOM'&&doc.placements.some(p=>p.id===issue.brushIds[0]))){
+                    if(issue.code==='PICKUP_INSIDE_SOLID'||issue.code==='DEVICE_INSIDE_SOLID'||(issue.code==='PLACEMENT_OUTSIDE_ROOM'&&doc.placements.some(p=>p.id===issue.brushIds[0]))){
                       focusBlockedPlacement(issue.brushIds[0]);
                       return;
                     }

@@ -1727,7 +1727,7 @@ pub fn validate_mesh(mesh: &ForgeMesh) -> Vec<GeometryIssue> {
     issues
 }
 // Item origins need a point test, not the player-sized clearance envelope.
-fn pickup_inside(position: [f32; 3], brush: &ForgeBrush) -> bool {
+fn placement_inside_solid(position: [f32; 3], brush: &ForgeBrush) -> bool {
     if matches!(brush.kind, BrushKind::Room | BrushKind::CaveTunnel) {
         return false;
     }
@@ -2055,10 +2055,15 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
                 }
             }
         }
-        for item in doc.placements.iter().filter(|p| matches!(p.tag_class.as_str(), "weap" | "eqip")) {
-            if let Some(solid) = doc.geometry.iter().find(|b| pickup_inside(item.position, b)) {
-                let mut warning = issue("PICKUP_INSIDE_SOLID",
-                    format!("{} is inside {}. Move it above the surface or onto clear ground so players can reach it.", item.name, solid.name),
+        for item in doc.placements.iter().filter(|p| matches!(p.tag_class.as_str(), "weap" | "eqip" | "mach" | "ctrl")) {
+            if let Some(solid) = doc.geometry.iter().find(|b| placement_inside_solid(item.position, b)) {
+                let (code, advice) = match item.tag_class.as_str() {
+                    "mach" => ("DEVICE_INSIDE_SOLID", "Move the machine to clear ground and check the path through it."),
+                    "ctrl" => ("DEVICE_INSIDE_SOLID", "Move the switch to an exposed surface where players can reach it."),
+                    _ => ("PICKUP_INSIDE_SOLID", "Move it above the surface or onto clear ground so players can reach it."),
+                };
+                let mut warning = issue(code,
+                    format!("{} is inside {}. {advice}", item.name, solid.name),
                     vec![item.id.clone(), solid.id.clone()]);
                 warning.severity = "warning".into();
                 issues.push(warning);
@@ -2173,13 +2178,31 @@ mod terrain_seams {
     use super::*;
 
     #[test]
+    fn device_clearance_identifies_the_blocking_brush_and_clears_after_moving() {
+        let mut doc = create_arena("Gate", "vrCampaign").unwrap();
+        for class in ["mach","ctrl"] {
+            doc.placements = vec![serde_json::from_value(serde_json::json!({
+                "id":"gate","name":"Airlock","tagPath":"devices/door","tagClass":class,
+                "position":[-1,0,0.1],"rotation":[0,0,0],"team":0,"respawnSeconds":0
+            })).unwrap()];
+            let report = validate(&doc).unwrap();
+            let issue = report.issues.iter().find(|i|i.code=="DEVICE_INSIDE_SOLID").unwrap();
+            assert_eq!(issue.severity,"warning");
+            assert_eq!(issue.brush_ids,["gate","ramp"]);
+            assert!(issue.message.contains("Airlock is inside Central ramp"));
+            doc.placements[0].position=[-3.,0.,0.1];
+            assert!(!validate(&doc).unwrap().issues.iter().any(|i|i.code=="DEVICE_INSIDE_SOLID"));
+        }
+    }
+
+    #[test]
     fn pickup_clearance_follows_the_ramp_surface() {
         let doc = create_arena("Collection", "vrCampaign").unwrap();
         let ramp = doc.geometry.iter().find(|b| b.kind == BrushKind::Ramp).unwrap();
-        assert!(pickup_inside([0., 0., 0.25], ramp));
-        assert!(!pickup_inside([0., 0., 0.4], ramp));
-        assert!(!pickup_inside([-3., 0., 0.12], ramp));
-        assert!(!pickup_inside([0., 0., 0.25], &doc.geometry[0]));
+        assert!(placement_inside_solid([0., 0., 0.25], ramp));
+        assert!(!placement_inside_solid([0., 0., 0.4], ramp));
+        assert!(!placement_inside_solid([-3., 0., 0.12], ramp));
+        assert!(!placement_inside_solid([0., 0., 0.25], &doc.geometry[0]));
     }
 
     const YAW: f32 = 0.47;

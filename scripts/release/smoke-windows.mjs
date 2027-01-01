@@ -143,6 +143,10 @@ try {
       position:[-3,-1.6,.1],count:1,spacing:1,startActive:true,team:'covenant'}];
     project.quickForge.placements.push({id:'rifle-1',name:'Rifle',tagClass:'weap',tagPath:weapon,
       position:[0,0,.25],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
+    project.quickForge.placements.push({id:'gate',name:'Airlock',tagClass:'mach',tagPath:'levels/a10/devices/doors/door small/door small',
+      position:[-1,0,.1],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
+    project.quickForge.logic??={schemaVersion:1,triggers:[],devices:[],rules:[]};
+    project.quickForge.logic.devices.push({placementId:'gate',nativeName:'entry_gate',initialPosition:0,powered:true});
     await call('save_project',{project});
     const read=async()=>(await call('open_project',{id})).project;
     const open=async()=>{
@@ -157,6 +161,10 @@ try {
     const x=page.locator('.forge-inspector').getByRole('spinbutton',{name:'Position X',exact:true});
     await x.fill('-3',{timeout:10000});await x.press('Tab');
     await expect(locate).toHaveCount(0);
+    const locateDevice=page.getByRole('button',{name:'Locate buried device',exact:true});
+    await expect(locateDevice).toHaveAttribute('title',/Airlock is inside Central ramp/);
+    await locateDevice.click();await expect.poll(async()=>Number(await x.inputValue())).toBe(-1);
+    await x.fill('2');await x.press('Tab');await expect(locateDevice).toHaveCount(0);
     await page.keyboard.press('Control+s');
     await expect.poll(async()=>(await read()).quickForge.placements[0].position,{timeout:12000}).toEqual([-3,0,.25]);
     expect((await read()).quickForge.geometry).toEqual(project.quickForge.geometry);
@@ -178,6 +186,10 @@ try {
       await revealPagedControl(summary);await summary.click();
     };
     await completion(rows.nth(1));
+    const gate=rows.nth(1).getByLabel('Objective machine 2',{exact:true});
+    await gate.selectOption('entry_gate');
+    const waitForGate=rows.nth(1).getByLabel('Wait for movement before saving or continuing');
+    await waitForGate.check();
     await rows.nth(1).getByLabel('Save a checkpoint after this objective').check();
     await rows.nth(1).getByLabel('Wait for a safe save before continuing').check();
     await trigger.selectOption('timer');await add.click();
@@ -230,6 +242,12 @@ try {
       .toMatch(/\(object_create gs_pick_rifle1\)[\s\S]*\(game_save_no_timeout\)[\s\S]*\(ai_place guards\)[\s\S]*\(map_name "be_native"\)/);
     await open();await chooseTool(page,'Creator Studio');await openMissionBeats(page);
     await expect(choice).toHaveValue(weapon);await expect(timing).toHaveValue('gs_pick_rifle1');
+    await expect(gate).toHaveValue('entry_gate');await expect(waitForGate).toBeChecked();
+    const savedGate=await read();
+    expect(savedGate.quickForge.placements.find(p=>p.id==='gate').position).toEqual([2,0,expect.closeTo(.1,5)]);
+    expect(savedGate.quickForge.logic.handwrittenSources.find(s=>s.filename==='gs_mission.hsc').content)
+      .toMatch(/device_set_position entry_gate 1[\s\S]*device_get_position entry_gate\) 0\.99[\s\S]*game_save_no_timeout/);
+    receipt.checks.push('Buried machine selection and correction, objective opens gate before safe checkpoint, Save and reopen');
     await expect(rows.nth(1).locator(':scope > summary')).toContainText('Safe checkpoint');
     await expect(rows.nth(2).locator(':scope > summary')).toContainText('Clear guards');
     await expect(rows.nth(3).locator(':scope > summary')).toContainText('Next map');
