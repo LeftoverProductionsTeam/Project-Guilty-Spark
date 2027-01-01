@@ -103,6 +103,7 @@ async function checkOfflineInvader(page,restart,invoke,root) {
 function campaignCase(name){
   if(name==='mcc-h2-pickup-play')return {folder:'lockout-host',mode:'halo2_mcc',game:'halo2',file:'lockout'};
   if(name==='mcc-h2-play')return {folder:'halo2',mode:'halo2_mcc',game:'halo2',file:'03a_oldmombasa'};
+  if(name==='mcc-h3-timer')return {folder:'guardian',mode:'halo3_mcc',game:'halo3',file:'guardian'};
   if(name==='mcc-h3-play')return {folder:'halo3',mode:'halo3_mcc',game:'halo3',file:'010_jungle'};
   if(name==='mcc-odst-play')return {folder:'odst',mode:'halo3odst',game:'halo3odst',file:'sc100'};
 }
@@ -2260,7 +2261,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     return h.digest('hex');
   }
   const source=path.join(maps,mission+'.map'),copy=path.join(level,mission+'.map');
-  const view=campaignView(title);
+  const guardian=mission==='guardian';
+  const view=guardian?null:campaignView(title);
   if(view){
     assertion(edit.view).toBe(view.side);
     if(view.intermediate)assertion(edit.intermediate).toBe(view.intermediate);
@@ -2289,7 +2291,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   const lockout=h2&&mission==='lockout';
   const baseline=edit.swap?{...edit,sha:edit.swap.baseline}:edit;
   if(edit.swap)assertion(Boolean(view&&process.env.SPARK_QA_PROP_SWAP==='1')).toBe(true);
-  assertion(baseline).toMatchObject(lockout?{file:'lockout',game:'halo2',objects:198,links:9,
+  assertion(baseline).toMatchObject(guardian?{file:'guardian',game:'halo3',seconds:7,
+    original:'edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504'}:lockout?{file:'lockout',game:'halo2',objects:198,links:9,
     original:'97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e',
     sha:'e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b',
     changed:{revision:'d0353e1e8ee8e69505ef4a18f268aa3cef94fb348f09681d408adbbc50c4c575'}}:h2?{file:mission,game:title,objects:1570,
@@ -2409,6 +2412,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     HALO_DISPLAY_MODE:'windowed',HALO_CONSOLE_LOG:'all',HALO_EXIT_AFTER:h2?'68':'80',HALO_NET_ONLINE:'false',
     HALO_SCREENSHOT_DIR:logs,HALO_SCREENSHOT_EVERY:'300',HALO_SCREENSHOT_LIMIT:'7',HALO_SCREENSHOT_WINDOW:'1',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false'});
+  if(guardian){
+    delete game.HALO_H3_START_MISSION;
+    Object.assign(game,{HALO_NETWORK_TEST:'local:guardian:slayer',HALO_H3_SPEC_LOG:'1',
+      HALO_NETWORK_TEST_ITEMS:'1',HALO_EXIT_AFTER:'62',HALO_NET_HOST_PUBLIC:'false'});
+  }
   if(view)game.HALO_EXIT_AFTER='58';
   if(h2&&restored){
     // ChupathingyCE/chupathingyce 245c9bff3c h2_menu.c and h2_progress.c:
@@ -2449,13 +2457,29 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       const events=[...new Set(lines.filter(l=>/maps_halo2|h2 menu path:|h2 menu: .*(?:opened|not made|font_table|no h2_fonts|profile taken|available|campaign options|could not|attract)|h2 level: 03a_oldmombasa|h2 menu: starting|03a_oldmombasa.*frames|checkpoint.*tick|h2 (?:ai|campaign):.*tick|player start |player.*(?:spawn|leaf)|h2.*difficulty/i.test(l)))];
       console.log('Outskirts events',JSON.stringify([...events.slice(0,30),...events.slice(-15)].map(l=>l.slice(0,280))));
     }
-    if(h3)console.log('Sierra 117 events',JSON.stringify([...new Set(lines.filter(l=>/h3 campaign: tick|player start 0|structure BSP .*player|h3 campaign: .* places |checkpoint|010_jungle.*frames|files \(mcc\)/i.test(l)))].slice(0,20).map(l=>l.slice(0,280))));
+    if(guardian)console.log('Guardian evidence',JSON.stringify([...new Set(lines.filter(l=>/comes back|powerup placement|bgfx: .*frames|network test: spawn|guardian.*direct level|h3 level: netgame: .*spawns/i.test(l)))].slice(-24)));
+    else if(h3)console.log('Sierra 117 events',JSON.stringify([...new Set(lines.filter(l=>/h3 campaign: tick|player start 0|structure BSP .*player|h3 campaign: .* places |checkpoint|010_jungle.*frames|files \(mcc\)/i.test(l)))].slice(0,20).map(l=>l.slice(0,280))));
     assertion(await hash(source)).toBe(edit.original);
     assertion(await hash(copy)).toBe(revision);
     for(const [file,target,sha] of files){
       assertion(await hash(file)).toBe(sha);
       assertion(await hash(target)).toBe(sha);
     }
+  }
+  if(guardian){
+    // ChupathingyCE 245c9bff3c h3_gameplay_powerup_spawn_due retries once per second.
+    assertion(log).toMatch(/bgfx: guardian.*frames/i);
+    assertion(log).toMatch(/comes back 7 s after it is taken/);
+    const events=[...log.matchAll(/h3 gameplay: (\d+): powerup placement (\d+) (made|taken)([^\r\n]*)/g)];
+    const taken=events.find(e=>e[3]==='taken'&&e[4].includes('back after 210 updates'));
+    assertion(taken).toBeTruthy();
+    const returned=events.find(e=>e[2]===taken[2]&&e[3]==='made'&&Number(e[1])>Number(taken[1]));
+    assertion(returned).toBeTruthy();
+    const elapsed=Number(returned[1])-Number(taken[1]);
+    assertion(elapsed).toBeGreaterThanOrEqual(210);
+    assertion(elapsed).toBeLessThan(240);
+    console.log('Guardian return',JSON.stringify({revision,elapsed,placement:taken[2]}));
+    return;
   }
   await checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
 }
@@ -7917,6 +7941,41 @@ try{
       try {
         await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
         if(sequential){await frameProps(dialog,map,game,file,original,campaignView(game,'left'));continue;}
+        if(scenario==='mcc-h3-timer'){
+          const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
+          const before=await inspect(map);
+          const index=before.objects.findIndex(o=>o.kind==='Equipment'&&o.label.includes('\\powerups\\')&&o.pose[8]===180);
+          expect(index).toBeGreaterThan(-1);
+          const pickup=before.objects[index];
+          // Disposable setup only. Bring the existing starts together at the power-up.
+          const changes=before.objects.flatMap((o,index)=>{
+            if(o.kind!=='Scenery'||!o.label.includes('\\multi\\spawning\\'))return [];
+            const [x,y,z]=pickup.pose;
+            return [{tag:false,index,pose:[x,y,z-.3,...o.pose.slice(3)]}];
+          });
+          expect(changes.length).toBeGreaterThan(1);
+          const setup=await invoke(main,'edition_map_save',{source:before.source,sha:original,gen3:true,libraryCopy:true,changes});
+          const button=name=>dialog.getByRole('button',{name,exact:true});
+          await dialog.getByLabel('Map or Xbox ISO path').fill(setup.source.path);
+          await button('Open file').click();
+          await button('Edit placements').click();
+          await dialog.getByLabel('Placement type',{exact:true}).selectOption('Equipment');
+          await dialog.locator('.edition-list button').filter({hasText:pickup.label}).first().click();
+          const timer=dialog.getByRole('spinbutton',{name:/^Multiplayer respawn/});
+          await expect(timer).toHaveValue('180');
+          await timer.fill('7');await timer.press('Enter');
+          await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+          await button('Save a copy · 1').click();
+          const status=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
+          await expect(status).toBeVisible({timeout:60000});
+          const output=(await status.innerText()).slice('Saved and reopened '.length);
+          const after=await inspect(output);
+          setup.objects[index].pose[8]=7;
+          expect(after.objects).toEqual(setup.objects);
+          await stageCampaign(output,game,file);
+          report.placements.push({game,file,original,seconds:7,sha:after.sha});
+          continue;
+        }
         if(pickups){await checkPickupReferences(dialog,map,original);continue;}
         if(pair){
           if(game==='halo2'&&file==='zanzibar'&&original==='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7')
