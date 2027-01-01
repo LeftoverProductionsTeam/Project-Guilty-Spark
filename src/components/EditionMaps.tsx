@@ -591,7 +591,12 @@ export default function EditionMaps() {
     return caps?.process_entrypoints.includes('--halo2-check-map') &&
       caps.game_runtimes?.some(g=>g.id==='halo2'&&g.support==='inspection_only'&&g.check_map==='--halo2-check-map');
   }):profiles;
-  const registrationId=choices.find(r=>r.id===selectedRuntime)?.id??choices[0]?.id;
+  const selected=choices.find(r=>r.id===selectedRuntime)??choices[0];
+  const profile=selected?.reviewedCompanion && {
+    id:selected.id, executable:selected.executable,
+    executableSha256:selected.reviewedCompanion.executableSha256,
+    dependencySha256:selected.reviewedCompanion.dependencySha256,
+  };
   const [disc, setDisc] = useState<Extract<OpenResult, { members: string[] }>>();
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -785,7 +790,7 @@ export default function EditionMaps() {
     setError('');
     setNotice('Checking the saved scenario and BSPs…');
     try {
-      setNotice(await call<string>('edition_map_check',{source:map.source,sha:map.sha,registrationId}));
+      setNotice(await call<string>('edition_map_check',{source:map.source,sha:map.sha,profile}));
     } catch(e) {
       setNotice('');
       setError(String(e));
@@ -799,7 +804,7 @@ export default function EditionMaps() {
     setError('');
     setNotice('Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
     try {
-      const closed = await call<string>('edition_map_play', { source: saved.source, sha: saved.sha, registrationId });
+      const closed = await call<string>('edition_map_play', { source: saved.source, sha: saved.sha, profile });
       setNotice(receipt ? closed + ' ' + receipt : closed);
     } catch (e) {
       setNotice(receipt);
@@ -963,7 +968,7 @@ export default function EditionMaps() {
                   Save a copy{edits.size ? ' · ' + edits.size : ''}
                 </button>
                 {(campaign||halo2)&&choices.length>1&&
-                  <select aria-label="Forerunner installation" value={registrationId} disabled={pending}
+                  <select aria-label="Forerunner installation" value={selected?.id} disabled={pending}
                     style={{maxWidth:'min(22rem,100%)'}} onChange={e=>setSelectedRuntime(e.target.value)}>
                     {choices.map(r=><option key={r.id} value={r.id}>{r.executable}</option>)}
                   </select>}
