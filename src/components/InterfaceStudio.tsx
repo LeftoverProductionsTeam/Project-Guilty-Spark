@@ -6,7 +6,8 @@ import { readOwnedBitmapLayout, type OwnedBitmapLayout } from '../ownedBitmapLay
 import { textureResourceScope } from '../textureResourceScope';
 import type {ReactNode} from 'react';
 import type { InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
-import { cueNames, DEFAULT_INTERFACE } from '../interfacePreferences';
+import { downloadLocalText } from '../exportHelpers';
+import { cueNames, DEFAULT_INTERFACE, exportThemeProfile, importThemeProfile } from '../interfacePreferences';
 import { PageTitle, Pill } from './ui';
 import {useMapState} from '../mapSession';
 import {native} from '../api';
@@ -87,7 +88,7 @@ export default function InterfaceStudio({
   background, preferences, onChange, onPreview, onOpenTags,
   sourceTags, bitmapProject, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
   soundSource, onAssignSound, onOpenMap, onSoundResources,
-  homeModelSettings,scaleStatus,
+  homeModelSettings,scaleStatus,resolveMedia,
 }: {
   background: ReturnType<typeof import('../useWorkspaceBackground').useWorkspaceBackground>;
   preferences: InterfacePreferences;
@@ -105,6 +106,7 @@ export default function InterfaceStudio({
   bitmapProject?: Project|null;
   onChooseBitmap: ChooseArt;
   onClearBitmap: ()=>void;
+  resolveMedia?:Parameters<typeof importThemeProfile>[2];
   homeModelSettings?:ReactNode;
   scaleStatus?:{scale:number;error:string};
 }) {
@@ -116,6 +118,17 @@ export default function InterfaceStudio({
   const [chosenBitmap,setChosenBitmap]=useState<number|null>(preferences.bitmap?.bitmapTagId ?? null);
   const [soundQuery,setSoundQuery]=useState('');
   const [soundTag,setSoundTag]=useState<number|null>(null);
+  const [themeFile,setThemeFile]=useState('');
+  const [themeMessage,setThemeMessage]=useState('');
+  function applyTheme(colorsOnly:boolean){
+    try{
+      const next=importThemeProfile(themeFile,preferences,resolveMedia??(()=>undefined),colorsOnly);
+      onChange(next);
+      setChosenBitmap(next.bitmap?.bitmapTagId??null);
+      setThemeFile('');
+      setThemeMessage(colorsOnly?'Colors applied. Artwork and sounds kept.':next.bitmap?'Theme applied. Open the artwork map to see its image.':'Theme applied.');
+    }catch(error){setThemeMessage((error as Error).message);}
+  }
   const [audioStatus,setAudioStatus]=useState('');
   // Ignore large tag tables while adjusting glass, theme and scaling.
   const bitmapTags=useMemo(()=>section==='art'?sourceTags?.filter(t=>t.class==='bitm')??[]:[],[sourceTags,section]);
@@ -147,6 +160,32 @@ export default function InterfaceStudio({
       </select><button type="button" onClick={()=>onChange({...preferences,uiScale:null})}>Reset UI scale</button><output aria-label="Applied UI scale">{Math.round((scaleStatus?.scale??1)*100)}% in this window</output></label>
       <small>Auto adapts to window size and fullscreen. Larger choices fit down if needed to keep controls reachable. Windows display scaling is unchanged.</small>
       {scaleStatus?.error&&<p role="alert">UI scaling could not be applied: {scaleStatus.error}</p>}
+      <details className="forge-details">
+        <summary>Share or import a theme</summary>
+        <small>Share colors and links to map artwork and sounds. No media files are included. Open the same maps before importing.</small>
+        <div className="button-row">
+          <button onClick={()=>{
+            try{downloadLocalText('Guilty-Spark.theme.json',exportThemeProfile(preferences),'application/json');setThemeMessage('Theme download requested.');}
+            catch(error){setThemeMessage((error as Error).message);}
+          }}>Export theme</button>
+          <label>Import theme <input type="file" accept=".json" onChange={async event=>{
+            const input=event.currentTarget,file=input.files?.[0];
+            if(!file)return;
+            input.value='';setThemeFile('');
+            try{
+              if(file.size>16384)throw Error();
+              const text=await file.text();
+              const preview=importThemeProfile(text,preferences,()=>undefined,true);
+              setThemeFile(text);
+              setThemeMessage('Ready to apply '+themes.find(t=>t.id===preview.theme)?.title+'. Full import replaces artwork and menu sounds.');
+            }catch{setThemeMessage('Choose a theme exported from Interface Studio.');}
+          }}/></label>
+          {themeFile&&<><button onClick={()=>applyTheme(false)}>Apply theme</button>
+            <button onClick={()=>applyTheme(true)}>Colors only</button>
+            <button onClick={()=>{setThemeFile('');setThemeMessage('');}}>Cancel</button></>}
+        </div>
+        <output role="status">{themeMessage}</output>
+      </details>
       {homeModelSettings}
       <div className="interface-theme-grid">
         {themes.map((theme) => <button

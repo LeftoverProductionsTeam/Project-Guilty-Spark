@@ -2,8 +2,29 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_INTERFACE, INTERFACE_STORAGE_KEY, readInterfacePreferences,
   sanitizeInterfacePreferences, saveInterfacePreferences, validCueRef,
-  applyInterfacePreferences,
+  applyInterfacePreferences, exportThemeProfile, importThemeProfile,
 } from './interfacePreferences';
+
+it('shares references across libraries without exposing media, project names or playback settings',()=>{
+  const hash='a'.repeat(64),bank='b'.repeat(64);
+  const sender={...DEFAULT_INTERFACE,theme:'covenant' as const,uiAudioEnabled:true,bitmapBackground:true,
+    bitmap:{projectId:'private',bitmapTagId:9,sourceSha256:hash,resourceSha256:bank,sprite:{sequence:1,frame:2},bytes:'secret'},
+    cues:{select:{projectId:'private',sourceHash:hash,tagId:7,sampleSha256:bank,pitchRange:0,permutation:2,label:'private label'}}};
+  const text=exportThemeProfile(sender);
+  expect(text).not.toMatch(/private|secret|projectId|uiAudioEnabled/);
+  const local={...DEFAULT_INTERFACE,theme:'unsc' as const,uiScale:1.25,reducedMotion:true};
+  expect(()=>importThemeProfile(text,local,()=>undefined)).toThrow(/matching map/);
+  expect(importThemeProfile(text,local,()=>undefined,true)).toEqual({...local,theme:'covenant'});
+  const next=importThemeProfile(text,local,(source,id,type,resource)=>source===hash&&(
+    type==='bitm'&&resource===bank&&id===9||type==='snd!'&&id===7)?'recipient':undefined);
+  expect(next).toMatchObject({theme:'covenant',uiAudioEnabled:false,reducedMotion:true,uiScale:1.25,
+    bitmap:{projectId:'recipient',sprite:{sequence:1,frame:2}},bitmapBackground:true,
+    cues:{select:{projectId:'recipient',sampleSha256:bank,permutation:2}}});
+  expect(exportThemeProfile(next)).toEqual(text);
+  expect(()=>importThemeProfile(text.replace('covenant','unknown'),local,()=>undefined)).toThrow();
+  expect(()=>importThemeProfile(text.replaceAll(bank,'bad'),local,()=> 'recipient')).toThrow();
+  expect(local.bitmap).toBeNull();
+});
 
 describe('local Halo interface profiles', () => {
   it('defaults to quiet and an original-asset-free Halo CE-inspired theme', () => {

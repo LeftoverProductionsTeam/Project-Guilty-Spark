@@ -145,6 +145,71 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     } : null,
   };
 }
+// A theme travels between libraries. Local workspace IDs, paths, labels,
+// accessibility, playback consent and window layout stay on this device.
+const themeFields = ['theme','glassColor','backgroundDim','panelOpacity','panelBlur','frostedPanels',
+  'windowTint','windowTintStrength','glowPrimary','glowSecondary','glowIntensity','monitorEyeColor'] as const;
+const themeHash=(s:unknown)=>typeof s==='string' && /^[0-9a-f]{64}$/i.test(s);
+export function exportThemeProfile(input:InterfacePreferences) {
+  const p=sanitizeInterfacePreferences(input);
+  const appearance=Object.fromEntries(themeFields.map(k=>[k,p[k]]));
+  const cues:Record<string,unknown>={};
+  for(const name of cueNames){
+    const ref=p.cues[name];
+    if(!ref)continue;
+    const {sourceHash,sampleSha256,tagId,pitchRange,permutation}=ref;
+    if(!themeHash(sourceHash)||!themeHash(sampleSha256)||tagId>0xffffffff)
+      throw Error('Choose the '+name+' sound again to verify it before sharing.');
+    cues[name]={sourceHash,sampleSha256,tagId,pitchRange,permutation};
+  }
+  const bitmap=p.bitmap?{...p.bitmap,projectId:undefined}:null;
+  return JSON.stringify({format:'spark-theme-v1',appearance,cues,bitmap,bitmapBackground:p.bitmapBackground},null,2);
+}
+
+export function importThemeProfile(text:string,current:InterfacePreferences,
+  resolve:(hash:string,id:number,kind:'bitm'|'snd!',bank?:string)=>string|undefined, colorsOnly=false){
+  const invalid=()=>new Error('Choose a theme exported from Interface Studio.');
+  if(text.length>16384)throw invalid();
+  let raw:unknown;
+  try{raw=JSON.parse(text);}catch{throw invalid();}
+  if(!isRecord(raw)||raw.format!=='spark-theme-v1'||!isRecord(raw.appearance)||!isRecord(raw.cues)
+    ||typeof raw.bitmapBackground!=='boolean')throw invalid();
+  const appearance=raw.appearance;
+  const clean=sanitizeInterfacePreferences({...appearance,schemaVersion:1});
+  const next={...current};
+  for(const key of themeFields){
+    if(appearance[key]!==clean[key])throw invalid();
+    Object.assign(next,{[key]:clean[key]});
+  }
+  if(colorsOnly)return next;
+  const missing=(hash:string)=>new Error('Open the matching map ('+hash.slice(0,10)+') with its resources, then import again. Or choose Colors only to keep your artwork and sounds.');
+  if(raw.bitmap!==null){
+    if(!isRecord(raw.bitmap))throw invalid();
+    const ref={...raw.bitmap,projectId:'pending'};
+    if(!validLocalInterfaceBitmapRef(ref))throw invalid();
+    const projectId=resolve(ref.sourceSha256,ref.bitmapTagId,'bitm',ref.resourceSha256);
+    if(!projectId)throw missing(ref.sourceSha256);
+    next.bitmap={...ref,projectId};
+  }else{
+    if(raw.bitmapBackground)throw invalid();
+    next.bitmap=null;
+  }
+  next.bitmapBackground=raw.bitmapBackground;
+  next.cues={};
+  for(const name of cueNames){
+    const item=raw.cues[name];
+    if(item===undefined)continue;
+    if(!isRecord(item))throw invalid();
+    const ref={...item,projectId:'pending',label:'Imported '+name+' sound'};
+    if(!validCueRef(ref)||!themeHash(ref.sourceHash)||!themeHash(ref.sampleSha256)||ref.tagId>0xffffffff)throw invalid();
+    const projectId=resolve(ref.sourceHash,ref.tagId,'snd!');
+    if(!projectId)throw missing(ref.sourceHash);
+    next.cues[name]={...ref,projectId};
+  }
+  const safe=sanitizeInterfacePreferences(next);
+  return {...next,bitmap:safe.bitmap,cues:safe.cues};
+}
+
 export function readInterfacePreferences(storage?: Pick<Storage, 'getItem'>): InterfacePreferences {
   try {
     const raw = (storage ?? (typeof localStorage === 'undefined' ? undefined : localStorage))

@@ -7,6 +7,33 @@ test('Storage keeps source cleanup separate from saved preview memory limits',as
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('spark.previewBudgets.v1')!))).toEqual({decodedMiB:32,textureMiB:128,warmEditors:1,inspectionMiB:256});await page.reload();await chooseTool(page,'Settings & tools');await page.getByRole('tab',{name:'Storage & Cache',exact:true}).click();await panel.locator('summary').filter({hasText:'Preview memory & graphics'}).click();await expect(panel.getByLabel('Reusable preview cache')).toHaveValue('32');expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);
 });
 
+test('Interface Studio transfers a theme to a fresh library and remembers it',async({page,browser})=>{
+  const open=async(p:typeof page)=>{
+    await p.goto('/');
+    await chooseTool(p,'Settings & tools');
+    await p.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+    await p.getByText('Share or import a theme',{exact:true}).click();
+  };
+  await open(page);
+  await page.locator('.interface-theme-unsc').click();
+  const ready=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export theme'}).click();
+  const file=await ready;
+  const recipient=await browser.newPage({baseURL:page.url(),viewport:{width:1280,height:720}});
+  try{
+    await open(recipient);
+    const button=recipient.locator('.interface-theme-unsc');
+    await expect(button).toHaveAttribute('aria-pressed','false');
+    await recipient.getByLabel('Import theme',{exact:true}).setInputFiles(await file.path());
+    await recipient.getByRole('button',{name:'Apply theme'}).click();
+    await expect(button).toHaveAttribute('aria-pressed','true');
+    await recipient.reload();
+    await open(recipient);
+    await expect(button).toHaveAttribute('aria-pressed','true');
+    expect(await recipient.locator('.interface-studio').evaluate(e=>e.scrollWidth-e.clientWidth)).toBe(0);
+  }finally{await recipient.close();await file.delete();}
+});
+
 test('Interface Studio keeps compact categories, keyboard navigation and saved place',async({page})=>{
   await page.setViewportSize({width:1280,height:720});await page.goto('/');
   await chooseTool(page,'Settings & tools');await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();

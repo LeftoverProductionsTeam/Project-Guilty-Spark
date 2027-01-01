@@ -208,12 +208,38 @@ export async function verifyCeInterface(page,map,invoke,restart){
   expect(pcm.channels).toBe(2);
   expect(pcm.frames).toBe(2560);
   for(const channel of pcm.rms)expect(channel).toBeGreaterThan(0);
-  const saved=await settings(page);
+  let saved=await settings(page);
   const expected={projectId,sourceHash:sourceSha,sampleSha256:sound.sourceSampleSha256,tagId,pitchRange:0,permutation:0};
   expect(saved).toMatchObject({theme:'forerunner',bitmapBackground:false,
     bitmap:{projectId,sourceSha256:sourceSha,resourceSha256:hashes['bitmaps.map'],bitmapTagId,sprite:{sequence:0,frame:7}},
     uiVolume:.24,uiAudioEnabled:true,cues:{confirm:expected,select:expected}});
   expect(Object.keys(saved.cues.confirm).sort()).toEqual([...Object.keys(expected),'label'].sort());
+  let themeTransfer=false;
+  await tab(page,'Appearance');
+  const share=page.getByText('Share or import a theme',{exact:true});
+  if(await share.count()){
+    await share.click();
+    const {readExportPayload}=await import('../../../scripts/native-qa-export.mjs');
+    const text=await readExportPayload(page,page.getByRole('button',{name:'Export theme',exact:true}),'Guilty-Spark.theme.json');
+    const file={name:'Guilty-Spark.theme.json',mimeType:'application/json',buffer:Buffer.from(text)};
+    {
+      expect(text).not.toContain(projectId);
+      expect(JSON.parse(text)).toMatchObject({bitmap:{bitmapTagId},cues:{confirm:{sampleSha256:sound.sourceSampleSha256}}});
+      await page.getByRole('button',{name:'Restore defaults',exact:true}).click();
+      await expect.poll(()=>settings(page)).toMatchObject({bitmap:null,uiAudioEnabled:false});
+      await page.getByLabel('Import theme',{exact:true}).setInputFiles(file);
+      await page.getByRole('button',{name:'Apply theme',exact:true}).click();
+      await expect.poll(()=>settings(page)).toMatchObject({bitmap:saved.bitmap,cues:{confirm:expected,select:expected},uiAudioEnabled:false});
+      await tab(page,'Menu sounds');
+      await enabled.check();
+      const level=page.getByLabel('UI sound volume',{exact:true});
+      await level.press('Home');
+      for(let i=0;i<24;i++)await level.press('ArrowRight');
+      await expect.poll(()=>settings(page)).toMatchObject({uiAudioEnabled:true,uiVolume:.24});
+      saved=await settings(page);
+      themeTransfer=true;
+    }
+  }
   page=await restart();
   const reopened=await invoke(page,'bootstrap');
   expect(reopened.entries.map(entry=>entry.id)).toContain(projectId);
@@ -227,5 +253,5 @@ export async function verifyCeInterface(page,map,invoke,restart){
   expect(await settings(page)).toMatchObject({bitmap:saved.bitmap,cues:saved.cues,uiAudioEnabled:true,uiVolume:.24});
   const events=await verifyMenuEvents(page,preview,pcm);
   await checkOriginals(map);
-  return {sourceSha,palettes,frames,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+  return {sourceSha,palettes,frames,themeTransfer,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }

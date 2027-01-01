@@ -143,7 +143,7 @@ const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b875
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
 const tagCopy=destination==='ce-tag-copy';
-if(privateCandidate&&!tagCopy&&!patrol&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+if(privateCandidate&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -722,10 +722,12 @@ if (source==='--installed'||privateCandidate) {
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
       throw Error('Missing native CE weapon model copy or loaded cache match');
     // Promote the exact tested executable under this lease.
-    if(privateCandidate&&((tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
+    if(privateCandidate&&((ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
-      if(!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+      if(ceInterface&&(!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
+        throw Error('Missing native theme transfer and playback acceptance');
+      if(!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
         throw Error('Missing layered scenery export or gameplay acceptance');
       const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();

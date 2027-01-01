@@ -2258,7 +2258,16 @@ export default function App() {
     if (workspace === 'features') return <Features project={current} openMaps={documents.documents.length} navigate={navigateGuide}/>;
     if (workspace === 'community') return <CommunityThanks/>;
     if (workspace === 'map-finder') return <CommunityMaps onImport={()=>void importFiles()} onImportConvert={()=>void importFiles(undefined,'build')} currentMapTitle={current?.source?current.title:null} onConvertCurrent={()=>setWorkspace('build')} onLibrary={()=>setWorkspace('library')} busy={busy} onDownloaded={openDownloadedMaps} targetLabel={data.settings.preferredHalo==='mccSteam'||!data.settings.preferredHalo?'MCC Halo 1':data.settings.preferredHalo}/>;
-    if (workspace === 'interface' || workspace === 'settings' && settingsTab === 'interface') return <SettingsPanel tab="interface" onTab={selectSettingsTab}><InterfaceStudio background={background} key={current?.id} scaleStatus={uiScaleStatus}
+    if (workspace === 'interface' || workspace === 'settings' && settingsTab === 'interface') return <SettingsPanel tab="interface" onTab={selectSettingsTab}><InterfaceStudio resolveMedia={(hash,id,kind,bank)=>{
+        const candidates=documents.documents.filter(({history,inspection})=>{
+          const project=history.current;
+          return project?.source?.sha256.toLowerCase()===hash.toLowerCase() &&
+            inspection?.sha256.toLowerCase()===hash.toLowerCase() &&
+            (!bank||bitmapResourceSha256(project.source)?.toLowerCase()===bank.toLowerCase()) &&
+            inspection.tags.some(tag=>tag.class===kind&&tag.id===id);
+        });
+        return (candidates.find(d=>d.id===current?.id)??candidates[0])?.history.current?.id;
+      }} background={background} key={current?.id} scaleStatus={uiScaleStatus}
       preferences={interfacePreferences} onChange={setInterfacePreferences} onPreview={cue=>{
         audioPlayer.current ??= new UiCuePlayer();
         return audioPlayer.current.play(cue,interfacePreferencesRef.current,true);
