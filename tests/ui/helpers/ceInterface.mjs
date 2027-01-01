@@ -214,14 +214,14 @@ export async function verifyCeInterface(page,map,invoke,restart){
     bitmap:{projectId,sourceSha256:sourceSha,resourceSha256:hashes['bitmaps.map'],bitmapTagId,sprite:{sequence:0,frame:7}},
     uiVolume:.24,uiAudioEnabled:true,cues:{confirm:expected,select:expected}});
   expect(Object.keys(saved.cues.confirm).sort()).toEqual([...Object.keys(expected),'label'].sort());
-  let themeTransfer=false;
+  let themeTransfer=false,recipient=false,transferFile;
   await tab(page,'Appearance');
   const share=page.getByText('Share or import a theme',{exact:true});
   if(await share.count()){
     await share.click();
     const {readExportPayload}=await import('../../../scripts/native-qa-export.mjs');
     const text=await readExportPayload(page,page.getByRole('button',{name:'Export theme',exact:true}),'Guilty-Spark.theme.json');
-    const file={name:'Guilty-Spark.theme.json',mimeType:'application/json',buffer:Buffer.from(text)};
+    const file=transferFile={name:'Guilty-Spark.theme.json',mimeType:'application/json',buffer:Buffer.from(text)};
     {
       expect(text).not.toContain(projectId);
       expect(JSON.parse(text)).toMatchObject({bitmap:{bitmapTagId},cues:{confirm:{sampleSha256:sound.sourceSampleSha256}}});
@@ -252,6 +252,37 @@ export async function verifyCeInterface(page,map,invoke,restart){
   await tab(page,'Menu sounds');
   expect(await settings(page)).toMatchObject({bitmap:saved.bitmap,cues:saved.cues,uiAudioEnabled:true,uiVolume:.24});
   const events=await verifyMenuEvents(page,preview,pcm);
+  if(transferFile){
+    page=await restart('theme-recipient');
+    const fresh=await invoke(page,'bootstrap');
+    expect(fresh.entries).toHaveLength(0);
+    await invoke(page,'save_settings',{settings:{...fresh.settings,autoBuild:false,onboardingCompleted:true,resourceDirectory:path.dirname(map)}});
+    await page.reload();
+    await chooseTool(page,'Settings & tools');
+    await tab(page,'Interface Studio');
+    const apply=async()=>{
+      await tab(page,'Appearance');
+      await page.getByText('Share or import a theme',{exact:true}).click();
+      await page.getByLabel('Import theme',{exact:true}).setInputFiles(transferFile);
+      await page.getByRole('button',{name:'Apply theme',exact:true}).click();
+    };
+    await apply();
+    await expect(page.getByText(/Open the matching map/)).toBeVisible();
+    expect((await settings(page))?.bitmap??null).toBeNull();
+    const [{project:local}]=await invoke(page,'import_paths',{paths:[map]});
+    expect(local.id).not.toBe(projectId);
+    await page.reload();
+    await openStudio(page,local.id);
+    await apply();
+    await expect.poll(()=>settings(page)).toMatchObject({bitmap:{...saved.bitmap,projectId:local.id},
+      cues:{confirm:{...expected,projectId:local.id},select:{...expected,projectId:local.id}},uiAudioEnabled:false});
+    await tab(page,'Header art');
+    await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
+    await tab(page,'Menu sounds');
+    await page.getByRole('checkbox',{name:'Enable optional menu sounds'}).check();
+    await preview(page);
+    recipient=true;
+  }
   await checkOriginals(map);
-  return {sourceSha,palettes,frames,themeTransfer,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+  return {sourceSha,palettes,frames,themeTransfer,recipient,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }

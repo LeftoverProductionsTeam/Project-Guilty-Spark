@@ -725,7 +725,7 @@ if (source==='--installed'||privateCandidate) {
     if(privateCandidate&&((ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
-      if(ceInterface&&(!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
+      if(ceInterface&&(!result.ceInterface?.recipient||!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
         throw Error('Missing native theme transfer and playback acceptance');
       if(!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
@@ -11984,12 +11984,17 @@ try{
   }
   if(process.env.SPARK_CHECK_CE_SERVER==='1'||process.env.SPARK_CHECK_CE_INTERFACE==='1'||process.env.SPARK_CHECK_CE_VIEW==='1'||process.env.SPARK_CHECK_INVADER_COPY==='1'||process.env.SPARK_CHECK_CE_DROP==='1'||process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'||process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
-    const restart=async()=>{
+    const restart=async(target)=>{
+      const guest=target==='theme-recipient'&&process.env.SPARK_CHECK_CE_INTERFACE==='1';
       const pid=child.pid;
       await close(main,'save');await waitForQaExit(child);expect(child.exitCode).toBe(0);
-      await browser.close();await launchNative();
+      await browser.close();
+      if(guest){
+        for(const dir of ['guest-library','guest-webview'])await finishStorage.createScratch(dir);
+        await launchNative('guest-library','guest-webview');
+      }else await launchNative();
       expect(child.pid).not.toBe(pid);
-      expect(path.resolve((await invoke(main,'bootstrap')).dataDirectory)).toBe(path.join(root,'library'));
+      expect(path.resolve((await invoke(main,'bootstrap')).dataDirectory)).toBe(path.join(root,guest?'guest-library':'library'));
       return main;
     };
     if(process.env.SPARK_CHECK_CE_SERVER==='1'){
