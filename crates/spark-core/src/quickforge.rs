@@ -1726,6 +1726,29 @@ pub fn validate_mesh(mesh: &ForgeMesh) -> Vec<GeometryIssue> {
     }
     issues
 }
+// Item origins need a point test, not the player-sized clearance envelope.
+fn pickup_inside(position: [f32; 3], brush: &ForgeBrush) -> bool {
+    if matches!(brush.kind, BrushKind::Room | BrushKind::CaveTunnel) {
+        return false;
+    }
+    let p = local(position, brush);
+    let [x, y, z] = brush.dimensions.map(|v| v * 0.5);
+    if p[0].abs() >= x || p[1].abs() >= y || p[2] <= -z {
+        return false;
+    }
+    let top = match brush.kind {
+        BrushKind::Ramp => p[1] / y * z,
+        BrushKind::Stairs => {
+            let count = brush.steps as f32;
+            let step = ((p[1] + y) / (2. * y) * count).ceil();
+            -z + 2. * z * step / count
+        }
+        BrushKind::Terrain => terrain_support(brush, p).1.unwrap_or(-z),
+        _ => z,
+    };
+    p[2] < top - 0.001
+}
+
 fn scenario_issues(doc:&QuickForgeDocument)->Vec<GeometryIssue> {
     let mut issues=vec![];
     // Detect the same player start twice in a mode where both may become active.
@@ -2032,6 +2055,15 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
                 }
             }
         }
+        for item in doc.placements.iter().filter(|p| matches!(p.tag_class.as_str(), "weap" | "eqip")) {
+            if let Some(solid) = doc.geometry.iter().find(|b| pickup_inside(item.position, b)) {
+                let mut warning = issue("PICKUP_INSIDE_SOLID",
+                    format!("{} is inside {}. Move it above the surface or onto clear ground so players can reach it.", item.name, solid.name),
+                    vec![item.id.clone(), solid.id.clone()]);
+                warning.severity = "warning".into();
+                issues.push(warning);
+            }
+        }
         for p in doc
             .placements
             .iter()
@@ -2139,6 +2171,16 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
 #[cfg(test)]
 mod terrain_seams {
     use super::*;
+
+    #[test]
+    fn pickup_clearance_follows_the_ramp_surface() {
+        let doc = create_arena("Collection", "vrCampaign").unwrap();
+        let ramp = doc.geometry.iter().find(|b| b.kind == BrushKind::Ramp).unwrap();
+        assert!(pickup_inside([0., 0., 0.25], ramp));
+        assert!(!pickup_inside([0., 0., 0.4], ramp));
+        assert!(!pickup_inside([-3., 0., 0.12], ramp));
+        assert!(!pickup_inside([0., 0., 0.25], &doc.geometry[0]));
+    }
 
     const YAW: f32 = 0.47;
     fn tile(id: &str, x: f32, y: f32, width: f32, depth: f32) -> ForgeBrush {
