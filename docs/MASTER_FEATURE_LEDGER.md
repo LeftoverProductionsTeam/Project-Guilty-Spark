@@ -10,7 +10,9 @@
 
 ## Campaign scenes
 
-P04-004 rendered opening verified on `8410c88806e48869d74bfdeebcf527ef51047daac907254c9d54d94bad4eeede` with Forerunner `400da259`. The original absolute pre-flash cutoff rejected a lit room (94). Comparing adjacent captures at 30 fps sampled every third frame showed 14 to 91 in 500 ms, steady 94, flash 255 at +1799 ms from the last dark sample. These are file timestamps, not exact simulation timing. Actor, radio, closing cameras and destination passed together. Closing fade and audible stop remain unverified. QA 169 s, peak 2,936,797,576 bytes, disposed.
+P04-004 · CE `c134490a821a94f4eeb13dc6136d948b901a48a0d83fda317594cbf2fdbe2eae` / Forerunner `400da259`. A previous run signaled an interrupted animation (tick 249). The actor test now deliberately stops the clip, checks it stopped, then verifies playback and frame advance after the one-time recovery (tick 95). Radio 969, shots 990/1050, gradual closing brightness 93 → 88 → 78 → 66 → 52 → 37 → 24 → 12 → 4 → 0 before destination. QA 170 s, peak 3,323,984,244 bytes disposed. Installed UI, music and audible stop still open.
+
+P04-004 rendered opening verified on `8410c88806e48869d74bfdeebcf527ef51047daac907254c9d54d94bad4eeede` with Forerunner `400da259`. The original absolute pre-flash cutoff rejected a lit room (94). Comparing adjacent captures at 30 fps sampled every third frame showed 14 to 91 in 500 ms, steady 94, flash 255 at +1799 ms from the last dark sample. These are file timestamps, not exact simulation timing. Actor, radio, closing cameras and destination passed together. This earlier run covered only the opening fade. QA 169 s, peak 2,936,797,576 bytes, disposed.
 
 P04-004 remains open. **Stop sound at scene end** survived mission export and review for both scene timings. The native `--scene-actor` run (map `c924980d00a6d3ec4c7c2156b2cd0509c13572c6e09431f84df8c69e3151937d`, runtime `400da259`) reached radio tick 969, closing shots 990 and 1050 and the destination. Silent playback does not verify an audible cutoff or music timing. QA took 168 s and disposed its 2,797,910,678-byte peak workspace.
 

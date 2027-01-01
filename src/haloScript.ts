@@ -1187,11 +1187,13 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
   const scriptName=ensureName(options.scriptName??'gs_cinematic','Cinematic script name');
   const actor=options.actor;
   const handle=scriptName+'_unit', started=scriptName+'_play';
+  const remaining=scriptName+'_left';
+  const playActor=actor?'(custom_animation '+handle+' "'+actor.graph.replaceAll('/','\\')+'" "'+actor.clip+'" true)':'';
   if(actor){
     validateSceneActor(actor);
     ensureName(handle,'Actor scene name');
     deps.push('ai_encounter:'+actor.encounter,'animation_graph:'+actor.graph);
-    lines.push('(global unit '+handle+' none)','(global boolean '+started+' false)');
+    lines.push('(global unit '+handle+' none)','(global boolean '+started+' false)','(global short '+remaining+' 0)');
   }
   lines.push('(script static void '+scriptName,'  (cinematic_start)','  (camera_control true)','  (cinematic_show_letterbox true)');
   if(options.prepared)lines.push('  (player_enable_input false)');
@@ -1203,7 +1205,8 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
       '  (sleep_until (> (list_count '+units+') 0) 1 30)',
       '  (if (= (list_count '+units+') 1) (begin',
       '    (set '+handle+' (unit (list_get '+units+' 0)))',
-      '    (set '+started+' (custom_animation '+handle+' "'+actor.graph.replaceAll('/','\\')+'" "'+actor.clip+'" true))',
+      '    (set '+started+' '+playActor+')',
+      '    (if '+started+' (set '+remaining+' (unit_get_custom_animation_time '+handle+')))',
       '  ))','  (if '+started+' (print "Spark scene animation started") (print "Spark scene actor unavailable"))');
   }
   const effects=options.effects??[];
@@ -1220,17 +1223,27 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
     // Split only the shot's existing wait. Never delay later cuts or dialogue.
     const length=ticks(shot.durationMs);
     let elapsed=0;
+    // Recover one early interruption without replaying a short completed clip.
+    const advance=(at:number)=>{
+      if(actor&&i===0&&elapsed<12&&at>=12&&length>12){
+        lines.push('  (sleep '+(12-elapsed)+')',
+          '  (if (and '+started+' (> '+remaining+' 12) (!= '+handle+' none) (> (unit_get_health '+handle+') 0) (not (unit_is_playing_custom_animation '+handle+')))',
+          '    (set '+started+' '+playActor+'))');
+        elapsed=12;
+      }
+      if(at>elapsed)lines.push(`  (sleep ${at-elapsed})`);
+      elapsed=at;
+    };
     while(nextEffect<effects.length&&effects[nextEffect].atMs<shotStart+shot.durationMs){
       const effect=effects[nextEffect++];
       const at=Math.min(length-1,Math.round((effect.atMs-shotStart)*30/1000));
-      if(at>elapsed)lines.push(`  (sleep ${at-elapsed})`);
-      elapsed=at;
+      advance(at);
       const duration=ticks(effect.durationMs);
       if(effect.kind==='flash')lines.push('  (fade_out 1 1 1 0)',`  (fade_in 1 1 1 ${duration})`);
       else if(effect.kind==='fadeIn')lines.push('  (fade_out 0 0 0 0)',`  (fade_in 0 0 0 ${duration})`);
       else lines.push(`  (fade_out 0 0 0 ${duration})`);
     }
-    lines.push(`  (sleep ${length-elapsed})`);
+    advance(length);
     shotStart+=shot.durationMs;
   });
   if(actor)lines.push('  (if (and '+started+' (!= '+handle+' none)) (unit_stop_custom_animation '+handle+'))',

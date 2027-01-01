@@ -456,6 +456,13 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
               '  (sleep_until gs_scene_1_play 1 110)',
               '  (if (not gs_scene_1_play) (sleep 70))',
               '  (if (not (unit_is_playing_custom_animation gs_scene_1_unit)) (sleep 90))',
+              // Deliberately interrupt a long clip once to exercise scene recovery.
+              '  (sleep 4)',
+              '  (unit_stop_custom_animation gs_scene_1_unit)',
+              '  (sleep 2)',
+              '  (if (unit_is_playing_custom_animation gs_scene_1_unit) (sleep 100))',
+              '  (sleep 10)',
+              '  (if (not (unit_is_playing_custom_animation gs_scene_1_unit)) (sleep 90))',
               '  (set qa_remaining (unit_get_custom_animation_time gs_scene_1_unit))',
               '  (sleep 12)',
               '  (if (not (unit_is_playing_custom_animation gs_scene_1_unit)) (sleep 170))',
@@ -556,7 +563,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
             : '',
           HALO_NETWORK_TEST_AIM_AI: '0',
           HALO_EXIT_AFTER: scenes ? '62' : '19',
-          ...(scenes ? { HALO_MAX_FPS: '30', HALO_SCREENSHOT_EVERY: '3', HALO_SCREENSHOT_LIMIT: '135' } : {}),
+          ...(scenes ? { HALO_MAX_FPS: '30', HALO_SCREENSHOT_EVERY: '3', HALO_SCREENSHOT_LIMIT: '450' } : {}),
         });
         try {
           await runDevelopmentCommand(
@@ -589,7 +596,8 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
               }
             light.push([name, Math.round(sum / n), (await fs.stat(path.join(logs, name))).mtimeMs]);
           }
-          console.log('Scene luminance', JSON.stringify(light.map(([, value]) => value)));
+          const closing = light.filter(([, , time]) => time - light[0][2] > 34000);
+          console.log('Scene luminance', JSON.stringify(closing.map(([, value]) => value)));
           const flash = light.findIndex(
             ([, value], i) => i > 15 && value > 135 && value - light[i - 1][1] > 45,
           );
@@ -604,7 +612,30 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           console.log('Scene fade', { rise, untilFlash, steady });
           if (rise < 250 || rise > 1050 || untilFlash < 1550 || untilFlash > 2250)
             throw Error('Unexpected camera fade timing');
-          return verifyScenes(log, starts, binding.nativePath, actorTest);
+          verifyScenes(log, starts, binding.nativePath, actorTest);
+          // The opening flash is at scene +2s. The last shot fades for one
+          // second just before the map changes. A loading cut alone has no ramp.
+          const end = light.findIndex(([, value, time], i) => {
+            // Without a performer the intro starts two seconds earlier.
+            const elapsed = time - light[flash][2] - (actorTest ? 0 : 2000);
+            if (elapsed < 30200 || elapsed > 34200 || value > 16 || i < 8) return false;
+            const ramp = light.slice(i - 8, i + 1);
+            return (
+              ramp[0][1] > 45 &&
+              ramp.filter(([, v], j) => j && ramp[j - 1][1] - v >= 3).length >= 5 &&
+              ramp.every(([, v], j) => !j || v <= ramp[j - 1][1] + 3) &&
+              time - ramp[0][2] >= 650 &&
+              time - ramp[0][2] <= 1050
+            );
+          });
+          if (end < 0) throw Error('Missing gradual closing fade before destination');
+          console.log(
+            'Scene fade out',
+            light.slice(end - 8, end + 1).map(([, value]) => value),
+            'ms after flash',
+            Math.round(light[end][2] - light[flash][2]),
+          );
+          return;
         }
         return verifyFiringGroups(log, guards);
       }

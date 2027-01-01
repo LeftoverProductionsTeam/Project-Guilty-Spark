@@ -1166,7 +1166,10 @@ it('copies only scene effects, preserves cuts and clears fade before returning c
  expect(scene).toContain('(fade_in 1 1 1 9)');
  expect(scene).toContain('(fade_out 0 0 0 15)');
  expect(scene).toMatch(/\(fade_in 0 0 0 0\)\s+\(cinematic_show_letterbox false\)\s*$/);
- expect([...scene.matchAll(/\(sleep (\d+)\)/g)].map(m=>+m[1])).toEqual([24,6,15,15]);
+ expect([...scene.matchAll(/\(sleep (\d+)\)/g)].map(m=>+m[1])).toEqual([12,12,6,15,15]);
+ expect(scene).toContain('(> gs_scene_1_left 12)');
+ expect(scene).toContain('(not (unit_is_playing_custom_animation gs_scene_1_unit))');
+ expect(scene.match(/\(custom_animation gs_scene_1_unit/g)).toHaveLength(2);
  studio.shots[2].durationMs=900;
  expect(()=>missionCinematicShots(studio,studio.missions[0])).toThrow(/inside the selected shots/);
  expect(()=>copySceneEffects(studio,{...cue,lastShotId:'b'})).toThrow(/inside the selected shots/);
