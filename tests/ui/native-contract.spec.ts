@@ -8537,6 +8537,18 @@ test('authored terrain details route a single-face material assignment through B
  await expect.poll(async()=>(await assignments()).length).toBe(1);
  await page.keyboard.press('Control+z');await expect(assignment).toHaveValue('metal');
  await page.keyboard.press('Control+y');await expect(assignment).toHaveValue('stone');
+ await workshop.getByLabel('BSP source face',{exact:true}).selectOption('');
+ await expect(assignment.locator('option:checked')).toHaveText('Multiple materials');
+ await assignment.selectOption('stone');
+ await expect(assignment).toHaveValue('stone');
+ await page.keyboard.press('Control+s');
+ await expect.poll(async()=>(await assignments()).length).toBeGreaterThan(1);
+ await page.keyboard.press('Control+z');
+ await expect(assignment.locator('option:checked')).toHaveText('Multiple materials');
+ await page.keyboard.press('Control+z');
+ await expect(assignment).toHaveValue('metal');
+ await page.keyboard.press('Control+y');
+ await expect(assignment.locator('option:checked')).toHaveText('Multiple materials');
 });
 
 test('BSP selected movement axes work in every orthographic view and preserve single-action Undo',async({page})=>{

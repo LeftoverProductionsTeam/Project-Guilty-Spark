@@ -785,7 +785,10 @@ export default function BspWorkshop(props: Props) {
   const [rowCount,setRowCount]=useState(2);
   const [rowFacing,setRowFacing]=useState(0);
   const [rowSpacing,setRowSpacing]=useState(2);
-  const [materialId, setMaterialId] = useState(doc.materials.find((m) => !m.name.startsWith('+'))?.id ?? '');
+  const [paintId, setMaterialId] = useState('');
+  // Undo can remove an imported swatch while the draw tool is still active.
+  const materialId = doc.materials.find(m => m.id === paintId && !m.name.startsWith('+'))?.id
+    ?? doc.materials.find(m => !m.name.startsWith('+'))?.id ?? '';
   const nameInput = useRef<HTMLInputElement>(null);
   const lease = useRef<ReturnType<typeof beginProjectMutation> | null>(null),
     gestureBasis = useRef<QuickForgeDocument | null>(null),
@@ -974,7 +977,11 @@ export default function BspWorkshop(props: Props) {
     }catch{return {issue:'Draw a line through the inside of the volume or adjust the plane distance.'};}
   },[brush,drawn,clipAxis,clipDistance,tool,keepCut,w]);
   useEffect(()=>{if(tool!=='clip'||cutLine?.brush!==brush)setCutLine(null);},[brush,tool,cutLine]);
-  const sharedMaterial=doc.materials.find(m=>m.id===(face?.materialId??materialId));
+  // The paint swatch belongs to the tool. Inspect the actual faces after selection or Undo.
+  const firstMaterial=brush?.faces[0]?.materialId;
+  const mixed=!face && brush?.faces.some(f=>f.materialId!==firstMaterial);
+  const assignedId=face?.materialId ?? (brush ? (mixed ? undefined : firstMaterial) : materialId);
+  const sharedMaterial=doc.materials.find(m=>m.id===assignedId && !m.name.startsWith('+'));
   const sharedShader=resolveWorkshopShader(sharedMaterial?.shaderPath??null,props.materialSource,props.materialBindings);
   const imported=props.materialBindings?.find(b=>b.tagClass==='senv'&&b.nativePath===sharedMaterial?.shaderPath);
   async function importShader(){
@@ -1911,7 +1918,8 @@ export default function BspWorkshop(props: Props) {
                 {face ? 'Material assigned to this face' : brush ? 'Material assigned to this brush' : 'Material for new surfaces'}
                 <select
                   aria-label="BSP material"
-                  value={face?.materialId ?? materialId}
+                  disabled={disabled}
+                  value={sharedMaterial?.id ?? ''}
                   onChange={(e) => {
                     setMaterialId(e.target.value);
                     if (brush) {
@@ -1927,6 +1935,7 @@ export default function BspWorkshop(props: Props) {
                     }
                   }}
                 >
+                  {!sharedMaterial && <option value="" disabled>{mixed ? 'Multiple materials' : 'Choose a material'}</option>}
                   {doc.materials
                     .filter((m) => !m.name.startsWith('+'))
                     .map((m) => (
@@ -2010,7 +2019,7 @@ export default function BspWorkshop(props: Props) {
                     Shader used by the shared material
                     <select
                       aria-label="Assign source-map shader"
-                      disabled={disabled}
+                      disabled={disabled || !sharedMaterial}
                       value={sharedShader?.path??''}
                       onChange={(e) => {
                         const path = e.target.value;
@@ -2019,14 +2028,14 @@ export default function BspWorkshop(props: Props) {
                             {
                               ...doc,
                               materials: doc.materials.map((m) =>
-                                m.id === (face?.materialId ?? materialId) ? { ...m, shaderPath: path } : m,
+                                m.id === sharedMaterial?.id ? { ...m, shaderPath: path } : m,
                               ),
                             },
                             'Assign exact native shader path',
                           );
                       }}
                     >
-                      <option value="">Choose a shader from the loaded source map</option>
+                      <option value="">{sharedMaterial ? 'Choose a shader from the loaded source map' : 'Select a face or assign one material first'}</option>
                       {props.materialSource.inspection.tags
                         .filter((t) => t.class === 'senv')
                         .map((t) => (
