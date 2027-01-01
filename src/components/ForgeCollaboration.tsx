@@ -367,10 +367,13 @@ export default function ForgeCollaboration({
       if (!active.current || next.sessionId !== id) return;
       setRoundTrip(Math.round(performance.now() - began));
       const newer = portableForge(latest.current.doc);
+      // A poll started before the creator paused or restored a draft must
+      // not overwrite the draft or dismiss its comparison on arrival.
+      if (blocked.current && !next.acknowledgedOperationId) return;
       accept(next, mergeForge(sent, newer, next.document));
       retryAttempt.current = 0;
       setError('');
-      setRemoteConflict(null);
+      if (!blocked.current) setRemoteConflict(null);
     } catch (e) {
       if (
         previewOnly &&
@@ -1281,6 +1284,8 @@ export default function ForgeCollaboration({
                   blocked.current = true;
                   pendingParked.current = false;
                   setPaused(true);
+                  const current = shared.current;
+                  setRemoteConflict(current?.sessionId === retained.sessionId ? current : null);
                   latest.current.onShared(localForge(retained.document, latest.current.entries));
                   setMessage(
                     'Restored the retained draft locally. Review it before retrying or joining another session.',

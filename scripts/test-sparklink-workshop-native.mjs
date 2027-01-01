@@ -820,6 +820,38 @@ async function sharedDoorway(a,b,c) {
   expect(revisions).toEqual([0,2,3,4,5,6]);
   await mark('sharedDoorwayReturn',{revisions,portal:restored.document.workshop.portals[0]});
   await independentRecordings(a,b,c,restored.revision);
+  // Retain an alternative edit made against the original corridor, then
+  // reload the WebView against the newer saved source and live host.
+  const alternative=clone(base.document);
+  alternative.workshop.brushes.find(x=>x.id==='corridor').position[1]=-.5;
+  const portal=alternative.workshop.portals[0];
+  portal.fit.fraction=.49;
+  for(const point of portal.points){point[0]=21-14*.49;point[1]-=.5;}
+  expect((await validateForActor(b,alternative)).valid).toBe(true);
+  const pending={sessionId:b.session,revision:base.revision,operationId:crypto.randomUUID(),
+    document:alternative,reviewBase:{workshopReviewed:true,workshop:base.document.workshop}};
+  const stored=await b.call('forge_studio_save_pending',{projectId:b.id,pending});
+  expect(stored.reviewBase.workshop).toEqual(base.document.workshop);
+  await b.page.reload();
+  await b.page.locator('.map-card').filter({has:b.page.getByRole('heading',{name:b.title,exact:true})}).click();
+  await expect(workshop(b)).toBeVisible();
+  await panel(b);
+  const retained=b.panel.locator('details').filter({has:b.page.getByText('Retained unacknowledged local edit',{exact:true})}).last();
+  await retained.locator(':scope > summary').click();
+  await retained.getByRole('button',{name:'Restore retained draft locally'}).click();
+  const rows=b.panel.locator('.studio-differences > div').filter({hasText:'Both edited this field'});
+  await expect(rows.filter({hasText:'position'}).first()).toContainText('Mine: [');
+  await expect(rows.filter({hasText:'points'}).first()).toContainText('Base r0:');
+  await expect(rows.filter({hasText:'fit'}).first()).toContainText('Shared r6:');
+  await b.panel.getByRole('button',{name:'Use shared version and resume'}).click();
+  await expect(rows).toHaveCount(0);
+  expect(await b.call('forge_studio_pending',{projectId:b.id})).toEqual(stored);
+  await retained.getByRole('button',{name:'Clear retained edit'}).click();
+  await expect.poll(()=>b.call('forge_studio_pending',{projectId:b.id})).toBe(null);
+  await converge(restored);
+  expect((await view(a)).revision).toBe(restored.revision);
+  await save(b,restored.document);
+  await mark('sharedDoorwayDraftReview',{original:base.revision,shared:restored.revision,parkedUntilCleared:true});
   // Stop all participants before opening any library so a live peer cannot
   // repair a missing save. Then revise just one disconnected copy.
   for(const actor of [b,c,a]){

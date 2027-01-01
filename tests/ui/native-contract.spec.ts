@@ -4386,6 +4386,14 @@ test('SparkLink reviews recovered Workshop edits and leaves a parked draft alone
   await chooseTool(page,'Level editor');await openDrawer(page,'SparkLink');
   await expect.poll(()=>page.evaluate(()=>(window as any).polls)).toBeGreaterThan(0);
   expect(await page.evaluate(()=>(window as any).updates)).toBe(0);
+  if(await sharing.getAttribute('open')===null)await sharing.locator(':scope > summary').click();
+  await sharing.getByText('Retained unacknowledged local edit',{exact:true}).click();
+  await sharing.getByRole('button',{name:'Restore retained draft locally'}).click();
+  await expect(rows.filter({hasText:'Both edited this field'})).toHaveCount(2);
+  await expect(rows.filter({hasText:'position'})).toContainText('Base r0: [0,');
+  await (await pagedControl(page,'button','Use shared version and resume')).click();
+  await expect(rows).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as any).updates)).toBe(0);
 });
 
 test('SparkLink exports an acknowledged peer move for its exact Forge base', async ({page}) => {
