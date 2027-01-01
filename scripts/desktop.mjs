@@ -64,6 +64,19 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if(context.env.SPARK_QA_EXTERNAL_SAVE==='1'){
+    await context.beginRendering('editor');
+    const directory=path.join(context.directory,'external-save');
+    const map=path.resolve('Runtimes/Halo Custom Edition/maps/bloodgulch.map');
+    await runDevelopmentCommand(process.execPath,[
+      'scripts/test-workspace-lifecycle-native.mjs',executable,directory,map,
+    ],{...context,env:{...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',SPARK_CHECK_CE_DROP:'1'}});
+    const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(!result.complete||result.appSha256!==exported.files[0].sha256||result.mockedIpc!==false||
+      !result.externalSave?.reopened||result.externalSave.original===result.externalSave.edited)
+      throw Error('External save acceptance did not verify this executable');
+    console.log('External CE revision verified',result.externalSave);
+  }
   if(context.env.SPARK_SHARED_DOORWAY==='1'){
     await context.beginRendering('editor');
     intensivePressure(await windowsResources([context.directory],context.commandGuard),true,0,true,editorBudget(3));

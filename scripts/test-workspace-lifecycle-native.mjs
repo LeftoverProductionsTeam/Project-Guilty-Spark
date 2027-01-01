@@ -6220,6 +6220,69 @@ async function nativeVehiclePreview(opened,originalHash){
 }
 
 async function projectDirectories(){return fs.readdir(path.join(root,'library/projects')).catch(error=>{if(error.code==='ENOENT')return[];throw error;});}
+async function nativeExternalSave(restart){
+  const file=path.resolve(nativeMap),before=await fs.readFile(file);
+  const sha=data=>crypto.createHash('sha256').update(data).digest('hex');
+  const [opened]=await invoke(main,'import_paths',{paths:[file]});
+  const pistol=opened.inspection.tags.find(t=>t.class==='weap'&&t.path.replaceAll('\\','/').endsWith('weapons/pistol/pistol'));
+  const field=pistol.fields.find(f=>f.key==='bounding-radius');
+  expect(field.kind).toBe('f32');
+  expect(before.readFloatLE(field.offset)).toBeCloseTo(field.value,5);
+  const open=async id=>{
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    await chooseTool(main,'Tag editor');
+  };
+  await main.reload();await open(opened.project.id);
+  const search=()=>main.getByRole('textbox',{name:'Search tags',exact:true});
+  const radius=()=>main.getByRole('spinbutton',{name:'Bounding radius',exact:true});
+  const pick=async()=>{
+    await search().fill(pistol.path);
+    await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
+    await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^pistol$/})}).click();
+    await expect(radius()).toBeVisible();
+  };
+  await pick();await openDrawer(main,'Changes');
+  const panel=main.getByLabel('External map changes');
+  const working=path.join(creatorLibrary,'working.map');
+  await expect(panel.getByRole('button',{name:'Create working copy'})).toBeVisible();
+  // Scope the standard Windows Save dialog to the isolated editor process.
+  const dialog=promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',`
+    $ErrorActionPreference='Stop'
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $scope=[Windows.Automation.TreeScope]
+    $element=[Windows.Automation.AutomationElement]
+    $byPid=[Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty,[int]$env:QA_EDITOR_PID)
+    $byTitle=[Windows.Automation.PropertyCondition]::new($element::NameProperty,'Create a new working map for external edits')
+    $condition=[Windows.Automation.AndCondition]::new($byPid,$byTitle)
+    $end=[datetime]::UtcNow.AddSeconds(15)
+    do {
+      Start-Sleep -Milliseconds 250
+      $window=$element::RootElement.FindFirst($scope::Children,$condition)
+    } until ($window -or [datetime]::UtcNow -gt $end)
+    if(!$window){throw 'No matching Save dialog in the isolated process'}
+    $edit=$window.FindFirst($scope::Descendants,[Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1001'))
+    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($env:QA_WORKING_MAP)
+    $save=$window.FindFirst($scope::Descendants,[Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1'))
+    $save.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  `],{windowsHide:true,timeout:25000,env:{...process.env,QA_EDITOR_PID:String(child.pid),QA_WORKING_MAP:working}});
+  await Promise.all([dialog,panel.getByRole('button',{name:'Create working copy'}).click()]);
+  await expect(panel).toContainText('1 map monitored');
+  expect(sha(await fs.readFile(working))).toBe(sha(before));
+  const changed=Buffer.from(before);
+  changed.writeFloatLE(.375,field.offset);
+  const start=performance.now();
+  await fs.writeFile(working,changed);
+  await expect.poll(async()=>main.locator('[data-map-tab-id]').evaluateAll(els=>els.map(e=>e.dataset.mapTabId)),{timeout:25000}).not.toContain(opened.project.id);
+  const revision=(await invoke(main,'bootstrap')).entries.find(e=>e.sha256===sha(changed));
+  expect(revision).toBeTruthy();
+  await expect(search()).toHaveValue(pistol.path);
+  await expect(radius()).toHaveValue('0.375');
+  const elapsed=performance.now()-start;
+  await restart();await open(revision.id);await pick();await expect(radius()).toHaveValue('0.375');
+  expect(sha(await fs.readFile(file))).toBe(sha(before));
+  return {original:sha(before),edited:sha(changed),elapsed,retainedTag:true,reopened:true};
+}
 async function nativeMemoryLifecycle(handoffOnly=false){
   const original=await fs.readFile(path.resolve(nativeMap)),hash=crypto.createHash('sha256').update(original).digest('hex');
   const began=performance.now(),rows=[];
@@ -11767,6 +11830,10 @@ try{
       report.scope='invader-copy';
       report.toolCopy=await checkOfflineInvader(main,restart,invoke,root);
       step('Cached Invader, checked the version and restored the original installation across two restarts',report.toolCopy);
+    }else if(process.env.SPARK_CHECK_CE_DROP==='1'&&process.env.SPARK_QA_EXTERNAL_SAVE==='1'){
+      report.scope='ce-external-save';
+      report.externalSave=await nativeExternalSave(restart);
+      step('Created, watched and reopened an external CE map revision',report.externalSave);
     }else if(process.env.SPARK_CHECK_CE_DROP==='1'&&process.env.SPARK_CHECK_HANDOFF==='1'){
       report.scope='ce-handoff';
       expect((await invoke(main,'bootstrap')).memoryFirst).toBe(true);
