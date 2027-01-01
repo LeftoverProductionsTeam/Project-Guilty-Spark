@@ -8888,6 +8888,15 @@ test('campaign pickup timing survives undo, preparation and reopening',async({pa
  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
  await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
  await expect(weapon).toHaveValue('weapons/assault rifle/assault rifle');await expect(timing).toHaveValue('gs_pick_rifle1');
+ await page.getByLabel('Mission trigger 1',{exact:true}).selectOption('weaponOwned');
+ await page.getByLabel('Mission collection weapon 1',{exact:true}).selectOption('weapons/assault rifle/assault rifle');
+ const earlier=page.getByLabel('Weapon appears 1',{exact:true});
+ const repair=page.getByRole('button',{name:'Make weapon appear at objective 1'});
+ await repair.click();await expect(earlier).toHaveValue('gs_pick_rifle1');await expect(timing).toHaveValue('');
+ await expect(repair).toHaveCount(0);
+ await tab.focus();await page.keyboard.press('Control+z');
+ await expect(earlier).toHaveValue('');await expect(timing).toHaveValue('gs_pick_rifle1');
+ await expect(repair).toBeVisible();
 });
 
 test('campaign intro prepares native camera source through controls with history and saved-shot review',async({page})=>{

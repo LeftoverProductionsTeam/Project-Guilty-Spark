@@ -440,6 +440,23 @@ export function missionPickupSpawn(doc:NonNullable<Project['quickForge']>,path:s
   return {name:'gs_pick_'+suffix};
 }
 
+/** A later placement cannot help a player pass an earlier collection step.
+ * Other sources (for example enemy drops) can still supply the weapon. */
+export function lateMissionPickups(missions:readonly MissionBeat[]){
+  const first=new Map<string,number>();
+  const conflicts:{earlier:number;later:number}[]=[];
+  missions.forEach((beat,index)=>{
+    if(beat.trigger!=='weaponOwned'||!beat.weaponPath)return;
+    const key=(beat.squadNumber??0)+':'+beat.weaponPath.toLowerCase();
+    const earlier=first.get(key);
+    if(earlier!==undefined&&beat.createWeaponObject?.startsWith('gs_pick_'))
+      conflicts.push({earlier,later:index});
+    if(earlier===undefined&&!beat.createWeaponObject&&beat.conditionVolume==null&&beat.conditionResult==null)
+      first.set(key,index);
+  });
+  return conflicts;
+}
+
 export function missionPickupChoices(doc:Project['quickForge']){
   if(!doc)return [];
   const starting=new Set([doc.startingProfile?.primaryWeapon,doc.startingProfile?.secondaryWeapon]

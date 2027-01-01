@@ -753,6 +753,17 @@ it('keeps campaign loadout revisions across Undo, Redo, serialization and missio
  expect(panel).toContain('Secondary rounds loaded');
 });
 
+it('only suggests moving a scheduled pickup for an earlier required collection in the same route',async()=>{
+ const {lateMissionPickups}=await import('./creatorStudio');
+ const need={id:'early',title:'Collect',objective:'Carry weapon',trigger:'weaponOwned' as const,weaponPath:'weapons/rifle',encounterName:''};
+ const drop={...need,id:'late',createWeaponObject:'gs_pick_rifle'};
+ expect(lateMissionPickups([need,drop])).toEqual([{earlier:0,later:1}]);
+ expect(lateMissionPickups([drop,need])).toEqual([]);
+ expect(lateMissionPickups([{...need,conditionVolume:'optional'},drop])).toEqual([]);
+ expect(lateMissionPickups([{...need,squadNumber:1},{...drop,squadNumber:2}])).toEqual([]);
+ expect(lateMissionPickups([need,{...drop,createWeaponObject:'existing_source_weapon'}])).toEqual([]);
+});
+
 it('creates a placed pickup on its objective and rebinds it to the receiving map',async()=>{
  const {missionPickupSpawn}=await import('./creatorStudio');
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign}=await import('./hceekSourcePack');

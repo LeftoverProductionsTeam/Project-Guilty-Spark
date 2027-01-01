@@ -1,4 +1,4 @@
-import {missionAreaLabel,missionPickupChoices,missionPickupSpawn} from '../creatorStudio';
+import {missionAreaLabel,missionPickupChoices,missionPickupSpawn,lateMissionPickups} from '../creatorStudio';
 import { CampaignDestination } from './CampaignDestination';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceDraft,deviceObjectId} from '../nativeDevicePlacement';
 import type {NativeDeviceView} from '../nativeDevicePlacement';
@@ -870,6 +870,18 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <datalist id={volumeChoices}>{[...new Set([...(project.quickForge?.logic?.triggers??[]).flatMap(trigger=>trigger.nativeName?[trigger.nativeName]:[]),...(nativeAreas?.scenarioVolumes??[]).map(area=>area.name).filter(Boolean)])].map(name=><option key={name} value={name}/>)}</datalist>
       </div>
       <div className="mission-steps" role="region" aria-label="Mission objectives" hidden={missionView==='setup'}>
+      {project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&lateMissionPickups(studio.missions).map(({earlier,later})=>{
+        const owner=studio.missions[later];
+        const spawn=missionPickupSpawn(project.quickForge!,owner.weaponPath!);
+        if(spawn.name!==owner.createWeaponObject)return null;
+        return <div key={owner.id} role="status" className="studio-hint">
+          Objective {earlier+1} needs the {owner.weaponPath!.split('/').at(-1)} before objective {later+1} makes it appear.
+          Players need another source to progress. Moving it earlier lets them keep the same weapon for both steps.{' '}
+          <button type="button" onClick={()=>change({...studio,missions:studio.missions.map((row,index)=>
+            index===earlier?{...row,createWeaponObject:spawn.name}:index===later?{...row,createWeaponObject:undefined}:row
+          )},'Move weapon to earlier objective')}>Make weapon appear at objective {earlier+1}</button>
+        </div>;
+      })}
       <div className="studio-beat-list-tools"><strong>Objectives · {studio.missions.length}</strong>{studio.missions.length>0&&<button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button>}</div>
       {!studio.missions.length&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
         project.quickForge.logic?.handwrittenSources?.some(row=>row.content.startsWith(nativeMissionBinding))?
