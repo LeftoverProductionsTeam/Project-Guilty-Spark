@@ -1,7 +1,7 @@
 import { call } from './api';
 import type { AudioPreview, SoundInspection } from './types';
 import { loadMapSoundClip } from './soundClipLoader';
-import { createEmitter, emptySoundScene, SpatialSoundMixer } from './spatialAudio';
+import { createEmitter, checkedSoundChain, decodeSoundChain, emptySoundScene, SpatialSoundMixer } from './spatialAudio';
 import type { SoundEmitter } from './spatialAudio';
 import { soundBytes, soundPlayback } from './soundPlayback';
 import type { SoundPlayback } from './soundPlayback';
@@ -9,7 +9,7 @@ import { loopingSoundEmitters } from './loopingEmitters';
 import type { LoopingSoundSource } from './loopingEmitters';
 import type { LoopingInspection } from './soundClipLoader';
 
-interface NativeTrack { projectId: string; tagId: number; sourceHash: string; pitchRange?: number; permutation?: number }
+interface NativeTrack { projectId: string; tagId: number; sourceHash: string; pitchRange?: number; permutation?: number; followChain?:boolean; inspection?:SoundInspection }
 export type AuditionTrack = NativeTrack | { projectId: string; customSound: {assetId:string;sha256:string} }
   | { looping: LoopingSoundSource; tracks: (report: LoopingInspection) => LoopingInspection };
 export interface AuditionState { owner: string | null; phase: 'idle' | 'loading' | 'playing' | 'finishing'; name: string; duration: number; error: string }
@@ -117,12 +117,35 @@ export function createSoundAuditionBus(dependencies: {
           buffer = soundPlayback(await loadMapSoundClip(context, emitter, track.projectId, '', () => !current())).buffer;
           break;
         }
-        const report = await dependencies.invoke<SoundInspection>('inspect_sound', { projectId: track.projectId, tagId: track.tagId });
+        const report = track.inspection ?? await dependencies.invoke<SoundInspection>('inspect_sound', { projectId: track.projectId, tagId: track.tagId });
+        if(track.inspection&&report.tagId!==track.tagId)throw Error('The selected sound changed. Choose it again.');
         if (!current()) return;
         if (!/^[a-f0-9]{64}$/i.test(track.sourceHash) || report.sourceSha256 !== track.sourceHash) throw Error('Sound source changed. Refresh the asset library.');
         const explicit = track.pitchRange !== undefined || track.permutation !== undefined;
         const sample = explicit ? report.permutations.find(p => p.pitchRange === track.pitchRange && p.permutation === track.permutation)
           : report.permutations.find(p => p.available && p.chainStart) ?? report.permutations.find(p => p.available);
+        if(sample?.available&&track.followChain){
+          const emitter=createEmitter(track.tagId,report.tagPath,[0,0,0]);
+          emitter.pitchRange=sample.pitchRange;
+          emitter.permutation=sample.permutation;
+          emitter.followChain=true;
+          const expected=checkedSoundChain(report,emitter,track.sourceHash);
+          const clips=await dependencies.invoke<Array<Omit<AudioPreview,'bytes'|'name'>&{base64:string}>>('preview_linked_sound',{
+            projectId:track.projectId,tagId:track.tagId,pitchRange:sample.pitchRange,permutation:sample.permutation,
+          });
+          if(!current())return;
+          if(clips.length!==expected.length)throw Error('Sound links changed. Reopen this map.');
+          let index=0;
+          buffer=await decodeSoundChain(context,emitter,report,track.sourceHash,async permutation=>{
+            const clip=clips[index];
+            if(expected[index++].permutation!==permutation||clip.base64.length>Math.ceil(16*1024*1024/3)*4)
+              throw Error('Invalid linked sound segment. Preview individual segments instead.');
+            const bytes=Uint8Array.from(atob(clip.base64),c=>c.charCodeAt(0));
+            return {...clip,name:sample.name,bytes};
+          },()=>!current());
+          name=sample.name||report.tagPath;
+          break;
+        }
         if (sample?.available) { chosen = { track, pitch: sample.pitchRange, permutation: sample.permutation }; break; }
         if (explicit || choices.length === 1) throw Error(sample?.reason ?? report.permutations.find(p => p.reason)?.reason ?? report.warnings[0] ?? 'No playable sample. Connect this map’s original sound resources.');
       }
@@ -131,6 +154,8 @@ export function createSoundAuditionBus(dependencies: {
         const preview = await dependencies.invoke<AudioPreview>('preview_sound', { projectId: chosen.track.projectId, tagId: chosen.track.tagId, pitchRange: chosen.pitch, permutation: chosen.permutation });
         if (!current()) return;
         if (preview.sourceSha256 !== chosen.track.sourceHash || !['audio/ogg', 'audio/wav'].includes(preview.mime) || !preview.bytes.length || preview.bytes.length > 16 * 1024 * 1024) throw Error('Native sound identity or format failed verification.');
+        const pinned=chosen.track.inspection?.permutations.find(p=>p.pitchRange===chosen!.pitch&&p.permutation===chosen!.permutation);
+        if(pinned?.sha256&&preview.sourceSampleSha256!==pinned.sha256)throw Error('Sound sample changed. Reopen the map.');
         const bytes = new Uint8Array(preview.bytes);
         if (await dependencies.digest(bytes) !== preview.sha256) throw Error('Sound checksum differs from the native sample.');
         if (!current()) return;

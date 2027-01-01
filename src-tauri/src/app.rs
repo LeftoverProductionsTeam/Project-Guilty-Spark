@@ -4309,6 +4309,23 @@ async fn preview_owned_object_collision(app:tauri::AppHandle,project_id:String,t
     }).await.map_err(error)?
 }
 #[tauri::command]
+async fn preview_linked_sound(
+    app: tauri::AppHandle, project_id: String, tag_id: u32, pitch_range: usize, permutation: usize,
+) -> Reply<Vec<audio::LinkedPreview>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        let s = project.source.ok_or("Project has no source map")?;
+        let resource = s.resource_directory.as_ref().map(|p| p.join("sounds.map"));
+        let pinned = resource.as_ref().zip(s.resource_sha256.get("sounds.map"))
+            .map(|(p,h)| (p.as_path(),h.as_str()));
+        let binding = audition_audio_binding(&state, &s)?;
+        audio::preview_linked_sound(&s.preserved_path, &s.sha256, tag_id, pitch_range,
+            permutation, pinned, binding.as_ref()).map_err(error)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 async fn preview_sound(
     app: tauri::AppHandle,
     project_id: String,
@@ -5106,6 +5123,7 @@ pub fn run() {
             preview_owned_reflection_cube_batch,
             preview_owned_object_collision,
             preview_sound,
+            preview_linked_sound,
             compare_peer_manifest,
             choose_peer_manifest,
             export_peer_manifest,

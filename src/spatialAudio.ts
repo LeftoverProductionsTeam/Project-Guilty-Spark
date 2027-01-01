@@ -257,7 +257,8 @@ export function followAudioListener(mapId: string, listener: Listener): () => vo
   };
 }
 
-export async function verifiedAudioBytes(payload: AudioPreview, sourceHash: string): Promise<ArrayBuffer> {
+type DecodablePreview = Omit<AudioPreview,'bytes'> & {bytes:number[]|Uint8Array};
+export async function verifiedAudioBytes(payload: DecodablePreview, sourceHash: string): Promise<ArrayBuffer> {
   if (
     payload.sourceSha256 !== sourceHash ||
     !['audio/ogg', 'audio/wav'].includes(payload.mime) ||
@@ -311,7 +312,7 @@ export async function decodeSoundChain(
   emitter: SoundEmitter,
   report: SoundInspection,
   sourceHash: string,
-  preview: (permutation: number) => Promise<AudioPreview>,
+  preview: (permutation: number) => Promise<DecodablePreview>,
   cancelled: () => boolean = () => false,
 ): Promise<AudioBuffer> {
   const chunks = checkedSoundChain(report, emitter, sourceHash),

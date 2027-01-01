@@ -21,6 +21,33 @@ describe('native sample audition ownership',()=>{
     expect(f.bus.getSnapshot()).toMatchObject({owner:'A',phase:'playing',duration:1.25,name:'Native sample'});
     f.bus.configure('A',{volume:.3,repeat:true});expect(f.gains[0].gain.value).toBe(.3);expect(f.sources[0].loop).toBe(true);
   });
+  it('uses the inspected sample identity without inspecting twice and refuses stale bytes',async()=>{
+    const f=fixture();
+    const inspection={...f.report,tagId:42,permutations:[{...f.report.permutations[0],sha256:hash}]} as unknown as import('./types').SoundInspection;
+    await f.bus.play('A',async()=>[{...track,inspection}]);
+    expect(f.invoke).toHaveBeenCalledTimes(1);
+    expect(f.invoke.mock.calls[0][0]).toBe('preview_sound');
+    expect(f.bus.getSnapshot().error).toMatch(/sample changed/i);
+    expect(f.sources).toHaveLength(0);
+  });
+  it('auditions linked segments in native order, skipping unrelated choices',async()=>{
+    const f=fixture();
+    const digest=await crypto.subtle.digest('SHA-256',new Uint8Array(f.preview.bytes));
+    const sha256=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+    const inspection={...f.report,tagId:42,tagPath:'test',permutations:[0,1,2].map(permutation=>({
+      name:'Voice',permutation,pitchRange:0,available:true,chainStart:permutation!==2,
+      nextPermutation:permutation===0?2:null,sha256:hash,durationSeconds:1.25,sampleRate:22050,channels:1,
+    }))} as unknown as import('./types').SoundInspection;
+    const clip={...f.preview,sha256,sourceSampleSha256:hash,base64:'AQID'};
+    f.invoke.mockResolvedValue([clip,clip] as unknown as typeof f.preview);
+    const copyToChannel=vi.fn();
+    Object.assign(f.context,{sampleRate:22050,createBuffer:()=>({duration:2.5,numberOfChannels:1,copyToChannel})});
+    f.context.decodeAudioData.mockResolvedValue({duration:1.25,numberOfChannels:1,length:27562,getChannelData:()=>new Float32Array(27562)} as {duration:number});
+    await f.bus.play('A',async()=>[{...track,inspection,followChain:true}]);
+    expect(f.bus.getSnapshot()).toMatchObject({phase:'playing',duration:2.5,name:'Voice'});
+    expect(f.invoke.mock.calls).toEqual([['preview_linked_sound',{projectId:'source',tagId:42,pitchRange:0,permutation:0}]]);
+    expect(copyToChannel.mock.calls.map(a=>a[2])).toEqual([0,27562]);
+  });
   it('cancels a slow native preview without starting a late source',async()=>{
     const f=fixture(),waiting=deferred<any>();f.invoke.mockImplementation(async(command:string)=>command==='inspect_sound'?f.report:waiting.promise);
     const play=f.bus.play('A',async()=>[track]);await vi.waitFor(()=>expect(f.invoke).toHaveBeenCalledTimes(2));

@@ -93,13 +93,13 @@ fn prepare(state:&AppState,character:&str)->Reply<Greeting>{
     let resource=selected.source.parent().map(|p|p.join("sounds.map")).filter(|p|p.is_file());
     let pin=resource.as_ref().map(|p|maps::hash_file(p).map_err(error)).transpose()?;
     let bindings=resource.as_ref().zip(pin.as_ref()).map(|(p,h)|(p.as_path(),h.as_str()));
-    let report=audio::inspect_sound_with_resources(&selected.source,&selected.source_sha256,selected.tag_id,bindings).map_err(error)?;
-    if report.tag_path!=selected.tag_path||!belongs(&report.tag_path,character){return Err("Selected dialogue no longer matches its character".into());}
-    let segments=chain(&report,selected.pitch_range,selected.permutation)?;
+    let (report,chunks)=audio::preview_selected_sound(&selected.source,&selected.source_sha256,selected.tag_id,bindings,|report|{
+    if report.tag_path!=selected.tag_path||!belongs(&report.tag_path,character){return core::invalid("Selected dialogue no longer matches its character");}
+    let segments=chain(report,selected.pitch_range,selected.permutation).map_err(core::SparkError::Invalid)?;
     let identity=format!("{character}/{}/{}/{}/{}",report.tag_path.replace('\\',"/").to_ascii_lowercase(),selected.pitch_range,selected.permutation,segments.iter().filter_map(|p|p.sha256.as_deref()).collect::<Vec<_>>().join("/"));
-    if core::hex_bytes(Sha256::digest(identity.as_bytes()))!=selected.id{return Err("Dialogue catalog sample identity changed; no greeting was played".into());}
-    let requests=segments.iter().map(|p|(p.pitch_range,p.permutation)).collect::<Vec<_>>();
-    let chunks=if bindings.is_none(){audio::preview_sound_batch(&selected.source,&selected.source_sha256,selected.tag_id,&requests).map_err(error)?}else{requests.iter().map(|(pitch,permutation)|audio::preview_sound_with_resources(&selected.source,&selected.source_sha256,selected.tag_id,*pitch,*permutation,bindings).map_err(error)).collect::<Reply<_>>()?};
+    if core::hex_bytes(Sha256::digest(identity.as_bytes()))!=selected.id{return core::invalid("Dialogue catalog sample identity changed; no greeting was played");}
+    Ok(segments.iter().map(|p|(p.pitch_range,p.permutation)).collect())
+    }).map_err(error)?;
     {let mut launch=lock(&state.home_voice)?;launch.selected=Some(selected.clone());launch.bag=Some(bag);launch.chunks=chunks;}
     Ok(Greeting{character:character.into(),line_id:selected.id,report,pitch_range:selected.pitch_range,permutation:selected.permutation,available_lines:catalog.choices.len(),warnings:catalog.warnings})
 }
@@ -142,7 +142,7 @@ pub(super) fn play_launch_voice(app:tauri::AppHandle,state:State<AppState>,windo
 }
 fn wave(chunks:&[audio::AudioPreview],volume:f32)->Reply<Vec<u8>>{
     if !volume.is_finite()||volume<=0.||volume>1.||chunks.is_empty()||chunks.len()>64{return Err("Invalid greeting volume or segment count".into());}
-    let mut data=vec![];let mut format=None;
+    let mut data_len=0usize;let mut format=None;
     for chunk in chunks{
         let b=&chunk.bytes;
         if chunk.mime!="audio/wav"||b.len()<44||b.len()>32*1024*1024||&b[..4]!=b"RIFF"||&b[8..16]!=b"WAVEfmt "||&b[36..40]!=b"data"||u32::from_le_bytes(b[16..20].try_into().unwrap())!=16||u16::from_le_bytes(b[20..22].try_into().unwrap())!=1||u16::from_le_bytes(b[34..36].try_into().unwrap())!=16||u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize+8!=b.len()||u32::from_le_bytes(b[40..44].try_into().unwrap()) as usize+44!=b.len(){return Err("Greeting requires complete decoded PCM segments".into());}
@@ -150,11 +150,20 @@ fn wave(chunks:&[audio::AudioPreview],volume:f32)->Reply<Vec<u8>>{
         if format.as_ref().is_some_and(|f:&Vec<u8>|f.as_slice()!=&b[20..36]){return Err("Greeting PCM formats differ".into());}
         let channels=u16::from_le_bytes(b[22..24].try_into().unwrap());let rate=u32::from_le_bytes(b[24..28].try_into().unwrap());
         if ![1,2].contains(&channels)||![22050,44100].contains(&rate)||(b.len()-44)%(channels as usize*2)!=0||u32::from_le_bytes(b[28..32].try_into().unwrap())!=rate*channels as u32*2||u16::from_le_bytes(b[32..34].try_into().unwrap())!=channels*2{return Err("Greeting PCM dimensions are invalid".into());}
-        format=Some(b[20..36].to_vec());data.extend_from_slice(&b[44..]);
-        if data.len()>32*1024*1024{return Err("Greeting PCM exceeds the memory budget".into());}
+        format=Some(b[20..36].to_vec());data_len+=b.len()-44;
+        if data_len>32*1024*1024{return Err("Greeting PCM exceeds the memory budget".into());}
     }
-    let mut result=chunks[0].bytes[..44].to_vec();result[4..8].copy_from_slice(&(36u32+data.len() as u32).to_le_bytes());result[40..44].copy_from_slice(&(data.len() as u32).to_le_bytes());
-    for sample in data.chunks_exact(2){let value=(i16::from_le_bytes(sample.try_into().unwrap()) as f32*volume).round() as i16;result.extend_from_slice(&value.to_le_bytes());}Ok(result)
+    let mut result=Vec::with_capacity(44+data_len);
+    result.extend_from_slice(&chunks[0].bytes[..44]);
+    result[4..8].copy_from_slice(&(36u32+data_len as u32).to_le_bytes());
+    result[40..44].copy_from_slice(&(data_len as u32).to_le_bytes());
+    for chunk in chunks {
+        for sample in chunk.bytes[44..].chunks_exact(2) {
+            let value=(i16::from_le_bytes(sample.try_into().unwrap()) as f32*volume).round() as i16;
+            result.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    Ok(result)
 }
 #[tauri::command]
 pub(super) fn stop_launch_voice(state:State<AppState>,window:tauri::WebviewWindow)->Reply<()>{
@@ -169,6 +178,51 @@ pub(super) fn launch_voice_status(state:State<AppState>)->Reply<serde_json::Valu
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    #[ignore = "Requires local Xbox A10 dialogue and linked Foley effects"]
+    fn owned_campaign_chain_in_one_snapshot() {
+        let path=PathBuf::from(std::env::var("SPARK_DIALOGUE_MAP").unwrap());
+        let map=maps::inspect_map(&path,path.parent()).unwrap();
+        // Use an actual linked effect alongside speech. Foley never enters the greeting catalog.
+        for prefix in ["sound/dialog/","sound/sinomatixx_foley/"] {
+        let ids:Vec<_>=map.tags.iter().filter(|tag|tag.class=="snd!" &&
+            tag.path.replace('\\',"/").starts_with(prefix)).map(|tag|tag.id).collect();
+        let mut longest=0;
+        for group in ids.chunks(128) {
+            for report in audio::inspect_sound_batch(&path,&map.sha256,group,None).unwrap() {
+                for first in report.permutations.iter().filter(|p|p.chain_start) {
+                    let Ok(parts)=chain(&report,first.pitch_range,first.permutation) else {continue};
+                    if parts.len()<=longest||parts.iter().any(|p|p.format!="Xbox ADPCM"){continue;}
+                    let (_,chunks)=audio::preview_selected_sound(&path,&map.sha256,report.tag_id,None,|fresh|{
+                        let segments=chain(fresh,first.pitch_range,first.permutation).map_err(core::SparkError::Invalid)?;
+                        Ok(segments.iter().map(|s|(s.pitch_range,s.permutation)).collect())
+                    }).unwrap();
+                    assert_eq!(chunks.len(),parts.len());
+                    for (clip,part) in chunks.iter().zip(&parts){
+                        assert_eq!(Some(&clip.source_sample_sha256),part.sha256.as_ref());
+                    }
+                    let linked=audio::preview_linked_sound(&path,&map.sha256,report.tag_id,
+                        first.pitch_range,first.permutation,None,None).unwrap();
+                    assert_eq!(linked.len(),chunks.len());
+                    for (segment,clip) in linked.iter().zip(&chunks) {
+                        assert_eq!(segment.sha256,clip.sha256);
+                        assert_eq!(segment.source_sample_sha256,clip.source_sample_sha256);
+                    }
+                    let joined=wave(&chunks,0.5).unwrap();
+                    assert_eq!(joined.len(),44+chunks.iter().map(|c|c.bytes.len()-44).sum::<usize>());
+                    assert!(joined[44..].iter().any(|b|*b!=0));
+                    longest=parts.len();
+                    println!("Verified {} tag {} segments {} WAV bytes {}",map.sha256,report.tag_path,longest,joined.len());
+                    if longest>1 {break;}
+                }
+                if longest>1 {break;}
+            }
+            if longest>1 {break;}
+        }
+        assert!(longest>=if prefix=="sound/dialog/" {1} else {2},"Missing audio fixture for {prefix}");
+        }
+        assert_eq!(maps::hash_file(&path).unwrap(),map.sha256);
+    }
     #[test]fn only_exact_character_dialogue_is_eligible(){
         assert!(belongs("sound\\dialog\\c40\\c40_insert_010_monitor","monitor"));
         assert!(belongs("sound/dialog/sargeant/conditional/welcome","johnson"));

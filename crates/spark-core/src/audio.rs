@@ -505,15 +505,73 @@ pub fn preview_sound_batch(
     if requests.is_empty() || requests.len() > 256 {
         return invalid("An audio batch requires 1 to 256 explicit permutations");
     }
+    let data = sound_data(path, expected_sha256, tag_id, None, None)?;
+    preview_batch_from_data(&data, requests)
+}
+
+/// Keep shared sample bytes and the inspection together only for this operation.
+/// Selection can check the exact source identity before allocating decoded WAVs.
+pub fn preview_selected_sound(
+    path: &Path,
+    expected_sha256: &str,
+    tag_id: u32,
+    resources: Option<(&Path, &str)>,
+    select: impl FnOnce(&SoundInspection) -> Result<Vec<(usize, usize)>>,
+) -> Result<(SoundInspection, Vec<AudioPreview>)> {
+    let data = sound_data(path, expected_sha256, tag_id, resources, None)?;
+    let requests = select(&data.report)?;
+    let previews = preview_batch_from_data(&data, &requests)?;
+    Ok((data.report, previews))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct LinkedPreview {
+    pub mime: String,
+    pub sha256: String,
+    pub source_sample_sha256: String,
+    pub source_sha256: String,
+    pub base64: String,
+}
+
+pub fn preview_linked_sound(
+    path: &Path, expected_sha256: &str, tag_id: u32, pitch: usize, first: usize,
+    resources: Option<(&Path, &str)>, binding: Option<&crate::mcc_audio::Binding>,
+) -> Result<Vec<LinkedPreview>> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let data = sound_data(path, expected_sha256, tag_id, resources, binding)?;
+    let mut requests = Vec::new();
+    let mut next = Some(first);
+    while let Some(index) = next {
+        if requests.len() >= 64 || requests.contains(&(pitch,index)) {
+            return invalid("Sound links repeat or exceed 64 segments. Preview individual segments instead.");
+        }
+        let item = data.report.permutations.iter()
+            .find(|p| p.pitch_range == pitch && p.permutation == index)
+            .ok_or_else(|| SparkError::Invalid("Missing linked sound segment".into()))?;
+        requests.push((pitch,index));
+        next = item.next_permutation;
+    }
+    let clips = preview_batch_from_data(&data, &requests)?;
+    drop(data);
+    Ok(clips.into_iter().map(|clip| LinkedPreview {
+        mime:clip.mime, sha256:clip.sha256, source_sample_sha256:clip.source_sample_sha256,
+        source_sha256:clip.source_sha256, base64:STANDARD.encode(clip.bytes),
+    }).collect())
+}
+
+fn preview_batch_from_data(data: &SoundData, requests: &[(usize, usize)]) -> Result<Vec<AudioPreview>> {
+    if requests.is_empty() || requests.len() > 256 {
+        return invalid("An audio batch requires 1 to 256 explicit permutations");
+    }
     let unique: std::collections::BTreeSet<_> = requests.iter().copied().collect();
     if unique.len() != requests.len() {
         return invalid("Duplicate audio batch permutation");
     }
-    let data = sound_data(path, expected_sha256, tag_id, None, None)?;
     let mut total = 0usize;
     let mut previews = Vec::with_capacity(requests.len());
     for &(pitch, permutation) in requests {
-        let preview = preview_from_data(&data, pitch, permutation)?;
+        let preview = preview_from_data(data, pitch, permutation)?;
         total = total.checked_add(preview.bytes.len())
             .ok_or_else(|| SparkError::Invalid("Audio batch size overflow".into()))?;
         if total > 64 * 1024 * 1024 {
@@ -859,6 +917,13 @@ mod tests {
         let pinned=crate::hex_bytes(Sha256::digest(&raw));assert!(!inspect_sound(&path,&hash,0x1234).unwrap().permutations[0].available);
         let preview=preview_sound_with_resources(&path,&hash,0x1234,0,0,Some((&resource,&pinned))).unwrap();assert_eq!(preview.bytes.len(),172);
         assert!(preview_sound_with_resources(&path,&hash,0x1234,0,0,Some((&resource,&"0".repeat(64)))).is_err());
+        let (report, chunks) = preview_selected_sound(&path,&hash,0x1234,Some((&resource,&pinned)),|report|{
+            assert_eq!(report.permutations[0].sha256.as_ref(),Some(&preview.source_sample_sha256));
+            Ok(vec![(0,0)])
+        }).unwrap();
+        assert_eq!(report.source_sha256, hash);
+        assert_eq!(chunks[0].bytes, preview.bytes);
+        assert!(preview_selected_sound(&path,&hash,0x1234,Some((&resource,&pinned)),|_|Ok(vec![(0,0),(0,0)])).is_err());
         raw[0x10e]=b'1';std::fs::write(&resource,&raw).unwrap();let changed=crate::hex_bytes(Sha256::digest(&raw));
         assert!(preview_sound_with_resources(&path,&hash,0x1234,0,0,Some((&resource,&changed))).is_err());
     }
