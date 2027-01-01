@@ -28,11 +28,13 @@ fn guardian_material_tiling() {
     assert_eq!(shield.iter().map(|row|row.usage.as_deref()).collect::<Vec<_>>(),
         [Some("base_map"),Some("detail_map"),Some("bump_map"),Some("self_illum_map")]);
     for (slot,expected) in ["9da4ac450a7af97c3d3acb3782cdd14c8c3eb4e65da0de98780a9d698cbda939",
-        "d5b52a6d4832ad2f416d986b7a21da7f021e3cc2395854f3d88d9efc7ca89304"].iter().enumerate(){
+        "d5b52a6d4832ad2f416d986b7a21da7f021e3cc2395854f3d88d9efc7ca89304",
+        "31d7853c67284c4c4ef1f084dee6442bf4e89fe758a2cc97969e199fc3a85e5c",
+        "ed576f9fa6e501012f12b99ddbb2fe25d74172b4c207cc0e746fe8983ab25fd7"].iter().enumerate(){
         let bytes=base64::engine::general_purpose::STANDARD.decode(shield[slot].dds.as_ref().unwrap()).unwrap();
         assert_eq!(Sha256::digest(&bytes[128..]).iter().map(|b|format!("{b:02x}")).collect::<String>(),*expected);
     }
-    assert!(shield[2..].iter().all(|row|row.dds.is_none()));
+    assert_eq!(&base64::engine::general_purpose::STANDARD.decode(shield[2].dds.as_ref().unwrap()).unwrap()[84..88],b"ATI2");
     for (row,expected) in shield.iter().zip([(16,3),(11,1),(33,3),(14,1)]) {
         let image=row.image.unwrap();
         assert_eq!((image.width,image.height,image.mipmaps),(256,256,8));

@@ -811,7 +811,7 @@ pub(crate) fn dds_header(width:u16,height:u16,format:&str,top_bytes:usize)->Resu
     fn set(v: &mut [u8], at: usize, value: u32) { v[at..at+4].copy_from_slice(&value.to_le_bytes()); }
     dds[0..4].copy_from_slice(b"DDS ");
     set(&mut dds, 4, 124);
-    let compressed = matches!(format, "DXT1" | "DXT3" | "DXT5");
+    let compressed = matches!(format, "DXT1" | "DXT3" | "DXT5" | "ATI2");
     set(&mut dds, 8, if compressed {0x81007} else {0x100f});
     set(&mut dds, 12, height.into());
     set(&mut dds, 16, width.into());

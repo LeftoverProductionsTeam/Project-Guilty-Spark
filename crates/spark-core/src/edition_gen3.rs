@@ -179,23 +179,29 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<O
             let plans:Vec<_>=slots.iter().take(64).enumerate().filter_map(|(i,row)|{
                 if !seen.insert(row.datum){return None;}
                 let plan=view.texture_page(row.datum,row.image?,&mut section).ok()?;
-                budget=budget.checked_sub(plan.packed.max(plan.raw))?;
+                budget=budget.checked_sub(plan.raw)?;
                 Some((i,plan))
             }).collect();
             let mut shared=if plans.iter().any(|(_,page)|page.shared) {
                 open_shared(path,&options,build).ok()
             } else {None};
+            // Stream each packed page once. Bound inflate work separately from retained pixels.
+            let mut pages=std::collections::BTreeMap::new();
             for (i,page) in plans {
-                let (source,limit,base)=if page.shared {
+                pages.entry((page.length,page.shared,page.offset,page.packed,page.checksum))
+                    .or_insert_with(Vec::new).push((i,page));
+            }
+            let mut work=1usize<<30;
+            for ((length,external,offset,packed,checksum),group) in pages {
+                let (source,limit,base)=if external {
                     let Some((source,len))=shared.as_mut() else {continue;};
                     (source,*len,16384)
                 } else {(&mut file,start,u64::from(word(&h,1232)))};
-                let at=base+u64::from(page.offset);
-                if at<16384 {continue;}
-                let Some(image)=slots[i].image else {continue;};
-                if let Ok(data)=read(source,limit,at,page.packed) {
-                    slots[i].dds=decode_page(&data,&page,image).ok();
-                }
+                let at=base+u64::from(offset);
+                if at<16384 || at+packed as u64>limit || length.max(packed)>work {continue;}
+                work-=length.max(packed);
+                if source.seek(SeekFrom::Start(at)).is_err(){continue;}
+                let _=decode_page(source.take(packed as u64),packed,length,checksum,&group,&mut slots);
             }
             material_names(&mut file,size,&h,&mut slots)?;
             (String::new(),Vec::new())
@@ -398,10 +404,10 @@ pub struct MaterialImage {
 
 impl Placements<'_> {
     // Gravemind2401/Reclaimer 36224d7a layout references in CONTAMINATION.md.
-    // Only standalone secondary pages. Never open a filename from a map.
+    // Use primary data only when there is no secondary page. Never open a filename from a map.
     fn texture_page(&self,datum:u32,image:MaterialImage,section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>)
         ->Result<TexturePage> {
-        let (format,unit)=match image.format {11=>("BGRA8",4),14=>("DXT1",8),15=>("DXT3",16),16=>("DXT5",16),_=>return Err(bad())};
+        let (format,unit)=match image.format {11=>("BGRA8",4),14=>("DXT1",8),15=>("DXT3",16),16=>("DXT5",16),33=>("ATI2",16),_=>return Err(bad())};
         let edge=if image.format==11 {1} else {4};
         let bytes=(image.width as usize).div_ceil(edge)*(image.height as usize).div_ceil(edge)*unit;
         if image.count!=1 || bytes>16<<20 {return Err(bad());}
@@ -420,16 +426,20 @@ impl Placements<'_> {
         if &entry[..4]!=b"mtib" || word(&entry,12)!=datum || word(&entry,16)&65535!=id>>16 {return Err(bad());}
         let layout=root("play")?;
         let segment=block(layout+60,word(&entry,32)>>16,16)?;
-        let page=word(&segment,0)>>16;
-        if page>=32768 || word(&segment,8)!=0 {return Err(bad());}
+        let second=word(&segment,0)>>16;
+        let (page,begin)=if second==65535 {(word(&segment,0)&65535,word(&segment,4))}
+            else {(second,word(&segment,8))};
+        if page>=32768 {return Err(bad());}
         let data=block(layout+24,page,88)?;
-        if word(&data,16) as usize!=bytes {return Err(bad());}
+        let length=word(&data,16) as usize;
+        let begin=begin as usize;
+        if begin+bytes>length {return Err(bad());}
         let cache=word(&data,4)&65535;
         if cache!=65535 {
             let reference=block(layout+12,cache,264)?;
             if name(&reference[..256])?!=r"maps\shared.map" {return Err(bad());}
         }
-        Ok(TexturePage{offset:word(&data,8),packed:word(&data,12) as usize,raw:bytes,
+        Ok(TexturePage{offset:word(&data,8),packed:word(&data,12) as usize,raw:bytes,begin,length,
             format,shared:cache!=65535,checksum:word(&data,20)})
     }
 
@@ -447,7 +457,7 @@ impl Placements<'_> {
 }
 
 struct TexturePage {
-    offset:u32, packed:usize, raw:usize, format:&'static str, shared:bool, checksum:u32,
+    offset:u32, packed:usize, raw:usize, begin:usize, length:usize, format:&'static str, shared:bool, checksum:u32,
 }
 
 fn open_shared(path:&Path,options:&std::fs::OpenOptions,build:&str)->Result<(File,u64)> {
@@ -464,19 +474,35 @@ fn open_shared(path:&Path,options:&std::fs::OpenOptions,build:&str)->Result<(Fil
     Ok((file,size))
 }
 
-fn decode_page(data:&[u8],page:&TexturePage,image:MaterialImage)->Result<String>{
-    let TexturePage{raw,format,..}=*page;
+fn decode_page(data:impl Read,packed:usize,length:usize,checksum:u32,
+    group:&[(usize,TexturePage)],slots:&mut [MaterialSlot])->Result<()> {
     use base64::Engine;
-    let mut inflater=flate2::read::DeflateDecoder::new(data);
-    let mut pixels=Vec::with_capacity(raw);
-    (&mut inflater).take(raw as u64+1).read_to_end(&mut pixels)?;
-    if pixels.len()!=raw || inflater.total_in()!=data.len() as u64 {return Err(bad());}
-    // MCC stores the unfinalized CRC of the uncompressed page.
+    let mut inflater=flate2::bufread::DeflateDecoder::new(std::io::BufReader::with_capacity(65536,data));
+    let mut images:Vec<_>=group.iter().map(|(_,page)|Vec::with_capacity(page.raw)).collect();
+    let mut buffer=vec![0;65536];
     let mut crc=flate2::Crc::new();
-    crc.update(&pixels);
-    if !crc.sum()!=page.checksum {return Err(bad());}
-    let dds=crate::bitmap_preview::dds_top_mip(image.width,image.height,format,&pixels)?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(dds))
+    let mut pos=0;
+    loop {
+        let n=inflater.read(&mut buffer)?;
+        if n==0 {break;}
+        if pos+n>length {return Err(bad());}
+        crc.update(&buffer[..n]);
+        for ((_,page),pixels) in group.iter().zip(&mut images) {
+            let lo=pos.max(page.begin);
+            let hi=(pos+n).min(page.begin+page.raw);
+            if lo<hi {pixels.extend_from_slice(&buffer[lo-pos..hi-pos]);}
+        }
+        pos+=n;
+    }
+    // Validate the whole page before publishing even a single slice.
+    if pos!=length || inflater.total_in()!=packed as u64 || !crc.sum()!=checksum {return Err(bad());}
+    for ((i,page),pixels) in group.iter().zip(images) {
+        let image=slots[*i].image.ok_or_else(bad)?;
+        if pixels.len()!=page.raw {return Err(bad());}
+        let dds=crate::bitmap_preview::dds_top_mip(image.width,image.height,page.format,&pixels)?;
+        slots[*i].dds=Some(base64::engine::general_purpose::STANDARD.encode(dds));
+    }
+    Ok(())
 }
 
 // MCC Halo 3 stores namespace sizes, not absolute indices. Ordinary shader

@@ -5,7 +5,7 @@ import { call } from '../api';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
-import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
+import { copyTexture, currentTexture, subscribeTexture, decodeMaterialPreview, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { fillCollisionImpacts, mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
 import { sparkObjFile, copiedModelName, copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
@@ -335,7 +335,7 @@ function MaterialThumbnail({dds}:{dds:string}) {
   const draw=useMemo(()=> (target:HTMLCanvasElement|null)=>{
     if(!target)return;
     try {
-      const {width,height,pixels}=decodeHaloDds(decodeBoundedBase64(dds,16*1024*1024+128,128).buffer);
+      const {width,height,pixels}=decodeMaterialPreview(decodeBoundedBase64(dds,16*1024*1024+128,128).buffer);
       const context=target.getContext('2d');
       if(!context)throw Error();
       target.width=width;

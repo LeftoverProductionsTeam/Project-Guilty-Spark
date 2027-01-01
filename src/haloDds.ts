@@ -43,6 +43,32 @@ function colors(view: DataView, at: number, explicitAlpha: boolean, palette: Uin
   palette[11]=255;
   palette[15]=opaque ? 255 : 0;
 }
+/** Inspect the two unsigned BC5 channels directly. No inferred normal Z or source edits. */
+export function decodeMaterialPreview(data:ArrayBuffer) {
+  const v=new DataView(data);
+  if(data.byteLength<128 || fourcc(v,84)!=='ATI2')return decodeHaloDds(data);
+  const width=v.getUint32(16,true),height=v.getUint32(12,true);
+  const cols=Math.ceil(width/4),rows=Math.ceil(height/4);
+  if(fourcc(v,0)!=='DDS ' || v.getUint32(4,true)!==124 || v.getUint32(76,true)!==32 ||
+     v.getUint32(80,true)!==4 || v.getUint32(112,true)!==0 || v.getUint32(24,true)>1 ||
+     !width || !height || width>LIMIT || height>LIMIT || width*height>16777216 ||
+     data.byteLength!==128+cols*rows*16)throw Error('Invalid two-channel texture');
+  const pixels=new Uint8Array(width*height*4),table=new Uint8Array(8);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)for(let channel=0;channel<2;channel++){
+    const at=128+(y*cols+x)*16+channel*8;
+    alphaDxt5(v,at,table);
+    for(let j=0;j<4 && y*4+j<height;j++){
+      const bits=v.getUint16(at+2+((j*3)>>1),true)>>>((j&1)*4);
+      for(let i=0;i<4 && x*4+i<width;i++){
+        const dest=((y*4+j)*width+x*4+i)*4;
+        pixels[dest+channel]=table[(bits>>>(i*3))&7];
+        pixels[dest+3]=255;
+      }
+    }
+  }
+  return {width,height,pixels};
+}
+
 function alphaDxt5(view: DataView, at: number, table: Uint8Array) {
   const a0 = view.getUint8(at), a1 = view.getUint8(at+1);
   table[0]=a0;
