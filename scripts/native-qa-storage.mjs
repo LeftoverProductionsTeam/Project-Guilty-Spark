@@ -2410,7 +2410,10 @@ export async function confirmQaAdapter(page,receipt){
 }
 
 export async function seedQaPlayer(root,engine,id,library='library'){
-  const saves=path.resolve(engine,'../playtest-data/saves');
+  const generated=process.env.SPARK_QA_GENERATED_PLAYER;
+  const saves=generated?await assertQaOutputPath(generated,{reservationBytes:0}):path.resolve(engine,'../playtest-data/saves');
+  if(generated&&(!process.env.SPARK_BUILD_WORKSPACE||key(saves)!==key(path.join(await inheritedWorkspace(),'campaign-player','saves'))))
+    throw Error('Expected a disposable campaign player fixture.');
   const target=await assertQaOutputPath(path.join(root,library,'runtime-state',id,'saves'),{reservationBytes:0});
   async function read(file,limit){
     const source=path.join(saves,file);

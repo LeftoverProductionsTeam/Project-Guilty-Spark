@@ -255,7 +255,7 @@ if (source==='--installed'||privateCandidate) {
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
-    const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(patrol||weather||local?{
+    const env={...context.env,SPARK_QA_GENERATED_PLAYER:'',SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(patrol||weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:patrol?'':runtime,
       ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_COPY_PAIR:copyPair?'1':'0',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_SOURCE_PICKUP:sourcePickup?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         patrol?{SPARK_LIFECYCLE_PATROL:'1'}:{SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
@@ -314,8 +314,8 @@ if (source==='--installed'||privateCandidate) {
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
       if(traced){
-        await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
         await traceAdmission();
+        env.SPARK_QA_GENERATED_PLAYER=await campaignTestPlayer(context,runDevelopmentCommand,runtime,runtimeSha);
       }
       await fs.mkdir(tags);
       await runDevelopmentCommand(path.resolve('tools/invader/invader-extract.exe'),
@@ -400,7 +400,7 @@ if (source==='--installed'||privateCandidate) {
         if(process.env.SPARK_SQUAD_COOP==='1'&&(play||!crossing))throw Error('Use the co-op trace with the patrol fixture after editor exit.');
         if(combat&&!play)await reviewedActorChecker(runtime);
         if(play){
-          await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
+          env.SPARK_QA_GENERATED_PLAYER=await campaignTestPlayer(context,runDevelopmentCommand,runtime,await digest(path.join(runtime,'forerunner.exe')));
           const sample=await windowsResources([context.directory],context.commandGuard);
           const players=editorPair?2:1;
           intensivePressure(sample,true,0,true,442+players*(419+273));
@@ -812,6 +812,38 @@ if(geometryOnly)await finishStorage.createScratch('independent-model-tags');
 if(process.env.SPARK_QA_MEGAWORLD_COMPILE==='1')await finishStorage.createScratch('assembly-donor-tags');
 if(process.env.SPARK_QA_MEGAWORLD_TARGET==='chupathingyCe')await finishStorage.createScratch('assembly-base-tags');
 if(process.env.SPARK_LIFECYCLE_SEAM_ROUTES==='1')await finishStorage.createScratch('seam-donor-tags');
+// Forerunner Settings creates the native files. Only the disposable player's
+// selection pointer is written here, using the saved_game_files.c layout.
+async function campaignTestPlayer(context,run,engine,expectedHash){
+  const existing=path.resolve(engine,'../playtest-data/saves');
+  try{await fs.access(path.join(existing,'z/lastprof.txt'));return '';}
+  catch(error){if(error.code!=='ENOENT')throw error;}
+  const dir=await assertQaOutputPath(path.join(context.directory,'campaign-player'),{reservationBytes:0});
+  await fs.mkdir(dir);
+  for(const name of ['maps','logs','cache','saves'])await fs.mkdir(path.join(dir,name));
+  for(const name of ['maps/ui.map','forerunner.exe','SDL3.dll','openxr_loader.dll']){
+    const source=path.join(engine,name),target=path.join(dir,name);
+    await fs.copyFile(source,target,fs.constants.COPYFILE_EXCL);
+    const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    if(await digest(target)!==(name==='forerunner.exe'?expectedHash:await digest(source)))
+      throw Error('Campaign profile runtime changed: '+name);
+  }
+  const env=privateCaptureEnv(dir,'d3d11','','',path.join(dir,'logs'),true);
+  for(const key of Object.keys(env))if(/^HALO_(NETWORK_TEST|PATHTRACE|SCREENSHOT)/.test(key))delete env[key];
+  Object.assign(env,{HALO_MENU_OPEN:'chupathingy/main_menu',HALO_TEST_INPUT:'menu:wait',HALO_EXIT_AFTER:'12',
+    HALO_DISPLAY_MODE:'windowed',HALO_NET_JOIN_FROM_CLIPBOARD:'never'});
+  await context.beginRendering('large');
+  await run(path.join(dir,'forerunner.exe'),[],{...context,deadlineSeconds:32},{cwd:dir,env,stdio:'ignore'});
+  const saves=path.join(dir,'saves'),players=await fs.readdir(path.join(saves,'u/UDATA'),{withFileTypes:true});
+  if(players.length!==1||!players[0].isDirectory()||!/^[a-f0-9]{12}$/i.test(players[0].name))
+    throw Error('Forerunner did not create one isolated campaign test player.');
+  // Settings does not remember a selection when launched directly.
+  const pointer=Buffer.alloc(256);
+  pointer.write('u:\\UDATA\\'+players[0].name+'\\','ascii');
+  await fs.writeFile(path.join(saves,'z/lastprof.txt'),pointer,{flag:'wx'});
+  return saves;
+}
+
 function privateCaptureEnv(dir,renderer,level,sceneName,shots,compact){
   return {...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
     HALO_DATA_ROOT:dir,HALO_RENDERER:renderer,HALO_CACHE_ROOT:path.join(dir,'cache'),HALO_NO_VSYNC:'1',
