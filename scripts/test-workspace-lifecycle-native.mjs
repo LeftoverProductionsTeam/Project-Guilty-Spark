@@ -763,6 +763,7 @@ if (source==='--installed'||privateCandidate) {
       if(!result.complete||result.errors?.length||p.original!=='97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e'||
         p.sha!=='e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b'||
         p.changed.revision!=='d0353e1e8ee8e69505ef4a18f268aa3cef94fb348f09681d408adbbc50c4c575'||
+        !p.localRevision||[p.original,p.sha,p.changed.revision].includes(p.localRevision)||
         !(p.play?.frames>0&&p.play.captures>=2&&p.play.drops===3)||await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)
         throw Error('Missing edited Lockout local Slayer acceptance');
     }
@@ -7535,7 +7536,7 @@ try{
       await button('Redo').click();
       await expect(right).toHaveValue(String(a));
       const save=async count=>{
-        const play=count===2&&process.env.SPARK_QA_LOCKOUT_BUTTON==='1';
+        const play=count===3&&process.env.SPARK_QA_LOCKOUT_BUTTON==='1';
         await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
         await button(play?'Save a copy & play Slayer':'Save a copy · '+count).click();
         const message=dialog.getByRole('status').filter({hasText:play?/^Closed lockout preview\..*Saved and reopened /:/^Saved and reopened /});
@@ -7574,13 +7575,40 @@ try{
         links:refs.length,definitions:Object.keys(before.definitions).length,objects:before.objects.length,
         collections:[before.tags[first.i],before.tags[second.i]],weapons:[before.tags[a],before.tags[b]]};
       if(process.env.SPARK_QA_LOCKOUT_BUTTON==='1'){
+        // The restored Ark pin uses collection names for stock drops. Exercise
+        // individual references separately from the two shared-tag revisions.
+        await dialog.getByLabel('Close map editor').click();
+        await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+        await dialog.getByLabel('Installed MCC maps').selectOption({label:'lockout.map'},{timeout:20000});
+        const untouched=await inspect(map);
+        before.definitions=untouched.definitions;
+        const pads=before.objects.filter(o=>o.kind==='Pickup').slice(0,3);
+        expect(pads.map(o=>o.pose[6])).toEqual([93,93,94]);
+        const category=dialog.getByLabel('Placement type',{exact:true});
+        await category.selectOption('Pickup');
+        const collection=dialog.getByRole('combobox',{name:'Asset from this map',exact:true});
+        for(const [i,pad] of pads.entries()){
+          await dialog.locator('.edition-list button').nth(i).click();
+          await expect(collection).toHaveValue(String(pad.pose[6]));
+          const next=i===2?93:94;
+          await collection.selectOption(String(next));
+          pad.pose[6]=next;
+          pad.label='Pickup '+(i+1)+' · '+(next===93?'battle_rifle':'energy_sword');
+        }
+        await button('Undo').click();
+        await expect(collection).toHaveValue('94');
+        await button('Redo').click();
+        await expect(collection).toHaveValue('93');
+        const local=await save(3);
+        expect(await digest(map)).toBe(original);
+        evidence.localRevision=local.sha;
         const library=path.join(root,'library'),logs=path.join(library,'preview-lockout');
         const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
         const frames=Number(log.match(/bgfx: lockout .*? in (\d+) frames; 0 vertex buffers bgfx would not make/)?.[1]);
         const captures=new Set();
         for(const f of await fs.readdir(logs))if(f.endsWith('.bmp'))captures.add(await digest(path.join(logs,f)));
         const {drops}=lockoutContact(log);
-        console.log('Lockout local',JSON.stringify({frames,drops,events:log.split(/\r?\n/).filter(l=>/bgfx: lockout|network test: tick .* player 0:/.test(l)).slice(-3)}));
+        console.log('Lockout local',JSON.stringify({revision:local.sha,frames,drops,events:log.split(/\r?\n/).filter(l=>/bgfx: lockout|network test: tick .* player 0:/.test(l)).slice(-3)}));
         expect(drops.map(d=>d?.path.split(/[\\/]/).at(-1))).toEqual(['energy_blade','energy_blade','battle_rifle']);
         expect(log).toMatch(/network test: tick \d+ player 0: \(.*playing to/);
         expect((await fs.readdir(library)).filter(n=>n.startsWith('ark-'))).toEqual([]);
