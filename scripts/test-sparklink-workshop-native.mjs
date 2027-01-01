@@ -60,6 +60,19 @@ const receipt = {
   latencies: [],
   memory: [],
 };
+const doorwayOnly=process.env.SPARK_SHARED_DOORWAY==='1';
+if(doorwayOnly){
+  if(sharedNativeContent||chupathingyTrial)throw Error('Run the installed doorway case separately from native builds');
+  if(process.env.SPARK_DOORWAY_CANDIDATE){
+    expect(receipt.appSha256).toBe(process.env.SPARK_DOORWAY_CANDIDATE);
+    receipt.acceptanceScope={candidateDoorway:true};
+  }else{
+    const installed=JSON.parse(await fs.readFile(path.resolve('Latest/BUILD.json'),'utf8'));
+    expect(app).toBe(path.resolve('Latest/GuiltySpark.exe'));
+    expect(receipt.appSha256).toBe(installed.files.find(f=>f.file==='GuiltySpark.exe').sha256);
+    receipt.acceptanceScope={installedDoorway:installed.sourceCommit};
+  }
+}
 const finishStorage=await beginQaStorage(root,{workflow:'sparklink-workshop',appSha256:receipt.appSha256});
 async function mark(key, value = true) {
   receipt.stages[key] = value;
@@ -195,11 +208,20 @@ async function start(a, restart = false) {
     const { scriptSource: code } = await debuggerSession.send('Debugger.getScriptSource', {
       scriptId: script.scriptId,
     });
+    if(receipt.acceptanceScope.installedDoorway){
+      served.push({asset:new URL(url).pathname,sha256:hash(code)});
+      continue;
+    }
     const file = path.join(process.env.SPARK_FRONTEND_DIST??'dist', new URL(url).pathname.replace(/^\//, ''));
     served.push({ file, sha256: hash(code), localSha256: await fileHash(file) });
     expect(hash(code)).toBe(await fileHash(file));
   }
   await debuggerSession.detach();
+  if(doorwayOnly){
+    expect(served.length).toBeGreaterThan(0);
+    receipt.installedScripts??=served;
+    expect(served).toEqual(receipt.installedScripts);
+  }
   await fs.writeFile(path.join(a.dir, 'served-source.json'), JSON.stringify(served, null, 2));
   if (restart) {
     await expect(a.page.getByLabel('Native BSP Workshop')).toBeVisible();
@@ -575,6 +597,67 @@ async function crash(a) {
   a.browser = null;
   a.child = null;
 }
+async function sharedDoorway(a,b,c) {
+  const workshop = actor => actor.page.getByLabel('Native BSP Workshop',{exact:true});
+  const corridor = actor => workshop(actor).locator('.bsp-source-list').getByRole('button',{name:/Corridor$/}).click();
+  await corridor(a);
+  await workshop(a).getByLabel('BSP source face',{exact:true}).selectOption('face-3');
+  await workshop(a).getByRole('button',{name:'Fit passage portal',exact:true}).click();
+  await workshop(a).getByRole('button',{name:'Place fitted portal',exact:true}).click();
+  await expect(workshop(a).locator('footer')).toContainText('1 authored portals');
+  await a.page.keyboard.press('Control+s');
+  const network=(await a.call('forge_session_networks')).find(n=>n.networkScope==='private'&&n.address!=='127.0.0.1');
+  if(!network)throw Error('A private LAN adapter is required');
+  await host(a,network.address);
+  const invite=await invitation(a,network.address);
+  await join(b,invite);
+  await join(c,invite);
+  const base=await view(a);
+  await converge(base);
+  const [door]=base.document.workshop.portals;
+  expect(door.fit.fraction).toBe(.5);
+  await mark('sharedDoorwayStart',{revision:base.revision,id:door.id});
+  await corridor(b);
+  await corridor(c);
+  await workshop(b).getByRole('button',{name:'Edit fitted portals · 1',exact:true}).click();
+  await workshop(b).getByRole('button',{name:'Move portal 1',exact:true}).click();
+  await workshop(b).getByRole('slider',{name:'Portal position along passage'}).press('ArrowRight');
+  await expect(workshop(b).getByRole('slider',{name:'Portal position along passage'})).toHaveValue('51');
+  const field=workshop(c).getByRole('group',{name:'Position',exact:true}).getByRole('spinbutton',{name:'Y',exact:true});
+  await field.fill('0.5');
+  await Promise.all([
+    field.blur(),
+    workshop(b).getByRole('button',{name:'Apply portal position',exact:true}).click(),
+  ]);
+  async function check(fraction) {
+    await expect.poll(async()=>{
+      const w=(await view(a)).document.workshop;
+      return [w.brushes.find(x=>x.id==='corridor').position[1],w.portals[0]?.fit?.fraction];
+    },{timeout:12000}).toEqual([.5,fraction]);
+    const current=await view(a);
+    const portals=current.document.workshop.portals;
+    expect(portals).toHaveLength(1);
+    expect(portals[0].id).toBe(door.id);
+    expect(portals[0].fit.brushId).toBe('corridor');
+    expect(portals[0].points).toHaveLength(4);
+    for(const [x,y,z] of portals[0].points){
+      expect(x).toBeCloseTo(21-14*fraction,4);
+      expect(Math.abs(y-.5)).toBeCloseTo(2,4);
+      expect(Math.abs(z-1.5)).toBeCloseTo(1.5,4);
+    }
+    await converge(current);
+    return current;
+  }
+  const moved=await check(.51);
+  await b.page.getByLabel('top orthographic editing view').click({position:{x:25,y:25}});
+  await b.page.keyboard.press('Control+z');
+  const undone=await check(.5);
+  await b.page.keyboard.press('Control+y');
+  const restored=await check(.51);
+  expect(restored.document.workshop).toEqual(moved.document.workshop);
+  for(const actor of actors)await save(actor,restored.document);
+  await mark('sharedDoorwayReturn',{revisions:[base,moved,undone,restored].map(v=>v.revision),portal:restored.document.workshop.portals[0]});
+}
 try {
   receipt.begin = performance.now();
   const a = await actor('owner'),
@@ -585,6 +668,10 @@ try {
   await a.page.getByRole('button', { name: 'BSP Workshop', exact: true }).click();
   await a.page.getByRole('button', { name: 'Two rooms + corridor + ramp', exact: true }).click();
   await expect(a.page.locator('.bsp-workshop footer')).toContainText('4 editable volumes');
+  if(doorwayOnly){
+    await sharedDoorway(a,b,c);
+    expect(errors).toEqual([]);
+  }else{
   const details = a.page
     .locator('.bsp-source-fields details')
     .filter({ has: a.page.locator('summary', { hasText: 'Halo material paths & player starts' }) });
@@ -1323,6 +1410,7 @@ try {
     await mark('requestedDedicatedCrashRollbackAccepted',{realOwnedProcessExit:true,previousGoodMapAndTwoPeersRecovered:true});
   }
   if(receipt.mccSource){receipt.mccSource.originalsUnchanged=(await Promise.all(receipt.mccSource.originals.map(async row=>await fileHash(row.file)===row.sha256))).every(Boolean);expect(receipt.mccSource.originalsUnchanged).toBe(true);await mark('mccOriginalSourcePreserved',{sourceSha256:receipt.mccSource.sourceSha256,originalsUnchanged:true});}
+  }
   receipt.pageErrors = errors;
   receipt.elapsedMs = performance.now() - receipt.begin;
   delete receipt.begin;
@@ -1330,6 +1418,7 @@ try {
   receipt.finishedAt = new Date().toISOString();
   await fs.writeFile(path.join(root, 'acceptance.json'), JSON.stringify(receipt, null, 2));
   console.log(
+    doorwayOnly?'PASS three-editor doorway, independent history and Save':
     'PASS actual three-process shared Workshop editing, ghosts, sustained revisions, native compile and recovery',
   );
 } catch (e) {

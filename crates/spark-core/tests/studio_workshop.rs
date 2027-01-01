@@ -156,6 +156,62 @@ fn fitted_portal_position_undo_preserves_peer_translation_and_rejects_competing_
 }
 
 #[test]
+fn live_doorway_lease_tracks_authored_changes_in_both_orders() {
+    use spark_core::studio_session::{Guest, Host, Peer};
+    use std::{net::Ipv4Addr, time::Duration};
+    for slide_first in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let base = corridor(0., 0., Some(0.5));
+        let host = Host::persistent(
+            base.clone(), Ipv4Addr::LOCALHOST, None, &root.path().join("session"), "Owner", true,
+        ).unwrap();
+        let join = |name| {
+            let (guest, view) = Guest::join_studio(
+                &host.endpoint.to_string(), &host.key(), host.certificate.as_deref(),
+                name, None, Duration::from_secs(3),
+            ).unwrap();
+            assert!(view.encrypted && view.durable);
+            Peer::Guest(guest)
+        };
+        let slider = join("Door");
+        let mover = join("Passage");
+        let slide = || slider.propose(0, corridor(0., 0., Some(0.51))).unwrap();
+        let translate = || mover.propose(0, corridor(0., 0.5, Some(0.5))).unwrap();
+        if slide_first {
+            slide();
+            translate();
+        } else {
+            translate();
+            slide();
+        }
+        let merged = mover.poll().unwrap();
+        assert_eq!(merged.revision, 2);
+        assert_corridor(&merged.document, 0., 0.5, 0.51);
+        assert_eq!(slider.poll().unwrap().document, merged.document);
+        let undo = slider.reverse(&id(), false).unwrap();
+        assert_corridor(&undo.document, 0., 0.5, 0.5);
+        let redo = slider.reverse(&id(), true).unwrap();
+        assert_eq!(mover.poll().unwrap().document, redo.document);
+        assert_corridor(&redo.document, 0., 0.5, 0.51);
+        mover.leave();
+        slider.leave();
+        host.close();
+    }
+}
+
+#[test]
+fn fixed_rings_and_direct_door_edits_remain_exclusive() {
+    let mut base = corridor(0., 0., Some(0.5));
+    let target = ["workshop/portals/gate/structure"];
+    let mut next = corridor(0., 0., Some(0.51));
+    assert_eq!(forge_session::structural_targets(&base, &next), target);
+    assert_eq!(forge_session::structural_targets(&base, &corridor(0., 0., None)), target);
+    base.workshop.as_mut().unwrap().portals[0].fit = None;
+    next.workshop.as_mut().unwrap().portals[0].fit = None;
+    assert_eq!(forge_session::structural_targets(&base, &next), target);
+}
+
+#[test]
 fn topology_is_atomic_and_edit_delete_conflicts_do_not_mutate_accepted_source() {
     let base = bsp_workshop::example().unwrap();
     let mut a = base.clone();

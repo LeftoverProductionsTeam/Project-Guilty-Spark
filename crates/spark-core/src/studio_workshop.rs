@@ -263,9 +263,14 @@ pub fn structural_targets(base: &Option<Workshop>, next: &Option<Workshop>) -> V
             targets.push(format!("workshop/brushes/{id}/structure"));
         }
     }
-    let ids: BTreeSet<_> = b.portals.iter().chain(&n.portals).map(|v| &v.id).collect();
+    // Match the merge contract. A fitted ring is derived from the passage,
+    // so translating that passage must not acquire the slider author's lease.
+    // Fixed rings, changes of attachment/material and deletion remain exclusive.
+    let before = portal_edits(b);
+    let after = portal_edits(n);
+    let ids: BTreeSet<_> = before.iter().chain(&after).map(|v| &v.id).collect();
     for id in ids {
-        if b.portals.iter().find(|v| &v.id == id) != n.portals.iter().find(|v| &v.id == id) {
+        if before.iter().find(|v| &v.id == id) != after.iter().find(|v| &v.id == id) {
             targets.push(format!("workshop/portals/{id}/structure"));
         }
     }

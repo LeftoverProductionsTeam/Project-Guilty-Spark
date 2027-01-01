@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  editorBudget, windowsResources, intensivePressure,
   withDevelopmentWorkspace,
   runDevelopmentCommand,
   embeddedFrontendConfig,
@@ -63,6 +64,18 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if(context.env.SPARK_SHARED_DOORWAY==='1'){
+    await context.beginRendering('editor');
+    intensivePressure(await windowsResources([context.directory],context.commandGuard),true,0,true,editorBudget(3));
+    const directory=path.join(context.directory,'shared-doorway');
+    await runDevelopmentCommand(process.execPath,[
+      'scripts/test-sparklink-workshop-native.mjs',executable,directory,
+      context.directory,context.directory,path.resolve('tools/invader'),
+    ],{...context,env:{...context.env,SPARK_DOORWAY_CANDIDATE:exported.files[0].sha256}});
+    const report=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(!report.complete||report.appSha256!==exported.files[0].sha256||!report.acceptanceScope.candidateDoorway||
+      !report.stages.sharedDoorwayReturn)throw Error('Missing shared doorway acceptance');
+  }
   if(context.env.SPARK_QA_GUARDIAN_MATERIAL==='1'){
     const mcc=path.resolve(context.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection');
     const directory=path.join(context.directory,'guardian-material');
