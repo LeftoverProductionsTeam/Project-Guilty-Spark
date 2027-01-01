@@ -591,6 +591,19 @@ mod owned_sdk_tests {
             false,
         )
         .unwrap();
+        if std::env::var("SPARK_A10_PLAY").as_deref() == Ok("1") {
+            let guarded = env("SPARK_BUILD_WORKSPACE");
+            assert_eq!(root, guarded.join("output"));
+            // The allocation meter traverses the staged tags during play.
+            // Let the enclosing guard dispose them after its final sample.
+            let _owned_by_guard = scratch.keep();
+            let target = root.join("converted/mcc_maps");
+            fs::create_dir(root.join("converted")).unwrap();
+            fs::create_dir(&target).unwrap();
+            assert_eq!(name, "a10.map");
+            fs::rename(&campaign_output, target.join(name)).unwrap();
+            fs::write(root.join("a10.json"), serde_json::to_vec(&receipt).unwrap()).unwrap();
+        }
         println!("Native campaign duplicate and UI cache readback: {receipt}");
     }
 }

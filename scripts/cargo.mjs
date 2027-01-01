@@ -48,6 +48,10 @@ const env = existsSync(executable)
 env.CARGO_PROFILE_DEV_DEBUG ??= '0';
 env.CARGO_PROFILE_TEST_DEBUG ??= '0';
 env.CARGO_INCREMENTAL ??= '0';
+export async function verifyCampaignPlay(play) {
+  if(typeof play!=='function')throw Error('Missing campaign verifier');
+  return main(play,['test','-p','spark-core','--lib','--locked','--offline','--','--ignored','--nocapture','--test-threads=1','owned_campaign_tag_duplicate_and_ui_cache_compile']);
+}
 export async function verifyPatrolPlay(play) {
   if(typeof play!=='function')throw Error('Missing patrol verifier');
   return main(play,['test','-p','spark-core','--lib','--locked','--offline','--','--ignored','--nocapture','--test-threads=1','installed_appended_route_roundtrips_native_fields_and_compiler_symbols']);
@@ -105,6 +109,10 @@ async function main(play,argsForJob=args) {
           await execute();
         }});
       if(play)await play(context,runDevelopmentCommand);
+    }else if(play && coreTests && argsForJob.includes('owned_campaign_tag_duplicate_and_ui_cache_compile')){
+      context.env.SPARK_A10_PLAY='1';
+      await execute();
+      await play(context,runDevelopmentCommand);
     }else await execute();
   });
 }

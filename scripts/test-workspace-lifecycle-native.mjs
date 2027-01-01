@@ -116,6 +116,16 @@ if(['--first-contact','--firing-groups','--campaign-scenes','--scene-actor','--s
   await verifyFirstContact(stageCopiedCampaign,source);
   process.exit(0);
 }
+if(source==='--a10-play'){
+  const {verifyCampaignPlay}=await import('./cargo.mjs');
+  await verifyCampaignPlay(async(context,run)=>{
+    const proof=JSON.parse(await fs.readFile(path.join(context.directory,'a10.json'),'utf8'));
+    assertion(proof).toMatchObject({campaignType:0,tagDuplicateVerified:true,campaignScriptsPreserved:true});
+    const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    await verifyConvertedWeapon(context,run,path.resolve('D:/Project Forerunner/Latest'),hash,{copy:proof.campaignOutputSha256},true);
+  });
+  process.exit(0);
+}
 if(source==='--route-play'){
   if(destination||Object.keys(process.env).some(key=>key.startsWith('SPARK_SQUAD_')&&process.env[key]))throw Error('Use route play by itself');
   const {verifyPatrolPlay}=await import('./cargo.mjs');
@@ -1475,9 +1485,9 @@ async function stageInstalledRuntime(engine,dir,hash){
   }
 }
 
-async function verifyConvertedWeapon(context,run,installed,hash,receipt){
+async function verifyConvertedWeapon(context,run,installed,hash,receipt,campaign=false){
   const dir=path.join(context.directory,'converted'),logs=path.join(dir,'logs');
-  const file=path.join(dir,'mcc_maps','bloodgulch.map');
+  const file=path.join(dir,'mcc_maps',campaign?'a10.map':'bloodgulch.map');
   assertion(await hash(file)).toBe(receipt.copy);
   for(const folder of ['maps','logs','cache','saves'])await fs.mkdir(path.join(dir,folder));
   await stageInstalledRuntime(installed,dir,hash);
@@ -1485,13 +1495,14 @@ async function verifyConvertedWeapon(context,run,installed,hash,receipt){
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
-  const env=privateCaptureEnv(dir,'d3d11','mcc_maps\\bloodgulch:slayer','',logs,true);
+  const env=privateCaptureEnv(dir,'d3d11',campaign?'mcc_maps\\a10:coop':'mcc_maps\\bloodgulch:slayer','',logs,true);
   for(const key of Object.keys(env))if(key.startsWith('HALO_PATHTRACE_'))delete env[key];
   Object.assign(env,{HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
     HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_NET_COOP_PUBLIC:'false',
     HALO_NET_LIST_GAMES:'false',HALO_NETWORK_TEST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_DISPLAY_MODE:'windowed',HALO_NETWORK_TEST_ITEMS:'1',HALO_SCREENSHOT_LIMIT:'2'});
+  if(campaign)Object.assign(env,{HALO_EXIT_AFTER:'36',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',HALO_TEST_INPUT:''});
   const trace=path.join(logs,'session.log'),stream=await fs.open(trace,'wx');
   try{
     await run(exe,[],{...context,deadlineSeconds:48},{cwd:dir,env,stdio:['ignore',stream.fd,stream.fd]});
@@ -1505,6 +1516,16 @@ async function verifyConvertedWeapon(context,run,installed,hash,receipt){
   const debug=await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
   const stdout=await fs.readFile(trace,'utf8'),log=stdout+'\n'+debug;
   assertion(log).toContain('renderer=bgfx-d3d11');
+  if(campaign){
+    const living=[...log.matchAll(/network test: tick (\d+) player 0: \([^)]+\) h([.\d]+)\//g)].filter(m=>+m[2]>0);
+    console.log('A10 runtime',receipt.copy,living.at(-1)?.[0],log.split(/\r?\n/).filter(l=>/loaded mcc_maps|checkpoint|pistol|script error/i.test(l)).slice(0,8));
+    assertion(log.replaceAll('/','\\')).toContain('loaded mcc_maps\\a10');
+    assertion(living.some(m=>+m[1]>=60)).toBe(true);
+    const pistols=[...log.replaceAll('\\','/').matchAll(/network test: item (\d+) (\d+) [^\r\n]* weapons\/pistol\/pistol\b/g)];
+    assertion(new Set(pistols.map(m=>m[2])).size).toBeGreaterThan(0);
+    console.log('A10 loaded pistol instances',new Set(pistols.map(m=>m[2])).size,runtime);
+    return;
+  }
   const snapshots=nativeItemFrames(stdout.includes('network test: items ')?stdout:debug);
   const items=snapshots.flatMap(f=>f.items),changed=items.filter(i=>i.tag===receipt.to);
   console.log('Converted item paths',snapshots.length,[...new Set(items.map(i=>i.tag))].slice(0,25));
