@@ -132,7 +132,8 @@ const guardianPayload=splitGuardian?'f27cc106871c55dca2202be7fb2b4aa93c26987bec6
 const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b87535b929';
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
-if(privateCandidate&&!patrol&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+const tagCopy=destination==='ce-tag-copy';
+if(privateCandidate&&!tagCopy&&!patrol&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -204,7 +205,7 @@ if (source==='--installed'||privateCandidate) {
   const compileJoin=playJoin||destination==='ce-joined-build';
   const paintJoin=compileJoin||destination==='ce-joined-paint';
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
-  const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
+  const local=tagCopy||copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
   const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-shader-coop','survival-wave-edit','survival-wave-join','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
@@ -267,7 +268,7 @@ if (source==='--installed'||privateCandidate) {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_QA_GENERATED_PLAYER:'',SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(patrol||weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:patrol?'':runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_COPY_PAIR:copyPair?'1':'0',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_SOURCE_PICKUP:sourcePickup?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_TAG_COPY:tagCopy?'1':'0',SPARK_CE_COPY_PAIR:copyPair?'1':'0',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_SOURCE_PICKUP:sourcePickup?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         patrol?{SPARK_LIFECYCLE_PATROL:'1'}:{SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
@@ -707,18 +708,21 @@ if (source==='--installed'||privateCandidate) {
       throw Error('Missing native middle-button pan evidence: '+(result.ceLocal.pan?.error??'no movement recorded'));
     }
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
-    // Opt in only for a complete two-revision sign run. Promote the tested
-    // executable under this lease rather than rebuilding after QA disposal.
-    if(privateCandidate&&destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'){
+    if(tagCopy&&(!result.ceLocal.tagCopy?.compiledModel||result.ceLocal.tagCopy.cache!==result.ceLocal.gameSha256||
+        result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
+      throw Error('Missing native CE weapon model copy or loaded cache match');
+    // Promote the exact tested executable under this lease.
+    if(privateCandidate&&((tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
+        (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
-      if(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
-        proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length)
+      if(!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+        proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
         throw Error('Missing layered scenery export or gameplay acceptance');
       const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();
       if(await git('rev-parse','HEAD')!==metadata.sourceCommit||await git('status','--porcelain')||await digest(app)!==sha)
-        throw Error('Candidate changed during scenery verification');
+        throw Error('Candidate changed during CE verification');
       const {promoteValidatedPlaytest}=await import('./native-qa-storage.mjs');
-      console.log('Verified CE detail promotion',JSON.stringify(await promoteValidatedPlaytest(buildRoot)));
+      console.log('Verified CE promotion',JSON.stringify(await promoteValidatedPlaytest(buildRoot)));
     }
     console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,memoryLifecycle:result.memoryLifecycle,externalSave:result.externalSave,turn:result.turn,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
@@ -735,6 +739,7 @@ const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='
 const patrolTest=process.env.SPARK_LIFECYCLE_PATROL==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
+const ceTagCopy=ceLocal&&process.env.SPARK_CE_TAG_COPY==='1';
 const ceMaterials=ceLocal&&process.env.SPARK_CE_MATERIALS==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const ceGroups=ceArena&&process.env.SPARK_CE_ARENA_GROUPS==='1';
@@ -7929,11 +7934,11 @@ try{
     project.activeBuildTarget=null;
     project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:ceArena||ceScenery||null,hekFlavor:(ceArena||ceScenery)?'h1aEk':null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      if(ceCopyPair||ceMaterials||cePickup||ceMoves||ceVehicles||ceSourcePickup||ceScenery||ceArena){
+      if(ceTagCopy||ceCopyPair||ceMaterials||cePickup||ceMoves||ceVehicles||ceSourcePickup||ceScenery||ceArena){
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceMaterials?'native-ce-materials':ceWeaponRoundtrip?'native-ce-weapon-roundtrip':ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceDelivery?'native-ce-delivery':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceSourcePickup?'native-ce-source-pickup':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceTagCopy?'ce-tag-copy':ceMaterials?'native-ce-materials':ceWeaponRoundtrip?'native-ce-weapon-roundtrip':ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceDelivery?'native-ce-delivery':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceSourcePickup?'native-ce-source-pickup':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -8600,6 +8605,36 @@ try{
         expectedGame={gameTypeId,gameTypeName:'Private50',gameTypeSha256:crypto.createHash('sha256').update(rules.text).digest('hex')};
         expect(await status()).toBeNull();
       }else if(!ceArena&&!ceScenery&&!ceVehicles&&!ceMoves&&!cePickup&&!ceSourcePickup)await chooseTool(main,'Level editor');
+      let tagCopyPlan;
+      if(ceTagCopy){
+        const pistol=cls=>opened.inspection.tags.find(t=>t.class===cls&&t.path.replaceAll('\\','/').toLowerCase()==='weapons/pistol/pistol');
+        const weapon=pistol('weap'),model=pistol('mod2');
+        expect(weapon.references.find(r=>r.label==='Model')?.targetId).toBe(model.id);
+        await chooseTool(main,'Tag editor');
+        await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(model.path);
+        await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('mod2');
+        await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^pistol$/i})}).click();
+        await main.getByRole('tab',{name:'Native Output',exact:true}).click();
+        const panel=main.locator('.tag-duplicate-panel');
+        const summary=panel.locator(':scope > summary');
+        await summary.click();
+        const field=panel.getByRole('textbox',{name:'Duplicate tag path'});
+        const copyPath='spark/qa/pistol_copy';
+        await field.fill(copyPath);
+        await panel.getByRole('combobox',{name:'Duplicate referencing tag'}).selectOption(String(weapon.id));
+        await panel.getByRole('button',{name:'Queue tag duplicate for rebuild'}).click();
+        await expect(summary).toContainText('1 queued');
+        await main.keyboard.press('Control+z');
+        await expect(summary).toContainText('0 queued');
+        await main.keyboard.press('Control+Shift+z');
+        await expect(summary).toContainText('1 queued');
+        await main.keyboard.press('Control+s');
+        tagCopyPlan={sourceTagId:model.id,ownerTagId:weapon.id,path:copyPath};
+        await expect.poll(async()=>(await read()).project.tagDuplicates).toMatchObject([tagCopyPlan]);
+        await main.reload();await openProject();await chooseTool(main,'Level editor');
+        expect((await read()).project.tagDuplicates).toMatchObject([tagCopyPlan]);
+        step('Queued pistol model copy, undid, redid, saved and reopened',tagCopyPlan);
+      }
       let materials;
       if(ceMaterials){
         const {verifyMaterialLens,verifyMaterialBatch}=await import('./native-geometry-roundtrip.mjs');
@@ -8785,7 +8820,18 @@ try{
         const runtimeSha=running.engineSha256['engine/forerunner.exe'];
         expect(runtimeSha).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
         Object.assign(evidence,{runtimeSha,map:running.stagedMap,buildId:build.id,cache:build.sha256,gameSha256:running.gameSha256});
-        if(ceMaterials){
+        if(ceTagCopy){
+          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          expect(inspection.header.version).toBe(609);
+          expect(inspection.sha256).toBe(running.gameSha256);
+          const tagsAt=(cls,name)=>inspection.tags.filter(t=>t.class===cls&&t.path.replaceAll('\\','/').toLowerCase()===name);
+          const copies=tagsAt('mod2',tagCopyPlan.path),owners=tagsAt('weap','weapons/pistol/pistol');
+          expect(copies).toHaveLength(1);
+          expect(owners).toHaveLength(1);
+          expect(owners[0].references.find(r=>r.label==='Model')?.targetId).toBe(copies[0].id);
+          evidence.tagCopy={...tagCopyPlan,compiledOwner:owners[0].id,compiledModel:copies[0].id,cache:inspection.sha256};
+          step('Checked pistol Model reference in the exact CE609 map used for Play',evidence.tagCopy);
+        }else if(ceMaterials){
           const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.header.version).toBe(609);
           const norm=p=>p.toLowerCase().replaceAll('\\','/');
