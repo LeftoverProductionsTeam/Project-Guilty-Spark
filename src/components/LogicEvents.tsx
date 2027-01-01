@@ -253,11 +253,10 @@ export default function LogicEvents({
       setError('');return true;
     } catch(error){setError(String(error));return false;}
   };
-  const applyDevicePositionControl=(controlId:string)=>{
-    if(!machineSelected)return;
+  const applyDevicePositionControl=(machineId:string,controlId:string)=>{
     try{
       const current=latestDocument.current;
-      const next=setDevicePositionControl(current,node.value.id,controlId);
+      const next=setDevicePositionControl(current,machineId,controlId);
       if(next!==current)commit(next,controlId?'Link native switch to machine':'Disconnect native switch');
       setError('');
     }catch(problem){setError(String(problem));}
@@ -422,12 +421,25 @@ export default function LogicEvents({
           <div className="button-row">
             <button onClick={add}>Add trigger volume</button>
           </div>
-          {controlSelected&&<p className="forge-hint">Control terminal: use its native binding and power settings here.
-            To wire a regular switch, select the machine and choose this control under Position switch.</p>}
+          {controlSelected&&!doc.native&&!nativeBindingName.startsWith('extraction_')&&
+            (doors.length?<details className="forge-details">
+              <summary>Doors &amp; platforms · {logic?.devices.filter(d=>d.positionControlId===node.value.id).length??0} connected</summary>
+              <p className="forge-hint">Choose which machines follow this switch. They share its starting position. A momentary switch may close the door again before a player reaches it.</p>
+              {doors.map(machine=>{
+                const owner=logic?.devices.find(d=>d.placementId===machine.id)?.positionControlId;
+                const linked=owner===node.value.id;
+                const other=owner&&!linked;
+                return <label className="checkbox-label" key={machine.id}>
+                  <input type="checkbox" checked={linked} disabled={machine.locked||node.value.locked||!!other}
+                    onChange={event=>applyDevicePositionControl(machine.id,event.target.checked?node.value.id:'')}/>
+                  {machine.name}{machine.locked||node.value.locked?' · Locked':other?' · Disconnect from '+(eligibleSwitches.find(s=>s.id===owner)?.name??'its current switch')+' first':''}
+                </label>;
+              })}
+            </details>:<p className="forge-hint">Place a door or platform to connect it to this switch.</p>)}
           {machineSelected&&!doc.native&&(eligibleSwitches.length>0||ownDevice?.positionControlId)&&
             <label>Position switch
               <select aria-label="Machine position switch" value={ownDevice?.positionControlId??''} disabled={node.value.locked}
-                onChange={e=>applyDevicePositionControl(e.target.value)}>
+                onChange={e=>applyDevicePositionControl(node.value.id,e.target.value)}>
                 <option value="">No shared switch</option>
                 {eligibleSwitches.map(control=><option key={control.id} value={control.id}>{control.name}</option>)}
               </select>

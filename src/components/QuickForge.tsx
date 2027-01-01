@@ -5332,6 +5332,8 @@ function ForgeProperties({
             ))}
           </div>
           <h4>Rotation · degrees</h4>
+          {node.type==='placement'&&['mach','ctrl'].includes(node.value.tagClass)&&
+            <small className="forge-hint">Turn with Z. Set X and Y to 0° to keep the {node.value.tagClass==='ctrl'?'switch':'machine'} upright.</small>}
           <div className="forge-vector">
             {['X', 'Y', 'Z'].map((axis, i) => (
               <label key={axis}>

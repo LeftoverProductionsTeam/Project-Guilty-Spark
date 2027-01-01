@@ -8827,7 +8827,7 @@ test('Campaign terminal rename keeps its door and prepared objective together th
    p.quickForge.placements=[{...common,id:'door',name:'Gate',tagClass:'mach',tagPath:'devices/gate',tagId:710},
      {...common,id:'switch',name:'Switch',tagClass:'ctrl',tagPath:'devices/linked_switch',tagId:711}];
    p.quickForge.logic.devices=[{placementId:'switch',nativeName:'power_up',initialPosition:0,powered:true},
-     {placementId:'door',positionControlId:'switch',initialPosition:0,powered:true}];
+     {placementId:'door',initialPosition:0,powered:true}];
    p.studio.missions=[{id:'power',title:'Power',objective:'Activate switch',trigger:'deviceActivated',triggerRef:'power_up',encounterName:''}];
  });
  await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
@@ -8839,6 +8839,12 @@ test('Campaign terminal rename keeps its door and prepared objective together th
  await page.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('ctrl');
  await page.locator('.tag-row').click();
  const tab=page.getByRole('tab',{name:'Logic',exact:true});await tab.click();
+ const wiring=page.locator('summary').filter({hasText:'Doors & platforms'});
+ await wiring.click();
+ const gate=page.getByRole('checkbox',{name:'Gate',exact:true});
+ await gate.check();await expect(wiring).toContainText('1 connected');
+ await tab.focus();await page.keyboard.press('Control+z');await expect(gate).not.toBeChecked();
+ await page.keyboard.press('Control+y');await expect(gate).toBeChecked();
  const field=page.getByRole('textbox',{name:'Native scenario name',exact:true});
  await field.fill('open_gate');await field.press('Enter');await expect(field).toHaveValue('open_gate');
  await tab.focus();await page.keyboard.press('Control+z');await expect(field).toHaveValue('power_up');
