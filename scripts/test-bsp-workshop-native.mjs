@@ -148,12 +148,15 @@ try {
       await expect(workshop.locator('footer')).toContainText('3 editable volumes');
       await named.getByRole('button',{name:/Room A$/}).click();
       await faceSelect.selectOption('face-3');
-      await workshop.locator('.bsp-seam-tools summary').click();
+      await workshop.locator('.bsp-seam-tools > summary').click();
       await workshop.getByLabel('Join target volume').selectOption('room-b');
       await workshop.getByLabel('Join target face').selectOption('face-5');
       await workshop.getByLabel('Fit passage to shared wall area').check();
       await workshop.getByRole('button',{name:'Use Warthog opening · 6 × 4'}).click();
+      // Exercise manual placement and repositioning independently of automatic end portals.
+      await workshop.getByLabel('Fit visibility portals at both ends',{exact:true}).uncheck();
       await workshop.getByRole('button',{name:'Create connecting corridor'}).click();
+      await expect(workshop.locator('footer')).toContainText('0 authored portals');
       await expect(workshop.locator('footer')).toContainText('4 editable volumes');
       await named.getByRole('button',{name:/Corridor 1$/}).click();
     }
@@ -234,7 +237,9 @@ try {
       await recovery.getByRole('button',{name:'Create separate corrected CE tagset'}).click();
       await recovery.getByRole('button',{name:'Use corrected source for this CE target'}).click({timeout:120000});
       const tags = engine.getByRole('textbox',{name:'Editable Halo Tags folder',exact:true});
-      await expect(tags).not.toHaveValue(path.resolve(a[3]),{timeout:90000});
+      await expect(tags).toHaveValue(/ce-source-recoveries/,{timeout:90000});
+      // Changing the source folder invalidates the prior target review.
+      await engine.getByRole('checkbox',{name:/I selected a CE base tagset/}).check();
       await save();
       await expect.poll(async()=> (await call('open_project',{id:created.project.id})).project.buildTargets[0].tagsDirectory)
         .toContain('ce-source-recoveries');
