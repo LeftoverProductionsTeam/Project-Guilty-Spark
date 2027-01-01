@@ -92,6 +92,32 @@ pub fn validate_source(project: &Project, inspection: &MapInspection) -> Result<
     }
     Ok(())
 }
+/// Reserve copies and catch destinations outside the staged dependency tree.
+pub(crate) fn ce_copy_bytes(
+    project: &Project,
+    inspection: &MapInspection,
+    inventory: &crate::native_staging::Inventory,
+) -> Result<u64> {
+    if project.tag_duplicates.is_empty() {
+        return Ok(0);
+    }
+    let files: std::collections::HashMap<_, _> = inventory.files.iter()
+        .map(|entry| (normalized(&entry.path), entry.bytes)).collect();
+    let mut bytes = 0u64;
+    for plan in &project.tag_duplicates {
+        let source = find(inspection, plan.source_tag_id)?;
+        let original = normalized(&file(source)?);
+        let target = normalized(&format!("{}.{}", plan.path, crate::tag_exchange::extension(&source.class)?));
+        if files.contains_key(&target) {
+            return invalid(format!("The selected CE tag folder already contains {target}. Choose a new path."));
+        }
+        let size = files.get(&original).ok_or_else(|| SparkError::Invalid(format!(
+            "The selected CE tag folder is missing {original}. Choose the matching source tags."
+        )))?;
+        bytes = bytes.saturating_add(*size);
+    }
+    Ok(crate::storage::estimate_copy(project.tag_duplicates.len(), bytes))
+}
 fn run(
     exe: &Path,
     args: Vec<String>,

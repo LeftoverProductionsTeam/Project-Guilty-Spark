@@ -28,6 +28,11 @@ export function queueTagDuplicate(
     throw Error('Scenario, BSP and globals roots use their dedicated rebuild workflows.');
   if (!inspection.tags.some((t) => t.id === ownerTagId) || ownerTagId === source.id)
     throw Error('Choose another tag that references this source.');
+  if (plans.some(plan => plan.ownerTagId === source.id || plan.sourceTagId === ownerTagId))
+    throw Error('A tag cannot be copied and have its own links redirected in the same build. Build the first copy, then reopen it.');
+  if (project.tagRenames?.some(rename => rename.sourceTagId === source.id || rename.sourceTagId === ownerTagId ||
+      normalized(rename.path) === normalized(path)))
+    throw Error('This copy conflicts with a queued rename. Finish the rename first or remove it.');
   if (
     plans.length >= 128 ||
     inspection.tags.some((t) => t.class === source.class && normalized(t.path) === normalized(path)) ||

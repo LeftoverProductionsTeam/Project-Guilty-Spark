@@ -81,9 +81,9 @@ export default function TagDuplicatePanel({
         </select>
       </label>
       <p className="subtle">
-        The build verifies a real dependency before changing it. Campaign script names and placement indices
-        are preserved. Requires the native MCC editing kit, matching editable tags and Invader. A completed
-        build still needs an engine load test.
+        For Custom Edition, choose matching editable CE tags and Invader in Engine build targets.
+        For MCC, use the H1A editing kit and Invader. Build a copy, then open it to check the new link.
+        {project.source?.cacheVersion===609 && ' If the Warthog gunner or Scorpion fails to compile, review Stock CE source recovery in Engine build targets.'}
       </p>
       <button
         disabled={['scnr', 'sbsp', 'matg'].includes(source.class)}
