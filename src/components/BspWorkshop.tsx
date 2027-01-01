@@ -105,7 +105,8 @@ interface Props {
   document: QuickForgeDocument;
   mesh: ForgeMesh | null;
   report: GeometryReport | null;
-  onArrival?: (room:BspBrush)=>Promise<void>;
+  arrivals?:readonly {trigger:string;triggerRef?:string|null;title:string}[];
+  onArrival?: (room:BspBrush,moveId?:string)=>Promise<void>;
   onCommit: (d: QuickForgeDocument, label: string) => boolean | void;
   onBack: () => void;
   onOutdoor?:()=>void;
@@ -685,6 +686,13 @@ export default function BspWorkshop(props: Props) {
     [splitY, setSplitY] = useMapState(projectId, 'bsp.splitY', 50),
     [grid, setGrid] = useMapState(projectId, 'bsp.grid', 0.5),
     [wire, setWire] = useMapState(projectId, 'bsp.wireframe', false);
+  const [arrivalId,setArrivalId]=useMapState(projectId,'bsp.arrivalId','');
+  const arrivals=useMemo(()=>doc.logic?.manualSource!=null?[]:(doc.logic?.triggers??[]).flatMap(area=>{
+    if(!area.visible||area.locked||!area.nativeName||area.nativeName.startsWith('extraction_'))return [];
+    const steps=props.arrivals?.filter(beat=>(beat.trigger==='triggerVolume'||beat.trigger==='escort')&&
+      beat.triggerRef?.toLowerCase()===area.nativeName?.toLowerCase());
+    return steps?.length?[{id:area.id,label:steps.map(step=>step.title).join(', ')+' · '+area.nativeName}]:[];
+  }),[doc.logic,props.arrivals]);
   const [showSlopes, setShowSlopes] = useMapState(projectId, 'bsp.showSlopes', false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -843,6 +851,13 @@ export default function BspWorkshop(props: Props) {
       gestureBasis.current = null;
       sendDrag(projectId, null);
     }
+  }
+  async function setDestination(room:BspBrush,moveId?:string){
+    if(operation.current||disabled||!props.onArrival)return;
+    operation.current=true;setBusy(true);props.onBusy?.(true);setError('');
+    try{await props.onArrival(room,moveId);}
+    catch(problem){if(alive.current)setError(String(problem));}
+    finally{operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
   }
   async function apply(next: QuickForgeDocument, label: string) {
     if (operation.current || props.readOnly) return;
@@ -1572,13 +1587,17 @@ export default function BspWorkshop(props: Props) {
                     />
                   </label>
                   {props.onArrival&&brush.role==='space'&&tool==='move'&&
-                    <button type="button" disabled={disabled} title="Place a trigger on clear floor and add a Reach objective before the mission ending." onClick={async()=>{
-                      if(operation.current||disabled)return;
-                      operation.current=true;setBusy(true);props.onBusy?.(true);setError('');
-                      try{await props.onArrival!(brush);}
-                      catch(problem){if(alive.current)setError(String(problem));}
-                      finally{operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
-                    }}>{doc.startingProfile?'Add room objective':'Add room objective + starting pistol'}</button>}
+                    <button type="button" disabled={disabled} title="Place a trigger on clear floor and add a Reach objective before the mission ending." onClick={()=>setDestination(brush)}>{doc.startingProfile?'Add room objective':'Add room objective + starting pistol'}</button>}
+                  {props.onArrival&&brush.role==='space'&&tool==='move'&&arrivals.length>0&&
+                    <details><summary>Move a mission destination here</summary>
+                      <label>Mission destination<select aria-label="Mission destination" value={arrivals.some(row=>row.id===arrivalId)?arrivalId:''}
+                        onChange={e=>setArrivalId(e.target.value)} disabled={disabled}>
+                        <option value="">Choose an objective…</option>
+                        {arrivals.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}
+                      </select></label>
+                      <small>Fits the shared trigger to a 2 × 2 × 1 area on this floor. All linked events move with it. Review directions in Mission Director.</small>
+                      <button type="button" disabled={disabled||!arrivals.some(row=>row.id===arrivalId)} onClick={()=>setDestination(brush,arrivalId)}>Move and fit destination</button>
+                    </details>}
                   {tool === 'vertex' && <label>
                     Corner · world position
                     <select aria-label="BSP corner" value={selection?.vertices?.[0] ?? ''}

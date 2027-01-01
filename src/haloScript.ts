@@ -8,7 +8,7 @@ import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
 import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, campaignRetryCheckpoints, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {addHandwrittenSource, copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 export { haloSourceDeclarations, type HaloSourceDeclaration } from './scenarioBindings.ts';
-import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, addClearObjective, replaceClearGroup } from './scenarioBindings.ts';
+import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, addClearObjective, escortLabels, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { editWaveTimeline, isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
@@ -362,8 +362,8 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
         deps.push(`ai_encounter:${ref}`);
         scripted.push(`  (ai_place ${ref})`);
         if(beat.encounterTeam&&beat.encounterTeam!=='source')scripted.push('  (ai_set_team '+ref+' '+beat.encounterTeam+')');
-        // Guard: never count an unspawned/empty squad as a successfully cleared wave.
-        scripted.push(...wait('(> (ai_living_count '+ref+') 0)',15));
+        // Catch a reinforcement killed within its first half-second without treating a missing group as cleared.
+        scripted.push(...wait('(> (ai_living_count '+ref+') 0)',1));
         scripted.push(...wait('(= (ai_living_count '+ref+') 0)',15));break;
       }
     }
@@ -883,6 +883,31 @@ export async function renameCampaignBinding(project:Project,id:string,name:strin
     if(sources.some(s=>s.content.startsWith(nativeMissionBinding)))await reviewNativeCampaignMission(project);
     return {...project,quickForge};
   }
+  return refreshPreparedObjectives(project,{...project,quickForge,studio:{...studio,missions}});
+}
+
+/** Preserve the native trigger identity and custom directions when moving a room objective. */
+export async function moveCampaignArrival(project:Project,doc:NonNullable<Project['quickForge']>,id:string,roomName:string){
+  const studio=project.studio,area=doc.logic?.triggers.find(t=>t.id===id);
+  const ref=area?.nativeName?.toLowerCase();
+  if(!studio||!area||!ref||!studio.missions.some(b=>['triggerVolume','escort'].includes(b.trigger)&&b.triggerRef?.toLowerCase()===ref))
+    throw Error('Select a linked mission destination.');
+  const previous=area.name.trim(),title=roomName.trim().slice(0,100);
+  if(!previous||!title)return {...project,quickForge:doc};
+  const missions=studio.missions.map(b=>{
+    if(b.triggerRef?.toLowerCase()!==ref)return b;
+    if(b.trigger==='escort'){
+      const group=b.encounterName.split('/')[0];
+      const old=escortLabels(group,previous),next=escortLabels(group,title);
+      return {...b,objective:b.objective===old.objective?next.objective:b.objective,
+        hudText:b.hudText===old.hudText?next.hudText:b.hudText};
+    }
+    if(b.trigger!=='triggerVolume')return b;
+    return {...b,title:b.title===previous?title:b.title,
+      objective:b.objective==='Reach '+previous?'Reach '+title:b.objective,
+      hudText:b.hudText==='Reach '+previous.replaceAll('%',' percent')?'Reach '+title.replaceAll('%',' percent'):b.hudText};
+  });
+  const quickForge={...doc,logic:{...doc.logic!,triggers:doc.logic!.triggers.map(t=>t===area?{...area,name:title}:t)}};
   return refreshPreparedObjectives(project,{...project,quickForge,studio:{...studio,missions}});
 }
 

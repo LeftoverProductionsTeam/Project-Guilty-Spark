@@ -420,6 +420,16 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  const finish=await addCampaignArrival(arrival,'b',true,'manual');
  expect((await reviewNativeCampaignMission(finish)).binding.activation).toBe('startup');
  const {binding,module}=await reviewNativeCampaignMission(finish);
+ const {moveCampaignArrival}=await import('./haloScript');
+ const edited=structuredClone(finish);
+ Object.assign(edited.studio!.missions[1],{objective:'Escape the ship',hudObjective:true,hudText:'Board the shuttle'});
+ const customFinish=await attachNativeCampaignMission(edited,'startup');
+ const movedDoc=structuredClone(customFinish.quickForge!);
+ movedDoc.logic!.triggers[1].position=[12,4,.5];
+ const moved=await moveCampaignArrival(customFinish,movedDoc,'b','Shuttle bay');
+ const movedSource=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(moved)));
+ expect(movedSource.binding.missions[1]).toMatchObject({title:'Shuttle bay',objective:'Escape the ship',hudText:'Board the shuttle',triggerRef:'owned_exit',completeMission:true});
+ expect(customFinish.quickForge!.logic!.triggers[1].name).toBe('Exit');
  expect(binding.missions[1]).toMatchObject({triggerRef:'owned_exit',completeMission:true});
  expect(module.content).toMatch(/volume_test_objects[\s\S]*owned_exit[\s\S]*game_won/);
  await expect(reorderCampaignMission(finish,finish.studio!.missions[1].id,-1)).rejects.toThrow('stay last');
@@ -436,6 +446,8 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  const doc={...extended.quickForge!,campaignEncounters:[group]};
  const {addCampaignClearObjective}=await import('./haloScript');
  const escort=(await addCampaignClearObjective({...extended,quickForge:doc},'bridge','guide','depot')).project;
+ const relocated=await moveCampaignArrival(escort,escort.quickForge!,'c','Hangar');
+ expect(relocated.studio!.missions.find(b=>b.id==='guide')).toMatchObject({triggerRef:'depot',hudText:'Lead bridge to Hangar.'});
  const step=escort.studio!.missions.find(row=>row.id==='guide')!;
  step.escortRoute='gs_walk_1';
  await expect(attachNativeCampaignMission(escort,'startup')).rejects.toThrow(/Add patrol points/);
@@ -455,6 +467,7 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  const again=await addCampaignReinforcements(saved,'clear','return');
  expect(again.warning).toBe('');
  const replay=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(again.project)));
+ expect(replay.module.content.split('(sleep_until (> (ai_living_count bridge) 0) 1)')).toHaveLength(3);
  expect(replay.module.content).toMatch(/ai_place bridge[\s\S]*= \(ai_living_count bridge\) 0[\s\S]*ai_place bridge[\s\S]*owned_exit[\s\S]*game_won/);
  expect(again.project.quickForge!.campaignEncounters).toHaveLength(saved.quickForge.campaignEncounters.length);
  await expect(addCampaignReinforcements(escort,'guide','wrong')).rejects.toThrow(/enemy group/);

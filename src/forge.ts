@@ -714,7 +714,7 @@ export function strandedCampaignStarts(doc:QuickForgeDocument){
 }
 
 /** Place an editable destination on clear floor inside the selected volume. */
-export function workshopArrivalArea(doc:QuickForgeDocument,room:BspBrush){
+export function workshopArrivalArea(doc:QuickForgeDocument,room:BspBrush,moveId?:string){
   const source=doc.workshop;
   if(doc.native||doc.gameMode!=='campaign'||!source||room.role!=='space'||!source.brushes.includes(room))
     throw Error('Select a playable room in an editable campaign.');
@@ -730,8 +730,19 @@ export function workshopArrivalArea(doc:QuickForgeDocument,room:BspBrush){
       pointInsideWorkshop(source,[x+dx,y+dy,z+.98]))));
   if(!position)throw Error('Clear a 2 × 2 space away from player starts, or place a trigger volume by hand.');
   const [x,y,z]=position;
-  if(doc.logic?.triggers.some(t=>Math.hypot(t.position[0]-x,t.position[1]-y,t.position[2]-z-.5)<.01))
+  if([x,y,z+.5].some(n=>!Number.isFinite(n)||Math.abs(n)>1500))
+    throw Error('Move the destination within 1500 units of the map origin.');
+  if(doc.logic?.triggers.some(t=>t.id!==moveId&&Math.hypot(t.position[0]-x,t.position[1]-y,t.position[2]-z-.5)<.01))
     throw Error('A trigger already occupies this spot. Select it in the Level Editor to edit its objective.');
+  if(moveId!==undefined){
+    const logic=doc.logic,targets=logic?.triggers.filter(t=>t.id===moveId);
+    if(!logic||targets?.length!==1||!targets[0].visible||targets[0].locked||!targets[0].nativeName)
+      throw Error('Select a named, visible and unlocked destination.');
+    if(logic.manualSource!=null||targets[0].nativeName.startsWith('extraction_'))
+      throw Error('Move this area in the Level Editor and review its scripted connections.');
+    const moved:LogicTrigger={...targets[0],position:[x,y,z+.5],dimensions:[2,2,1],rotation:[0,0,0]};
+    return {document:{...doc,logic:{...logic,triggers:logic.triggers.map(t=>t===targets[0]?moved:t)}},id:moveId};
+  }
   const result=addLogicTrigger(doc,[x,y,z+.5]);
   const area=result.document.logic!.triggers.find(t=>t.id===result.id)!;
   area.name=room.name;

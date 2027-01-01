@@ -12,7 +12,7 @@ import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
 import {missionEnding} from '../creatorStudio';
-import {updatePreparedSurvival,addCampaignArrival,attachedMissionSettings,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
+import {updatePreparedSurvival,addCampaignArrival,moveCampaignArrival,attachedMissionSettings,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
@@ -2954,11 +2954,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
-            onArrival={campaignMission?(room)=>changeCampaignMission(async input=>{
-              const {document,id}=workshopArrivalArea(input.quickForge!,room);
+            arrivals={campaignMission?.objectives}
+            onArrival={campaignMission?(room,moveId)=>changeCampaignMission(async input=>{
+              const {document,id}=workshopArrivalArea(input.quickForge!,room,moveId);
+              if(moveId)return moveCampaignArrival(input,document,id,room.name);
               return addCampaignArrival({...input,quickForge:document.startingProfile?document:{...document,startingProfile:defaultNativePlayerProfile()}},id,false,missionActivation,
                 missionIntro==='source'?undefined:missionIntro==='enabled',{showObjective:true});
-            },'Add room objective',false,true):undefined}
+            },moveId?'Move mission destination':'Add room objective',false,true):undefined}
             libraryShapes={libraryShapes} construction={construction} onPassageMaterials={setPassageMaterials} onPlacePrefab={placeSavedVolume} onPlacedSet={rememberPlacedSet}
             projectId={project.id}
             frameBrush={frameBrush}

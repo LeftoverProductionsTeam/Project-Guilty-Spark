@@ -8295,6 +8295,24 @@ test('Workshop room objective saves its trigger and mission together',async({pag
  await expect.poll(saved).toEqual([false,false,false]);
  await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
  await expect.poll(saved).toEqual([true,true,true]);
+ const location=()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.saved,t=p.quickForge.logic.triggers[0];
+   return [t.id,t.nativeName,t.position,t.name,p.studio.missions.find((b:any)=>b.triggerRef===t.nativeName)?.hudText,
+     p.quickForge.logic.handwrittenSources.some((s:any)=>s.content.includes('volume_test_objects '+t.nativeName))];
+ });
+ const original=await location();
+ await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A/}).first().click();
+ await workshop.getByText('Move a mission destination here',{exact:true}).click();
+ await workshop.getByLabel('Mission destination',{exact:true}).selectOption(original[0]);
+ const move=workshop.getByRole('button',{name:'Move and fit destination'});
+ await move.click();await expect(move).toBeEnabled();
+ await page.keyboard.press('Control+s');
+ const moved=[original[0],original[1],[0,0,.5],'Room A','Reach Room A',true];
+ await expect.poll(location).toEqual(moved);
+ await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+ await expect.poll(location).toEqual(original);
+ await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
+ await expect.poll(location).toEqual(moved);
 });
 test('Workshop recovers stranded campaign starts around a ramp in one edit',async({page})=>{
  const workshop=await openWorkshopControlFixture(page,false,false,false,true);

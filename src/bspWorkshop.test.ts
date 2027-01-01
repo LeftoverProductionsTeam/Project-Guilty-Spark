@@ -73,6 +73,13 @@ describe('Campaign start rows',()=>{
     expect(area.position[0]).not.toBe(0);
     expect(doc.logic).toBeUndefined();
     expect(()=>workshopArrivalArea(document,room)).toThrow(/already occupies/);
+    area.nativeName='destination';
+    const other=document.workshop!.brushes[1];
+    const revised=workshopArrivalArea(document,other,id);
+    expect(revised.document.logic!.triggers).toEqual([{...area,position:[20,0,.5]}]);
+    expect(area.position[0]).not.toBe(20);
+    area.locked=true;
+    expect(()=>workshopArrivalArea(document,other,id)).toThrow(/unlocked/);
     expect(()=>workshopArrivalArea({...doc,gameMode:'slayer'},room)).toThrow(/campaign/);
   });
   it('moves only this room, keeps identities and adds the missing positions without mutating history',()=>{

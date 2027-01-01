@@ -225,7 +225,7 @@ export function releasedCampaignGroup(doc:QuickForgeDocument|null|undefined,miss
   return unassignedCampaignSpawns(doc,missions.filter(row=>row.id!==id)).find(row=>row===matches[0]);
 }
 
-function escortLabels(name:string,destination:string){
+export function escortLabels(name:string,destination:string){
   const objective='Lead '+name.replaceAll('_',' ')+' to '+destination+'.';
   return {title:'Escort '+name,objective,hudText:objective};
 }
