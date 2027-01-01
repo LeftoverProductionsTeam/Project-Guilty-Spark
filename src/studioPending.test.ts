@@ -1,8 +1,37 @@
 import { it, expect } from 'vitest';
+import { workshopExample } from './bspWorkshop';
 import { retainedStudioProposal, studioJoinDraft } from './studioPending';
 import { mergeForge } from './forgeSession';
 import { studioDifferences, type PendingStudioEdit } from './studioClient';
 import type { QuickForgeDocument } from './forge';
+it('recovers Workshop origins for both overlapping and independent fields without inventing legacy history',()=>{
+  const original=workshopExample({...base,materials:[{id:'metal',name:'Metal',shaderPath:null,color:[1,1,1]}]});
+  original.workshop!.portals.push({id:'door',materialId:'metal',points:[[0,0,0],[1,0,0],[1,1,0]]});
+  const local=structuredClone(original),remote=structuredClone(original);
+  local.workshop!.brushes[0].position[0]=2;
+  remote.workshop!.brushes[0].position[0]=3;
+  remote.workshop!.brushes[0].name='Other room';
+  local.workshop!.portals[0].points[0][0]=.25;
+  remote.workshop!.portals[0].points[0][0]=.5;
+  const pending=retainedStudioProposal('session',3,local,null,()=> 'operation',original);
+  original.workshop!.brushes[0].position[0]=99;
+  const recovered: PendingStudioEdit=JSON.parse(JSON.stringify(pending));
+  const changes=studioDifferences(recovered.document,remote,recovered.reviewBase);
+  expect(changes[0]).toMatchObject({target:'Workshop brushes/room-a/position',base:'[0,0,0]',mine:'[2,0,0]',shared:'[3,0,0]',overlapping:true});
+  expect(changes[1]).toMatchObject({target:'Workshop portals/door/points',overlapping:true});
+  expect(changes[2]).toMatchObject({target:'Workshop brushes/room-a/name',overlapping:false});
+  for (const doc of [local,remote,original]) {
+    doc.workshop!.portals[0].points=Array.from({length:24},(_,i)=>[i,0,0]);
+  }
+  local.workshop!.portals[0].points[23][1]=1;
+  remote.workshop!.portals[0].points[23][1]=2;
+  expect(studioDifferences(local,remote,original)).toContainEqual({
+    target:'Workshop portals/door/points/24',mine:'[23,1,0]',shared:'[23,2,0]',base:'[23,0,0]',overlapping:true,
+  });
+  expect(studioDifferences(local,remote,{logic:undefined}).every(row=>row.base===undefined)).toBe(true);
+  expect(retainedStudioProposal('session',4,local,null,()=> 'next',local)).not.toHaveProperty('reviewBase');
+});
+
 const base: QuickForgeDocument = {
   schemaVersion: 1,
   name: 'Shared',

@@ -4321,7 +4321,7 @@ test('SparkLink shows three logic revisions and keeps the rejected draft when re
   const width=page.getByRole('spinbutton',{name:'Trigger width',exact:true,includeHidden:true});
   await revealPagedControl(width);await width.fill('5');await width.press('Tab');
   await openDrawer(page,'SparkLink');
-  const conflict=session.locator('.studio-differences > div').filter({hasText:'/dimensions'});
+  const conflict=session.locator('.studio-differences > div').filter({hasText:'dimensions'});
   await expect(conflict).toContainText('Both edited this field');
   await expect(conflict).toContainText('Base r0: [3,');
   await expect(conflict).toContainText('Shared r1: [7,');

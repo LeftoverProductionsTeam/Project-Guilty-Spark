@@ -106,12 +106,16 @@ export interface WorkshopPreview {
   brush: WorkshopTransform;
   remainingMs: number;
 }
+export type StudioReviewBase = Pick<QuickForgeDocument, 'logic' | 'workshop'> & {
+  // Older retained edits only carried logic. Missing geometry there is unknown.
+  workshopReviewed?: boolean;
+};
 export interface PendingStudioEdit {
   sessionId: string;
   operationId: string;
   revision: number;
   document: QuickForgeDocument;
-  reviewBase?: Pick<QuickForgeDocument, 'logic'>;
+  reviewBase?: StudioReviewBase;
 }
 export interface StudioInfo {
   projectId: string;
@@ -149,7 +153,11 @@ function brief(value: unknown): string {
   return text.length > 120 ? text.slice(0, 117) + '…' : text;
 }
 
-function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument, base?: Pick<QuickForgeDocument, 'logic'>): StudioDifference[] {
+function hasWorkshopBase(base?: StudioReviewBase): base is StudioReviewBase {
+  return !!(base?.workshop || base?.workshopReviewed || (base && 'schemaVersion' in base));
+}
+
+function sourceDifferences(local: QuickForgeDocument, shared: QuickForgeDocument, base?: StudioReviewBase): StudioDifference[] {
   const overlapping: StudioDifference[] = [];
   const other: StudioDifference[] = [];
   function compare(target: string, mine: unknown, theirs: unknown, original: unknown, display = brief) {
@@ -172,7 +180,16 @@ function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument,
       }
       for (const field of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>) {
         if (field === 'id') continue;
-        compare(label + '/' + id + '/' + String(field), a[field], b[field], c?.[field]);
+        const path = label + '/' + id + '/' + String(field);
+        const localValue = a[field], sharedValue = b[field], prior = c?.[field];
+        if (label.startsWith('Workshop ') && Array.isArray(localValue) && Array.isArray(sharedValue)
+            && (localValue.length > 12 || sharedValue.length > 12)) {
+          for (let i = 0; i < Math.max(localValue.length, sharedValue.length) && overlapping.length < 12; i++) {
+            compare(path + '/' + (i + 1), localValue[i], sharedValue[i], Array.isArray(prior) ? prior[i] : undefined);
+          }
+        } else {
+          compare(path, localValue, sharedValue, prior);
+        }
       }
     }
     const ordering = (items: T[]) => items.map(identity);
@@ -186,6 +203,10 @@ function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument,
   compareEntries('Logic rules', row=>row.id, mine?.rules, theirs?.rules, original?.rules);
   compareEntries('Logic source files', row=>row.filename, mine?.handwrittenSources, theirs?.handwrittenSources, original?.handwrittenSources);
   compare('Logic manual source', mine?.manualSource ?? undefined, theirs?.manualSource ?? undefined, original?.manualSource ?? undefined);
+  if (hasWorkshopBase(base)) {
+    compareEntries('Workshop brushes', row=>row.id, local.workshop?.brushes, shared.workshop?.brushes, base.workshop?.brushes);
+    compareEntries('Workshop portals', row=>row.id, local.workshop?.portals, shared.workshop?.portals, base.workshop?.portals);
+  }
   return [...overlapping, ...other].slice(0, 12);
 }
 
@@ -193,9 +214,9 @@ function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument,
 export function studioDifferences(
   local: QuickForgeDocument,
   shared: QuickForgeDocument,
-  base?: Pick<QuickForgeDocument, 'logic'>,
+  base?: StudioReviewBase,
 ): StudioDifference[] {
-  const rows = logicDifferences(local, shared, base);
+  const rows = sourceDifferences(local, shared, base);
   if (rows.length >= 12) return rows;
   for (const key of ['geometry', 'materials', 'placements', 'spawns', 'objectives'] as const) {
     const index = (items:readonly {id:string}[]) => new Map(items.map(item=>[item.id,item as unknown as Record<string, unknown>]));
@@ -266,7 +287,7 @@ export function studioDifferences(
     }
   }
   if (rows.length >= 12) return rows;
-  for (const key of ['brushes', 'portals'] as const) {
+  if (!hasWorkshopBase(base)) for (const key of ['brushes', 'portals'] as const) {
     for (const id of new Set(
       [...(local.workshop?.[key] ?? []), ...(shared.workshop?.[key] ?? [])].map((v) => v.id),
     )) {
@@ -280,7 +301,8 @@ export function studioDifferences(
             shared: theirs ? 'Present' : 'Absent',
           });
       } else {
-        for (const field of Object.keys(mine).filter((k) => k !== 'id')) {
+        for (const field of new Set([...Object.keys(mine),...Object.keys(theirs)])) {
+          if (field === 'id') continue;
           const a = (mine as unknown as Record<string, unknown>)[field],
             b = (theirs as unknown as Record<string, unknown>)[field];
           if (!sameJson(a, b))

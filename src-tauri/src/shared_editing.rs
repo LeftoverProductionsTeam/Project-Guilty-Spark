@@ -62,6 +62,10 @@ struct Identity {
 struct PendingReviewBase {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     logic: Option<core::native_logic::Document>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workshop: Option<core::bsp_workshop::Workshop>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workshop_reviewed: Option<bool>,
 }
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -103,7 +107,14 @@ pub(super) fn save_pending(
     quickforge::validate_portable_document(&value.document).map_err(error)?;
     const MAX_PENDING_BYTES: usize = 2 * 1024 * 1024;
     if value.review_base.is_some() && serde_json::to_vec(&value).map_err(error)?.len() > MAX_PENDING_BYTES {
-        value.review_base = None;
+        // Keep the existing logic review when geometry exceeds the draft budget.
+        if let Some(base) = value.review_base.as_mut() {
+            base.workshop = None;
+            base.workshop_reviewed = None;
+        }
+        if serde_json::to_vec(&value).map_err(error)?.len() > MAX_PENDING_BYTES {
+            value.review_base = None;
+        }
     }
     let library = lock(&state.library)?;
     let retained: Option<Pending> = library
@@ -942,12 +953,21 @@ mod tests {
         let legacy = serde_json::to_value(&pending).unwrap();
         assert!(legacy.get("reviewBase").is_none());
         assert!(serde_json::from_value::<Pending>(legacy).unwrap().review_base.is_none());
-        pending.review_base = Some(PendingReviewBase { logic: None });
+        pending.review_base = Some(PendingReviewBase { logic: None, workshop: None, workshop_reviewed: None });
         let bytes = serde_json::to_value(&pending).unwrap();
         assert_eq!(bytes["reviewBase"], serde_json::json!({}));
         let reopened: Pending = serde_json::from_value(bytes).unwrap();
         assert!(pending == reopened);
         assert_eq!(pending.operation_id, reopened.operation_id);
+        let base = pending.review_base.as_mut().unwrap();
+        base.workshop_reviewed = Some(true);
+        base.workshop = Some(core::bsp_workshop::Workshop {
+            schema_version: 1, brushes: vec![], portals: vec![],
+        });
+        let stored = serde_json::to_value(&pending).unwrap();
+        assert_eq!(stored["reviewBase"]["workshopReviewed"], true);
+        assert_eq!(stored["reviewBase"]["workshop"]["schemaVersion"], 1);
+        assert!(pending == serde_json::from_value::<Pending>(stored).unwrap());
     }
 
     #[test]

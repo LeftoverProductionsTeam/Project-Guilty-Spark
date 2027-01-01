@@ -1228,11 +1228,11 @@ export default function ForgeCollaboration({
             </details>
             {differences.length > 0 && (
               <details open>
-                <summary>Review local and authoritative differences</summary>
+                <summary>Review differences{differences.length===12?' · first 12':''}</summary>
                 <div className="studio-differences">
                   {differences.map((row) => (
                     <div key={row.target}>
-                      <code>{row.target}</code>
+                      <strong>{draftChangeLabel(row.target)}</strong>
                       {row.overlapping && <strong>Both edited this field</strong>}
                       {row.base !== undefined && <span>Base r{proposal?.revision}: {row.base}</span>}
                       <span>Shared r{conflictView?.revision}: {row.shared}</span>
@@ -1246,8 +1246,7 @@ export default function ForgeCollaboration({
               {view?.durable
                 ? 'The host journals accepted source before acknowledging it.'
                 : 'This legacy host keeps its shared state in memory.'}{' '}
-              Cameras and recording capture stay local. Native tags/assets and game replication are separate
-              capabilities.
+              Recordings stay local. Camera direction is shared only when you turn it on.
             </p>
           </>
         )}
