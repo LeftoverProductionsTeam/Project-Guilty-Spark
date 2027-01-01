@@ -3398,6 +3398,11 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
     if(signView){
       const sign=(i?proof.revision:proof).scenery.extraModels.find(m=>m.savedArtwork);
       const [sx,sy]=sign.placement.position;
+      const pose=resting.filter(([tick])=>tick<=300).at(-1);
+      expect(pose?.[0]).toBeGreaterThanOrEqual(270);
+      const aim=log.split(/\r?\n/).find(line=>line.includes('network test: tick '+pose[0]+' player 0:'))?.match(/ a(-?\d+)\/(-?\d+)/);
+      expect(aim).toBeTruthy();
+      result.camera={tick:pose[0],position:pose.slice(1,4),yaw:Number(aim[1]),pitch:Number(aim[2])};
       const track=view.filter(([t])=>t>=300);
       console.log('Sign walk',JSON.stringify(track.map(([t,x,y,z,h,,,thr])=>[t,x,y,z,h,thr])));
       const pushing=track.filter(([,x,y,z,h,,,thr])=>thr>.8&&h>0&&Math.abs(z-4)<.025&&
@@ -3483,6 +3488,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       if(changed(x,y))center++;
       if(changed(x-190,y))control++;
     }
+    expect(results[1].camera).toEqual(results[0].camera);
     expect(results[0].contact.lateral*results[1].contact.lateral).toBeLessThan(0);
     expect(Math.abs(results[0].contact.clearance-results[1].contact.clearance)).toBeLessThan(.025);
     console.log('Sign view pixels',{center,control});
