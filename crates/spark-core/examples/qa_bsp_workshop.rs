@@ -16,16 +16,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic | --campaign-draft [--include-sound MAP TAG] [--include-machine MAP TAG]] [--snapshot frozen-project.gsproject]".into());
     }
     let mut sound=None;
+    let mut backing=None;
     let mut machine=None;
     let mut snapshot=None;let mut i=5;
     while i<a.len(){match a[i].as_str(){
         "--include-machine" if i+2<a.len()&&machine.is_none()=>{machine=Some((&a[i+1],&a[i+2]));i+=3;},
+        "--include-backing" if i+2<a.len()&&backing.is_none()=>{backing=Some((&a[i+1],&a[i+2]));i+=3;},
         "--include-sound" if i+2<a.len()&&sound.is_none()=>{sound=Some((&a[i+1],&a[i+2]));i+=3;},
         "--ce"|"--logic"|"--campaign-draft"=>i+=1,"--snapshot" if i+1<a.len()&&snapshot.is_none()=>{snapshot=Some(Path::new(&a[i+1]));i+=2;},_=>return Err("Unknown or incomplete acceptance argument".into())}}
     if snapshot.is_some()&&a.iter().any(|flag|flag=="--ce"||flag=="--logic"){return Err("A frozen snapshot is rebuilt exactly; do not combine it with template modifiers".into());}
     let ce = a.iter().any(|flag|flag=="--ce");
     let campaign = a.iter().any(|flag|flag=="--campaign-draft");
-    if (sound.is_some()||machine.is_some())&&!campaign{return Err("Use asset imports only with --campaign-draft".into());}
+    if (sound.is_some()||backing.is_some()||machine.is_some())&&!campaign{return Err("Use asset imports only with --campaign-draft".into());}
     if campaign && (!ce || a.iter().any(|flag|flag=="--logic")) {
         return Err("Campaign draft requires --ce and cannot include the corridor fixture".into());
     }
@@ -90,7 +92,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // through --snapshot. Never compile an unedited draft by accident.
         d.name = format!("vr_{}", &p.id[..8]);
         p.quick_forge = Some(d);
-        for (class,source_tag) in [("snd!",sound),("mach",machine)] {
+        for (class,source_tag) in [("snd!",sound),("snd!",backing),("mach",machine)] {
             let Some((map,path))=source_tag else {continue};
             use spark_core::{library::Library,build::Toolchain,tag_exchange,native_asset_imports};
             let library=Library::open(root)?;

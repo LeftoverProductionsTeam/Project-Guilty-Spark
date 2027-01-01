@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 167 of 475 verified (35.16%), 303 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 168 of 475 verified (35.37%), 302 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **P05-003** passed the original arena build requirement using the retained [Windows 66d4c03e arena playtest](CREATOR_HANDOFF.md#pickup-game-modes). The same map survived ZIP reimport and ran in Slayer and paired Team King. Separate computers and full-round completion remain outside this result.
 
@@ -9,6 +9,8 @@
 **Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. MCC playback remains open.
 
 ## Campaign scenes
+
+**P04-004 verified · solo CE intro and ending.** Installed controls below plus `--scene-mix` on CE `d0870831da45934e7c357b1976d4574b049a73144d12699a2408562d5b0994bf`, Forerunner `400da259`. Invader built an isolated eight-second 997 Hz music-class calibration sound. Dialogue handles at 65/969, backing at 66/969. Stereo SDL disk output measured sustained tone for 45/49 consecutive 100 ms windows, peak amplitude 0.01925/0.03697 at gain 0.2/0.4. Initial measurement counted isolated unrelated frequencies. The sustained check separates these and measures overlapping non-tone energy, not speech intelligibility. Opening ended without map change. Actor recovery tick 95, cameras 90/150 and 990/1050, both fade ramps, gate, walk and next map passed. 173 s, temporary peak 3,587,333,558 bytes disposed. Multiplayer and physical listening are separate.
 
 P04-004 · Latest d78aedfd (40bbc9b3) passed installed scene selection, music Undo/Redo, actor clip, prepared script, Save and reopen using separate guide and guards. Using the performer as a later combat spawn left the earlier mission script in place. Source now rejects that transfer before changing the mission. Focused regression passed, guard not installed. Windows build and checks 435 s, installer 36c05ae9, Latest 74,944,462 bytes, temporary peak 2,249,696,322 bytes disposed. Installed follow-up 17 s, 3,066 MiB peak commit.
 

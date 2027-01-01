@@ -15,7 +15,8 @@ import {
 
 export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-contact') {
   const firingTest = mode === '--firing-groups';
-  const actorTest = mode === '--scene-actor';
+  const mixTest = mode === '--scene-mix';
+  const actorTest = mode === '--scene-actor' || mixTest;
   const scenes = actorTest || mode === '--campaign-scenes';
   const hooks = registerHooks({
     resolve(s, c, next) {
@@ -81,6 +82,59 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
       const exe = path.join(c.env.CARGO_TARGET_DIR, 'debug/examples/qa_bsp_workshop.exe');
       await fs.mkdir(tags);
       await run(path.join(inv, 'invader-extract.exe'), ['-n', '-m', path.dirname(donor), '-t', tags, donor]);
+      const testMap = path.join(root, 'mix.map');
+      const backingPath = 'sound/dialog/marines/bisenti/conditional/combat2/groupcomm/alertfriendre';
+      if (mixTest) {
+        // Only override a sound in the disposable donor, never in the owned map or its base tags.
+        const data = path.join(root, 'audio-input'),
+          overlay = path.join(root, 'audio-tags');
+        const folder = path.join(data, backingPath);
+        await fs.mkdir(folder, { recursive: true });
+        await fs.mkdir(overlay);
+        const rate = 22050,
+          count = rate * 8,
+          wave = Buffer.alloc(44 + count * 2);
+        wave.write('RIFF');
+        wave.writeUInt32LE(wave.length - 8, 4);
+        wave.write('WAVEfmt ', 8);
+        wave.writeUInt32LE(16, 16);
+        wave.writeUInt16LE(1, 20);
+        wave.writeUInt16LE(1, 22);
+        wave.writeUInt32LE(rate, 24);
+        wave.writeUInt32LE(rate * 2, 28);
+        wave.writeUInt16LE(2, 32);
+        wave.writeUInt16LE(16, 34);
+        wave.write('data', 36);
+        wave.writeUInt32LE(count * 2, 40);
+        for (let i = 0; i < count; i++)
+          wave.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * 997 * i) / rate)), 44 + i * 2);
+        await fs.writeFile(path.join(folder, 'probe.wav'), wave, { flag: 'wx' });
+        await run(path.join(inv, 'invader-sound.exe'), [
+          '-j',
+          '1',
+          '-d',
+          data,
+          '-t',
+          overlay,
+          '-c',
+          'music',
+          '-F',
+          'ogg_vorbis',
+          backingPath,
+        ]);
+        await run(path.join(inv, 'invader-build.exe'), [
+          '-q',
+          '-g',
+          'gbx-custom',
+          '-t',
+          overlay,
+          '-t',
+          tags,
+          '-o',
+          testMap,
+          'be_native',
+        ]);
+      }
       await run(exe, [
         kit,
         tags,
@@ -94,6 +148,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         '--include-sound',
         donor,
         'sound/dialog/marines/bisenti/conditional/combat2/groupcomm/alertfriend',
+        ...(mixTest ? ['--include-backing', testMap, backingPath] : []),
       ]);
       const p = JSON.parse(await fs.readFile(path.join(draft, 'campaign.gsproject'), 'utf8')),
         doc = p.quickForge;
@@ -390,6 +445,22 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
             caption: '',
             stopWithScene: true,
           };
+          if (mixTest) {
+            const track = p.nativeAssetImports.find(
+              (item) => item.tagClass === 'snd!' && item.tagPath.replaceAll('\\', '/') === backingPath,
+            );
+            if (!track) throw Error('Missing imported audio calibration track');
+            studio.missions.at(-1).cinematicCue.music = {
+              ...studio.missions[0].cinematicCue.music,
+              importId: track.id,
+              soundPath: track.nativePath.replaceAll('\\', '/'),
+            };
+            studio.missions[0].cinematicCue.music = {
+              ...studio.missions.at(-1).cinematicCue.music,
+              gain: 0.2,
+            };
+            studio.missions[0].soundCue = { ...studio.missions.at(-1).soundCue, delayMs: 0, caption: '' };
+          }
           const performer = {
             ...doc.campaignEncounters[0],
             name: 'guide',
@@ -557,6 +628,13 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
       delete env.HALO_NO_AUDIO;
       env.SDL_AUDIO_DRIVER = 'dummy';
       env.SDL_AUDIODRIVER = 'dummy';
+      const audioFile = path.join(dir, 'logs', 'mix.raw');
+      if (mixTest)
+        Object.assign(env, {
+          SDL_AUDIO_DRIVER: 'disk',
+          SDL_AUDIODRIVER: 'disk',
+          SDL_AUDIO_DISK_OUTPUT_FILE: audioFile,
+        });
       await c.beginRendering('large');
       const sample = await windowsResources([dir], c.commandGuard);
       intensivePressure(sample, true, 0, true, capturePlan(sample.vram, true).planned);
@@ -587,6 +665,10 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
         const log = await fs.readFile(file, 'utf8');
         if (scenes) {
+          if (mixTest) {
+            const audio = await fs.readFile(audioFile);
+            verifySceneMix(audio, log, backingPath);
+          }
           const logs = path.join(dir, 'logs'),
             light = [];
           for (const name of (await fs.readdir(logs)).filter((f) => /^frame\d+\.bmp$/i.test(f)).sort()) {
@@ -779,7 +861,7 @@ function verifyScenes(log, starts, sound, actorTest) {
     .filter(
       (l) =>
         l.includes('network test: script impulse') &&
-        l.replaceAll('\\', '/').includes(sound.replaceAll('\\', '/')),
+        l.replaceAll('\\', '/').trimEnd().endsWith(sound.replaceAll('\\', '/')),
     );
   console.log('Scene impulses', JSON.stringify(impulses.slice(0, 3)));
   if (
@@ -808,7 +890,7 @@ function verifyScenes(log, starts, sound, actorTest) {
     .find(
       (line) =>
         line.includes('network test: script impulse') &&
-        line.replaceAll('\\', '/').includes(sound.replaceAll('\\', '/')),
+        line.replaceAll('\\', '/').trimEnd().endsWith(sound.replaceAll('\\', '/')),
     )
     ?.match(/impulse (\d+) local 1 sound (-?\d+)/);
   if (!cue || cue[2] === '-1') throw Error('Missing radio playback');
@@ -864,7 +946,7 @@ export function verifyRoute(log, starts, sound, expected) {
     .find(
       (line) =>
         line.includes('network test: script impulse') &&
-        line.replaceAll('\\', '/').includes(sound.replaceAll('\\', '/')),
+        line.replaceAll('\\', '/').trimEnd().endsWith(sound.replaceAll('\\', '/')),
     )
     ?.match(/impulse (\d+) local 1 sound (-?\d+)/);
   if (!cue || cue[2] === '-1') throw Error('Missing local radio playback handle');
@@ -934,4 +1016,64 @@ function verifyDestination(cameras, cut, starts, previousTick) {
     )
   )
     throw Error('No stable entry at a destination scenario start');
+}
+
+// Forerunner's stereo SDL disk output is interleaved 48 kHz float PCM.
+// Inspect 100 ms windows without storing or replaying any game recording.
+function verifySceneMix(audio, log, track) {
+  if (!log.includes('sound: stereo') || audio.length % 8) throw Error('Expected stereo game audio');
+  const ticks = log.split(/\r?\n/).flatMap((line) => {
+    const hit = line
+      .replaceAll('\\', '/')
+      .trimEnd()
+      .match(/script impulse (\d+) local 1 sound (\d+|-\d+) tag (.+)$/);
+    return hit && hit[2] !== '-1' && hit[3].endsWith('/' + track) ? [+hit[1]] : [];
+  });
+  console.log('Mix starts', ticks);
+  if (ticks.length !== 2 || ticks[0] < 60 || ticks[0] > 79 || ticks[1] !== 969)
+    throw Error('Missing synchronized backing cues');
+  const windows = [];
+  for (let p = 0; p + 4800 * 8 <= audio.length; p += 4800 * 8) {
+    let a = 0,
+      b = 0,
+      power = 0;
+    for (let j = 0; j < 4800; j++) {
+      const x = audio.readFloatLE(p + j * 8);
+      const angle = (2 * Math.PI * 997 * j) / 48000;
+      a += x * Math.sin(angle);
+      b += x * Math.cos(angle);
+      power += x * x;
+    }
+    const tone = Math.hypot(a, b) / 2400;
+    windows.push({ tone, other: Math.sqrt(Math.max(0, power / 4800 - (tone * tone) / 2)) });
+  }
+  const peaks = [];
+  for (const [from, to] of [
+    [0, 250],
+    [250, windows.length],
+  ]) {
+    const section = windows.slice(from, to);
+    const peak = Math.max(...section.map((w) => w.tone));
+    // Ignore isolated 997 Hz energy in the menu and other game effects. Keep
+    // the entire sustained run so a tone continuing after the cut fails.
+    const runs = [];
+    for (const [i, w] of section.entries()) {
+      if (w.tone <= peak * 0.45) continue;
+      if (!runs.length || i - runs.at(-1).at(-1) > 2) runs.push([]);
+      runs.at(-1).push(i);
+    }
+    const sustained = runs.filter((run) => run.length >= 5);
+    if (sustained.length !== 1) throw Error('Expected one sustained test tone per scene');
+    const [hits] = sustained;
+    const length = hits.at(-1) - hits[0] + 1;
+    const overlap = section
+      .slice(hits[0], hits[0] + 9)
+      .filter((w) => w.tone > peak * 0.45 && w.other > 0.005).length;
+    console.log('Mix measured', from + hits[0], peak, length, hits.length, overlap);
+    if (!(peak > 0.005 && length >= 39 && length <= 53 && hits.length >= length - 2 && overlap >= 2))
+      throw Error('Expected dialogue over a sustained backing tone ending with the scene');
+    peaks.push(peak);
+  }
+  const ratio = peaks[1] / peaks[0];
+  if (ratio < 1.7 || ratio > 2.3) throw Error('Backing gain did not follow the authored levels');
 }
