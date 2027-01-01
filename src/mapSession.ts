@@ -241,9 +241,16 @@ export function copyMapViewSession(
   after: MapInspection | null,
 ) {
   if (from === to) return;
-  const prior = record(from);
+  // A peer may have updated the shared handoff since this window last moved.
+  const prior = { ...record(from) };
+  const local = scoped(from, 'camera.world.PerspectiveCamera');
+  if (local !== from) {
+    for (const [key, value] of Object.entries(record(local))) {
+      if (scoped(from, key) === local) prior[key] = value;
+    }
+  }
   const safe =
-    /^(?:camera\.(?:world|forge|machinima)\.(?:PerspectiveCamera|OrthographicCamera)$|scroll\.|workspace$|tags\.(?:query|filter|limit|advanced)$|world\.(?:query|mode|snap|grid|view|ortho|fly|playerView)$|tools\.open$|hosting\.(?:runtime|tab)$|servers\.(?:provider|filter)$)/;
+    /^(?:camera\.(?:world|forge|bsp|machinima)\.(?:PerspectiveCamera|OrthographicCamera)$|scroll\.|workspace$|tags\.(?:query|filter|limit|advanced)$|world\.(?:query|mode|snap|grid|view|ortho|fly|playerView)$|tools\.open$|hosting\.(?:runtime|tab)$|servers\.(?:provider|filter)$)/;
   for (const [key, value] of Object.entries(prior)) if (safe.test(key)) writeMapSession(to, key, value);
   for (const key of ['tags.selection', 'tags.focus']) {
     const old = before?.tags.find((tag) => tag.id === prior[key]);

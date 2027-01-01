@@ -30,6 +30,26 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+test('external revisions inherit the initiating window view even after a peer edits its own view',async()=>{
+  const s=await import('./mapSession');
+  const camera='camera.bsp.PerspectiveCamera';
+  const inspection=(id:number)=>({tags:[{id,class:'weap',path:'pistol'}]} as import('./types').MapInspection);
+  for(const [label,id] of [['main',1],['peer',2]] as const){
+    s.configureMapViewWindow(label);
+    s.writeMapSession('a',camera,{position:[id,0,0]});
+    s.writeMapSession('a','tags.selection',id);
+    s.writeMapSession('a','tags.query',label);
+    s.writeMapSession('a','world.selection',label);
+  }
+  s.configureMapViewWindow('main');
+  s.copyMapViewSession('a','b',inspection(1),inspection(99));
+  expect(s.readMapSession('b',camera,null)).toEqual({position:[1,0,0]});
+  expect(s.readMapSession('b','tags.selection',null)).toBe(99);
+  expect(s.readMapSession('b','tags.query','')).toBe('main');
+  expect(s.readMapSession('b','world.selection',null)).toBeNull();
+  s.configureMapViewWindow('peer');
+  expect(s.readMapSession('a','tags.selection',null)).toBe(2);
+});
 test('a warm window merges a peer preference before saving a different key', async () => {
   data.set(prefix + 'a', JSON.stringify({ workspace: 'world', layout: { width: 300 } }));
   const session = await import('./mapSession');
