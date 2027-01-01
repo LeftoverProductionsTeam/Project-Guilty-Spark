@@ -152,8 +152,8 @@ if(process.argv.includes('--zanzibar-section')){
       const exchanged={name:'gs_asset_01234567',obj:combined.obj.split('# end-spark-dds\n')[1]};
       assert.equal(await workshopModelExport(exchanged,source.payloadSha),exchanged);
       assert(!exchanged.obj.includes('# spark-dds-v1'));
-      await assert.rejects(workshopModelExport(exchanged,undefined,async()=>encoded),/verified texture/);
-      const restored=await workshopModelExport(exchanged,source.payloadSha,async()=>encoded);
+      await assert.rejects(workshopModelExport(exchanged,undefined,async()=>[encoded,null,null]),/verified texture/);
+      const restored=await workshopModelExport(exchanged,source.payloadSha,async()=>[encoded,null,null]);
       assert.equal(restored.obj,combined.obj);
       assert.equal(restored.name,'gs_asset_01234567_dds');
       const registered={kind:'obj',name:combined.name+'.obj',sha256:digest(combined.obj)};

@@ -1,5 +1,5 @@
 import {readSourceTree,SOURCE_TREE_LIMIT} from './sourceZip.ts';
-import { copyTexture } from './haloDds.ts';
+import { copyTexture, type SavedArtworkLayers } from './haloDds.ts';
 import type { AssetResult, Project, SceneObject, Vec3 } from './types';
 
 // A repeated copy shares the existing material bindings. Hash the complete
@@ -56,13 +56,16 @@ export function packagePlacement(value:unknown):CopiedModel['placement']{
   return {rotation:[...value.rotation],position:[...value.position]};
 }
 
-export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:string):CopiedModel{
+function imageHeader(kind:'dds'|'detail',encoded:string,payloadHash:string){
   if(!/^[a-f0-9]{64}$/.test(payloadHash)||encoded.length>Math.ceil(16*1024*1024/3)*4)
     throw Error('Choose a texture up to 16 MiB.');
-  const parts=['# spark-dds-v1 '+payloadHash];
+  const parts=['# spark-'+kind+'-v1 '+payloadHash];
   for(let i=0;i<encoded.length;i+=1024)parts.push('#:'+encoded.slice(i,i+1024));
-  parts.push('# end-spark-dds',model.obj);
-  const obj=parts.join('\n');
+  parts.push('# end-spark-dds');
+  return parts.join('\n')+'\n';
+}
+export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:string):CopiedModel{
+  const obj=imageHeader('dds',encoded,payloadHash)+model.obj;
   if(new TextEncoder().encode(obj).length>64*1024*1024)
     throw Error('Model and artwork exceed 64 MiB together. Copy them separately.');
   return {...model,name:model.name+'_dds',obj};
@@ -70,11 +73,21 @@ export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:
 // Keep ordinary geometry exports free of artwork. A requested texture must
 // belong to the selected model revision before any download starts.
 export async function workshopModelExport(model:CopiedModel,payloadHash:string|undefined,
-  readArtwork?:()=>Promise<string>){
+  readArtwork?:()=>Promise<SavedArtworkLayers>,detailHash?:string){
   if(!readArtwork)return model;
   if(!payloadHash)throw Error('This model has no verified texture. Select the saved model again.');
-  const encoded=await readArtwork();
-  return withModelArtwork(model,encoded,payloadHash);
+  const [encoded,detail,mapping]=await readArtwork();
+  const repeat=mapping?.[4];
+  if(Boolean(detail)!==Boolean(detailHash)|| (detail && !repeat))
+    throw Error('The saved detail image changed. Reopen the model before exporting.');
+  if(repeat===undefined)return withModelArtwork(model,encoded,payloadHash);
+  if(!Number.isFinite(repeat)||repeat<=0||repeat>1024||!/^# CE texture /m.test(model.obj))
+    throw Error('Assign the saved texture to a surface before exporting its detail layer.');
+  // The mesh already carries the transformed UVs. Only detail repetition is still shader-side.
+  const header=model.obj.match(/^(?:#[^\n]*\n)*/)?.[0]??'';
+  const obj=(detail?imageHeader('detail',detail,detailHash!):'')+header+
+    '# CE artwork UV 1 1 0 0 '+repeat+'\n'+model.obj.slice(header.length);
+  return withModelArtwork({...model,obj},encoded,payloadHash);
 }
 export function copiedModelName(label:string,datum:number){
   const stem=label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';

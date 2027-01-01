@@ -4,7 +4,7 @@
 
 ### ALL THE TOOLS, AND THEN SOME.
 
-**THE FRONT DOOR TO HALO 1 MODDING.**
+**A Windows map editor and modding toolkit for Halo 1**
 
 Your maps. Your tools. Your favorite flavor of Halo. One place to make some shit.
 
@@ -14,7 +14,29 @@ Your maps. Your tools. Your favorite flavor of Halo. One place to make some shit
 
 ![Guilty Spark editing a real Halo map on Windows](docs/screenshots/c60/native-mcc-map.png)
 
-## So what the fuck is Guilty Spark?
+## Make your first edit in the current build
+
+**[Community Alpha for Windows 10 or 11 x64](#get-the-community-alpha)** · Preview 5 predates some controls shown below.
+
+Bring your own Halo map. You can explore it before connecting a game or installing an editing kit.
+
+1. Choose **Open a map** and pick a map you know, like Blood Gulch.
+2. In **Level Editor**, select a Warthog in the **World Outliner**. Change its position in **Inspector → Details**. Try Undo and Redo.
+3. **Save**, then reopen the project from **Map Library**. Check that the Warthog is where you left it.
+4. Open **Build & playtest**. Choose a compatible target and connect any tools Spark asks for. Build a map copy and use **Play** to check the change in Halo.
+
+**Save keeps your editable project. Build creates the playable map.** If you can inspect a map but can't build it, check the [compatibility matrix](docs/COMPATIBILITY_MATRIX.md) before changing runtimes.
+
+| I want to… | Start here |
+| --- | --- |
+| Build a room or connect terrain | **Level Editor → BSP Workshop** |
+| Change an object across the map | **Inspector → Shared tag** |
+| Find a model, sound or texture | **Asset Library** |
+| Write a mission or set up a cutscene | **Creator Studio** |
+| Edit with another creator | **Online → Collaborate** · [Setup and recovery](docs/SPARKLINK_SETUP.md) |
+| Connect an editing kit or compiler | **Games & tools** · [Supported tools](docs/COMPATIBLE_TOOLS.md) |
+
+## Why I built Spark
 
 Back in the MacGamingMods days, I spent a stupid amount of time in Eschaton, SwordEdit and every other Halo tool I could get my hands on. Loved them. But I always wanted one damn place where I could open a map, tear into its tags, build something new and play the result without juggling fifteen programs and six copies of Halo.
 
@@ -98,11 +120,17 @@ There's a **Learning Center** with searchable workflow guides and an in-app glos
 
 [Every documented capability](docs/CURRENT_FEATURES.md) | [Hands-on workflows](docs/DEMO_WORKFLOWS.md) | [Runtime compatibility](docs/COMPATIBILITY_MATRIX.md)
 
-## The ridiculous shit I'm still building
+## Project Contamination
+
+Can a Halo 2 sign wear a Halo 3 texture in Halo 1? **Yes, for the combination tested in development.** Spark brought a Zanzibar sign into a Custom Edition build of Blood Gulch and applied Guardian shield artwork. The compiled material kept nine mip levels for both images and repeated the detail layer six times. In Windows development build `62c5529b`, Spark reopened the revised material, copied its detail layer and restored the assignment with Undo. In matched Forerunner views, 2,561 pixels changed around the sign and none changed in the control area. The sign still blocked the player, and both routes around it remained open.
+
+That result covers a specific scenery and material workflow. It doesn't establish whole-map conversion, identical shader blending across games or support for every asset in Halo 2, Halo 3 and ODST. [See what has been tested](docs/CONTAMINATION.md).
+
+## What I'm still building
 
 These are the big ambitions, **not a list of magically finished features**:
 
-- **MegaWorld:** Forerunner Latest includes a playable 19-region ground Extraction preview. The compact world is still in private acceptance. The Ice Fields wall opacity check and a continuous on-foot round trip to Carousel passed on the private candidate. Wider visual checks and two-way vehicle traversal remain open. Spark source can review these recorded transfers in the BSP inspector. The inspector is pending Spark Latest delivery.
+- **MegaWorld:** Forerunner Latest includes a playable 19-region ground Extraction preview. The compact world is still in private acceptance. The Ice Fields wall opacity check and a continuous on-foot round trip to Carousel passed on the private candidate. Wider visual checks and two-way vehicle traversal remain open. Spark source can review these recorded transfers in the BSP inspector. See the compatibility matrix before relying on a particular build.
 - **Zombie Apocalypse and Firefight:** original zombie mechanics, native AI encounters, proper wave survival, sounds, scoring and co-op. Authoring tools and native experiments exist; full accepted player combat isn't done.
 - **Extraction:** The released ground preview supports faction deployment, field pickups, evacuation calls and banking. The full regional loot-pool package and the compact geometry are separate private candidates. Synchronized hunts and aircraft extraction remain unfinished.
 - **More ways to play together:** multiplayer AI, expanded co-op, more peers, runtime bridges and split-screen. Real engine/peer acceptance is still ahead.
@@ -140,7 +168,7 @@ If Spark touches a file it shouldn't, loses an edit, or does some truly stupid s
 
 **Important:** Preview 5 is the actual November 10 release build. Newer changes on GitHub are **not automatically in that download**. No Halo games, maps, proprietary editing kits or external runtime binaries are bundled. Bring legally obtained content. Windows requires Microsoft WebView2. Development-host installation and uninstall passed; clean-machine and upgrade acceptance remain open.
 
-[Getting started](docs/GETTING_STARTED.md) | [Known limits](docs/HUMAN_TEST_PLAN.md) | [Source/asset policy](docs/ASSET_AND_COPYRIGHT_POLICY.md)
+[Getting started](docs/GETTING_STARTED.md) | [Known limits](docs/HUMAN_TEST_PLAN.md) | [Source/asset policy](docs/ASSET_AND_COPYRIGHT_POLICY.md) | [Research and acknowledgments](docs/COMMUNITY_RESEARCH_AND_CREDITS.md)
 
 ## Now do something we couldn't do in 2010
 

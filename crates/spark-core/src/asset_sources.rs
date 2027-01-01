@@ -457,6 +457,43 @@ mod tests {
     use crate::model_build;
 
     #[test]
+    #[ignore = "requires the editor's Node runtime"]
+    fn workshop_layered_obj_roundtrip() -> Result<()> {
+        use std::process::{Command, Stdio};
+        let base=crate::bitmap_preview::base64(&crate::bitmap_preview::dds_top_mip(4,4,"DXT1",&[1;8])?);
+        let detail=crate::bitmap_preview::base64(&crate::bitmap_preview::dds_top_mip(4,4,"DXT5",&[3;16])?);
+        let slots=[("example_tutorial_metal_floor".to_owned(),"glass".to_owned())];
+        let model=with_mapped_artwork(include_str!("../tests/fixtures/static_wedge.obj"),&base,
+            Some(&slots),Some(&[3.,2.,0.25,-0.5,6.]),Some(&detail))?;
+        let images=assets::linked_images(std::str::from_utf8(&model.bytes).unwrap())?;
+        let mesh=&model.imported.mesh;
+        let mut child=Command::new("node")
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .args(["--experimental-strip-types","--input-type=module","-e",r#"
+                import {readFileSync} from 'node:fs';
+                import {exportMeshObj} from './src/haloObj.ts';
+                import {workshopModelExport} from './src/modelImport.ts';
+                const [mesh,layers]=JSON.parse(readFileSync(0,'utf8'));
+                const obj=exportMeshObj(mesh,'wedge',undefined,mesh.artworkMaterials).text;
+                const result=await workshopModelExport({name:'wedge',obj},mesh.artworkSha256,
+                    async()=>layers,mesh.artworkDetailSha256);
+                process.stdout.write(result.obj);
+            "#]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        serde_json::to_writer(child.stdin.take().unwrap(),&(mesh,images))?;
+        let output=child.wait_with_output()?;
+        assert!(output.status.success());
+        let text=std::str::from_utf8(&output.stdout).unwrap();
+        let restored=assets::parse_obj(text)?.mesh;
+        assert_eq!(restored.artwork_materials,mesh.artwork_materials);
+        assert_eq!(restored.artwork_detail_repeat,Some(6.));
+        assert_eq!(assets::linked_images(text)?,(base,Some(detail),Some(vec![1.,1.,0.,0.,6.])));
+        assert_eq!(restored.uvs,mesh.uvs);
+        assert_eq!(restored.positions,mesh.positions);
+        assert_eq!(restored.indices,mesh.indices);
+        Ok(())
+    }
+
+    #[test]
     fn artwork_revision_keeps_original_geometry_and_rejects_stale_input() -> Result<()> {
         let path=Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/static_wedge.obj");
         let original=fs::read(&path)?;

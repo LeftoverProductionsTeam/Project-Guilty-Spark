@@ -42,7 +42,7 @@ export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh',
     ...(origin?[origin.trimEnd()]:[]),
     ...(impact?['# CE impact '+impact]:[]),
     '# Project Guilty Spark - read-only local geometry export',
-    '# Material names only. Halo shader IDs are diagnostic. No textures are included.',
+    '# Halo shader IDs are diagnostic. Spark artwork is stored in the optional DDS header.',
     `o ${name(requestedName)}`,
   ];
   for (let i=0;i<mesh.positions.length;i+=3) lines.push(`v ${finite(mesh.positions[i])} ${finite(mesh.positions[i+1])} ${finite(mesh.positions[i+2])}`);

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { impactSuffix, missingArtwork, workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
-import { copiedPlacement, withModelArtwork } from './modelImport';
+import { copiedPlacement, withModelArtwork, workshopModelExport } from './modelImport';
 import { historyReducer, initialHistory } from './editor';
 import type { Asset, MapInspection, MeshData, Project, SceneObject, Tag } from './types';
 
@@ -261,6 +261,21 @@ it('brings a single embedded texture from an unbound library model into CE witho
   const undo=historyReducer(edited,{type:'undo'});
   expect(undo.current?.ceSceneryMaterials).toBeUndefined();
   expect(historyReducer(undo,{type:'redo'}).current?.ceSceneryMaterials).toEqual(placed.ceSceneryMaterials);
+});
+
+it('exports both saved layers without transforming the OBJ coordinates twice',async()=>{
+  const base='a'.repeat(64),detail='b'.repeat(64);
+  const model={name:'shield',obj:exportMeshObj(mapped,'shield',undefined,{Trim:'metal_thin'}).text};
+  const saved=await workshopModelExport(model,base,async()=>['AAAA','BBBB',[3,2,.1,.2,6]],detail);
+  expect(saved.obj).toContain('# end-spark-dds\n# spark-detail-v1 '+detail+'\n#:BBBB\n# end-spark-dds\n');
+  expect(saved.obj).toContain('# CE texture metal_thin Trim\n');
+  expect(saved.obj).toContain('# CE artwork UV 1 1 0 0 6\no ');
+  expect(saved.obj.slice(saved.obj.indexOf('\no '))).toBe(model.obj.slice(model.obj.indexOf('\no ')));
+  const tiled=await workshopModelExport(model,base,async()=>['AAAA',null,[1,1,0,0,2]]);
+  expect(tiled.obj).toContain('# CE artwork UV 1 1 0 0 2');
+  expect(tiled.obj).not.toContain('spark-detail');
+  await expect(workshopModelExport(model,base,async()=>['AAAA',null,null],detail)).rejects.toThrow(/detail image/);
+  expect(await workshopModelExport(model,base)).toBe(model);
 });
 
 it('keeps independent detail images separate when the base is shared',()=>{

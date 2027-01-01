@@ -266,20 +266,22 @@ export function Assets({
             {native&&mesh?.artworkSha256&&<label>
               <input type="checkbox" disabled={exportingObj} checked={includeArtwork}
                 onChange={event=>setArtworkSelection(event.target.checked?collisionKey:null)}/>
-              Include the saved texture{impact?` and ${impact[1]} impact material`:assignedCount?` with ${assignedCount} material assignment${assignedCount===1?'':'s'}`:''} in the Spark OBJ
+              Include the saved texture{mesh.artworkDetailRepeat?' and '+mesh.artworkDetailRepeat+'× detail':''}{impact?` and ${impact[1]} impact material`:assignedCount?` with ${assignedCount} material assignment${assignedCount===1?'':'s'}`:''} in the Spark OBJ
             </label>}
             <button type="button" className="small-button" disabled={!mesh || !asset || exportingObj} title="Save the mesh with its material names and any linked Spark collision." onClick={async () => {
               try {
                 if (!asset || !mesh) throw new Error('Select an imported source asset');
                 setExportingObj(true);
                 const hull=native?await call<MeshData|null>('asset_linked_collision',{id:project.id,...assetMeshScope(project,asset)}):null;
+                const parts=mesh.artworkDetailRepeat&&asset.materials.length===1
+                  ? {[asset.materials[0]]:impact?.[0]??'-'}:exportParts;
                 const result=exportMeshObj(mesh,asset.name,includeArtwork?impact?.[0]:undefined,
-                  includeArtwork?exportParts:undefined);
+                  includeArtwork?parts:undefined);
                 const name='gs_asset_'+asset.id.slice(0,8);
                 const obj=result.text+(hull?linkedCollisionSource(hull):"");
                 const output=await workshopModelExport({name,obj},mesh.artworkSha256,
-                  includeArtwork?()=>call<string>('asset_linked_artwork',
-                    {id:project.id,...assetMeshScope(project,asset)}):undefined);
+                  includeArtwork?()=>call<import('../haloDds').SavedArtworkLayers>('asset_linked_artwork',
+                    {id:project.id,...assetMeshScope(project,asset),includeDetail:true}):undefined,mesh.artworkDetailSha256);
                 downloadLocalText(output.name+'.obj',output.obj);
                 setArtworkSelection(null);
                 setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}${includeArtwork?'Saved texture included. New CE placements restore the saved texture on matching parts. Assign other shaders in Details.':'Assign shaders after import.'}`);
