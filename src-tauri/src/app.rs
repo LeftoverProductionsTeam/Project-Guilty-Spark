@@ -1721,15 +1721,24 @@ async fn edition_map_model(source: core::edition_maps::Source, sha: String, inde
         .await.map_err(error)?
 }
 
+fn edition_runtime(state:&AppState,id:Option<&str>,halo2:bool)->Reply<runtime::RuntimeRegistration>{
+    let profiles:Vec<runtime::RuntimeRegistration>=lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
+    let mut choices=profiles.into_iter().filter(|r|r.runtime_id==runtime::RuntimeId::OpenCe &&
+        id.is_none_or(|selected|r.id==selected) &&
+        r.reviewed_companion.as_ref().is_some_and(|review|!halo2||review.capabilities.supports_halo2_check()));
+    let reg=choices.next().ok_or("Connect Forerunner and review its capabilities in Games & tools, then reopen the map editor.")?;
+    if choices.next().is_some(){return Err("Choose one reviewed Forerunner installation in the map editor.".into());}
+    Ok(reg)
+}
+
 #[tauri::command]
-async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String)->Reply<String>{
+async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String,registration_id:Option<String>)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         static SESSION: Mutex<()> = Mutex::new(());
         let _session=SESSION.try_lock().map_err(|_|"Close the current campaign preview first.")?;
         let state=app.state::<AppState>();
         let mcc=lock(&state.installation)?.mcc_path.clone().ok_or("Connect MCC in Start here first.")?;
-        let reg=runtime_registration(&state,runtime::RuntimeId::OpenCe)
-            .map_err(|_|"Connect Forerunner in Games & tools first.")?;
+        let reg=edition_runtime(&state,registration_id.as_deref(),false)?;
         let review=reg.reviewed_companion.as_ref().ok_or("Review Forerunner in Games & tools first.")?;
         runtime_connections::verify_companion_review(&reg.executable,review)?;
         let ark=reg.executable.parent().ok_or("Missing Forerunner folder.")?.join("Ark");
@@ -1817,6 +1826,12 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
                     .stdout(fs::File::create_new(logs.join("stdout.log")).map_err(error)?)
                     .stderr(fs::File::create_new(logs.join("stderr.log")).map_err(error)?);
             }
+            let current=edition_runtime(&state,Some(&reg.id),false)?;
+            if current.executable!=reg.executable || current.reviewed_companion.as_ref().map(|r|&r.executable_sha256)!=Some(&review.executable_sha256)
+                || lock(&state.installation)?.mcc_path.as_ref()!=Some(&mcc){
+                return Err("Game settings changed during preparation. Reopen the map and play again.".into());
+            }
+            runtime_connections::verify_companion_review(&current.executable,review)?;
             let mut game=ce_host_native::OwnedProcess::spawn(&mut cmd)?;
             let status=game.child.wait().map_err(error)?;
             if maps::hash_file(&level.join(format!("{mission}.map"))).map_err(error)?!=sha{
@@ -1833,15 +1848,14 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
 }
 
 #[tauri::command]
-async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String)->Reply<String>{
+async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String,registration_id:Option<String>)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         if source.member.is_some() || !source.path.is_absolute() ||
             !source.path.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("map")) {
             return Err("Save a standalone Halo 2 map copy before checking it.".into());
         }
         let state=app.state::<AppState>();
-        let reg=runtime_registration(&state,runtime::RuntimeId::OpenCe)
-            .map_err(|_|"Connect Forerunner in Games & tools and review its capabilities first.")?;
+        let reg=edition_runtime(&state,registration_id.as_deref(),true)?;
         let review=reg.reviewed_companion.as_ref().filter(|r|r.capabilities.supports_halo2_check())
             .ok_or("In Games & tools, read and save a Forerunner build with Halo 2 inspection support.")?;
         runtime_connections::verify_companion_review(&reg.executable,review)?;

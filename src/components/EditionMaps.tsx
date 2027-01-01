@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 
 import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
+import type { RuntimeRegistration } from '../types';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
@@ -561,9 +562,16 @@ export default function EditionMaps() {
   const [installed, setInstalled] = useState<[string, string[]][]>([]);
   const [discoveryError, setDiscoveryError] = useState(false);
   const request = useRef(0);
+  const [profiles,setProfiles]=useState<RuntimeRegistration[]>([]);
+  const [selectedRuntime,setSelectedRuntime]=useState('');
   function showMaps() {
     dialog.current?.showModal();
     const id = ++request.current;
+    setProfiles([]);
+    setSelectedRuntime('');
+    void call<RuntimeRegistration[]>('list_runtime_registrations').then(rows=>{
+      if(id===request.current)setProfiles(rows.filter(r=>r.runtimeId==='openCe'&&r.reviewedCompanion));
+    }).catch(()=>{ /* The native action reports missing registrations. */ });
     setDiscoveryError(false);
     setInstalled([]);
     void call<[string, string[]][]>('edition_installed_maps').then(
@@ -575,6 +583,15 @@ export default function EditionMaps() {
   const [map, setMap] = useState<Layout>();
   const [directory, setDirectory] = useState<Directory>();
   const gen3 = !!map && gen3Games.has(map.game);
+  const halo2=map?.game.startsWith('Halo 2 ·');
+  const campaign=(map?.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
+    (map?.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario));
+  const choices=halo2?profiles.filter(r=>{
+    const caps=r.reviewedCompanion?.capabilities;
+    return caps?.process_entrypoints.includes('--halo2-check-map') &&
+      caps.game_runtimes?.some(g=>g.id==='halo2'&&g.support==='inspection_only'&&g.check_map==='--halo2-check-map');
+  }):profiles;
+  const registrationId=choices.find(r=>r.id===selectedRuntime)?.id??choices[0]?.id;
   const [disc, setDisc] = useState<Extract<OpenResult, { members: string[] }>>();
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -768,7 +785,7 @@ export default function EditionMaps() {
     setError('');
     setNotice('Checking the saved scenario and BSPs…');
     try {
-      setNotice(await call<string>('edition_map_check',{source:map.source,sha:map.sha}));
+      setNotice(await call<string>('edition_map_check',{source:map.source,sha:map.sha,registrationId}));
     } catch(e) {
       setNotice('');
       setError(String(e));
@@ -782,7 +799,7 @@ export default function EditionMaps() {
     setError('');
     setNotice('Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
     try {
-      const closed = await call<string>('edition_map_play', { source: saved.source, sha: saved.sha });
+      const closed = await call<string>('edition_map_play', { source: saved.source, sha: saved.sha, registrationId });
       setNotice(receipt ? closed + ' ' + receipt : closed);
     } catch (e) {
       setNotice(receipt);
@@ -945,8 +962,12 @@ export default function EditionMaps() {
                   <Save size={14} />
                   Save a copy{edits.size ? ' · ' + edits.size : ''}
                 </button>
-                {((map.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
-                  (map.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario))) &&
+                {(campaign||halo2)&&choices.length>1&&
+                  <select aria-label="Forerunner installation" value={registrationId} disabled={pending}
+                    style={{maxWidth:'min(22rem,100%)'}} onChange={e=>setSelectedRuntime(e.target.value)}>
+                    {choices.map(r=><option key={r.id} value={r.id}>{r.executable}</option>)}
+                  </select>}
+                {campaign &&
                   <button disabled={pending || !!map.source.member}
                     title="Open an offline copy in Forerunner Ark. Preview saves are discarded when you exit."
                     onClick={() => void (edits.size ? save(true) : playCampaign(map))}>
