@@ -4413,7 +4413,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     </fieldset>
                   )}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
-                    <ForgeProperties projectId={project.id} waves={project.firefight?.waves} rounds={project.firefight?.rounds}
+                    <ForgeProperties campaignEdit={studioRole==='viewer'?undefined:{project,edit}} projectId={project.id} waves={project.firefight?.waves} rounds={project.firefight?.rounds}
                       caveControls={caveControls}
                       readOnly={studioRole === 'viewer'}
                       missions={project.studio?.missions}
@@ -5213,7 +5213,7 @@ function ForgeProperties({
   notify,
   logicSource,
   onSelectLogic,selectMarkers,
-  missions,missionGatedExtraction=false,
+  missions,missionGatedExtraction=false,campaignEdit,
   sculpt,
   readOnly,
 }: {
@@ -5230,6 +5230,7 @@ function ForgeProperties({
   commit: (doc: QuickForgeDocument, description: string) => void;
   notify: Props['notify'];
   logicSource?: NativeLogicSource;
+  campaignEdit?:import('./LogicEvents').CampaignAreaEdit;
   missions?:readonly import('../creatorStudio').MissionBeat[];
   missionGatedExtraction?:boolean;
   onSelectLogic: (id: string) => void;
@@ -5300,7 +5301,7 @@ function ForgeProperties({
         <strong>{chosen.length ? `${chosen.length} selected` : 'Map properties'}</strong>
         <Pill>{node ? nodeCategory(node) : doc.gameMode}</Pill>
       </div>
-      <LogicEvents missions={missions} projectId={projectId} waves={waves} rounds={rounds} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
+      <LogicEvents campaignEdit={campaignEdit} missions={missions} projectId={projectId} waves={waves} rounds={rounds} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
       {node ? (
         <fieldset disabled={node.value.locked}>
           <label className="forge-field">

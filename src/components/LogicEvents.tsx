@@ -1,4 +1,6 @@
 import {call} from '../api';
+import {beginProjectMutation} from '../projectMutation';
+import {renameCampaignArea} from '../haloScript';
 import {missionFightConflict} from '../scenarioBindings';
 import type {MissionBeat} from '../creatorStudio';
 import { CampaignDestination } from './CampaignDestination';
@@ -104,12 +106,16 @@ export function CampaignScriptComparison({review}:{review:ReturnType<typeof impo
   </>;
 }
 
+export type CampaignAreaEdit={
+  project:import('../types').Project;
+  edit:(project:import('../types').Project,description:string)=>boolean|void;
+};
 export default function LogicEvents({
   projectId,document: doc,
   waves,rounds,
   node,
   source,
-  missions,missionGatedExtraction=false,
+  missions,missionGatedExtraction=false,campaignEdit,
   initiallyOpen=false,
   commit,
   onSelect,
@@ -120,6 +126,7 @@ export default function LogicEvents({
   waves?: readonly import('../firefight').WaveDefinition[];
   node: ForgeNode | null;
   source?: NativeLogicSource;
+  campaignEdit?:CampaignAreaEdit;
   missions?:readonly MissionBeat[];
   missionGatedExtraction?:boolean;
   initiallyOpen?:boolean;
@@ -224,9 +231,22 @@ export default function LogicEvents({
   const allRules=logic?.rules??[];
   const filterId=node && isLogicTarget(node)?node.value.id:null;
   const rules=filterId&&!allSequences?allRules.filter(rule=>referencesLogicTarget(rule,filterId)):allRules;
+  const currentCampaign=useRef(campaignEdit);
+  currentCampaign.current=campaignEdit;
+  useEffect(()=>{currentCampaign.current=campaignEdit;return()=>{currentCampaign.current=undefined;};},[campaignEdit]);
   const applyNativeBinding=(name:string)=>{
     if(!node)return false;
     try {
+      if(campaignEdit&&node.type==='trigger'&&doc.gameMode==='campaign'&&!doc.native&&nativeBindingName&&name.trim()!==nativeBindingName){
+        const {project,edit}=campaignEdit;
+        const release=beginProjectMutation(project.id);
+        void renameCampaignArea(project,node.value.id,name).then(next=>{
+          if(currentCampaign.current?.project!==project||edit(next,'Rename campaign area and update objectives')===false)
+            throw Error('The map changed. Select the area and try again.');
+          setError('');release();
+        }).catch(problem=>{release(problem);setError(String(problem));});
+        return false;
+      }
       const next=setNativeLogicName(latestDocument.current,node,name);
       if(next!==latestDocument.current)commit(next,'Set native scenario name');
       setError('');return true;
@@ -307,8 +327,9 @@ export default function LogicEvents({
               onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}
               onBlur={e=>{e.currentTarget.value=applyNativeBinding(e.currentTarget.value)?e.currentTarget.value.trim():nativeBindingName;}}/>
             {namingNeedsDoorBinding&&<small className="forge-hint">Connect the door to a trigger below before assigning its native name. Automatic operation is preserved.</small>}
-            <small className="forge-hint">Standard scenario name; handwritten scripts are not rewritten.
-              A native binding does not enable a game mode. Extraction also needs both controls, both volumes and a compatible runtime.</small>
+            <small className="forge-hint">{campaignEdit&&node.type==='trigger'&&doc.gameMode==='campaign'&&!doc.native
+              ? 'Renaming this area updates linked objectives and conditions together. Custom scripts stay unchanged.'
+              : 'Handwritten scripts stay unchanged. Extraction needs both controls, both volumes and a compatible runtime.'}</small>
           </label>}
           {vehicleSelected&&<>
             {campaign&&<div className="studio-fields">

@@ -841,6 +841,39 @@ export async function nativeMissionModule(missions:NativeMissionBinding['mission
 }
 /** Explicit source preparation. Refuse overwriting handwritten/older-generator
  * text; caller owns the existing project mutation/history transaction. */
+/** Keep objective and branch references together with the renamed trigger. */
+export async function renameCampaignArea(project:Project,id:string,name:string):Promise<Project>{
+  const doc=project.quickForge,studio=project.studio;
+  const area=doc?.logic?.triggers.find(row=>row.id===id);
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!area)throw Error('Select an editable campaign area.');
+  const quickForge=setNativeLogicName(doc,{type:'trigger',value:area},name);
+  if(quickForge===doc)return project;
+  const old=area.nativeName,target=name.trim();
+  if(!old)return {...project,quickForge};
+  if(doc.logic!.triggers.some(row=>row.id!==id&&row.nativeName?.toLowerCase()===old.toLowerCase()))
+    throw Error('Two areas share this name. Resolve the duplicate before moving objective references.');
+  if(['extraction_zone','extraction_return'].includes(old)&&studio?.missions.some(row=>row.trigger==='forerunnerExtractionSettled'))
+    throw Error('Extraction uses fixed area names. Change the display name instead.');
+  const sources=doc.logic?.handwrittenSources??[];
+  const custom=sources.find(s=>!s.content.startsWith(nativeMissionBinding)&&
+    s.content.toLowerCase().split(/[^a-z0-9_]+/).includes(old.toLowerCase()));
+  if(custom)throw Error('Review '+custom.filename+' before renaming '+old+'. Custom scripts stay unchanged.');
+  let linked=false;
+  const missions=studio?.missions.map(beat=>{
+    const arrival=beat.triggerRef===old&&['triggerVolume','escort','manual'].includes(beat.trigger);
+    const condition=beat.conditionVolume===old;
+    if(!arrival&&!condition)return beat;
+    linked=true;
+    return {...beat,...(arrival?{triggerRef:target}:{}),...(condition?{conditionVolume:target}:{})};
+  });
+  if(linked&&!target)throw Error('Choose a name or unlink this area in Mission Director first.');
+  if(!linked||!studio||!missions){
+    if(sources.some(s=>s.content.startsWith(nativeMissionBinding)))await reviewNativeCampaignMission(project);
+    return {...project,quickForge};
+  }
+  return refreshPreparedObjectives(project,{...project,quickForge,studio:{...studio,missions}});
+}
+
 /** Use the selected Logic / Events area directly. Keep any existing native
  * name and bind the objective and checked script in the same history step. */
 export async function addCampaignArrival(project:Project,triggerId:string,finish:boolean,activation:'startup'|'manual',intro?:boolean):Promise<Project>{

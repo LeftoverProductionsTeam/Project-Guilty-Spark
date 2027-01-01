@@ -351,6 +351,24 @@ it('reorders a prepared controller mission with the matching native module in on
  await expect(reorderCampaignMission(reopened,'landing',-1)).rejects.toThrow('differs from its checksum');
  await expect(reorderCampaignMission(project,'unknown',-1)).rejects.toThrow('no longer');
 });
+it('renames linked campaign areas and conditions without changing custom source or stale bindings',async()=>{
+ const {renameCampaignArea}=await import('./haloScript');
+ const project=campaignDraft();
+ project.quickForge!.logic!.triggers=[{id:'a',name:'Yard',nativeName:'yard',position:[2,3,1],rotation:[0,0,0],dimensions:[2,2,2],visible:true,locked:false}];
+ project.studio!.missions=[{id:'enter',title:'Enter',objective:'Enter',trigger:'triggerVolume',triggerRef:'yard',encounterName:''},
+  {id:'pause',title:'Wait',objective:'Wait',trigger:'timer',timerSeconds:3,conditionVolume:'yard',encounterName:''}];
+ const before=await attachNativeCampaignMission(project,'manual');
+ const after=await renameCampaignArea(before,'a','courtyard');
+ const {binding,module}=await reviewNativeCampaignMission(after);
+ expect(binding.activation).toBe('manual');
+ expect(binding.missions[0].triggerRef).toBe('courtyard');
+ expect(binding.missions[1].conditionVolume).toBe('courtyard');
+ expect(module.content).not.toMatch(/\byard\b/);
+ expect(before.quickForge!.logic!.triggers[0].nativeName).toBe('yard');
+ await expect(renameCampaignArea(before,'a','')).rejects.toThrow(/unlink/);
+ before.quickForge!.logic!.handwrittenSources![0].content='(script dormant radio (volume_test_objects yard (players)))';
+ await expect(renameCampaignArea(before,'a','outside')).rejects.toThrow(/owned.hsc/);
+});
 it('turns selected controller trigger volumes into a native arrival and mission finish without renaming existing areas',async()=>{
  const draft=campaignDraft();
  const area={id:'a',name:'Courtyard',position:[2,3,1] as [number,number,number],rotation:[0,0,0] as [number,number,number],dimensions:[2,2,2] as [number,number,number],visible:true,locked:false};
