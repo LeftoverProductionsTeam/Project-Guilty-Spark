@@ -88,7 +88,7 @@ async function validateAndPromote(context, releaseDir, verification) {
     ],{...context,env:{...context.env,SPARK_DOORWAY_CANDIDATE:exported.files[0].sha256}});
     const report=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(!report.complete||report.appSha256!==exported.files[0].sha256||!report.acceptanceScope.candidateDoorway||
-      !report.stages.sharedDoorwayDraftReview?.parkedUntilCleared || !report.stages.sharedDoorwaySelection?.spatial || !report.stages.sharedDoorwaySelection?.camera || !report.stages.sharedDoorwayReturn ||
+      report.stages.sharedHistoryRecovery?.recoveredHistory?.length!==2 || !report.stages.sharedDoorwayDraftReview?.parkedUntilCleared || !report.stages.sharedDoorwaySelection?.spatial || !report.stages.sharedDoorwaySelection?.camera || !report.stages.sharedDoorwayReturn ||
       !report.stages.sharedDoorwaySelection.pixels?.visible || report.stages.independentRecordings?.clips?.length!==2 ||
       report.stages.sharedDoorwayReopened?.copies!==3 || report.stages.sharedDoorwayIndependentRevision?.unchangedCopies!==2)
       throw Error('Missing shared doorway selection, editing, camera, recording or independent reopen acceptance');

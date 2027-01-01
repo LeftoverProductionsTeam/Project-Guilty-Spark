@@ -856,6 +856,46 @@ async function sharedDoorway(a,b,c) {
   expect((await view(a)).revision).toBe(restored.revision);
   await save(b,restored.document);
   await mark('sharedDoorwayDraftReview',{original:base.revision,shared:restored.revision,parkedUntilCleared:true});
+  // Interrupt local completion only, after the real guest received the
+  // host acknowledgment. No network or native command is substituted.
+  const historyKey='spark.studio.history.'+b.id;
+  const recoveredHistory=[];
+  for(const [action,revision,fraction] of [['Undo',7,.5],['Redo',8,.51]]){
+    await b.page.evaluate(key=>{
+      const remove=Storage.prototype.removeItem;
+      Storage.prototype.removeItem=function(name){
+        if(this===localStorage&&name===key){
+          Storage.prototype.removeItem=remove;
+          throw Error('QA interrupted history receipt cleanup');
+        }
+        return remove.call(this,name);
+      };
+    },historyKey);
+    await b.panel.getByRole('button',{name:action+' my shared edit',exact:true}).click();
+    await expect(b.panel).toContainText('QA interrupted history receipt cleanup');
+    const saved=await b.page.evaluate(key=>JSON.parse(localStorage.getItem(key)),historyKey);
+    expect(saved).toMatchObject({sessionId:b.session,revision:revision-1,redo:action==='Redo'});
+    const accepted=await view(a);
+    expect(accepted.revision).toBe(revision);
+    expect(accepted.document.workshop.portals[0].fit.fraction).toBe(fraction);
+    expect(accepted.history.filter(row=>row.id===saved.operationId)).toEqual([
+      expect.objectContaining({revision,author:saved.authorId,kind:action.toLowerCase()}),
+    ]);
+    await b.page.reload();
+    await b.page.locator('.map-card').filter({has:b.page.getByRole('heading',{name:b.title,exact:true})}).click();
+    await expect(workshop(b)).toBeVisible();
+    await panel(b);
+    await b.panel.getByRole('button',{name:'Check and retry if unchanged'}).click();
+    await expect(b.panel).toContainText('The host already applied this request');
+    expect(await b.page.evaluate(key=>localStorage.getItem(key),historyKey)).toBe(null);
+    await b.panel.getByRole('button',{name:'Use shared version and resume'}).click();
+    await converge(accepted);
+    await save(b,accepted.document);
+    expect((await view(a)).revision).toBe(revision);
+    recoveredHistory.push({action,revision,fraction,operation:saved.operationId});
+  }
+  expect((await view(a)).document).toEqual(restored.document);
+  await mark('sharedHistoryRecovery',{interruptedLocalCleanup:true,recoveredHistory});
   // Stop all participants before opening any library so a live peer cannot
   // repair a missing save. Then revise just one disconnected copy.
   for(const actor of [b,c,a]){
