@@ -7946,6 +7946,11 @@ try{
             expect(target.ai.choices.map(c=>c.label)).toEqual(['Character','Primary weapon','Secondary weapon']);
             expect(target.pose.slice(start)).toEqual(evidence.before);
             const second=before.objects.filter(o=>o.kind==='AI start')[1];
+            if(evidence.grouped){
+              expect(second.ai.choices.map(c=>c.label)).toEqual(target.ai.choices.map(c=>c.label));
+              expect(second.pose.slice(second.ai.axes)).not.toEqual(evidence.values);
+              second.pose.splice(second.ai.axes,evidence.values.length,...evidence.values);
+            }
             const dx=evidence.groupX-target.pose[0];
             expect(dx).toBeCloseTo(0.5,5);
             for(const obj of [target,second]){

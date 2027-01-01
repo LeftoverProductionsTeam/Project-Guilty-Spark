@@ -514,6 +514,27 @@ export function canGroupPlacement(item:Pick<Item,'pose'|'ai'>){
 function sameFrame(a:Pick<Item,'ai'>,b:Pick<Item,'ai'>){
   return (a.ai?.frame??-1)===(b.ai?.frame??-1);
 }
+export function copyStartLoadout(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[]):Edit[]{
+  const pivot=objects[indices[0]],source=pivot?.ai;
+  if(!source?.choices.length||indices.length<2)throw Error('Select two or more AI starts with editable equipment.');
+  const current=(i:number)=>edits.get(i)??objects[i].pose;
+  const values=current(indices[0]).slice(source.axes);
+  let changed=false;
+  const batch=indices.map(index=>{
+    const item=objects[index],ai=item.ai;
+    if(!ai||!canGroupPlacement(item)||!sameFrame(pivot,item))
+      throw Error('Choose only individual AI starts in the same coordinate system.');
+    const after=current(index).slice();
+    source.choices.forEach(({label,palette},i)=>{
+      const slot=ai.choices.findIndex(c=>c.label===label&&c.palette===palette);
+      if(slot<0)throw Error('One start cannot use '+label+'. Remove it from the group and try again.');
+      if(after[ai.axes+slot]!==values[i])changed=true;
+      after[ai.axes+slot]=values[i];
+    });
+    return {index,after};
+  });
+  return changed?batch:[];
+}
 export function transformPlacements(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[],next:number[]):Edit[]{
   if(indices.some(i=>!canGroupPlacement(objects[i])))
     throw Error('Move shared squad starts separately. They affect more than one squad.');
@@ -708,6 +729,9 @@ export default function EditionMaps() {
       try{batch=transformPlacements(map.objects,edits,group,next)}
       catch(problem){setError(String(problem));return false}
     }
+    recordBatch(batch);
+  }
+  function recordBatch(batch:Edit[]){
     setError('');
     setHistory([...history.slice(0, step),batch]);
     setStep(step + 1);
@@ -1342,7 +1366,7 @@ export default function EditionMaps() {
                               onClick={()=>{setGroup(group.length?[]:[index]);setArmed(false)}}>
                               {group.length?'End group · '+group.length:'Move as group'}
                             </button>
-                            {!!group.length&&<small>Select objects or AI starts to add or remove them. Position and yaw move the group. Equipment and other settings affect only the pivot.</small>}
+                            {!!group.length&&<small>Select objects or AI starts to add or remove them. Position and yaw move the group. Equipment changes affect the first start until you copy its loadout.</small>}
                             {group.length>1&&<label>Pivot
                               <select aria-label="Group pivot" value={index} disabled={pending}
                                 onChange={event=>{
@@ -1380,6 +1404,15 @@ export default function EditionMaps() {
                               </label>
                             );
                           })}
+                          {item?.ai && group.length>1 && group[0]===index && item.ai.choices.length>0 &&
+                            <button disabled={pending} title="Copy character and weapon choices. Each start keeps its own squad defaults. Undo restores the whole group."
+                              onClick={()=>{
+                                try{
+                                  const batch=copyStartLoadout(map.objects,edits,group);
+                                  if(batch.length)recordBatch(batch);
+                                  else{setError('');setNotice('These starts already have the same loadout choices.');}
+                                }catch(e){setNotice('');setError(String(e));}
+                              }}>Copy loadout to {group.length-1} other {group.length===2?'start':'starts'}</button>}
                           {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
                           {pose.length === 7 && item && !item.ai && (
                             <label>

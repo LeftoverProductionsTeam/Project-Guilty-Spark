@@ -11,6 +11,22 @@ describe('Existing map placements',()=>{
     expect(roomPlacementProblem(doc,issue)).toMatch(/Gate switch.*Unlock.*above the floor.*aim/);
     expect(roomPlacementProblem(document,issue)).toBeUndefined();
   });
+  it('copies loadouts by role in one reversible group without moving starts or resolving inherited defaults',async()=>{
+    const {copyStartLoadout}=await import('./components/EditionMaps');
+    const choices=['Primary weapon','Secondary weapon'].map(label=>({label,palette:'AI weapon',default:2}));
+    const ai={frame:-1,owners:1,axes:4,choices};
+    const target={...ai,axes:5,choices:[...choices].reverse()};
+    const objects=[{ai,pose:[0,0,0,0,1,2]},{ai:target,pose:[1,2,3,4,.5,3,4]}];
+    const edits=new Map([[0,[0,0,0,0,5,-1]],[1,[6,2,3,4,.5,3,4]]]);
+    const batch=copyStartLoadout(objects,edits,[0,1]);
+    expect(batch[1].after).toEqual([6,2,3,4,.5,-1,5]);
+    expect(edits.get(1)).toEqual([6,2,3,4,.5,3,4]);
+    expect(copyStartLoadout(objects,new Map(batch.map(e=>[e.index,e.after])),[0,1])).toEqual([]);
+    target.choices.pop();
+    expect(()=>copyStartLoadout(objects,edits,[0,1])).toThrow(/cannot use/);
+    target.owners=2;
+    expect(()=>copyStartLoadout(objects,edits,[0,1])).toThrow(/individual/);
+  });
   it('turns a formation while keeping individual pitch and equipment, excluding shared starts',async()=>{
     const {transformPlacements,canGroupPlacement}=await import('./components/EditionMaps');
     for(const axes of [4,5]){
