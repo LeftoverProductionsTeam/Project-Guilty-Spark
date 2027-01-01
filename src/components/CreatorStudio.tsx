@@ -1174,8 +1174,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             Recovered radio cues can Reconnect saved native sound when their exact path exists in this campaign. Otherwise choose the real source sound above. Inclusion keeps timing/caption and an immutable sound copy; Save, read native mission source, prepare/review and compile to stage it without replacing edited tags. Creator recordings need native sound tags; importing a WAV for rehearsal alone does not compile it.</p>
           {beat.soundCue&&<>
             <div className="studio-fields"><label>Play cue<select aria-label={'Cue timing '+(i+1)} value={beat.soundCue.phase}
-              onChange={event=>updateBeat(beat.id,{soundCue:{...beat.soundCue!,phase:event.target.value as 'start'|'complete'}})}>
-              <option value="start">When objective starts</option><option value="complete">After objective completes</option></select></label>
+              onChange={event=>updateBeat(beat.id,{soundCue:{...beat.soundCue!,phase:event.target.value as 'start'|'complete'|'scene'}})}>
+              <option value="start">When objective starts</option><option value="complete">After objective completes</option>
+              <option value="scene" disabled={!beat.cinematicCue}>With first camera shot</option></select></label>
+              {beat.soundCue.phase==='scene'&&<small>{beat.cinematicCue?'Delay applies to both the scene and the sound. The mission waits for both to finish.':'Choose a camera scene or change the cue timing.'}</small>}
               <NumberField label={'Radio gain '+(i+1)} value={beat.soundCue.gain} min={0} max={1} step={.05}
                 onCommit={gain=>updateBeat(beat.id,{soundCue:{...beat.soundCue!,gain}})}/>
               <NumberField label={'Cue delay milliseconds '+(i+1)} value={beat.soundCue.delayMs} min={0} max={60000} step={100}
@@ -1193,7 +1195,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         </details>
         <details><summary>Camera scene</summary>
           <label className="checkbox-label"><input type="checkbox" checked={beat.cinematicCue!=null} disabled={!studio.shots.length&&beat.cinematicCue==null}
-            onChange={event=>updateBeat(beat.id,{cinematicCue:event.target.checked?{firstShotId:studio.shots[0].id,lastShotId:studio.shots.at(-1)!.id,phase:'start'}:undefined})}/>Play a camera scene for this objective</label>
+            onChange={event=>updateBeat(beat.id,event.target.checked?
+              {cinematicCue:{firstShotId:studio.shots[0].id,lastShotId:studio.shots.at(-1)!.id,phase:'start'}}:
+              {cinematicCue:undefined,...(beat.soundCue?.phase==='scene'?{soundCue:{...beat.soundCue,phase:beat.cinematicCue!.phase}}:{})})}/>Play a camera scene for this objective</label>
           {!studio.shots.length&&<p>Add shots in Cinematic timeline first.</p>}
           <button type="button" onClick={()=>setPane('cinematic')}>Edit scene shots</button>
           {beat.cinematicCue&&<>

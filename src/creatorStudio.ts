@@ -75,7 +75,7 @@ export function extractionTerminalReview(devices: NonNullable<NativeTagContext['
 export interface MissionSoundCue {
   importId: string;
   soundPath: string;
-  phase: 'start' | 'complete';
+  phase: 'start' | 'complete' | 'scene';
   gain: number;
   delayMs: number;
   caption: string;
@@ -85,7 +85,7 @@ export function validMissionSoundCue(cue:MissionSoundCue):boolean {
     typeof cue.importId==='string'&&/^[a-zA-Z0-9_-]{1,72}$/.test(cue.importId)&&
     typeof cue.soundPath==='string'&&cue.soundPath.length<=255&&/^[A-Za-z0-9_][A-Za-z0-9_ ./-]*$/.test(cue.soundPath)&&
     cue.soundPath.split('/').every(part=>part!==''&&part!=='.'&&part!=='..')&&
-    ['start','complete'].includes(cue.phase)&&Number.isFinite(cue.gain)&&cue.gain>=0&&cue.gain<=1&&
+    ['start','complete','scene'].includes(cue.phase)&&Number.isFinite(cue.gain)&&cue.gain>=0&&cue.gain<=1&&
     Number.isInteger(cue.delayMs)&&cue.delayMs>=0&&cue.delayMs<=60000&&
     typeof cue.caption==='string'&&cue.caption.length<=254&&!/[%\x00-\x1f\x7f]/.test(cue.caption);
 }
@@ -694,6 +694,7 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       else if(briefings.has(m.squadNumber)) failures.push('Choose only one terminal briefing for squad '+m.squadNumber+'.');
       else briefings.add(m.squadNumber);
     }
+    if(m.soundCue?.phase==='scene'&&!m.cinematicCue)failures.push('Choose a camera scene for '+m.title+' or change the radio timing.');
     try{missionCinematicShots(doc,m);}catch(error){failures.push(String(error));}
     if (!unique(m.id) || !safeText(m.title, 120) || !safeText(m.objective, 2048) || !safeText(m.encounterName, 128) || !triggerValues.has(m.trigger) ||
       (m.squadNumber!=null&&(!Number.isInteger(m.squadNumber)||m.squadNumber<1||m.squadNumber>22)) ||

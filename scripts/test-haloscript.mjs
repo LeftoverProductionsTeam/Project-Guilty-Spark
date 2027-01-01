@@ -8,7 +8,7 @@ import { blackEchoMission, connectBlackEchoObjectives, defaultBlackEchoOptions, 
 import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
 {
  const doc={gameMode:'campaign',campaignEncounters:[{name:'guards',spawner:{respawnSeconds:10}}],
-   logic:{rules:[{id:'fight',enabled:true},{id:'disabled',enabled:false}]}};
+   logic:{rules:[{id:'fight',enabled:true,actions:[]},{id:'disabled',enabled:false,actions:[]}]}};
  const ids=campaignScriptIds(doc);
  assert.deepEqual(ids,['spawner-guards','fight']);
  assert.deepEqual(campaignScriptIds({...doc,logic:null}),['spawner-guards']);
@@ -301,7 +301,7 @@ console.log('PASS: preserved native intro bytes, six mission archive variants, e
 
 // Explicit opt-in native syntax/readback smoke using installed tools and an
 // original generated tone. No SDK, existing tags or game runtime are modified.
-if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
+if(["1","scene"].includes(process.env.SPARK_NATIVE_MISSION_AUDIO)) {
  const fs=await import('node:fs/promises'),sync=await import('node:fs'),path=await import('node:path'),crypto=await import('node:crypto');
  const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
  const tools=path.resolve(process.env.SPARK_QA_INVADER??'tools/invader');
@@ -318,6 +318,28 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
   for(let i=0;i<samples;i++)wave.writeInt16LE(Math.round(Math.sin(i*2*Math.PI*440/22050)*1000),44+i*2);
   await fs.writeFile(path.join(data,'sound/radio/tone.wav'),wave);
   await run('invader-sound',['-d',data,'-c','scripted_dialog_force_unspatialized','-F','16-bit_pcm','-j','1','sound/radio']);
+  const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex'),results=[];
+  const introScenario='levels/intro/intro';await fs.mkdir(path.join(tags,'levels/intro'),{recursive:true});await fs.mkdir(path.join(data,'levels/intro/scripts'),{recursive:true});
+  await fs.writeFile(path.join(data,'levels/intro/scripts/gs_logic.hsc'),'(global boolean gs_logic_ready true)\n');
+  await run('invader-edit',['-N','-S','type','singleplayer',introScenario+'.scenario']);
+  for(const [i,shot] of shots.entries()){
+   const d=shot.lookAt.map((value,axis)=>value-shot.cameraPosition[axis]),length=Math.hypot(...d),angles=[Math.atan2(d[1],d[0]),Math.asin(d[2]/length),(shot.roll??0)*Math.PI/180],prefix='cutscene_camera_points['+i+']';
+   await run('invader-edit',['-I','cutscene_camera_points','1','end','-S',prefix+'.name','gs_cs_'+String(i+1).padStart(3,'0'),'-S',prefix+'.position',shot.cameraPosition.join(','),'-S',prefix+'.orientation',angles.join(','),'-S',prefix+'.field_of_view',String(shot.fov*Math.PI/180),introScenario+'.scenario']);
+  }
+  const voiced=structuredClone(sceneProject);
+  voiced.nativeAssetImports=[{id:'owned_sound',tagClass:'snd!',nativePath:'sound/radio'}];
+  voiced.studio.missions[0].soundCue={importId:'owned_sound',soundPath:'sound/radio',phase:'scene',gain:.5,delayMs:500,caption:''};
+  const synced=await attachNativeCampaignMission(voiced,'startup',false);
+  const syncedSource=synced.quickForge.logic.handwrittenSources.find(file=>file.filename==='gs_mission.hsc').content;
+  assert.match(syncedSource,/sound_impulse_start "sound\\radio" none 0.5\)\s+\(gs_scene_1\)\s+\(sleep_until \(<= \(sound_impulse_time/);
+  await fs.writeFile(path.join(data,'levels/intro/scripts/gs_mission.hsc'),syncedSource);
+  for(const engine of ['gbx-custom','mcc-cea','xbox-ntsc']){
+   await run('invader-script',['-d',data,'-E','-g',engine,introScenario]);
+   const names=await run('invader-edit',['-G','scripts[*].name',introScenario+'.scenario'],true);
+   assert.deepEqual(new Set(names.split(/\r?\n/)),new Set(['gs_scene_1','gs_mission','gs_mission_bootstrap']));
+   console.log('Scene audio compiled',engine,await hash(path.join(tags,introScenario+'.scenario')));
+  }
+  if(process.env.SPARK_NATIVE_MISSION_AUDIO==="scene")return;
   const template=process.env.SPARK_NATIVE_MISSION_TEMPLATE;if(!template)throw Error('Provide an owned authored scenario containing extraction_activate for this opt-in native compiler test; read-only name-table safeguards remain enabled.');
   const templateInfo=await fs.lstat(template);assert.ok(templateInfo.isFile()&&!templateInfo.isSymbolicLink()&&templateInfo.size<=2*1024*1024);
   const templateHash=crypto.createHash('sha256').update(await fs.readFile(template)).digest('hex');
@@ -362,7 +384,6 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
   await fs.writeFile(path.join(data,'levels/radio_messages.hmt'),hudSource);
   await run('invader-string',['-d',data,'-T','hud_message_text','levels/radio_messages']);
   await run('invader-edit',['-S','hud_messages','levels/radio_messages.hud_message_text',scenario+'.scenario']);
-  const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex'),results=[];
   for(const engine of ['gbx-custom','mcc-cea','xbox-ntsc']){
    await run('invader-script',['-d',data,'-E','-g',engine,scenario]);
    assert.equal(await run('invader-edit',['-G',commandList+'.name',scenario+'.scenario'],true),routeName);
@@ -387,13 +408,7 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
   await fs.writeFile(path.join(data,path.dirname(scenario),'scripts/gs_mission.hsc'),source);
   // Compile the actual prepared mission body, including its player wait and intro.
   // Reuse this bounded native fixture; no SDK or playable-map claim.
-  const introScenario='levels/intro/intro';await fs.mkdir(path.join(tags,'levels/intro'),{recursive:true});await fs.mkdir(path.join(data,'levels/intro/scripts'),{recursive:true});
-  await fs.writeFile(path.join(data,'levels/intro/scripts/gs_mission.hsc'),introSource);await fs.writeFile(path.join(data,'levels/intro/scripts/gs_logic.hsc'),'(global boolean gs_logic_ready true)\n');
-  await run('invader-edit',['-N','-S','type','singleplayer',introScenario+'.scenario']);
-  for(const [i,shot] of shots.entries()){
-   const d=shot.lookAt.map((value,axis)=>value-shot.cameraPosition[axis]),length=Math.hypot(...d),angles=[Math.atan2(d[1],d[0]),Math.asin(d[2]/length),(shot.roll??0)*Math.PI/180],prefix='cutscene_camera_points['+i+']';
-   await run('invader-edit',['-I','cutscene_camera_points','1','end','-S',prefix+'.name','gs_cs_'+String(i+1).padStart(3,'0'),'-S',prefix+'.position',shot.cameraPosition.join(','),'-S',prefix+'.orientation',angles.join(','),'-S',prefix+'.field_of_view',String(shot.fov*Math.PI/180),introScenario+'.scenario']);
-  }
+  await fs.writeFile(path.join(data,'levels/intro/scripts/gs_mission.hsc'),introSource);
   const introResults=[];
   for(const engine of ['gbx-custom','mcc-cea','xbox-ntsc']){
    await run('invader-script',['-d',data,'-E','-g',engine,introScenario]);

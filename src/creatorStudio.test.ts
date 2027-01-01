@@ -916,6 +916,18 @@ it('prepares a native radio cue with an exact included closure and preserved cap
  const prepared=await attachNativeCampaignMission(project,'manual'),module=prepared.quickForge!.logic!.handwrittenSources!.find(source=>source.filename==='gs_mission.hsc')!;
  expect(module.content).toContain('(sound_impulse_start "gs_assets_source\\sound\\radio distress" none 0.75)');
  expect(module.content).toContain('(hud_set_help_text gs_mission_cue_1)');
+ const paired=structuredClone(project),beat=paired.studio!.missions[0];
+ beat.soundCue!.phase='scene';
+ expect(validateCreatorStudio(paired.studio!).join(' ')).toMatch(/Choose a camera scene/);
+ paired.studio!.shots=[{id:'cam',name:'Radio',durationMs:2000,cameraPosition:[-4,-4,2],lookAt:[-3,0,1],fov:60,subtitle:''}];
+ for(const phase of ['start','complete'] as const){
+   beat.cinematicCue={phase,firstShotId:'cam',lastShotId:'cam'};
+   const built=await attachNativeCampaignMission(paired,'startup');
+   const reopened=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(built)));
+   expect(reopened.module.content.match(/\(gs_scene_1\)/g)).toHaveLength(1);
+   expect(reopened.module.content).toMatch(/sound_impulse_start [^\n]+\s+\(gs_scene_1\)\s+\(sleep_until \(<= \(sound_impulse_time/);
+   expect(reopened.binding.missions[0].soundCue?.phase).toBe('scene');
+ }
  // Old forward-slash v1 modules remain reviewable; preparation emits native
  // typed references without interpreting arbitrary handwritten source as ours.
  const legacy=structuredClone(prepared),owned=legacy.quickForge!.logic!.handwrittenSources!.find(source=>source.filename==='gs_mission.hsc')!,end=owned.content.indexOf('\n');

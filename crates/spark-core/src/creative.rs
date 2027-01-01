@@ -129,7 +129,7 @@ impl MissionSoundCue {
         self.sound_path.bytes().next().is_some_and(|c|c.is_ascii_alphanumeric()||c==b'_')&&
         self.sound_path.bytes().all(|c|c.is_ascii_alphanumeric()||b"_ ./-".contains(&c))&&
         self.sound_path.split('/').all(|part|!part.is_empty()&&part!="."&&part!="..")&&
-        matches!(self.phase.as_str(),"start"|"complete")&&self.gain.is_finite()&&(0.0..=1.0).contains(&self.gain)&&
+        matches!(self.phase.as_str(),"start"|"complete"|"scene")&&self.gain.is_finite()&&(0.0..=1.0).contains(&self.gain)&&
         self.delay_ms<=60000&&self.caption.encode_utf16().count()<=254&&!self.caption.contains('%')&&!self.caption.chars().any(char::is_control)
     }
     fn included(&self,project:&crate::project::Project)->bool {
@@ -987,7 +987,7 @@ impl CreatorStudio {
                 || !["manual", "triggerVolume", "encounterCleared", "escort", "deviceActivated", "weaponOwned", "forerunnerExtractionSettled", "timer"].contains(&beat.trigger.as_str())
                 || beat.trigger_ref.as_deref().is_some_and(|s| !s.is_empty() && !script_ident(s))
                 || beat.condition_volume.as_deref().is_some_and(|s| !s.is_empty() && !script_ident(s))
-                || beat.sound_cue.as_ref().is_some_and(|cue|!cue.valid())
+                || beat.sound_cue.as_ref().is_some_and(|cue|!cue.valid()||(cue.phase=="scene"&&beat.cinematic_cue.is_none()))
                 || beat.weapon_path.as_deref().is_some_and(|p|!p.is_empty()&&(p.len()>240||crate::safe_relative(p).is_err()||!p.bytes().all(|c|c.is_ascii_alphanumeric()||b"_ ./-".contains(&c))||p.ends_with(".weapon")))
                 || beat.create_weapon_object.as_deref().is_some_and(|name|beat.trigger!="weaponOwned"||!script_ident(name))
                 || beat.minimum_survivors.is_some_and(|n|n<1||n>32)
@@ -1434,6 +1434,12 @@ mod tests {
             "soundCue":{"importId":"12345678-1234-4234-8234-123456789012","soundPath":"gs_assets_owned/sound/radio distress","phase":"complete","gain":0.5,"delayMs":500,"caption":"Evacuation ready."}})).unwrap();
         let mut document=studio();document.missions.push(beat.clone());document.validate().unwrap();
         let restored:CreatorStudio=serde_json::from_slice(&serde_json::to_vec(&document).unwrap()).unwrap();assert_eq!(restored.missions,document.missions);
+        let mut scene=document.clone();
+        scene.missions[0].sound_cue.as_mut().unwrap().phase="scene".into();
+        assert!(scene.validate().is_err());
+        scene.shots.push(serde_json::from_value(serde_json::json!({"id":"cam","name":"Radio","durationMs":2000,"cameraPosition":[-4,-4,2],"lookAt":[-3,0,1],"fov":60,"subtitle":""})).unwrap());
+        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into()});
+        scene.validate().unwrap();
         let mut project=crate::project::Project::new("Radio ownership");
         let binding=crate::native_asset_imports::Binding{id:beat.sound_cue.as_ref().unwrap().import_id.clone(),source_project_id:uuid::Uuid::new_v4().to_string(),
             source_sha256:"a".repeat(64),tag_id:42,tag_class:"snd!".into(),tag_path:"sound/radio distress".into(),

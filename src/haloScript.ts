@@ -158,7 +158,8 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   }
   const sceneSources:string[]=[];
   const sceneCall=(beat:CreatorStudioDocument['missions'][number],index:number,phase:'start'|'complete'):string[]=>
-    beat.cinematicCue?.phase===phase?['  (sleep_until (> (list_count (players)) 0) 1)','  (gs_scene_'+(index+1)+')']:[];
+    beat.cinematicCue?.phase===phase?['  (sleep_until (> (list_count (players)) 0) 1)',
+      ...(beat.soundCue?.phase==='scene'?cueLines(beat,index,'scene'):['  (gs_scene_'+(index+1)+')'])]:[];
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;
     const selected=missionCinematicShots(studio,beat);if(!selected.length)return;
     const shots=selected.map(shot=>({...shot,cameraMarker:cinematicMarker(shot,studio.shots.findIndex(row=>row.id===shot.id))}));
@@ -181,7 +182,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     globals.push('(global boolean '+key+' false)');
   });
   for(const {index} of branches.values())globals.push('(global boolean gs_branch_'+index+'_ready false)','(global boolean gs_branch_'+index+'_inside false)');
-  const cueLines=(beat:CreatorStudioDocument['missions'][number],index:number,phase:'start'|'complete'):string[]=>{
+  const cueLines=(beat:CreatorStudioDocument['missions'][number],index:number,phase:'start'|'complete'|'scene'):string[]=>{
     const cue=beat.soundCue;if(!cue||cue.phase!==phase)return [];
     deps.push('sound:'+cue.soundPath);
     const nativePath=cue.soundPath.replaceAll('/','\\');
@@ -193,6 +194,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     if(scope)text.push('  (if '+running+' (begin');
     if(cue.caption){deps.push('hud_message:gs_mission_cue_'+(index+1));text.push('  (hud_set_help_text gs_mission_cue_'+(index+1)+')','  (show_hud_help_text true)');}
     text.push('  (sound_impulse_start "'+nativePath+'" none '+cue.gain+')',
+      ...(phase==='scene'?['  (gs_scene_'+(index+1)+')']:[]),
       ...wait('(<= (sound_impulse_time "'+nativePath+'") 0)',1,18000));
     if(cue.caption)text.push('  (show_hud_help_text false)');
     if(scope)text.push('  ))');
