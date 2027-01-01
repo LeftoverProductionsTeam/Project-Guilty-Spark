@@ -6261,10 +6261,24 @@ async function nativeExternalSave(restart){
       $window=$element::RootElement.FindFirst($scope::Children,$condition)
     } until ($window -or [datetime]::UtcNow -gt $end)
     if(!$window){throw 'No matching Save dialog in the isolated process'}
-    $edit=$window.FindFirst($scope::Descendants,[Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1001'))
-    $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($env:QA_WORKING_MAP)
-    $save=$window.FindFirst($scope::Descendants,[Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1'))
-    $save.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class SparkSave {
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, string text);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+}
+'@
+    $editType=[Windows.Automation.PropertyCondition]::new($element::NameProperty,'working.map')
+    $editId=[Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1001')
+    $edit=$window.FindFirst($scope::Descendants,[Windows.Automation.AndCondition]::new($editId,$editType))
+    if(!$edit.Current.NativeWindowHandle -or $edit.Current.ProcessId -ne [int]$env:QA_EDITOR_PID){throw 'Missing filename control'}
+    if(![SparkSave]::SendMessage($edit.Current.NativeWindowHandle,12,0,$env:QA_WORKING_MAP).ToInt64()){throw 'Filename refused'}
+    $saveType=[Windows.Automation.PropertyCondition]::new($element::NameProperty,'Save')
+    $saveId=[Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1')
+    $save=$window.FindFirst($scope::Descendants,[Windows.Automation.AndCondition]::new($saveId,$saveType))
+    if(!$save.Current.NativeWindowHandle -or $save.Current.ProcessId -ne [int]$env:QA_EDITOR_PID){throw 'Missing Save button'}
+    if(![SparkSave]::PostMessage($save.Current.NativeWindowHandle,245,0,0)){throw 'Save click failed'}
   `],{windowsHide:true,timeout:25000,env:{...process.env,QA_EDITOR_PID:String(child.pid),QA_WORKING_MAP:working}});
   await Promise.all([dialog,panel.getByRole('button',{name:'Create working copy'}).click()]);
   await expect(panel).toContainText('1 map monitored');
