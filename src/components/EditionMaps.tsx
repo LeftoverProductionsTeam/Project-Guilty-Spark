@@ -15,7 +15,7 @@ import './editionMaps.css';
 type Source = { path: string; member: string | null };
 type Item = {
   label: string; kind: string; pose: number[];
-  ai?: { frame: number; owners: number; axes: number; choices: { label: string; palette: string; default: number | null }[] };
+  ai?: { squad?: number; frame: number; owners: number; axes: number; choices: { label: string; palette: string; default: number | null }[] };
 };
 type Layout = {
   source: Source;
@@ -514,6 +514,18 @@ export function canGroupPlacement(item:Pick<Item,'pose'|'ai'>){
 function sameFrame(a:Pick<Item,'ai'>,b:Pick<Item,'ai'>){
   return (a.ai?.frame??-1)===(b.ai?.frame??-1);
 }
+export function squadSelection(objects:readonly Pick<Item,'pose'|'ai'>[],index:number):number[]{
+  const pivot=objects[index], squad=pivot?.ai?.squad;
+  if(squad==null||!canGroupPlacement(pivot))return [];
+  const ids=[index];
+  for(let i=0;i<objects.length;i++){
+    const start=objects[i];
+    if(i===index||start.ai?.squad!==squad)continue;
+    if(!canGroupPlacement(start)||!sameFrame(start,pivot))return [];
+    ids.push(i);
+  }
+  return ids.length>1?ids:[];
+}
 export function copyStartLoadout(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[]):Edit[]{
   const pivot=objects[indices[0]],source=pivot?.ai;
   if(!source?.choices.length||indices.length<2)throw Error('Select two or more AI starts with editable equipment.');
@@ -676,6 +688,7 @@ export default function EditionMaps() {
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
   const [category, setCategory] = useState('');
   const [zoom, setZoom] = useState(1);
+  const squad = useMemo(()=>map?squadSelection(map.objects,index):[],[map,index]);
   const categories = useMemo(() => [...new Set(map?.objects.map((o) => o.kind))], [map]);
   const labels = useMemo(
     () =>
@@ -1366,6 +1379,10 @@ export default function EditionMaps() {
                               onClick={()=>{setGroup(group.length?[]:[index]);setArmed(false)}}>
                               {group.length?'End group · '+group.length:'Move as group'}
                             </button>
+                            {!group.length&&squad.length>1&&<button disabled={pending}
+                              onClick={()=>{setGroup(squad);setArmed(false);setError('')}}>
+                              Select squad · {squad.length}
+                            </button>}
                             {!!group.length&&<small>Select objects or AI starts to add or remove them. Position and yaw move the group. Equipment changes affect the first start until you copy its loadout.</small>}
                             {group.length>1&&<label>Pivot
                               <select aria-label="Group pivot" value={index} disabled={pending}

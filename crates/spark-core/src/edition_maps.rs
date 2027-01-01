@@ -57,6 +57,7 @@ pub struct Placement {
 }
 #[derive(Serialize, Debug)]
 struct AiStart {
+    squad: usize,
     frame: i16,
     owners: usize,
     axes: usize,
@@ -820,6 +821,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 pose,
                 offset,
                 ai: Some(AiStart {
+                    squad,
                     frame: if stubbs { -1 } else { r.u16(p + 16)? as i16 },
                     axes,
                     choices,
@@ -1671,6 +1673,20 @@ mod tests {
             assert!(!changes.is_empty());
             changes.extend(tag_edits(&doc));
             let result = save(source.clone(), &doc.sha, &changes, &dest).unwrap();
+            let membership = |map: &Layout| {
+                map.objects.iter().map(|o| o.ai.as_ref().map(|a| (a.squad, a.owners, a.frame)))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(membership(&doc), membership(&result));
+            if p.ends_with("03a_oldmombasa.map") {
+                let mut sizes = std::collections::BTreeMap::new();
+                for (squad, owners, frame) in membership(&result).into_iter().flatten() {
+                    if owners == 1 {
+                        *sizes.entry((squad, frame)).or_insert(0) += 1;
+                    }
+                }
+                assert!(sizes.len() > 1 && sizes.values().any(|&n| n > 1));
+            }
             let (mut before, _) = unpack(load(&source).unwrap()).unwrap();
             let (after, _) = unpack(load(&result.source).unwrap()).unwrap();
             for change in &changes {

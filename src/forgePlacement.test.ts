@@ -11,6 +11,15 @@ describe('Existing map placements',()=>{
     expect(roomPlacementProblem(doc,issue)).toMatch(/Gate switch.*Unlock.*above the floor.*aim/);
     expect(roomPlacementProblem(document,issue)).toBeUndefined();
   });
+  it('selects the whole native squad with the chosen pivot first or refuses unsafe groups',async()=>{
+    const {squadSelection}=await import('./components/EditionMaps');
+    const start=(squad:number,frame=-1,owners=1)=>({pose:[0,0,0,0,0],ai:{squad,frame,owners,axes:5,choices:[]}});
+    const rows=[start(0),start(20),start(0),start(0)];
+    expect(squadSelection(rows,2)).toEqual([2,0,3]);
+    expect(squadSelection(rows,1)).toEqual([]);
+    expect(squadSelection([...rows,start(0,2)],2)).toEqual([]);
+    expect(squadSelection([...rows,start(0,-1,2)],2)).toEqual([]);
+  });
   it('copies loadouts by role in one reversible group without moving starts or resolving inherited defaults',async()=>{
     const {copyStartLoadout}=await import('./components/EditionMaps');
     const choices=['Primary weapon','Secondary weapon'].map(label=>({label,palette:'AI weapon',default:2}));
