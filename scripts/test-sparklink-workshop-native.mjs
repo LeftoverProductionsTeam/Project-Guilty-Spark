@@ -618,7 +618,18 @@ async function sharedDoorway(a,b,c) {
   expect(door.fit.fraction).toBe(.5);
   await mark('sharedDoorwayStart',{revision:base.revision,id:door.id});
   await corridor(b);
+  await workshop(c).locator('.bsp-source-list').getByRole('button',{name:/Room B$/}).click();
+  await panel(a);
+  const selectedBy = actor => a.panel.locator('.studio-people .studio-online')
+    .filter({hasText:actor.slug}).locator('.studio-person-selection');
+  await expect(selectedBy(b)).toHaveText('Selected Corridor',{timeout:12000});
+  await expect(selectedBy(c)).toHaveText('Selected Room B',{timeout:12000});
   await corridor(c);
+  await expect(selectedBy(c)).toHaveText('Selected Corridor',{timeout:12000});
+  await expect(selectedBy(b)).toHaveText('Selected Corridor');
+  expect((await view(a)).revision).toBe(base.revision);
+  await mark('sharedDoorwaySelection',{distinct:true,revision:base.revision});
+  await a.page.getByRole('button',{name:'Close SparkLink',exact:true}).click();
   await workshop(b).getByRole('button',{name:'Edit fitted portals · 1',exact:true}).click();
   await workshop(b).getByRole('button',{name:'Move portal 1',exact:true}).click();
   await workshop(b).getByRole('slider',{name:'Portal position along passage'}).press('ArrowRight');
@@ -660,6 +671,50 @@ async function sharedDoorway(a,b,c) {
   const revisions=[base,moved,undone,restored].map(v=>v.revision);
   expect(revisions).toEqual([0,2,3,4]);
   await mark('sharedDoorwayReturn',{revisions,portal:restored.document.workshop.portals[0]});
+  // Stop all participants before opening any library so a live peer cannot
+  // repair a missing save. Then revise just one disconnected copy.
+  for(const actor of [b,c,a]){
+    await actor.call('forge_session_leave',{projectId:actor.id,sessionId:actor.session});
+    await crash(actor);
+  }
+  const expected=restored.document;
+  const read=async actor=>(await actor.call('open_project',{id:actor.id})).project.quickForge;
+  const checkLocal=async (actor,document)=>{
+    expect(await read(actor)).toEqual(document);
+    const validation=await validateForActor(actor,document);
+    expect(validation.valid).toBe(true);
+    await expect(workshop(actor)).toHaveAttribute('data-source-sha',validation.sourceSha256);
+    return validation.sourceSha256;
+  };
+  const reopened=[];
+  for(const actor of actors){
+    await start(actor,true);
+    reopened.push(await checkLocal(actor,expected));
+  }
+  expect(new Set(reopened).size).toBe(1);
+  await mark('sharedDoorwayReopened',{copies:reopened.length,source:reopened[0]});
+  await corridor(c);
+  await workshop(c).getByRole('button',{name:'Edit fitted portals · 1',exact:true}).click();
+  await workshop(c).getByRole('button',{name:'Move portal 1',exact:true}).click();
+  const slider=workshop(c).getByRole('slider',{name:'Portal position along passage'});
+  await expect(slider).toHaveValue('51');
+  await slider.press('ArrowRight');
+  await workshop(c).getByRole('button',{name:'Apply portal position',exact:true}).click();
+  await expect(workshop(c).getByRole('button',{name:'Move portal 1',exact:true})).toBeVisible();
+  await c.page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await read(c)).workshop.portals[0].fit.fraction).toBe(.52);
+  const revised=await read(c);
+  const [changed]=revised.workshop.portals;
+  const original=expected.workshop.portals[0];
+  const projected=clone(expected);
+  projected.workshop.portals[0]={...original,fit:{...original.fit,fraction:.52},points:changed.points};
+  expect(revised).toEqual(projected);
+  expect(changed.points).toHaveLength(4);
+  for(const [x] of changed.points)expect(x).toBeCloseTo(13.72,4);
+  const revision=await checkLocal(c,revised);
+  expect(revision).not.toBe(reopened[0]);
+  for(const actor of [a,b])await checkLocal(actor,expected);
+  await mark('sharedDoorwayIndependentRevision',{source:revision,unchangedCopies:2});
 }
 try {
   receipt.begin = performance.now();
