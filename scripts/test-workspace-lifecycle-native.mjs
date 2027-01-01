@@ -7430,6 +7430,15 @@ try{
         await shield.getByRole('button',{name:'Show textures'}).click();
         await expect(shield.locator('p').filter({hasText:'Bump map'})).toContainText('256 × 256 · DXN · Linear · 8 mipmaps');
         await expect(shield.getByRole('status')).toContainText('Self-illumination');
+        const shared=shield.getByLabel('Texture preview');
+        await expect(shared).toHaveCount(2);
+        for(const canvas of await shared.all()){
+          await expect(canvas).toBeVisible();
+          expect(await canvas.evaluate(c=>{
+            const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            return [c.width,c.height,data.some((v,i)=>i%4===0 && v!==data[0])];
+          })).toEqual([256,256,true]);
+        }
         report.guardianTextures=true;
       }
       await dialog.getByLabel('Map tag class').selectOption('scnr',{timeout:12000});

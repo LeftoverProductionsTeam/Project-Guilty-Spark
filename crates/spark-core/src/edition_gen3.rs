@@ -178,16 +178,23 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<O
             let mut budget=16usize<<20;
             let plans:Vec<_>=slots.iter().take(64).enumerate().filter_map(|(i,row)|{
                 if !seen.insert(row.datum){return None;}
-                let plan=view.local_top(row.datum,row.image?,&mut section).ok()?;
-                budget=budget.checked_sub(plan.1.max(plan.2))?;
+                let plan=view.texture_page(row.datum,row.image?,&mut section).ok()?;
+                budget=budget.checked_sub(plan.packed.max(plan.raw))?;
                 Some((i,plan))
             }).collect();
-            for (i,(offset,packed,raw,format)) in plans {
-                let at=u64::from(word(&h,1232))+u64::from(offset);
-                if at<16384 || at+packed as u64>start {continue;}
+            let mut shared=if plans.iter().any(|(_,page)|page.shared) {
+                open_shared(path,&options,build).ok()
+            } else {None};
+            for (i,page) in plans {
+                let (source,limit,base)=if page.shared {
+                    let Some((source,len))=shared.as_mut() else {continue;};
+                    (source,*len,16384)
+                } else {(&mut file,start,u64::from(word(&h,1232)))};
+                let at=base+u64::from(page.offset);
+                if at<16384 {continue;}
                 let Some(image)=slots[i].image else {continue;};
-                if let Ok(data)=read(&mut file,size,at,packed) {
-                    slots[i].dds=decode_page(&data,raw,image,format).ok();
+                if let Ok(data)=read(source,limit,at,page.packed) {
+                    slots[i].dds=decode_page(&data,&page,image).ok();
                 }
             }
             material_names(&mut file,size,&h,&mut slots)?;
@@ -391,11 +398,12 @@ pub struct MaterialImage {
 
 impl Placements<'_> {
     // Gravemind2401/Reclaimer 36224d7a layout references in CONTAMINATION.md.
-    // Only standalone local secondary pages. Never open a filename from a map.
-    fn local_top(&self,datum:u32,image:MaterialImage,section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>)
-        ->Result<(u32,usize,usize,&'static str)> {
-        let (format,unit)=match image.format {14=>("DXT1",8),15=>("DXT3",16),16=>("DXT5",16),_=>return Err(bad())};
-        let bytes=(image.width as usize).div_ceil(4)*(image.height as usize).div_ceil(4)*unit;
+    // Only standalone secondary pages. Never open a filename from a map.
+    fn texture_page(&self,datum:u32,image:MaterialImage,section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>)
+        ->Result<TexturePage> {
+        let (format,unit)=match image.format {11=>("BGRA8",4),14=>("DXT1",8),15=>("DXT3",16),16=>("DXT5",16),_=>return Err(bad())};
+        let edge=if image.format==11 {1} else {4};
+        let bytes=(image.width as usize).div_ceil(edge)*(image.height as usize).div_ceil(edge)*unit;
         if image.count!=1 || bytes>16<<20 {return Err(bad());}
         let body=|i:usize|self.expanded(word(self.entries,i*8+4));
         let root=|class:&str|self.tags.iter().find(|t|t.1==class).ok_or_else(bad).and_then(|t|body(t.0));
@@ -415,8 +423,14 @@ impl Placements<'_> {
         let page=word(&segment,0)>>16;
         if page>=32768 || word(&segment,8)!=0 {return Err(bad());}
         let data=block(layout+24,page,88)?;
-        if word(&data,4)&65535!=65535 || word(&data,16) as usize!=bytes {return Err(bad());}
-        Ok((word(&data,8),word(&data,12) as usize,bytes,format))
+        if word(&data,16) as usize!=bytes {return Err(bad());}
+        let cache=word(&data,4)&65535;
+        if cache!=65535 {
+            let reference=block(layout+12,cache,264)?;
+            if name(&reference[..256])?!=r"maps\shared.map" {return Err(bad());}
+        }
+        Ok(TexturePage{offset:word(&data,8),packed:word(&data,12) as usize,raw:bytes,
+            format,shared:cache!=65535,checksum:word(&data,20)})
     }
 
     fn image_info(&self, datum:u32, section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>) -> Result<Option<MaterialImage>> {
@@ -432,12 +446,35 @@ impl Placements<'_> {
     }
 }
 
-fn decode_page(data:&[u8],raw:usize,image:MaterialImage,format:&str)->Result<String>{
+struct TexturePage {
+    offset:u32, packed:usize, raw:usize, format:&'static str, shared:bool, checksum:u32,
+}
+
+fn open_shared(path:&Path,options:&std::fs::OpenOptions,build:&str)->Result<(File,u64)> {
+    let sibling=path.with_file_name("shared.map");
+    reject_links(&sibling)?;
+    if !sibling.is_file(){return Err(bad());}
+    let mut file=options.open(sibling)?;
+    let size=file.metadata()?.len();
+    let h=read(&mut file,size,0,16384)?;
+    if &h[..4]!=b"daeh" || word(&h,4)!=13 || word(&h,8) as u64!=size ||
+        word(&h,12)&65535!=0x202 || word(&h,16)!=0 || &h[160..180]!=build.as_bytes() ||
+        name(&h[192..224])?!="shared" || name(&h[224..480])?!=r"maps\shared.map" ||
+        &h[16380..]!=b"toof" {return Err(bad());}
+    Ok((file,size))
+}
+
+fn decode_page(data:&[u8],page:&TexturePage,image:MaterialImage)->Result<String>{
+    let TexturePage{raw,format,..}=*page;
     use base64::Engine;
     let mut inflater=flate2::read::DeflateDecoder::new(data);
     let mut pixels=Vec::with_capacity(raw);
     (&mut inflater).take(raw as u64+1).read_to_end(&mut pixels)?;
     if pixels.len()!=raw || inflater.total_in()!=data.len() as u64 {return Err(bad());}
+    // MCC stores the unfinalized CRC of the uncompressed page.
+    let mut crc=flate2::Crc::new();
+    crc.update(&pixels);
+    if !crc.sum()!=page.checksum {return Err(bad());}
     let dds=crate::bitmap_preview::dds_top_mip(image.width,image.height,format,&pixels)?;
     Ok(base64::engine::general_purpose::STANDARD.encode(dds))
 }
