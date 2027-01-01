@@ -4,6 +4,13 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('names an out-of-room terminal and explains how to make it reachable',async()=>{
+    const {roomPlacementProblem}=await import('./sourcePreflight');
+    const doc:QuickForgeDocument={...document,placements:[{id:'gate',name:'Gate switch',tagClass:'ctrl',tagPath:'devices/gate',tagId:null,sourceProjectId:null,sourceSha256:null,position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:true}]};
+    const issue:GeometryReport['issues'][number]={code:'PLACEMENT_OUTSIDE_ROOM',message:'Outside',severity:'error',brushIds:['gate'],triangleIndices:[]};
+    expect(roomPlacementProblem(doc,issue)).toMatch(/Gate switch.*Unlock.*above the floor.*aim/);
+    expect(roomPlacementProblem(document,issue)).toBeUndefined();
+  });
   it('turns a formation while keeping individual pitch and equipment, excluding shared starts',async()=>{
     const {transformPlacements,canGroupPlacement}=await import('./components/EditionMaps');
     for(const axes of [4,5]){

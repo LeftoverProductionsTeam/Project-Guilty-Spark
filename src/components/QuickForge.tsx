@@ -155,7 +155,7 @@ import { sculptJoinedTerrain, terrainGridAt, terrainRefinementPlan, refineTerrai
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { addCaveEntranceSteps, auditCaveExtensions, applyCaveSeamSnap, type CaveSeamSnap } from '../caveSeamRepair';
 import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain, extendTerrain, type TerrainSide } from '../terrainJoinAnalysis';
-import { preflightSourceExport } from '../sourcePreflight';
+import { preflightSourceExport, roomPlacementProblem } from '../sourcePreflight';
 import { makeHaloBspSourceReport } from '../haloBspSourceReport';
 import { parseHaloWrl } from '../haloWrl';
 import { matchWrlToSourceBrushes } from '../haloWrlSourceMatch';
@@ -2364,7 +2364,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     receipt?.status==='validated'?playableId:undefined;
   const showLighting=!!lightingId&&gpuBuild===lightingId&&expandedBuild;
   const pickupWarning = report?.issues.find(issue=>issue.code==='PICKUP_INSIDE_SOLID');
-  function focusBlockedPickup(id?:string){
+  function focusBlockedPlacement(id?:string){
     if(!id||!doc.placements.some(p=>p.id===id))return;
     select(id,false,false);
     setBspMode(false);setCameraMode('orbit');setWrlFocus(false);
@@ -4527,7 +4527,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
             {pickupWarning&&<button type="button" title={pickupWarning.message}
-              onClick={()=>focusBlockedPickup(pickupWarning.brushIds[0])}>Locate buried pickup</button>}
+              onClick={()=>focusBlockedPlacement(pickupWarning.brushIds[0])}>Locate buried pickup</button>}
             {!showBuildContent && attemptProblem?.status === 'failed' && structureMatches && showStructureErrors}
             {floorRepair&&<button type="button" disabled={assetBusy||studioRole==='viewer'||props.immersiveWritable===false||previewBusy||bspBusy}
               title="Lift unlocked hill and teleporter markers just above the floor. Undo restores their positions."
@@ -5092,8 +5092,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   className={`forge-issue ${issue.severity}`}
                   key={`${issue.code}-${i}`}
                   onClick={() => {
-                    if(issue.code==='PICKUP_INSIDE_SOLID'){
-                      focusBlockedPickup(issue.brushIds[0]);
+                    if(issue.code==='PICKUP_INSIDE_SOLID'||(issue.code==='PLACEMENT_OUTSIDE_ROOM'&&doc.placements.some(p=>p.id===issue.brushIds[0]))){
+                      focusBlockedPlacement(issue.brushIds[0]);
                       return;
                     }
                     const volume=doc.workshop?.brushes.find(b=>issue.brushIds.includes(b.id));
@@ -5110,7 +5110,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <strong>
                     {issue.severity==='error'?'Fix before building':'Check before building'}
                   </strong>
-                  <span>{issue.message}</span>
+                  <span>{roomPlacementProblem(doc,issue)??issue.message}</span>
                 </button>
               ))}
               {receipt && (

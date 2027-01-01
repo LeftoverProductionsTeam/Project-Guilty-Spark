@@ -939,6 +939,17 @@ it('authors terminal activation through native source bindings and refuses missi
  const redone=historyReducer(undone,{type:'redo'});expect(redone.current!.quickForge).toEqual(prepared.quickForge);expect(redone.current!.studio).toEqual(prepared.studio);
  const reviewed=await reviewNativeCampaignMission(prepared);
  expect(reviewed.binding.missions[0].trigger).toBe('deviceActivated');
+ const {renameCampaignBinding}=await import('./haloScript');
+ const renamed=await renameCampaignBinding(prepared,'terminal','open_gate','terminal');
+ const reopened=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(renamed)));
+ expect(reopened.binding.missions[0].triggerRef).toBe('open_gate');
+ expect(reopened.module.content).toContain('(device_get_position open_gate)');
+ expect(reopened.module.content).not.toContain('restore_comms');
+ expect(prepared.quickForge!.logic!.devices[0].nativeName).toBe('restore_comms');
+ await expect(renameCampaignBinding(prepared,'terminal','','terminal')).rejects.toThrow(/unlink/);
+ const conflict=structuredClone(prepared);
+ conflict.quickForge!.logic!.handwrittenSources!.push({filename:'gate.hsc',content:'(script dormant gate (device_set_power restore_comms 1))'});
+ await expect(renameCampaignBinding(conflict,'terminal','open_gate','terminal')).rejects.toThrow(/gate.hsc/);
  expect(sameMissionData(project.studio!.missions,reviewed.binding.missions)).toBe(true);
  const script=exportHaloCeMission(project.studio!);
  expect(script.dependencies).toEqual(['device_control:restore_comms']);

@@ -36,6 +36,15 @@ export interface SourcePreflight {
   /** Read-only coordinate-edge analysis of the exact preview mesh. */
   meshIntegrity: MeshIntegrityReview | null;
 }
+export function roomPlacementProblem(doc:QuickForgeDocument,issue:GeometryReport['issues'][number]){
+  if(issue.code!=='PLACEMENT_OUTSIDE_ROOM')return;
+  const item=doc.placements.find(p=>issue.brushIds.includes(p.id))??doc.objectives.find(o=>issue.brushIds.includes(o.id));
+  if(!item)return;
+  const instruction='tagClass' in item&&item.tagClass==='ctrl'
+    ? 'Move it inside the walls and above the floor where players can aim at the switch.'
+    : 'Move it above the floor and inside the walls in Properties.';
+  return item.name+' is outside the room. '+(item.locked?'Unlock it first. ':'')+instruction;
+}
 export function preflightSourceExport(
   doc: QuickForgeDocument,
   snapshot: {mesh: ForgeMesh; document: QuickForgeDocument} | null,
@@ -53,8 +62,7 @@ export function preflightSourceExport(
 
   for (const issue of validation.issues ?? []) {
     if (issue.severity === 'error') {
-      const marker=issue.code==='PLACEMENT_OUTSIDE_ROOM'&&doc.objectives?.find(o=>issue.brushIds.includes(o.id));
-      blockers.push(marker ? `${marker.name} is outside the room. Move it above the floor and inside the walls in Properties.` : `${issue.code}: ${issue.message}`);
+      blockers.push(roomPlacementProblem(doc,issue)??`${issue.code}: ${issue.message}`);
     }
     else warnings.push(`${issue.code}: ${issue.message}`);
   }

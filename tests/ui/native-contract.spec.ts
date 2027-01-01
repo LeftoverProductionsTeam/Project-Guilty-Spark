@@ -8818,6 +8818,38 @@ test('Campaign clear objective refreshes prepared combat before the ending in on
    return !p?.quickForge?.campaignEncounters[0].startActive&&p?.quickForge?.logic.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content;
  })).toMatch(/ai_place guards[\s\S]*ai_living_count guards[\s\S]*rally[\s\S]*game_won/);
 });
+test('Campaign terminal rename keeps its door and prepared objective together through history and Save',async({page})=>{
+ await setupRescueSource(page);
+ await page.evaluate(()=>{
+   const entry=(window as any).__sparkMock.projects.a,p=entry.project;
+   entry.inspection.tags.push({id:711,index:1,class:'ctrl',path:'devices/linked_switch',dataOffset:100,external:false,fields:[],references:[]});
+   const common={sourceProjectId:'a',sourceSha256:'a'.repeat(64),position:[4,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false};
+   p.quickForge.placements=[{...common,id:'door',name:'Gate',tagClass:'mach',tagPath:'devices/gate',tagId:710},
+     {...common,id:'switch',name:'Switch',tagClass:'ctrl',tagPath:'devices/linked_switch',tagId:711}];
+   p.quickForge.logic.devices=[{placementId:'switch',nativeName:'power_up',initialPosition:0,powered:true},
+     {placementId:'door',positionControlId:'switch',initialPosition:0,powered:true}];
+   p.studio.missions=[{id:'power',title:'Power',objective:'Activate switch',trigger:'deviceActivated',triggerRef:'power_up',encounterName:''}];
+ });
+ await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+ await page.getByText('Native mission build',{exact:true}).click();
+ await page.getByRole('button',{name:'Prepare mission for native build',exact:true}).click();
+ await expect(page.getByText(/A mission binding is attached/)).toBeVisible();
+ await chooseTool(page,'Tag editor');
+ await page.getByRole('textbox',{name:'Search tags',exact:true}).fill('linked_switch');
+ await page.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('ctrl');
+ await page.locator('.tag-row').click();
+ const tab=page.getByRole('tab',{name:'Logic',exact:true});await tab.click();
+ const field=page.getByRole('textbox',{name:'Native scenario name',exact:true});
+ await field.fill('open_gate');await field.press('Enter');await expect(field).toHaveValue('open_gate');
+ await tab.focus();await page.keyboard.press('Control+z');await expect(field).toHaveValue('power_up');
+ await page.keyboard.press('Control+y');await expect(field).toHaveValue('open_gate');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.saved;
+   return [p?.studio?.missions[0].triggerRef,p?.quickForge.logic.devices[1].positionControlId,
+     p?.quickForge.logic.handwrittenSources?.some((s:any)=>s.content.includes('(device_get_position open_gate)'))];
+ })).toEqual(['open_gate','switch',true]);
+});
 test('Campaign rescue jumps to the checkpoint used by the native retry',async({page})=>{
  await setupRescueSource(page);
  await page.evaluate(()=>{

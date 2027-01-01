@@ -834,32 +834,41 @@ export async function nativeMissionModule(missions:NativeMissionBinding['mission
 }
 /** Explicit source preparation. Refuse overwriting handwritten/older-generator
  * text; caller owns the existing project mutation/history transaction. */
-/** Keep objective and branch references together with the renamed trigger. */
-export async function renameCampaignArea(project:Project,id:string,name:string):Promise<Project>{
+export function renameCampaignArea(project:Project,id:string,name:string){
+  return renameCampaignBinding(project,id,name,'area');
+}
+
+/** Keep scenario names, objectives and their generated source in one history entry. */
+export async function renameCampaignBinding(project:Project,id:string,name:string,kind:'area'|'terminal'):Promise<Project>{
   const doc=project.quickForge,studio=project.studio;
-  const area=doc?.logic?.triggers.find(row=>row.id===id);
-  if(!doc||doc.native||doc.gameMode!=='campaign'||!area)throw Error('Select an editable campaign area.');
-  const quickForge=setNativeLogicName(doc,{type:'trigger',value:area},name);
+  if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Open an editable campaign.');
+  const area=kind==='area'?doc.logic?.triggers.find(row=>row.id===id):undefined;
+  const control=kind==='terminal'?doc.placements.find(row=>row.id===id&&row.tagClass==='ctrl'):undefined;
+  const node=area?{type:'trigger' as const,value:area}:control?{type:'placement' as const,value:control}:null;
+  if(!node)throw Error('Select an editable campaign '+kind+'.');
+  const quickForge=setNativeLogicName(doc,node,name);
   if(quickForge===doc)return project;
-  const old=area.nativeName,target=name.trim();
+  const old=area?.nativeName??doc.logic?.devices.find(row=>row.placementId===id)?.nativeName,target=name.trim();
   if(!old)return {...project,quickForge};
-  if(doc.logic!.triggers.some(row=>row.id!==id&&row.nativeName?.toLowerCase()===old.toLowerCase()))
-    throw Error('Two areas share this name. Resolve the duplicate before moving objective references.');
-  if(['extraction_zone','extraction_return'].includes(old)&&studio?.missions.some(row=>row.trigger==='forerunnerExtractionSettled'))
-    throw Error('Extraction uses fixed area names. Change the display name instead.');
+  const others=[...doc.logic!.triggers.filter(row=>!area||row.id!==id),
+    ...doc.logic!.devices.filter(row=>!control||row.placementId!==id),...doc.placements];
+  if(others.some(row=>row.nativeName?.toLowerCase()===old.toLowerCase()))
+    throw Error('Two objects share this name. Resolve the duplicate before moving objective references.');
+  if(old.startsWith('extraction_')&&studio?.missions.some(row=>row.trigger==='forerunnerExtractionSettled'||row.triggerRef===old&&row.squadNumber!=null))
+    throw Error('Extraction uses fixed names. Change the display name instead.');
   const sources=doc.logic?.handwrittenSources??[];
   const custom=sources.find(s=>!s.content.startsWith(nativeMissionBinding)&&
     s.content.toLowerCase().split(/[^a-z0-9_]+/).includes(old.toLowerCase()));
   if(custom)throw Error('Review '+custom.filename+' before renaming '+old+'. Custom scripts stay unchanged.');
   let linked=false;
   const missions=studio?.missions.map(beat=>{
-    const arrival=beat.triggerRef===old&&['triggerVolume','escort','manual'].includes(beat.trigger);
-    const condition=beat.conditionVolume===old;
+    const arrival=beat.triggerRef===old&&(control?beat.trigger==='deviceActivated':['triggerVolume','escort','manual'].includes(beat.trigger));
+    const condition=!!area&&beat.conditionVolume===old;
     if(!arrival&&!condition)return beat;
     linked=true;
     return {...beat,...(arrival?{triggerRef:target}:{}),...(condition?{conditionVolume:target}:{})};
   });
-  if(linked&&!target)throw Error('Choose a name or unlink this area in Mission Director first.');
+  if(linked&&!target)throw Error('Choose a name or unlink this '+kind+' in Mission Director first.');
   if(!linked||!studio||!missions){
     if(sources.some(s=>s.content.startsWith(nativeMissionBinding)))await reviewNativeCampaignMission(project);
     return {...project,quickForge};

@@ -1,6 +1,6 @@
 import {call} from '../api';
 import {beginProjectMutation} from '../projectMutation';
-import {renameCampaignArea} from '../haloScript';
+import {renameCampaignBinding} from '../haloScript';
 import {missionFightConflict} from '../scenarioBindings';
 import type {MissionBeat} from '../creatorStudio';
 import { CampaignDestination } from './CampaignDestination';
@@ -237,12 +237,13 @@ export default function LogicEvents({
   const applyNativeBinding=(name:string)=>{
     if(!node)return false;
     try {
-      if(campaignEdit&&node.type==='trigger'&&doc.gameMode==='campaign'&&!doc.native&&nativeBindingName&&name.trim()!==nativeBindingName){
+      if(campaignEdit&&(node.type==='trigger'||controlSelected)&&doc.gameMode==='campaign'&&!doc.native&&nativeBindingName&&name.trim()!==nativeBindingName){
         const {project,edit}=campaignEdit;
         const release=beginProjectMutation(project.id);
-        void renameCampaignArea(project,node.value.id,name).then(next=>{
-          if(currentCampaign.current?.project!==project||edit(next,'Rename campaign area and update objectives')===false)
-            throw Error('The map changed. Select the area and try again.');
+        const kind=node.type==='trigger'?'area':'terminal';
+        void renameCampaignBinding(project,node.value.id,name,kind).then(next=>{
+          if(currentCampaign.current?.project!==project||edit(next,'Rename campaign '+kind+' and update objectives')===false)
+            throw Error('The map changed. Select the '+kind+' and try again.');
           setError('');release();
         }).catch(problem=>{release(problem);setError(String(problem));});
         return false;
@@ -327,7 +328,9 @@ export default function LogicEvents({
               onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}
               onBlur={e=>{e.currentTarget.value=applyNativeBinding(e.currentTarget.value)?e.currentTarget.value.trim():nativeBindingName;}}/>
             {namingNeedsDoorBinding&&<small className="forge-hint">Connect the door to a trigger below before assigning its native name. Automatic operation is preserved.</small>}
-            <small className="forge-hint">{campaignEdit&&node.type==='trigger'&&doc.gameMode==='campaign'&&!doc.native
+            <small className="forge-hint">{campaignEdit&&controlSelected&&doc.gameMode==='campaign'&&!doc.native
+              ? 'Renaming this switch updates linked objectives and keeps door connections. Place it where a nearby player can aim at the control.'
+              : campaignEdit&&node.type==='trigger'&&doc.gameMode==='campaign'&&!doc.native
               ? 'Renaming this area updates linked objectives and conditions together. Custom scripts stay unchanged.'
               : 'Handwritten scripts stay unchanged. Extraction needs both controls, both volumes and a compatible runtime.'}</small>
           </label>}
