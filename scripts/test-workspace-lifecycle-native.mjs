@@ -149,7 +149,8 @@ const arkSave=destination==='ce-interface'&&process.env.SPARK_QA_ARK_BUTTON==='1
 const profileCheck=privateCandidate&&destination==='mcc-h2-revision';
 const h2SavePlay=source==='--installed'&&destination==='mcc-h2-revision'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const h2Button=h2SavePlay||(profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1');
-if(privateCandidate&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+const guardianButton=destination==='mcc-h3-timer'&&process.env.SPARK_QA_ARK_BUTTON==='1';
+if(privateCandidate&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -284,7 +285,7 @@ if (source==='--installed'||privateCandidate) {
         if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
       }
     }
-    const runtimeSha=arkSave||arkButtons||ceView||ce||playJoin||h2Revision||playConverted?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    const runtimeSha=guardianButton||arkSave||arkButtons||ceView||ce||playJoin||h2Revision||playConverted?await digest(path.join(runtime,'forerunner.exe')):undefined;
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
@@ -297,6 +298,7 @@ if (source==='--installed'||privateCandidate) {
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
+        ...(guardianButton?{SPARK_QA_ARK_ROOT:installed,SPARK_QA_GUARDIAN_BUTTON:'1'}:{}),
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(arkButtons?{SPARK_QA_ALTERNATE:path.join(context.directory,'custom-runtime'),SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PROP_SWAP:'1'}:{}),
         ...(h2Button?{SPARK_QA_SAVE_H2:h2SavePlay?'1':'0',SPARK_QA_ARK_ROOT:installed,SPARK_QA_H2_SKIP_OPENING:'1'}:{}),
@@ -540,8 +542,8 @@ if (source==='--installed'||privateCandidate) {
       else if(convert)await verifyConvertedWeapon(context,runDevelopmentCommand,installed,digest,result.rename);
       return;
     }
-    await context.beginRendering(arkButtons||arkSave||h2Button?'large':'editor');
-    if(arkButtons||arkSave||h2Button){
+    await context.beginRendering(guardianButton||arkButtons||arkSave||h2Button?'large':'editor');
+    if(guardianButton||arkButtons||arkSave||h2Button){
       const sample=await windowsResources([context.directory],context.commandGuard);
       intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned+editorBudget());
       if(Math.min(sample.ram,sample.commit)<5120+(h2Button?5047:4481)+2604)throw Error('Insufficient room for Spark and Ark together');
@@ -739,7 +741,13 @@ if (source==='--installed'||privateCandidate) {
     }
     if(arkSave&&(!result.ceInterface?.savePlay?.frames||result.ceInterface.savePlay.captures<2||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))throw Error('Missing ODST Save and Play acceptance');
     if(arkButtons&&(!result.placements.every(p=>p.play?.frames>0&&p.play.captures>1&&p.swap)||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))throw Error('Missing edited Ark playtest or changed runtime');
-    if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
+    if(guardianButton){
+      const p=result.placements[0];
+      if(!result.complete||result.errors?.length||p.original!=='edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504'||
+          p.sha!=='0ff4419d15f01a7c2c3f61592cfbc80e076ce13bb8a5ce47fd67b158c168cc45'||
+          !(p.play?.frames>0&&p.play.captures>=2&&p.play.elapsed>=210&&p.play.elapsed<240)||
+          await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)throw Error('Missing edited Guardian local Slayer acceptance');
+    }else if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
     if(tagCopy&&(!result.ceLocal.tagCopy?.compiledModel||result.ceLocal.tagCopy.cache!==result.ceLocal.gameSha256||
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
       throw Error('Missing native CE weapon model copy or loaded cache match');
@@ -748,7 +756,8 @@ if (source==='--installed'||privateCandidate) {
     const promoteProfiles=profileCheck&&h2Button&&process.env.SPARK_PROMOTE_PROFILES==='1';
     if(promoteProfiles&&(!result.placements?.[0]?.grouped||!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
       await digest(path.join(installed,'forerunner.exe'))!==runtimeSha))throw Error('Missing reviewed profile acceptance or changed installation');
-    if(privateCandidate&&(promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
+    const promoteGuardian=guardianButton&&process.env.SPARK_PROMOTE_GUARDIAN==='1';
+    if(privateCandidate&&(promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
       if(ceInterface&&process.env.SPARK_CHECK_GEN3_SWAPS==='1'&&
@@ -758,7 +767,7 @@ if (source==='--installed'||privateCandidate) {
         throw Error('Missing linked Inspector playback');
       if(ceInterface&&(!result.ceInterface?.recipient||!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
         throw Error('Missing native theme transfer and playback acceptance');
-      if(!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+      if(!promoteGuardian&&!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
         throw Error('Missing layered scenery export or gameplay acceptance');
       const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();
@@ -2466,7 +2475,10 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(await hash(target)).toBe(sha);
     }
   }
-  if(guardian){
+  if(guardian)return checkGuardianReturn(log,revision);
+  await checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
+}
+function checkGuardianReturn(log,revision){
     // ChupathingyCE 245c9bff3c h3_gameplay_powerup_spawn_due retries once per second.
     assertion(log).toMatch(/bgfx: guardian.*frames/i);
     assertion(log).toMatch(/comes back 7 s after it is taken/);
@@ -2479,9 +2491,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(elapsed).toBeGreaterThanOrEqual(210);
     assertion(elapsed).toBeLessThan(240);
     console.log('Guardian return',JSON.stringify({revision,elapsed,placement:taken[2]}));
-    return;
-  }
-  await checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
+    return elapsed;
 }
 
 async function checkButtonPlay(game,file,revision){
@@ -7429,6 +7439,8 @@ try{
     const loadout=revise||scenario==='mcc-h2-loadout';
     const alternate=process.env.SPARK_QA_H2_ALTERNATE;
     const reviewH2=(id,folder)=>reviewRuntime({id,runtimeId:'openCe',root:folder,executable:path.join(folder,'forerunner.exe'),dataRoot:folder,version:null,networkVersion:null});
+    const guardianPlay=process.env.SPARK_QA_GUARDIAN_BUTTON==='1';
+    if(guardianPlay)await reviewH2('private-ark-check',process.env.SPARK_QA_ARK_ROOT);
     if(revise){
       if(alternate)await reviewH2('alternate-h2',alternate);
       const root=path.resolve(process.env.SPARK_QA_H2_REVIEW);
@@ -7967,17 +7979,30 @@ try{
           await expect(timer).toHaveValue('180');
           await timer.fill('7');await timer.press('Enter');
           await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
-          await button('Save a copy · 1').click();
-          const status=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
-          await expect(status).toBeVisible({timeout:60000});
-          const output=(await status.innerText()).slice('Saved and reopened '.length);
+          await button(guardianPlay?'Save a copy & play Slayer':'Save a copy · 1').click();
+          const status=dialog.getByRole('status').filter({hasText:guardianPlay?/^Closed guardian preview\..*Saved and reopened /:/^Saved and reopened /});
+          await expect(status.or(dialog.getByRole('alert'))).toBeVisible({timeout:135000});
+          await expect(dialog.getByRole('alert')).toHaveCount(0);
+          const output=(await status.innerText()).split('Saved and reopened ')[1];
           const after=await inspect(output);
           const staged=await inspect(setup.source.path);
           expect(staged.sha).toBe(setup.sha);
           staged.objects[index].pose[8]=7;
           expect(after.objects).toEqual(staged.objects);
-          await stageCampaign(output,game,file);
-          report.placements.push({game,file,original,seconds:7,sha:after.sha});
+          let play;
+          if(guardianPlay){
+            const logs=path.join(root,'library','preview-guardian');
+            const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
+            const elapsed=checkGuardianReturn(log,after.sha);
+            expect(log).toMatch(/network test: tick \d+ player 0: .* camo /);
+            const frames=Number(log.match(/bgfx: guardian .*? in (\d+) frames; 0 vertex buffers bgfx would not make/)?.[1]);
+            const captures=new Set();
+            for(const f of await fs.readdir(logs))if(f.endsWith('.bmp'))captures.add(await digest(path.join(logs,f)));
+            expect((await fs.readdir(path.join(root,'library'))).filter(n=>n.startsWith('ark-'))).toEqual([]);
+            expect(await digest(map)).toBe(original);
+            play={elapsed,frames,captures:captures.size};
+          }else await stageCampaign(output,game,file);
+          report.placements.push({game,file,original,seconds:7,sha:after.sha,play});
           continue;
         }
         if(pickups){await checkPickupReferences(dialog,map,original);continue;}

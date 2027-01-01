@@ -1750,7 +1750,7 @@ fn edition_runtime(state:&AppState,profile:Option<&EditionProfile>,halo2:bool)->
 async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::edition_maps::Source,sha:String,profile:Option<EditionProfile>)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         static SESSION: Mutex<()> = Mutex::new(());
-        let _session=SESSION.try_lock().map_err(|_|"Close the current campaign preview first.")?;
+        let _session=SESSION.try_lock().map_err(|_|"Close the current map preview first.")?;
         let state=app.state::<AppState>();
         let mcc=lock(&state.installation)?.mcc_path.clone().ok_or("Connect MCC in Start here first.")?;
         let reg=edition_runtime(&state,profile.as_ref(),false)?;
@@ -1762,7 +1762,7 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
         }
         core::reject_links(&source.path).map_err(error)?;
         if !source.path.is_absolute() || !source.path.extension().is_some_and(|s|s.eq_ignore_ascii_case("map")){
-            return Err("Save a standalone campaign map first.".into());
+            return Err("Save a standalone map first.".into());
         }
         let h2=halo2==Some(true);
         let layout=if h2{core::edition_maps::inspect(source)}else{core::edition_gen3::edit_layout(source)}.map_err(error)?;
@@ -1774,13 +1774,15 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
             _=>return Err("Choose a Halo 2, Halo 3 or ODST campaign map from MCC.".into()),
         };
         let scenario=layout.scenario.to_ascii_lowercase();
+        let slayer=title=="halo3" && scenario.starts_with("levels\\multi\\");
+        let prefix=if slayer {"levels\\multi\\"} else {prefix};
         let (mission,leaf)=scenario.strip_prefix(prefix).and_then(|p|p.split_once('\\'))
             .filter(|(a,b)|a==b&&!a.is_empty()&&a.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'))
-            .ok_or("Select a single-player campaign mission.")?;
+            .ok_or("Choose a campaign mission or a Halo 3 multiplayer map.")?;
         let maps=mcc.join(title).join(if h2{"h2_maps_win64_dx11"}else{"maps"});
         let original=maps.join(format!("{leaf}.map"));
         core::reject_links(&original).map_err(error)?;
-        if !original.is_file(){return Err(format!("Install the {mission} campaign files in MCC first."));}
+        if !original.is_file(){return Err(format!("Install the {mission} map files in MCC first."));}
         let dir=state.root.join(format!("ark-{}",uuid::Uuid::new_v4()));
         let level=dir.join(format!("maps_{mode}"));
         // Installed ChupathingyCE/chupathingyce 245c9bff3c, same release and notices as the campaign acceptance pair.
@@ -1820,7 +1822,7 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
         }
         let store=core::storage::Store::for_output(&dir).map_err(error)?;
         let lease=store.reserve(&dir,None,core::storage::estimate_copy(files.len(),bytes),
-            core::storage::Category::Staging,"Offline campaign preview").map_err(error)?;
+            core::storage::Category::Staging,"Offline map preview").map_err(error)?;
         fs::create_dir(&dir).map_err(error)?;
         lease.mark_owned().map_err(error)?;
         let result=(||->Reply<String>{
@@ -1848,6 +1850,12 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
                 .env("HALO_LOG_ROOT",dir.join("logs")).env("HALO_CONFIG_PATH",dir.join("config.toml"))
                 .env("HALO_CONFIG_FILE",dir.join("config.toml")).env("HALO_H3_START_MISSION",mission)
                 .env("HALO_NET_JOIN_FROM_CLIPBOARD","never").env("HALO_PACK_MENUS",mode);
+            if slayer {
+                // Ark network_test.c local mode starts a split-screen game without a network host.
+                cmd.env_remove("HALO_H3_START_MISSION")
+                    .env("HALO_NETWORK_TEST",format!("local:{mission}:slayer"))
+                    .env("HALO_NET_HOST_PUBLIC","false");
+            }
             if h2{
                 // ChupathingyCE/chupathingyce 245c9bff3c h2_menu.c and h2_progress.c.
                 // A fresh profile has no Select Level. Bootstrap only this private save root.
@@ -1889,11 +1897,12 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
             // Never pass caller-selected arguments, output paths or commands to Ark.
             if std::env::var("SPARK_QA_ARK_BUTTON").as_deref()==Ok("1"){
                 if !std::env::var_os("SPARK_GENERATED_ROOT").is_some_and(|p|PathBuf::from(p).join("acceptance/library")==state.root)
-                    || !matches!(mission,"010_jungle"|"sc100"|"03a_oldmombasa"){
+                    || !(matches!(mission,"010_jungle"|"sc100"|"03a_oldmombasa") || (slayer && mission=="guardian")){
                     return Err("Campaign capture requires the guarded desktop workspace.".into());
                 }
                 let logs=state.root.join(format!("preview-{mission}"));
                 fs::create_dir(&logs).map_err(error)?;
+                if slayer {cmd.env("HALO_H3_SPEC_LOG","1");}
                 if h2{cmd.env("HALO_TEST_COMMANDS_FRONT_END","1").env("HALO_TEST_COMMANDS","L90:@skip;L195:@skip");}
                 cmd.env("HALO_EXIT_AFTER",if h2{"68"}else{"58"}).env("HALO_CONSOLE_LOG","all")
                     .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","640x480")

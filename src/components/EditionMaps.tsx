@@ -617,6 +617,7 @@ export default function EditionMaps() {
   const [directory, setDirectory] = useState<Directory>();
   const gen3 = !!map && gen3Games.has(map.game);
   const halo2=map?.game.startsWith('Halo 2 ·');
+  const slayer=map?.game==='Halo 3 · MCC' && /^levels\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario);
   const campaign=(map?.game === 'Halo 2 · MCC' && /^scenarios\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario));
@@ -1005,16 +1006,16 @@ export default function EditionMaps() {
                   <Save size={14} />
                   Save a copy{edits.size ? ' · ' + edits.size : ''}
                 </button>
-                {(campaign||halo2)&&choices.length>1&&
+                {(campaign||slayer||halo2)&&choices.length>1&&
                   <select aria-label="Forerunner installation" value={selected?.id} disabled={pending}
                     style={{maxWidth:'min(22rem,100%)'}} onChange={e=>setSelectedRuntime(e.target.value)}>
                     {choices.map(r=><option key={r.id} value={r.id}>{r.executable}</option>)}
                   </select>}
-                {campaign &&
+                {(campaign||slayer) &&
                   <button disabled={pending || !!map.source.member}
                     title="Open an offline copy in Forerunner Ark. Preview saves are discarded when you exit."
                     onClick={() => void (edits.size ? save(true) : playCampaign(map))}>
-                    {edits.size ? 'Save a copy & play' : 'Play campaign'}
+                    {edits.size ? (slayer ? 'Save a copy & play Slayer' : 'Save a copy & play') : slayer ? 'Play local Slayer' : 'Play campaign'}
                   </button>}
                 {map.game.startsWith('Halo 2 ·')&&<button disabled={pending||!!edits.size||!!map.source.member}
                   title={edits.size||map.source.member?'Save a standalone copy first.':'Inspect the saved scenario and BSPs without starting a game.'}
@@ -1045,7 +1046,7 @@ export default function EditionMaps() {
               <h2>Open an existing map</h2>
               <p>
                 Browse tags in MCC Halo 3, ODST and Reach maps. Edit scenery and crates in a copy. Halo 3 and ODST also support vehicles, weapons and equipment.
-                Game loading for these copies is unverified.
+                Play supported campaigns or test Halo 3 multiplayer maps in local Slayer with Ark.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
               <form
