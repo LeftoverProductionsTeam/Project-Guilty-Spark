@@ -820,6 +820,10 @@ async function sharedDoorway(a,b,c) {
   expect(revisions).toEqual([0,2,3,4,5,6]);
   await mark('sharedDoorwayReturn',{revisions,portal:restored.document.workshop.portals[0]});
   await independentRecordings(a,b,c,restored.revision);
+  // Recording leaves both guests in Machinima. B reopens below, C must
+  // return to Workshop for the three live source hash comparisons.
+  await chooseTool(c.page,'Level editor');
+  await expect(workshop(c)).toBeVisible();
   // Retain an alternative edit made against the original corridor, then
   // reload the WebView against the newer saved source and live host.
   const alternative=clone(base.document);
