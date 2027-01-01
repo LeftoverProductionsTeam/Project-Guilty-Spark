@@ -3,7 +3,7 @@ import { artworkTargets } from '../ceSceneryRevision';
 import { ceImpactMaterials } from '../haloObj';
 import { impactSuffix, usesSavedTexture, ceShaderChoices, ceShaderPath, savedSceneryPath, type CeMapShaders } from '../ceScenery';
 import { decodeBoundedBase64 } from '../boundedBase64';
-import { copyTexture, currentTexture, subscribeTexture, textureDetail, textureMapping } from '../haloDds';
+import { type SavedArtworkLayers, copyTexture, currentTexture, subscribeTexture, textureDetail, textureMapping } from '../haloDds';
 import { ArtworkReview, sceneryArtworkTarget, type LocalBitmapPreview } from './MaterialBitmapSwap';
 import type { Asset, CeSceneryLod, Project, Tag } from '../types';
 import { Notice, NumberField } from './ui';
@@ -70,7 +70,7 @@ function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: Redu
   </div>;
 }
 
-function SavedArtwork({read,name}:{read:()=>Promise<string>;name:string}){
+function SavedArtwork({read,name}:{read:()=>Promise<SavedArtworkLayers>;name:string}){
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const generation=useRef(0);
@@ -80,11 +80,11 @@ function SavedArtwork({read,name}:{read:()=>Promise<string>;name:string}){
     const previous=currentTexture();
     setBusy(true);setMessage('');
     try{
-      const encoded=await read();
+      const [encoded,detail,mapping]=await read();
       if(token!==generation.current)return;
       if(currentTexture()!==previous)throw Error('A newer texture was copied. Choose the saved texture again to replace it.');
       const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
-      copyTexture(new File([bytes],name.replace(/\.obj$/i,'.dds'),{type:'image/vnd-ms.dds'}));
+      copyTexture(new File([bytes],name.replace(/\.obj$/i,'.dds'),{type:'image/vnd-ms.dds'}),mapping??undefined,detail??undefined);
       setMessage('Saved texture ready. Choose a map shader and select Preview copied texture.');
     }catch(error){if(token===generation.current)setMessage(String(error));}
     finally{if(token===generation.current)setBusy(false);}
@@ -264,7 +264,7 @@ export default function CeSceneryMaterials({ placementIds, restore, asset, shade
   replaceTexture?:ReplaceTexture;
   restore?:{count:number;apply:()=>void};
   artworkDigest?:string;
-  readArtwork?:()=>Promise<string>;
+  readArtwork?:()=>Promise<SavedArtworkLayers>;
   nativeReview?:{project:Project;tags:Tag[];dirty:boolean;epoch:number};
   localPreview?:(shader:Tag)=>LocalBitmapPreview|undefined;
   asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;

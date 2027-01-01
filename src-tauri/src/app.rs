@@ -2919,9 +2919,9 @@ async fn asset_linked_artwork(
         if core::hex_bytes(sha2::Sha256::digest(&bytes))!=asset_sha256 {
             return Err("Model source changed. Reopen the original model before loading its texture.".into());
         }
-        let (base,detail)=assets::linked_images(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?;
+        let (base,detail,mapping)=assets::linked_images(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?;
         Ok(if include_detail==Some(true) {
-            serde_json::Value::Array(vec![base.into(),detail.into()])
+            serde_json::Value::Array(vec![base.into(),detail.into(),mapping.into()])
         } else {serde_json::Value::String(base)})
     }).await.map_err(error)?
 }

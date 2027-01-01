@@ -8141,16 +8141,20 @@ try{
             const choice=details.getByRole('combobox',{name:'Halo shader for '+item.material,exact:true});
             await expect(choice).toHaveValue(item.shader);
             await expect(details.getByRole('button',{name:'Using saved texture',exact:true})).toBeDisabled();
+            const viewport=main.locator('.world-layout:visible');
+            if(splitGuardian)await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});
             const originalShader='scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
             await choice.selectOption(originalShader);
             await expect(choice).toHaveValue(originalShader);
             const preview=details.getByRole('button',{name:'Preview copied texture',exact:true});
             await expect(preview).toHaveCount(0);
             await details.getByRole('button',{name:'Copy saved model texture',exact:true}).click();
+            if(splitGuardian)await expect(details).toContainText('Separate detail ×6');
             await preview.click();
             await details.getByRole('button',{name:'Clear preview',exact:true}).click();
             await main.keyboard.press('Control+z');
             await expect(choice).toHaveValue(item.shader);
+            if(splitGuardian)await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});
             await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
           }
         }

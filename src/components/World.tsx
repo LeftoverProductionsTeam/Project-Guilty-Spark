@@ -1834,7 +1834,7 @@ export default function World({
         if(!active)return;
         if(images.has(key))continue;
         try{
-          const [base,layer]=await call<[string,string|null]>('asset_linked_artwork',{id:project.id,assetId,assetSha256,sourceSha256:project.source?.sha256??null,includeDetail:true});
+          const [base,layer]=await call<import("../haloDds").SavedArtworkLayers>('asset_linked_artwork',{id:project.id,assetId,assetSha256,sourceSha256:project.source?.sha256??null,includeDetail:true});
           if(!active)return;
           function upload(encoded:string){
             const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
@@ -3238,6 +3238,7 @@ export default function World({
       data-source-shader-ids={Object.keys(shaderTextures).join(',')}
       data-source-lightmaps={Object.keys(lightmapTextures).length}
       data-source-details={Object.keys(extraTextures).length}
+      data-saved-detail-count={savedPlan.filter(({detail,id})=>detail&&renderedShaderTextures[id]&&extraTextures[extraTextureKey(id,'primaryDetail')]).length}
       data-source-bump-maps={Object.keys(extraTextures).filter(key=>key.endsWith(':normalMap')).length}
       data-source-reflections={Object.keys(reflectionPreview.textures).length}
       data-reflection-issues={reflectionPreview.issues.join(' | ')}
@@ -4777,7 +4778,7 @@ export default function World({
                   localPreview={inspectorBitmapPreview}
                   artworkDigest={native ? assetMeshes[sceneryAsset.id]?.artworkSha256 ?? undefined : undefined}
                   readArtwork={native&&assetMeshes[sceneryAsset.id]?.artworkSha256
-                    ?()=>call<string>('asset_linked_artwork',{id:project.id,assetId:sceneryAsset.id,
+                    ?()=>call<import("../haloDds").SavedArtworkLayers>('asset_linked_artwork',{id:project.id,assetId:sceneryAsset.id,includeDetail:true,
                       assetSha256:sceneryAsset.sha256,sourceSha256:project.source?.sha256??null}):undefined}
                   nativeReview={native&&immersiveWritable&&inspection.header.version===609&&inspection.sha256===project.source?.sha256
                     ?{project,tags:inspection.tags,dirty:nativeSourceDirty,epoch:nativeSourceEpoch}:undefined}

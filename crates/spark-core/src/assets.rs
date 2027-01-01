@@ -26,9 +26,17 @@ pub struct ObjImport {
     pub warnings: Vec<String>,
 }
 
-pub fn linked_images(text:&str)->Result<(String,Option<String>)>{
+pub fn linked_images(text:&str)->Result<(String,Option<String>,Option<Vec<f32>>)>{
     let Some((body,base,_,_))=read_artwork(text)? else {return invalid("This model has no saved artwork.");};
-    Ok((base,read_detail(body)?.map(|(_,encoded,_,_)|encoded)))
+    let (geometry,detail)=match read_detail(body)? {
+        Some((rest,encoded,_,_))=>(rest,Some(encoded)),
+        None=>(body,None),
+    };
+    let mapping=artwork_mapping(geometry)?;
+    if detail.is_some() && mapping.as_ref().and_then(|v|v.get(4)).is_none(){
+        return invalid("Restore the detail scale before copying.");
+    }
+    Ok((base,detail,mapping))
 }
 
 pub fn linked_artwork(text:&str)->Result<Option<(&str,String,&str)>> {
@@ -219,20 +227,27 @@ fn artwork_impact_accepts_only_known_header_values() {
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
 // Apply after normal generation so a texture seam never changes shading.
 // Source OBJ coordinates remain untouched when replacing a prior assignment.
-fn artwork_uvs(text:&str,mesh:&mut MeshData)->Result<()> {
+fn artwork_mapping(text:&str)->Result<Option<Vec<f32>>> {
     let mut rows=text.lines().take_while(|line|line.starts_with('#'))
         .filter_map(|line|line.strip_prefix("# CE artwork UV "));
-    let Some(row)=rows.next() else {return Ok(());};
+    let Some(row)=rows.next() else {return Ok(None);};
     let values=row.split_whitespace().take(6).map(str::parse::<f32>).collect::<std::result::Result<Vec<_>,_>>()
         .map_err(|_|SparkError::Invalid("Invalid saved texture scale or offset".into()))?;
-    if rows.next().is_some() || !matches!(values.len(),4|5) || !values.iter().all(|v|v.is_finite()) ||
-        mesh.artwork_materials.is_empty() || mesh.uvs.len()/2!=mesh.positions.len()/3 {
+    if rows.next().is_some() || !matches!(values.len(),4|5) || !values.iter().all(|v|v.is_finite()) {
+        return invalid("Invalid saved texture scale or offset.");
+    }
+    if values.get(4).is_some_and(|&repeat|repeat<=0. || repeat>1024.) {
+        return invalid("Choose a positive CE detail scale up to 1024.");
+    }
+    Ok(Some(values))
+}
+
+fn artwork_uvs(text:&str,mesh:&mut MeshData)->Result<()> {
+    let Some(values)=artwork_mapping(text)? else {return Ok(());};
+    if mesh.artwork_materials.is_empty() || mesh.uvs.len()/2!=mesh.positions.len()/3 {
         return invalid("Choose a mapped material with complete texture coordinates.");
     }
-    if let Some(&repeat)=values.get(4){
-        if repeat<=0. || repeat>1024. {return invalid("Choose a positive CE detail scale up to 1024.");}
-        mesh.artwork_detail_repeat=Some(repeat);
-    }
+    mesh.artwork_detail_repeat=values.get(4).copied();
     let mut shared=HashSet::new();
     for part in &mesh.parts {
         if !mesh.artwork_materials.contains_key(&part.name) {

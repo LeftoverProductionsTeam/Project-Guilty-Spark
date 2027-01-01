@@ -2,6 +2,7 @@
  *  Does not scan, decrypt, or modify game caches. The default preview decodes only the top mip.
  *  DXT1/3/5 correspond to BC1/2/3. Original resource attribution remains local.
  */
+export type SavedArtworkLayers=[string,string|null,number[]|null];
 export type DdsFormat = 'DXT1' | 'DXT3' | 'DXT5' | 'BGRA8' | 'RGBA8' | 'R5G6B5' | 'A1R5G5B5' | 'A4R4G4B4' | 'A8' | 'Y8' | 'A8Y8';
 export interface DdsImage { width: number; height: number; format: DdsFormat; pixels: Uint8Array }
 const LIMIT = 4096;
