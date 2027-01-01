@@ -321,7 +321,17 @@ const textureRoles:Readonly<Record<string,string>>={
   self_illum_map:'Self-illumination',alpha_test_map:'Cutout mask',specular_mask_texture:'Specular mask',
   environment_map:'Environment',height_map:'Height map',bump_detail_map:'Bump detail',
 };
-type ShaderTexture = {slot:number; usage:string | null; datum:number; path:string; transform:number[] | null};
+type MaterialImage={count:number;width:number;height:number;format:number;curve:number;mipmaps:number};
+const imageFormats:Record<number,string>={10:'X8R8G8B8',11:'A8R8G8B8',14:'DXT1',15:'DXT3',16:'DXT5',33:'DXN'};
+const imageCurves=['Unknown color space','xRGB','Gamma 2','Linear','Offset log','sRGB'];
+function describeImage(image:MaterialImage|null){
+  if(!image)return 'Image details unavailable';
+  const {count,width,height,format,curve,mipmaps}=image;
+  return (count>1?'Image 1 of '+count+' · ':'')+
+    [width+' × '+height,imageFormats[format]??'Format '+format,imageCurves[curve]??'Color space '+curve,
+      mipmaps===0?'No mipmaps':mipmaps+' mipmap'+(mipmaps===1?'':'s')].join(' · ');
+}
+type ShaderTexture = {image:MaterialImage|null;slot:number; usage:string | null; datum:number; path:string; transform:number[] | null};
 
 function MaterialTextures({source,index,name}:{source:Source;index:number;name:string}) {
   const [status,setStatus]=useState('');
@@ -345,6 +355,7 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
       {loading?'Reading textures…':status || (slots?.length===0?'No bitmap references.':null)}
       {slots?.map(row=><p key={row.slot}>
         <strong title={row.usage??undefined}>Slot {row.slot+1}{row.usage && <> · {Object.hasOwn(textureRoles,row.usage)?textureRoles[row.usage]:row.usage.replaceAll('_',' ')}</>}</strong> · {row.path}<br/>
+        <small>{describeImage(row.image)}</small><br/>
         {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}
       </p>)}
     </div>}

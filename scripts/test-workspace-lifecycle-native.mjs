@@ -7416,12 +7416,13 @@ try{
         await expect(row.locator('p').filter({hasText:'Base color'})).toContainText('Scale 5 × 2.5');
         await expect(row.locator('p').filter({hasText:'Detail'})).toContainText('Scale 10 × 5');
         await expect(row.locator('p').filter({hasText:'guardian_sky_tree_a'})).toHaveCount(2);
+        await expect(row.locator('p').filter({hasText:'512 × 1024 · DXT1 · xRGB · 10 mipmaps'})).toHaveCount(2);
         await row.getByRole('button',{name:'Hide textures'}).click();
         await expect(row.getByRole('status')).toHaveCount(0);
         await dialog.getByLabel('Search map tags').fill('koth_shield_generator');
         const shield=dialog.locator('tbody tr').filter({hasText:'koth_shield_generator'});
         await shield.getByRole('button',{name:'Show textures'}).click();
-        await expect(shield.getByRole('status')).toContainText('Bump map');
+        await expect(shield.locator('p').filter({hasText:'Bump map'})).toContainText('256 × 256 · DXN · Linear · 8 mipmaps');
         await expect(shield.getByRole('status')).toContainText('Self-illumination');
         report.guardianTextures=true;
       }

@@ -358,9 +358,32 @@ pub struct MaterialSlot {
     #[serde(skip)]
     usage_id:u32,
     pub usage:Option<String>,
+    pub image:Option<MaterialImage>,
     pub datum: u32,
     pub path: String,
     pub transform: Option<[f32; 4]>,
+}
+
+// Independent read of the first MCC bitmap descriptor. Reclaimer BitmapTag.cs,
+// same pin as ShaderTag. These are source declarations, not decoded pixels.
+#[derive(Serialize, Debug, Clone, Copy)]
+pub struct MaterialImage {
+    pub count:u32, pub width:u16, pub height:u16, pub format:u16,
+    pub curve:u8, pub mipmaps:u8,
+}
+
+impl Placements<'_> {
+    fn image_info(&self, datum:u32, section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>) -> Result<Option<MaterialImage>> {
+        let entry=(datum as usize & 0xffff)*8;
+        let header=section(self.expanded(word(self.entries,entry+4))?,108)?;
+        let count=word(&header,96);
+        if count==0 {return Ok(None);}
+        let data=section(self.expanded(word(&header,100))?,56)?;
+        let width=word(&data,4) as u16;
+        let height=(word(&data,4)>>16) as u16;
+        if &data[..4]!=b"mtib" || width==0 || height==0 {return Ok(None);}
+        Ok(Some(MaterialImage{count,width,height,format:word(&data,12) as u16,curve:data[21],mipmaps:data[20]}))
+    }
 }
 
 // MCC Halo 3 stores namespace sizes, not absolute indices. Ordinary shader
@@ -428,10 +451,13 @@ impl Placements<'_> {
         let usages=section(self.expanded(word(&layout,112))?,count*4)?;
         let slots=section(self.expanded(word(&props,20))?,count*28)?;
         let vectors=word(&props,28) as usize;
+        let mut images=std::collections::HashMap::new();
         slots.chunks_exact(28).enumerate().filter(|(_,slot)|word(slot,12)!=u32::MAX).map(|(number,slot)|{
             if &slot[..4]!=b"mtib" {return Err(bad());}
             let datum=word(slot,12);
             let path=self.tag(datum,"bitm")?.to_owned();
+            // A missing bitmap descriptor must not hide the remaining shader links.
+            let image=*images.entry(datum).or_insert_with(||self.image_info(datum,section).ok().flatten());
             let k=slot[22] as usize;
             let transform=if k==255 {None} else {
                 if k>=vectors {return invalid("This texture uses an unknown scale. Check the source map.");}
@@ -440,7 +466,7 @@ impl Placements<'_> {
                 if !values.iter().all(|f|f.is_finite()) {return Err(bad());}
                 Some(values)
             };
-            Ok(MaterialSlot{slot:number,datum,path,transform,usage_id:word(&usages,number*4),usage:None})
+            Ok(MaterialSlot{slot:number,datum,path,image,transform,usage_id:word(&usages,number*4),usage:None})
         }).collect()
     }
 }

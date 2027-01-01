@@ -133,6 +133,8 @@ The same Guardian core check now resolves template roles, including separate bas
 
 Layout research only, [Gravemind2401, Reclaimer ShaderTag.cs](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/Halo3/ShaderTag.cs), GPL-3.0, commit 36224d7a4581f2a1f255099bf706aa56be9f6e21. Independent Spark reader. No source or assets bundled.
 
+Guardian bitmap metadata: guarded guardian_material_tiling verified shader 106 uses 512 × 1024 DXT1 xRGB with 10 additional mipmaps. The four shader 164 images are 256 × 256 with 8 additional mipmaps, in order DXT5 linear, A8R8G8B8 xRGB, DXN linear and DXT1 xRGB. Native core 52.507 s, 3843 MiB peak commit, 570,302,156 temporary bytes peak disposed. Types passed. Desktop metadata display and actual pixel extraction remain pending. Layout reference only: [Gravemind2401/Reclaimer BitmapTag.cs](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/Halo3/BitmapTag.cs), same GPL-3.0 pin, independent reader.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.

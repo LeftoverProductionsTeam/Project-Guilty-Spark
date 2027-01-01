@@ -14,12 +14,19 @@ fn guardian_material_tiling() {
         assert_eq!(row.slot,i);
         assert_eq!(row.usage.as_deref(),Some(["base_map","detail_map"][i]));
         assert_eq!(row.datum,0xe1e4006e);
+        let image=row.image.unwrap();
+        assert_eq!((image.count,image.width,image.height,image.format,image.curve,image.mipmaps),(1,512,1024,14,1,10));
         assert_eq!(row.path,r"levels\multi\guardian\sky\bitmaps\guardian_sky_tree_a");
         assert_eq!(row.transform,Some([[5.,2.5,0.,0.],[10.,5.,0.,0.]][i]));
     }
     let shield=material(&map,164,r"objects\multi\shaders\koth_shield_generator").unwrap();
     assert_eq!(shield.iter().map(|row|row.usage.as_deref()).collect::<Vec<_>>(),
         [Some("base_map"),Some("detail_map"),Some("bump_map"),Some("self_illum_map")]);
+    for (row,expected) in shield.iter().zip([(16,3),(11,1),(33,3),(14,1)]) {
+        let image=row.image.unwrap();
+        assert_eq!((image.width,image.height,image.mipmaps),(256,256,8));
+        assert_eq!((image.format,image.curve),expected);
+    }
     assert!(material(&map,106,"different").is_err());
     assert!(material(&map,110,&rows[0].path).is_err());
     assert_eq!(crate::maps::hash_file(&map).unwrap(),sha);
