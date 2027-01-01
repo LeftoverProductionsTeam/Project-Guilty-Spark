@@ -617,7 +617,8 @@ export default function EditionMaps() {
   const [directory, setDirectory] = useState<Directory>();
   const gen3 = !!map && gen3Games.has(map.game);
   const halo2=map?.game.startsWith('Halo 2 ·');
-  const slayer=map?.game==='Halo 3 · MCC' && /^levels\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario);
+  const slayer=(map?.game==='Halo 2 · MCC' && /^scenarios\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario)) ||
+    map?.game==='Halo 3 · MCC' && /^levels\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario);
   const campaign=(map?.game === 'Halo 2 · MCC' && /^scenarios\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario));
@@ -841,7 +842,7 @@ export default function EditionMaps() {
     const receipt = justSaved ? 'Saved and reopened ' + saved.source.path : '';
     setPending(true);
     setError('');
-    setNotice(halo2?'Preparing a temporary Halo 2 player with mission selection unlocked. Close Ark to finish. Your saves are separate.':'Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
+    setNotice(halo2&&!slayer?'Preparing a temporary Halo 2 player with mission selection unlocked. Close Ark to finish. Your saves are separate.':'Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
     try {
       const closed = await call<string>('edition_map_play', { halo2:saved.game==='Halo 2 · MCC', source: saved.source, sha: saved.sha, profile });
       setNotice(receipt ? closed + ' ' + receipt : closed);
@@ -1046,7 +1047,7 @@ export default function EditionMaps() {
               <h2>Open an existing map</h2>
               <p>
                 Browse tags in MCC Halo 3, ODST and Reach maps. Edit scenery and crates in a copy. Halo 3 and ODST also support vehicles, weapons and equipment.
-                Play supported campaigns or test Halo 3 multiplayer maps in local Slayer with Ark.
+                Play supported campaigns or test Halo 2 and Halo 3 multiplayer maps in local Slayer with Ark.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
               <form
