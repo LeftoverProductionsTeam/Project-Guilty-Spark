@@ -584,7 +584,8 @@ export default function EditionMaps() {
   const [directory, setDirectory] = useState<Directory>();
   const gen3 = !!map && gen3Games.has(map.game);
   const halo2=map?.game.startsWith('Halo 2 ·');
-  const campaign=(map?.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
+  const campaign=(map?.game === 'Halo 2 · MCC' && /^scenarios\\solo\\/i.test(map.scenario)) ||
+    (map?.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario));
   const choices=halo2?profiles.filter(r=>{
     const caps=r.reviewedCompanion?.capabilities;
@@ -802,9 +803,9 @@ export default function EditionMaps() {
     const receipt = justSaved ? 'Saved and reopened ' + saved.source.path : '';
     setPending(true);
     setError('');
-    setNotice('Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
+    setNotice(halo2?'Preparing a temporary Halo 2 player with mission selection unlocked. Close Ark to finish. Your saves are separate.':'Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
     try {
-      const closed = await call<string>('edition_map_play', { source: saved.source, sha: saved.sha, profile });
+      const closed = await call<string>('edition_map_play', { halo2:saved.game==='Halo 2 · MCC', source: saved.source, sha: saved.sha, profile });
       setNotice(receipt ? closed + ' ' + receipt : closed);
     } catch (e) {
       setNotice(receipt);

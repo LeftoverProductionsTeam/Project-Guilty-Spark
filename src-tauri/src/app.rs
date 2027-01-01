@@ -1747,7 +1747,7 @@ fn edition_runtime(state:&AppState,profile:Option<&EditionProfile>,halo2:bool)->
 }
 
 #[tauri::command]
-async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String,profile:Option<EditionProfile>)->Reply<String>{
+async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::edition_maps::Source,sha:String,profile:Option<EditionProfile>)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         static SESSION: Mutex<()> = Mutex::new(());
         let _session=SESSION.try_lock().map_err(|_|"Close the current campaign preview first.")?;
@@ -1764,18 +1764,20 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
         if !source.path.is_absolute() || !source.path.extension().is_some_and(|s|s.eq_ignore_ascii_case("map")){
             return Err("Save a standalone campaign map first.".into());
         }
-        let layout=core::edition_gen3::edit_layout(source).map_err(error)?;
+        let h2=halo2==Some(true);
+        let layout=if h2{core::edition_maps::inspect(source)}else{core::edition_gen3::edit_layout(source)}.map_err(error)?;
         if layout.sha!=sha{return Err("The map changed. Reopen it before playing.".into());}
         let (title,mode,prefix)=match layout.game.as_str(){
+            "Halo 2 · MCC"=>("halo2","halo2_mcc","scenarios\\solo\\"),
             "Halo 3 · MCC"=>("halo3","halo3_mcc","levels\\solo\\"),
             "Halo 3: ODST · MCC"=>("halo3odst","halo3odst","levels\\atlas\\"),
-            _=>return Err("Choose a Halo 3 or ODST campaign map.".into()),
+            _=>return Err("Choose a Halo 2, Halo 3 or ODST campaign map from MCC.".into()),
         };
         let scenario=layout.scenario.to_ascii_lowercase();
         let (mission,leaf)=scenario.strip_prefix(prefix).and_then(|p|p.split_once('\\'))
             .filter(|(a,b)|a==b&&!a.is_empty()&&a.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'))
             .ok_or("Select a single-player campaign mission.")?;
-        let maps=mcc.join(title).join("maps");
+        let maps=mcc.join(title).join(if h2{"h2_maps_win64_dx11"}else{"maps"});
         let original=maps.join(format!("{leaf}.map"));
         core::reject_links(&original).map_err(error)?;
         if !original.is_file(){return Err(format!("Install the {mission} campaign files in MCC first."));}
@@ -1789,8 +1791,26 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
             (ark.join("assets_halo/maps/bloodgulch.map"),dir.join("assets_halo/maps/bloodgulch.map"),"50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f"),
             (layout.source.path,level.join(format!("{mission}.map")),sha.as_str()),
         ];
+        if h2{
+            for name in ["shared.map","single_player_shared.map","mainmenu.map","textures.dat"]{
+                files.push((maps.join(name),level.join(name),""));
+            }
+            let fonts=mcc.join(title).join("h2_fonts");
+            let table=fonts.join("font_table.txt");
+            core::reject_links(&table).map_err(error)?;
+            let names=fs::read_to_string(&table).map_err(|_|"Restore the Halo 2 font table through MCC.")?;
+            files.push((table,dir.join("h2_fonts/font_table.txt"),""));
+            for name in names.lines().collect::<std::collections::BTreeSet<_>>(){
+                if !name.rsplit_once('-').is_some_and(|(font,size)|!font.is_empty()&&!size.is_empty()&&
+                    font.bytes().all(|c|c.is_ascii_alphanumeric()||matches!(c,b'_'|b'-'))&&size.bytes().all(|c|c.is_ascii_digit())){
+                    return Err("Unexpected Halo 2 font entry. Verify MCC files.".into());
+                }
+                files.push((fonts.join(name),dir.join("h2_fonts").join(name),""));
+            }
+        }else{
         for name in ["shared.map","campaign.map","info/halo3.campaign",&format!("info/{mission}.mapinfo")]{
             files.push((maps.join(name),level.join(name),""));
+        }
         }
         let mut bytes=0u64;
         for (path,_,_) in &files{
@@ -1805,7 +1825,8 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
         lease.mark_owned().map_err(error)?;
         let result=(||->Reply<String>{
             for path in ["logs","cache","saves","assets_halo/maps"]{fs::create_dir_all(dir.join(path)).map_err(error)?;}
-            fs::create_dir_all(level.join("info")).map_err(error)?;
+            if h2{fs::create_dir(dir.join("h2_fonts")).map_err(error)?;fs::create_dir(&level).map_err(error)?;}
+            else{fs::create_dir_all(level.join("info")).map_err(error)?;}
             for (src,dst,pin) in files{
                 let expected=if pin.is_empty(){maps::hash_file(&src).map_err(error)?}else{pin.to_owned()};
                 fs::copy(&src,&dst).map_err(error)?;
@@ -1827,16 +1848,54 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
                 .env("HALO_LOG_ROOT",dir.join("logs")).env("HALO_CONFIG_PATH",dir.join("config.toml"))
                 .env("HALO_CONFIG_FILE",dir.join("config.toml")).env("HALO_H3_START_MISSION",mission)
                 .env("HALO_NET_JOIN_FROM_CLIPBOARD","never").env("HALO_PACK_MENUS",mode);
+            if h2{
+                // ChupathingyCE/chupathingyce 245c9bff3c h2_menu.c and h2_progress.c.
+                // A fresh profile has no Select Level. Bootstrap only this private save root.
+                cmd.env_remove("HALO_H3_START_MISSION").env("HALO_H2_FONTS",dir.join("h2_fonts"))
+                    .env("HALO_H2_MENU","1").env("HALO_H2_START_SCREEN","0").env("HALO_H2_CAMPAIGN","1")
+                    .env("HALO_H2_BETA_MENU","0").env("HALO_TEST_FRONT_END","1")
+                    .env("HALO_H2_MENU_PATH","campaign").env("HALO_EXIT_AFTER","12")
+                    .env("HALO_HIDDEN_WINDOW","1").env("HALO_NO_AUDIO","1").env("HALO_MAX_FPS","30")
+                    .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","640x480");
+                {
+                    let mut setup=ce_host_native::OwnedProcess::spawn(&mut cmd)?;
+                    let start=Instant::now();
+                    loop{
+                        if let Some(status)=setup.child.try_wait().map_err(error)?{
+                            if !status.success(){return Err("Ark could not prepare a temporary Halo 2 player.".into());}
+                            break;
+                        }
+                        if start.elapsed()>Duration::from_secs(45){return Err("Ark timed out preparing the Halo 2 player.".into());}
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                }
+                let profiles=dir.join("saves/u/UDATA");
+                core::reject_links(&profiles).map_err(error)?;
+                let mut players=fs::read_dir(profiles).map_err(error)?.filter_map(Result::ok).filter(|p|{
+                    let name=p.file_name();let name=name.to_string_lossy();
+                    name.len()==12&&name.bytes().all(|b|b.is_ascii_hexdigit())
+                });
+                let player=players.next().ok_or("Ark did not create a Halo 2 player.")?.path();
+                core::reject_links(&player).map_err(error)?;
+                if players.next().is_some()||!player.join("blam.sav").is_file(){return Err("Unexpected temporary player data.".into());}
+                let mut progress=fs::File::create_new(player.join("campaign_h2.txt")).map_err(error)?;
+                std::io::Write::write_all(&mut progress,b"completed ffff\ndifficulty 1\nlast 3\n").map_err(error)?;
+                for key in ["EXIT_AFTER","HIDDEN_WINDOW","NO_AUDIO","MAX_FPS","DISPLAY_MODE","WINDOW_SIZE"]{
+                    cmd.env_remove(format!("HALO_{key}"));
+                }
+                cmd.env("HALO_H2_MENU_PATH",format!("campaign,restart_solo_campaign,{scenario},!"));
+            }
             // Only the disposable desktop suite may request a bounded capture.
             // Never pass caller-selected arguments, output paths or commands to Ark.
             if std::env::var("SPARK_QA_ARK_BUTTON").as_deref()==Ok("1"){
                 if !std::env::var_os("SPARK_GENERATED_ROOT").is_some_and(|p|PathBuf::from(p).join("acceptance/library")==state.root)
-                    || !matches!(mission,"010_jungle"|"sc100"){
+                    || !matches!(mission,"010_jungle"|"sc100"|"03a_oldmombasa"){
                     return Err("Campaign capture requires the guarded desktop workspace.".into());
                 }
                 let logs=state.root.join(format!("preview-{mission}"));
                 fs::create_dir(&logs).map_err(error)?;
-                cmd.env("HALO_EXIT_AFTER","58").env("HALO_CONSOLE_LOG","all")
+                if h2{cmd.env("HALO_TEST_COMMANDS_FRONT_END","1").env("HALO_TEST_COMMANDS","L90:@skip;L195:@skip");}
+                cmd.env("HALO_EXIT_AFTER",if h2{"68"}else{"58"}).env("HALO_CONSOLE_LOG","all")
                     .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","640x480")
                     .env("HALO_HIDDEN_WINDOW","1").env("HALO_NO_AUDIO","1").env("HALO_MAX_FPS","30")
                     .env("HALO_SCREENSHOT_DIR",&logs).env("HALO_SCREENSHOT_EVERY","300")

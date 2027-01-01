@@ -146,6 +146,7 @@ const tagCopy=destination==='ce-tag-copy';
 const arkButtons=destination==='mcc-campaign-revisions'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const arkSave=destination==='ce-interface'&&process.env.SPARK_QA_ARK_BUTTON==='1'&&process.env.SPARK_CHECK_GEN3_SWAPS==='1';
 const profileCheck=privateCandidate&&destination==='mcc-h2-revision';
+const h2Button=profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1';
 if(privateCandidate&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
@@ -296,6 +297,7 @@ if (source==='--installed'||privateCandidate) {
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(arkButtons?{SPARK_QA_ALTERNATE:path.join(context.directory,'custom-runtime'),SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PROP_SWAP:'1'}:{}),
+        ...(h2Button?{SPARK_QA_ARK_ROOT:installed,SPARK_QA_H2_SKIP_OPENING:'1'}:{}),
         ...(profileCheck?{SPARK_QA_H2_ALTERNATE:installed}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{...(arkSave?{SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_CHECK_CE_INTERFACE:'1',SPARK_CHECK_GEN3_SWAPS:process.env.SPARK_CHECK_GEN3_SWAPS??'0',SPARK_CHECK_EXTERNAL_VORBIS:process.env.SPARK_CHECK_EXTERNAL_VORBIS??'0',SPARK_CHECK_LINKED_INSPECTOR:process.env.SPARK_CHECK_LINKED_INSPECTOR??'0'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -536,11 +538,11 @@ if (source==='--installed'||privateCandidate) {
       else if(convert)await verifyConvertedWeapon(context,runDevelopmentCommand,installed,digest,result.rename);
       return;
     }
-    await context.beginRendering(arkButtons||arkSave?'large':'editor');
-    if(arkButtons||arkSave){
+    await context.beginRendering(arkButtons||arkSave||h2Button?'large':'editor');
+    if(arkButtons||arkSave||h2Button){
       const sample=await windowsResources([context.directory],context.commandGuard);
       intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned+editorBudget());
-      if(Math.min(sample.ram,sample.commit)<5120+4481+2604)throw Error('Insufficient room for Spark and Ark together');
+      if(Math.min(sample.ram,sample.commit)<5120+(h2Button?5047:4481)+2604)throw Error('Insufficient room for Spark and Ark together');
     }
     try {
       await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(mapDrop||ceView||ceInterface||ceServer||demo||zones||performanceTake?[map]:axes||ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
@@ -740,7 +742,8 @@ if (source==='--installed'||privateCandidate) {
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
       throw Error('Missing native CE weapon model copy or loaded cache match');
     // Promote the exact tested executable under this lease.
-    const promoteProfiles=profileCheck&&process.env.SPARK_PROMOTE_PROFILES==='1';
+    if(h2Button&&!(result.placements?.[0]?.changed?.play?.frames>0))throw Error('Missing Halo 2 campaign gameplay');
+    const promoteProfiles=h2Button&&process.env.SPARK_PROMOTE_PROFILES==='1';
     if(promoteProfiles&&(!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
       await digest(path.join(installed,'forerunner.exe'))!==runtimeSha))throw Error('Missing reviewed profile acceptance or changed installation');
     if(privateCandidate&&(promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
@@ -2462,7 +2465,7 @@ async function checkButtonPlay(game,file,revision){
     notices:await hashFileForPreview(path.join(process.env.SPARK_QA_ARK_ROOT,'Ark','THIRD-PARTY-NOTICES.txt'))};
   const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
   const h3=game==='halo3';
-  const evidence=await checkArkCampaignLog({log,h2:false,h3,set:h3?'maps_halo3_mcc':'maps_halo3odst',mission:file,logs,title:game,revision,pin});
+  const evidence=await checkArkCampaignLog({log,h2:game==='halo2',h3,set:game==='halo2'?'maps_halo2_mcc':h3?'maps_halo3_mcc':'maps_halo3odst',mission:file,logs,title:game,revision,pin});
   expect((await fs.readdir(library)).filter(n=>n.startsWith('ark-'))).toEqual([]);
   return evidence;
 }
@@ -7593,6 +7596,15 @@ try{
       expect(receipt).toContain('Inspection only');
       expect(receipt).toMatch(/and [1-9]\d* BSP\(s\)/);
       expect(await digest(second)).toBe(revision);expect(await digest(savedPath)).toBe(after.sha);
+      if(alternate&&process.env.SPARK_QA_ARK_BUTTON==='1'){
+        await button('Play campaign').click();
+        const done=dialog.getByRole('status').filter({hasText:'Closed '+evidence.file+' preview.'});
+        const alert=dialog.getByRole('alert');
+        await expect(done.or(alert)).toBeVisible({timeout:160000});
+        if(await alert.count())throw Error(await alert.innerText());
+        changed.play=await checkButtonPlay(evidence.game,evidence.file,revision);
+        expect(await digest(second)).toBe(revision);
+      }
       await stageCampaign(second,evidence.game,evidence.file);
       return {...changed,receipt};
     }
