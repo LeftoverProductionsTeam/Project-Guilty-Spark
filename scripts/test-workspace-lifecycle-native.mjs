@@ -146,7 +146,8 @@ const tagCopy=destination==='ce-tag-copy';
 const arkButtons=destination==='mcc-campaign-revisions'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const arkSave=destination==='ce-interface'&&process.env.SPARK_QA_ARK_BUTTON==='1'&&process.env.SPARK_CHECK_GEN3_SWAPS==='1';
 const profileCheck=privateCandidate&&destination==='mcc-h2-revision';
-const h2Button=profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1';
+const h2SavePlay=source==='--installed'&&destination==='mcc-h2-revision'&&process.env.SPARK_QA_ARK_BUTTON==='1';
+const h2Button=h2SavePlay||(profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1');
 if(privateCandidate&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
@@ -254,14 +255,14 @@ if (source==='--installed'||privateCandidate) {
       return verifyNativeRound(context,runDevelopmentCommand,app,sha,installed,digest,destination);
     }
     const privateVariant=custom&&!pair&&process.env.SPARK_QA_LEGACY_PRIVATE50==='1';
-    const runtime=privateVariant||h2Revision?path.join(context.directory,'custom-runtime'):installed;
+    const runtime=privateVariant||(h2Revision&&!h2SavePlay)?path.join(context.directory,'custom-runtime'):installed;
     if(arkButtons){
       const alternate=path.join(context.directory,'custom-runtime');
       await fs.mkdir(alternate);
       await fs.mkdir(path.join(alternate,'maps'));
       await stageInstalledRuntime(installed,alternate,digest);
     }
-    if(h2Revision){
+    if(h2Revision&&!h2SavePlay){
       await fs.mkdir(runtime);await fs.mkdir(path.join(runtime,'maps'));
       await stageInstalledRuntime(installed,runtime,digest);
     }
@@ -297,7 +298,7 @@ if (source==='--installed'||privateCandidate) {
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(arkButtons?{SPARK_QA_ALTERNATE:path.join(context.directory,'custom-runtime'),SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PROP_SWAP:'1'}:{}),
-        ...(h2Button?{SPARK_QA_ARK_ROOT:installed,SPARK_QA_H2_SKIP_OPENING:'1'}:{}),
+        ...(h2Button?{SPARK_QA_SAVE_H2:h2SavePlay?'1':'0',SPARK_QA_ARK_ROOT:installed,SPARK_QA_H2_SKIP_OPENING:'1'}:{}),
         ...(profileCheck?{SPARK_QA_H2_ALTERNATE:installed}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{...(arkSave?{SPARK_QA_ARK_ROOT:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_CHECK_CE_INTERFACE:'1',SPARK_CHECK_GEN3_SWAPS:process.env.SPARK_CHECK_GEN3_SWAPS??'0',SPARK_CHECK_EXTERNAL_VORBIS:process.env.SPARK_CHECK_EXTERNAL_VORBIS??'0',SPARK_CHECK_LINKED_INSPECTOR:process.env.SPARK_CHECK_LINKED_INSPECTOR??'0'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -743,7 +744,7 @@ if (source==='--installed'||privateCandidate) {
       throw Error('Missing native CE weapon model copy or loaded cache match');
     // Promote the exact tested executable under this lease.
     if(h2Button&&!(result.placements?.[0]?.changed?.play?.frames>0))throw Error('Missing Halo 2 campaign gameplay');
-    const promoteProfiles=h2Button&&process.env.SPARK_PROMOTE_PROFILES==='1';
+    const promoteProfiles=profileCheck&&h2Button&&process.env.SPARK_PROMOTE_PROFILES==='1';
     if(promoteProfiles&&(!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
       await digest(path.join(installed,'forerunner.exe'))!==runtimeSha))throw Error('Missing reviewed profile acceptance or changed installation');
     if(privateCandidate&&(promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
@@ -7556,11 +7557,13 @@ try{
       await expect(ready).toHaveValue(String(value));
       await expect(check).toBeDisabled();
       await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
-      await button('Save a copy · 1').click();
-      const message=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
-      await expect(message.or(dialog.getByRole('alert'))).toBeVisible({timeout:90000});
-      await expect(dialog.getByRole('alert')).toHaveCount(0);
-      const second=(await message.innerText()).slice('Saved and reopened '.length);
+      const savePlay=process.env.SPARK_QA_SAVE_H2==='1';
+      await button(savePlay?'Save a copy & play':'Save a copy · 1').click();
+      const message=dialog.getByRole('status').filter({hasText:savePlay?/^Closed 03a_oldmombasa preview\..*Saved and reopened /:/^Saved and reopened /});
+      const failure=dialog.getByRole('alert');
+      await expect(message.or(failure)).toBeVisible({timeout:savePlay?160000:90000});
+      if(await failure.count())throw Error(await failure.innerText());
+      const second=(await message.innerText()).split('Saved and reopened ')[1];
       expect(second).not.toBe(savedPath);
       expect(path.dirname(second)).toBe(path.dirname(savedPath));
       await expect(dialog.locator('p[title]')).toHaveAttribute('title',second);
@@ -7596,7 +7599,10 @@ try{
       expect(receipt).toContain('Inspection only');
       expect(receipt).toMatch(/and [1-9]\d* BSP\(s\)/);
       expect(await digest(second)).toBe(revision);expect(await digest(savedPath)).toBe(after.sha);
-      if(alternate&&process.env.SPARK_QA_ARK_BUTTON==='1'){
+      if(savePlay){
+        expect(revision).toBe('91e73ba2eea701eb1f85aadd71e029f39702e6154dee63abc864900409c9d06e');
+        changed.play=await checkButtonPlay(evidence.game,evidence.file,revision);
+      }else if(alternate&&process.env.SPARK_QA_ARK_BUTTON==='1'){
         await button('Play campaign').click();
         const done=dialog.getByRole('status').filter({hasText:'Closed '+evidence.file+' preview.'});
         const alert=dialog.getByRole('alert');
