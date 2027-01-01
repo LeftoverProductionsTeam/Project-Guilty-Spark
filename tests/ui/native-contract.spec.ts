@@ -8832,6 +8832,37 @@ test('Machinima can clear an unavailable actor source without losing geometry or
 });
 
 
+test('campaign pickup timing survives undo, preparation and reopening',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(profile=>{
+  const p=(window as any).__sparkMock.projects.a.project;
+  p.quickForge={schemaVersion:1,name:'Supply',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'campaign',startingProfile:profile,
+   geometry:[],materials:[],placements:[{id:'rifle-1',tagClass:'weap',tagPath:'weapons/assault rifle/assault rifle',position:[-3,0,0.12],rotation:[0,0,0]}],
+   spawns:[],objectives:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[]}};
+  p.studio={schemaVersion:1,missions:[{id:'start',title:'Stand by',objective:'Wait',trigger:'timer',timerSeconds:3,encounterName:''}],shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
+ },defaultNativePlayerProfile());
+ await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+ await page.getByLabel('New objective completes when').selectOption('weaponOwned');
+ await page.getByRole('button',{name:'Add beat',exact:true}).click();
+ const weapon=page.getByLabel('Mission collection weapon 2',{exact:true});
+ await revealPagedControl(weapon);await weapon.selectOption('weapons/assault rifle/assault rifle');
+ const timing=page.getByLabel('Weapon appears 2',{exact:true});
+ await timing.selectOption({label:'When this objective starts'});
+ const tab=page.getByRole('tab',{name:'Mission director',exact:true});
+ await tab.focus();await page.keyboard.press('Control+z');await expect(timing).toHaveValue('');
+ await page.keyboard.press('Control+y');await expect(timing).toHaveValue('gs_pick_rifle1');
+ const prepare=page.getByRole('button',{name:'Prepare mission for native build',exact:true,includeHidden:true});
+ if(!await prepare.isVisible())await page.locator('summary').filter({hasText:/^Native mission build$/}).click();
+ await page.getByLabel('Native mission activation',{exact:true}).selectOption('startup');
+ await prepare.click();
+ await expect(page.locator('.creator-studio')).toContainText('A mission binding is attached.');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.logic?.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content)).toContain('(object_create gs_pick_rifle1)');
+ await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+ await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+ await expect(weapon).toHaveValue('weapons/assault rifle/assault rifle');await expect(timing).toHaveValue('gs_pick_rifle1');
+});
+
 test('campaign intro prepares native camera source through controls with history and saved-shot review',async({page})=>{
  await mockDesktop(page);await page.evaluate(profile=>{const p=(window as any).__sparkMock.projects.a.project;
   p.quickForge={schemaVersion:1,name:'Intro source',template:'customBlank',runtimeId:'mccSteam',gameMode:'campaign',startingProfile:profile,geometry:[],materials:[],placements:[],spawns:[],objectives:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[]}};
