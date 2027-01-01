@@ -639,7 +639,7 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
           const view={sessionId:'11111111-1111-4111-8111-111111111111',revision:0,document:args.document,peers:1,lastAuthor:'host',detail:'Synthetic source session'};
           mock.session={projectId:args.projectId,projectTitle:projects[args.projectId].project.title,sessionId:view.sessionId,role:'host',transport:args.transport,endpoint:'127.0.0.1:32145',key:'a'.repeat(32),view,lan:args.lan};return structuredClone(mock.session);
         }
-        if(command==='forge_session_poll'||command==='forge_session_resume')return structuredClone((mock.session ?? JSON.parse(localStorage.getItem('spark-test-restored-session') ?? 'null')).view);
+        if(command==='forge_session_poll'||command==='forge_session_preview'||command==='forge_session_resume')return structuredClone((mock.session ?? JSON.parse(localStorage.getItem('spark-test-restored-session') ?? 'null')).view);
         if(command==='forge_session_leave'){mock.session=null;return null;}
         if(command==='steam_module_status'||command==='choose_steam_module')return {configured:false,appId:480,testMode:true,cancelled:command==='choose_steam_module',detail:'Choose the optional module to enable Steam test transport.'};
         if(command==='runtime_hosting_plan')return {mapTitle:args.projectId?projects[args.projectId].project.title:null,scenarioType:1,cacheVersion:7,plan:{title:'Synthetic MCC Custom Games guide',status:'documented',testStatus:'notRun',automatic:false,steps:['Use Halo CE Custom Games for this multiplayer map.'],limitations:['Two physical game clients were not tested.'],sources:[]}};
@@ -4344,6 +4344,48 @@ test('SparkLink shows three logic revisions and keeps the rejected draft when re
   await page.keyboard.press('Control+s');
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.triggers[0].dimensions[0])).toBe(7);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('spark-test-restored-edit')!).document.logic.triggers[0].dimensions[0])).toBe(5);
+});
+
+test('SparkLink reviews recovered Workshop edits and leaves a parked draft alone when status loads last',async({page})=>{
+  const base=workshopExample({schemaVersion:1,name:'Workshop conflict',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[.5,.5,.5],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[]});
+  base.workshop!.portals.push({id:'door',materialId:'metal',points:[[0,0,0],[1,0,0],[1,1,0]]});
+  await page.addInitScript(source=>{
+    const sessionId='11111111-1111-4111-8111-111111111111';
+    const mine=structuredClone(source),shared=structuredClone(source);
+    mine.workshop!.brushes[0].position[0]=2;
+    shared.workshop!.brushes[0].position[0]=3;
+    mine.workshop!.portals[0].points[0][0]=.25;
+    shared.workshop!.portals[0].points[0][0]=.5;
+    localStorage.setItem('spark-test-forge',JSON.stringify(localStorage.getItem('parked')?shared:mine));
+    localStorage.setItem('spark-test-restored-edit',JSON.stringify({sessionId,operationId:'draft',revision:0,document:mine,reviewBase:{workshopReviewed:true,workshop:source.workshop}}));
+    localStorage.setItem('spark-test-restored-session',JSON.stringify({projectId:'a',sessionId,role:'host',transport:'lan',endpoint:'127.0.0.1:32145',view:{sessionId,revision:1,document:shared,peers:1,lastAuthor:'host'}}));
+  },base);
+  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'SparkLink');
+  const session=page.getByRole('region',{name:'SparkLink panel',exact:true});
+  const sharing=session.locator('details.forge-live-panel');
+  if(await sharing.getAttribute('open')===null)await sharing.locator(':scope > summary').click();
+  const rows=session.locator('.studio-differences > div');
+  await expect(rows.filter({hasText:'position'})).toContainText('Mine: [2,');
+  await expect(rows.filter({hasText:'points'})).toContainText('Shared r1: [[0.5,');
+  await expect(rows.filter({hasText:'Both edited this field'})).toHaveCount(2);
+  await (await pagedControl(page,'button','Use shared version and resume')).click();
+  await expect(session).toContainText('Using the authoritative source');
+  await page.evaluate(()=>localStorage.setItem('parked','yes'));
+  await page.reload();await chooseTool(page,'Map library');
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.updates=0;w.polls=0;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='forge_session_status')await new Promise(resolve=>setTimeout(resolve,150));
+      if(command==='forge_session_update')w.updates++;
+      if(command==='forge_session_poll')w.polls++;
+      return invoke(command,args);
+    };
+  });
+  await page.locator('.map-card[data-project-id="a"]').click();
+  await chooseTool(page,'Level editor');await openDrawer(page,'SparkLink');
+  await expect.poll(()=>page.evaluate(()=>(window as any).polls)).toBeGreaterThan(0);
+  expect(await page.evaluate(()=>(window as any).updates)).toBe(0);
 });
 
 test('SparkLink exports an acknowledged peer move for its exact Forge base', async ({page}) => {

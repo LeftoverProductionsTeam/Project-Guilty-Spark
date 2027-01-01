@@ -1451,6 +1451,8 @@ try {
     .toBe('Recovered pending BSP source');
   expect(pending.revision).toBe(beforeCrashRevision);
   expect(pending.sessionId).toBe(priorSession);
+  expect(pending.reviewBase?.workshopReviewed).toBe(true);
+  expect(pending.reviewBase.workshop).toEqual(current.document.workshop);
   await uiName(b, 3, 'Newer local draft kept during reconnect');
   const newerLocal = clone(pending.document);
   newerLocal.workshop.brushes[3].name = 'Newer local draft kept during reconnect';

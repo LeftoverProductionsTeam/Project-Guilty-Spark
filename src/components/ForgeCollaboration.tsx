@@ -182,6 +182,14 @@ export default function ForgeCollaboration({
   useEffect(() => {
     active.current = true;
     pendingLoaded.current = !native;
+    // Either disk read can finish first. Never resend a draft set aside on the shared version.
+    function restoreParking() {
+      const current = shared.current;
+      if (current && pendingLoaded.current)
+        pendingParked.current = studioJoinDraft(
+          current.sessionId, current.document, latest.current.doc, pending.current,
+        ).parked;
+    }
     let cancelled = false;
     setRestoring(native);
     setWorking(false);
@@ -201,6 +209,7 @@ export default function ForgeCollaboration({
             setLan(info.lan);
             setView(info.view);
             shared.current = info.view;
+            restoreParking();
             const differs = !info.view || json(latest.current.doc) !== json(info.view.document);
             if (info.view) announceStudio(projectId, info.view, info.role === 'host', differs);
             blocked.current = differs;
@@ -225,13 +234,7 @@ export default function ForgeCollaboration({
           if (!cancelled) {
             pending.current = value;
             pendingLoaded.current = true;
-            if (shared.current)
-              pendingParked.current = studioJoinDraft(
-                shared.current.sessionId,
-                shared.current.document,
-                latest.current.doc,
-                value,
-              ).parked;
+            restoreParking();
             setRetained(value);
           }
         },
