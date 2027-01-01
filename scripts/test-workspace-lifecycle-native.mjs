@@ -155,7 +155,8 @@ if (source==='--installed'||privateCandidate) {
   const cameraRange=destination==='camera-range';
   const performanceTake=destination==='actor-performance'||cameraRange;
   const toolCopy=destination==='invader-copy';
-  const mapDrop=destination==='ce-drop';
+  const handoffOnly=destination==='ce-handoff';
+  const mapDrop=handoffOnly||destination==='ce-drop';
   const ceView=destination==='ce-view';
   const ceInterface=destination==='ce-interface';
   const ceServer=destination==='ce-server';
@@ -272,7 +273,7 @@ if (source==='--installed'||privateCandidate) {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -689,6 +690,7 @@ if (source==='--installed'||privateCandidate) {
         ceServer?result.scope!==destination||result.ceServer?.sourceSha!==original||!result.ceServer?.restarted||!result.ceServer?.bundle||result.ceServer?.matches!==2:
         ceInterface?result.scope!==destination||result.ceInterface?.sourceSha!==original||!result.ceInterface?.restarted||result.ceInterface?.frames?.length!==3:
         ceView?result.scope!==destination||result.ceView?.runtime!==runtimeSha||result.ceView?.sha!==original||!result.ceView?.savedKeys||!result.ceView?.comparison?.samples:
+        handoffOnly?result.scope!==destination||!result.memoryLifecycle?.independentUndo||result.memoryLifecycle?.sourceSha!==original||!result.memoryLifecycle?.inheritedTagView||!result.memoryLifecycle?.explicitSaveAndDiscardReopen:
         mapDrop?result.scope!==destination||result.mapDrop?.sourceSha!==original||!result.mapDrop?.draws?.sky||!result.mapDrop?.lightmaps:
         demo?result.scope!==destination||result.demoScenery?.sourceSha!==original||!result.demoScenery?.restarted||result.demoScenery?.picks?.length!==2:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
@@ -714,7 +716,7 @@ if (source==='--installed'||privateCandidate) {
       const {promoteValidatedPlaytest}=await import('./native-qa-storage.mjs');
       console.log('Verified CE detail promotion',JSON.stringify(await promoteValidatedPlaytest(buildRoot)));
     }
-    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,memoryLifecycle:result.memoryLifecycle,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -6218,7 +6220,7 @@ async function nativeVehiclePreview(opened,originalHash){
 }
 
 async function projectDirectories(){return fs.readdir(path.join(root,'library/projects')).catch(error=>{if(error.code==='ENOENT')return[];throw error;});}
-async function nativeMemoryLifecycle(){
+async function nativeMemoryLifecycle(handoffOnly=false){
   const original=await fs.readFile(path.resolve(nativeMap)),hash=crypto.createHash('sha256').update(original).digest('hex');
   const began=performance.now(),rows=[];
   async function openTags(opened){
@@ -6230,7 +6232,7 @@ async function nativeMemoryLifecycle(){
     await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^pistol$/})}).click();
     const radius=main.getByRole('spinbutton',{name:'Bounding radius',exact:true});await expect(radius).toBeVisible();return{radius,pistol};
   }
-  for(let index=0;index<20;index++){
+  for(let index=0;index<(handoffOnly?0:20);index++){
     const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});await openTags(opened);
     const entries=(await invoke(main,'bootstrap')).entries;expect(entries).toHaveLength(1);expect(entries[0].sessionOnly).toBe(true);
     expect(await fs.realpath(opened.project.source.preservedPath)).toBe(await fs.realpath(path.resolve(nativeMap)));
@@ -6239,17 +6241,50 @@ async function nativeMemoryLifecycle(){
     await expect.poll(async()=>(await invoke(main,'bootstrap')).entries.length).toBe(0);expect(await projectDirectories()).toEqual([]);
     rows.push({cycle:index+1,sparkProjectDirectories:0,savedCopies:0});
   }
-  const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});let {radius,pistol}=await openTags(opened);
+  const peerPath=path.join(path.dirname(path.resolve(nativeMap)),'beavercreek.map');
+  const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  const peerHash=handoffOnly?await digest(peerPath):null;
+  const [opened,peer]=await invoke(main,'import_paths',{paths:handoffOnly?[path.resolve(nativeMap),peerPath]:[path.resolve(nativeMap)]});
+  let {radius,pistol}=await openTags(opened);
+  const selectTab=async id=>{await main.locator('[data-map-tab-id="'+id+'"] [role="tab"]').click();await chooseTool(main,'Tag editor');};
+  if(handoffOnly){
+    expect(peer.project.id).not.toBe(opened.project.id);
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+peer.project.id+'"]').click();
+    await chooseTool(main,'Tag editor');
+    await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(pistol.path);
+    await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
+    await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^pistol$/})}).click();
+    await radius.fill('0.234');await radius.press('Tab');
+    await selectTab(opened.project.id);
+    await expect(radius).not.toHaveValue('0.234');
+  }
   await radius.fill('0.123');await radius.press('Tab');
   await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();
   let dialog=main.getByRole('dialog',{name:'Save changes before closing?',exact:true});await expect(dialog).toBeVisible();await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(radius).toHaveValue('0.123');expect(await projectDirectories()).toEqual([]);
   await main.getByRole('button',{name:'Close window',exact:true}).click();dialog=main.getByRole('dialog',{name:'Save changes before closing?',exact:true});await expect(dialog).toBeVisible();await dialog.getByRole('button',{name:'Cancel',exact:true}).click();expect(main.isClosed()).toBe(false);await expect(radius).toHaveValue('0.123');
   const before=new Set(pages());await main.locator(`[data-map-tab-id="${opened.project.id}"] [role="tab"]`).click({button:'right'});await main.getByRole('menuitem',{name:'Move to another window',exact:true}).click();
   const child=await nextPage(before);await chooseTool(child,'Tag editor');const childRadius=child.getByRole('spinbutton',{name:'Bounding radius',exact:true});
-  await child.getByRole('textbox',{name:'Search tags',exact:true}).fill(pistol.path);await child.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');await child.locator('.tag-row').filter({has:child.locator('strong',{hasText:/^pistol$/})}).click();
+  await expect(child.getByRole('textbox',{name:'Search tags',exact:true})).toHaveValue(pistol.path);
+  await expect(child.getByRole('combobox',{name:'Filter tag class',exact:true})).toHaveValue('weap');
   await expect(childRadius).toHaveValue('0.123');expect((await state(main,opened.project.id)).writable).toBe(false);expect((await state(child,opened.project.id)).writable).toBe(true);
+  if(handoffOnly){
+    await selectTab(peer.project.id);
+    await expect(radius).toHaveValue('0.234');
+    await main.keyboard.press('Control+z');await expect(radius).not.toHaveValue('0.234');
+    await expect(childRadius).toHaveValue('0.123');
+  }
   await child.keyboard.press('Control+z');await expect(childRadius).not.toHaveValue('0.123');await child.keyboard.press('Control+y');await expect(childRadius).toHaveValue('0.123');
-  await child.getByRole('button',{name:'Return map to workspace',exact:true}).click();await expect.poll(async()=>(await state(main,opened.project.id)).writable).toBe(true);await close(child);await expect(radius).toHaveValue('0.123');expect(await projectDirectories()).toEqual([]);
+  await child.getByRole('button',{name:'Return map to workspace',exact:true}).click();await expect.poll(async()=>(await state(main,opened.project.id)).writable).toBe(true);await close(child);
+  if(handoffOnly){
+    await selectTab(peer.project.id);
+    await main.keyboard.press('Control+y');await expect(radius).toHaveValue('0.234');
+    await main.getByRole('button',{name:'Close map '+peer.project.title,exact:true}).click();
+    await main.getByRole('button',{name:'Discard changes',exact:true}).click();
+    await selectTab(opened.project.id);
+    expect(await digest(peerPath)).toBe(peerHash);
+  }
+  await expect(radius).toHaveValue('0.123');expect(await projectDirectories()).toEqual([]);
   await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();dialog=main.getByRole('dialog',{name:'Save changes before closing?',exact:true});await dialog.getByRole('button',{name:'Save changes',exact:true}).click();
   await expect(main.getByRole('tablist',{name:'Open maps',exact:true})).toHaveCount(0);const file=path.join(root,'library/projects',opened.project.id,'project.gsproject');
   const saved=await fs.readFile(file);expect((JSON.parse(saved).tagEdits.find(edit=>edit.tagId===pistol.id&&edit.fieldKey==='bounding-radius'))?.value).toBe(.123);
@@ -6258,8 +6293,8 @@ async function nativeMemoryLifecycle(){
   await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();dialog=main.getByRole('dialog',{name:'Save changes before closing?',exact:true});await dialog.getByRole('button',{name:'Discard changes',exact:true}).click();await expect(main.getByRole('tablist',{name:'Open maps',exact:true})).toHaveCount(0);expect(await fs.readFile(file)).toEqual(saved);
   ({radius}=await openTags(await invoke(main,'open_project',{id:opened.project.id})));await expect(radius).toHaveValue('0.123');await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();await expect(main.getByRole('tablist',{name:'Open maps',exact:true})).toHaveCount(0);
   expect(crypto.createHash('sha256').update(await fs.readFile(path.resolve(nativeMap))).digest('hex')).toBe(hash);
-  report.memoryLifecycle={rows,milliseconds:performance.now()-began,actualNativeSource:true,mockedIpc:false,noSavedMapCopies:true,cancelRetainedEdit:true,windowCloseCancel:true,ramWindowHandoffAndUndoRedo:true,explicitSaveAndDiscardReopen:true,originalSourceUnchanged:true};
-  step('Twenty actual map inspect/close cycles create no project copies; RAM window handoff, Cancel, explicit Save and Discard/reopen preserve source and history',report.memoryLifecycle);
+  report.memoryLifecycle={rows,sourceSha:hash,peerHash,independentUndo:handoffOnly,inheritedTagView:true,milliseconds:performance.now()-began,actualNativeSource:true,mockedIpc:false,noSavedMapCopies:true,cancelRetainedEdit:true,windowCloseCancel:true,ramWindowHandoffAndUndoRedo:true,explicitSaveAndDiscardReopen:true,originalSourceUnchanged:true};
+  step(handoffOnly?'Tag view, edits and Undo history transfer between native windows and survive Save and reopen checks':'Twenty actual map inspect/close cycles create no project copies; RAM window handoff, Cancel, explicit Save and Discard/reopen preserve source and history',report.memoryLifecycle);
 }
 async function nativeTagAnimation(opened){
       const actor=opened.inspection.tags.find(tag=>tag.class==='bipd'&&tag.references.some(ref=>ref.label==='Animation graph'));
@@ -11691,6 +11726,10 @@ try{
       report.scope='invader-copy';
       report.toolCopy=await checkOfflineInvader(main,restart,invoke,root);
       step('Cached Invader, checked the version and restored the original installation across two restarts',report.toolCopy);
+    }else if(process.env.SPARK_CHECK_CE_DROP==='1'&&process.env.SPARK_CHECK_HANDOFF==='1'){
+      report.scope='ce-handoff';
+      expect((await invoke(main,'bootstrap')).memoryFirst).toBe(true);
+      await nativeMemoryLifecycle(true);
     }else if(process.env.SPARK_CHECK_CE_DROP==='1'){
       const {verifyCeDrop}=await import('./native-geometry-roundtrip.mjs');
       report.scope='ce-drop';
