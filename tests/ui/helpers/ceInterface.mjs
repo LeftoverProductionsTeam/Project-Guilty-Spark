@@ -117,6 +117,12 @@ async function verifyMenuEvents(page,preview,pcm){
 async function paletteReadability(choice){
   const copy=choice.locator('.interface-theme-copy');
   await expect(copy).toBeVisible();
+  // Ensure the selected card is clear of sticky headers before sampling its text.
+  await copy.evaluate(async el=>{
+    await document.fonts.ready;
+    el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
   const png=await copy.screenshot({animations:'disabled',scale:'css'});
   return copy.evaluate(async(el,bytes)=>{
     const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /** Caller opens the installed map's tag directory in a disposable Spark library. */
-export async function checkGen3Placement(main: Page, file: string, game: string, swap=false) {
+export async function checkGen3Placement(main: Page, file: string, game: string, swap=false, play=false) {
   const dialog = main.getByRole('dialog', { name: 'Other game maps', exact: true });
   const button = (name: string) => dialog.getByRole('button', { name, exact: true });
   const source = dialog.locator('p[title]');
@@ -58,11 +58,12 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
   const destination = dialog.getByLabel('Save destination', { exact: true });
   await destination.selectOption('exports');
   await expect(destination).toHaveValue('exports');
-  await save.click();
-  const status = dialog.getByRole('status').filter({ hasText: /^Saved and reopened / });
-  await expect(status.or(dialog.getByRole('alert'))).toBeVisible({ timeout });
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
-  const savedPath = (await status.innerText()).slice('Saved and reopened '.length);
+  await (play ? button('Save a copy & play') : save).click();
+  const status = dialog.getByRole('status').filter({ hasText: play ? /^Closed sc100 preview\..*Saved and reopened / : /^Saved and reopened / });
+  const alert = dialog.getByRole('alert');
+  await expect(status.or(alert)).toBeVisible({ timeout: play ? 140000 : timeout });
+  if (await alert.count()) throw Error(await alert.innerText());
+  const savedPath = (await status.innerText()).split('Saved and reopened ')[1];
   expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
   expect(savedPath).not.toBe(originalPath);
   await expect(source).toHaveAttribute('title', savedPath);

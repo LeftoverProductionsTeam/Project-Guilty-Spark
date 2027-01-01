@@ -776,14 +776,16 @@ export default function EditionMaps() {
       setPending(false);
     }
   }
-  async function playCampaign(saved: Layout) {
+  async function playCampaign(saved: Layout, justSaved = false) {
+    const receipt = justSaved ? 'Saved and reopened ' + saved.source.path : '';
     setPending(true);
     setError('');
     setNotice('Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
     try {
-      setNotice(await call<string>('edition_map_play', { source: saved.source, sha: saved.sha }));
+      const closed = await call<string>('edition_map_play', { source: saved.source, sha: saved.sha });
+      setNotice(receipt ? closed + ' ' + receipt : closed);
     } catch (e) {
-      setNotice('');
+      setNotice(receipt);
       setError(String(e));
     } finally {
       setPending(false);
@@ -817,7 +819,7 @@ export default function EditionMaps() {
         setTags(tags);
         selectTag(tagIndex);
         setNotice('Saved and reopened ' + saved.source.path);
-        if (play) await playCampaign(saved);
+        if (play) await playCampaign(saved, true);
       }
     } catch (e) {
       setError(String(e));
