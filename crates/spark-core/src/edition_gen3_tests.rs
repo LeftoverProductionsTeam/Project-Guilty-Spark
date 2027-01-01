@@ -85,6 +85,18 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
                     slot.copy_from_slice(&(id as u16).to_le_bytes());
                 }
             }
+            if let Some(&seconds) = change.pose.get(8) {
+                let at = placement.axis_offset(0) + match placement.kind.as_str() {
+                    "Weapons" => 120,
+                    "Equipment" => 92,
+                    _ => panic!("Unexpected timer"),
+                };
+                if (start..start+n).contains(&at) {
+                    let slot = &mut expected[at-start..at-start+2];
+                    assert_eq!(&*slot, &(placement.pose[8] as i16).to_le_bytes());
+                    slot.copy_from_slice(&(seconds as i16).to_le_bytes());
+                }
+            }
             for (axis, value) in change.pose.iter().take(6).chain(change.pose.get(7)).enumerate() {
                 let at = placement.axis_offset(0) + 4 * axis;
                 if (start..start + n).contains(&at) {
@@ -100,6 +112,37 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
         );
     }
     assert_eq!(crate::hex_bytes(hash.finalize()), layout.sha);
+}
+
+#[test]
+#[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT and Guardian"]
+fn installed_guardian_timers() {
+    let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    let source = Source { path: root.join("halo3/maps/guardian.map"), member: None };
+    let layout = edit_layout(source.clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("guardian.map");
+    let mut edits = vec![];
+    for (name, original, seconds) in [(r"\powerups\",180.,7.),(r"\shotgun\",180.,19.),(r"\assault_rifle\",15.,0.)] {
+        let (index, obj) = layout.objects.iter().enumerate()
+            .find(|(_, o)| o.pose.len() == 9 && o.label.contains(name) && o.pose[8] == original)
+            .unwrap_or_else(|| panic!("Missing {name} timer"));
+        let mut pose = obj.pose.clone();
+        pose[8] = seconds;
+        edits.push(Change { index, pose, tag:false });
+    }
+    for value in [-1., 1.5, 3601., f32::NAN] {
+        let mut pose = edits[0].pose.clone();
+        pose[8] = value;
+        assert!(save(source.clone(), &layout.sha, &[Change {index:edits[0].index, pose, tag:false}], &dest).is_err());
+        assert!(!dest.exists());
+    }
+    let result = save(source, &layout.sha, &edits, &dest).unwrap();
+    let reopened = edit_layout(result.source).unwrap();
+    for change in &edits {
+        assert_eq!(reopened.objects[change.index].pose, change.pose);
+    }
+    check_copy(&layout, &edits, &dest);
 }
 
 #[test]
@@ -166,7 +209,7 @@ fn installed_mcc_placement_copies() {
                 assert_ne!(game, "Halo: Reach");
                 assert!(matches!(object.kind.as_str(), "Weapons" | "Equipment" | "Vehicles"));
             }
-            assert_eq!(object.pose.len(), 8);
+            assert_eq!(object.pose.len(), if matches!(object.kind.as_str(), "Equipment" | "Weapons") { 9 } else { 8 });
             assert!(layout.palettes[&object.kind].iter().any(|(id,name)|
                 *id as f32==object.pose[6]&&object.label.starts_with(name)));
         }

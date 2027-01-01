@@ -1431,7 +1431,27 @@ export default function EditionMaps() {
                                 }catch(e){setNotice('');setError(String(e));}
                               }}>Copy loadout to {group.length-1} other {group.length===2?'start':'starts'}</button>}
                           {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
-                          {gen3 && pose.length === 8 && !item?.ai && (
+                          {gen3 && pose.length === 9 && item && (
+                            <label key={map.sha + '-' + index + '-' + step + '-respawn'}>
+                              Multiplayer respawn (seconds)
+                              <input type="number" min={0} max={3600} step={1} disabled={pending}
+                                defaultValue={Math.max(0,pose[8])}
+                                onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+                                onBlur={e=>{
+                                  const input=e.currentTarget;
+                                  const seconds=input.valueAsNumber;
+                                  if(!Number.isInteger(seconds)||seconds<0||seconds>3600){
+                                    input.value=String(Math.max(0,pose[8]));
+                                    setError('Use whole seconds from 0 to 3600.');
+                                    return;
+                                  }
+                                  setError('');
+                                  if(seconds!==Math.max(0,pose[8]))apply([...pose.slice(0,8),seconds]);
+                                }}/>
+                              <small>0 uses the game default. Ark applies this timer to power-ups only.</small>
+                            </label>
+                          )}
+                          {gen3 && pose.length >= 8 && !item?.ai && (
                             <label key={map.sha + '-' + index + '-' + step + '-scale'}>
                               {group.length > 1 ? 'Pivot size ×' : 'Size ×'}
                               <input type="number" step="any" disabled={pending}
@@ -1446,11 +1466,11 @@ export default function EditionMaps() {
                                     return;
                                   }
                                   setError('');
-                                  if(size!==Math.fround(pose[7] || 1))apply([...pose.slice(0,7),size]);
+                                  if(size!==Math.fround(pose[7] || 1))apply([...pose.slice(0,7),size,...pose.slice(8)]);
                                 }}/>
                             </label>
                           )}
-                          {gen3 && map.game !== 'Halo: Reach · MCC' && pose.length === 8 && pose[7] !== 0 &&
+                          {gen3 && map.game !== 'Halo: Reach · MCC' && pose.length >= 8 && pose[7] !== 0 &&
                             (pose[7] <= Math.fround(0.01) || pose[7] >= 100) &&
                             <small role="status">Ark uses normal size here. Choose a size above 0.01 and below 100 for preview.</small>}
                           {pose.length >= 7 && item && !item.ai && (

@@ -419,6 +419,10 @@ impl Placements<'_> {
                     return Err(bad());
                 }
                 pose.push(scale);
+                // Signed seconds at +12 in the trailing 52-byte multiplayer block.
+                if matches!(kind, "Weapons" | "Equipment") {
+                    pose.push(word(row, stride - 40) as i16 as f32);
+                }
                 objects.push(Placement::fixed(
                     kind,
                     format!("{label} · {}", i + 1),
@@ -723,7 +727,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut swaps = std::collections::BTreeMap::new();
     for change in changes {
         let obj = layout.objects.get(change.index).ok_or_else(bad)?;
-        if change.tag || !seen.insert(change.index) || !matches!(change.pose.len(),6..=8) || !valid_pose(&change.pose[..6]) {
+        if change.tag || !seen.insert(change.index) || !(6..=obj.pose.len()).contains(&change.pose.len()) || !valid_pose(&change.pose[..6]) {
             return invalid("Choose each placement once. Use finite coordinates and angles within two rotations.");
         }
         if let Some(&slot)=change.pose.get(6) {
@@ -737,6 +741,20 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 if at%4!=0 || at as u64+2>size || swaps.insert(at,(slot as u16).to_le_bytes()).is_some(){
                     return Err(bad());
                 }
+            }
+        }
+        if let Some(&seconds) = change.pose.get(8).filter(|&&v| v != obj.pose[8]) {
+            if !(0.0..=3600.0).contains(&seconds) || seconds.fract() != 0.0 {
+                return invalid("Use whole seconds from 0 to 3600 for the multiplayer respawn time.");
+            }
+            let stride = match obj.kind.as_str() {
+                "Weapons" => 168,
+                "Equipment" => 140,
+                _ => return Err(bad()),
+            };
+            let at = obj.axis_offset(0) + stride - 48;
+            if at % 4 != 0 || at as u64 + 2 > size || swaps.insert(at, (seconds as i16).to_le_bytes()).is_some() {
+                return Err(bad());
             }
         }
         if let Some(&scale) = change.pose.get(7).filter(|&&v| v != obj.pose[7]) {
@@ -760,7 +778,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         }
     }
     if fields.is_empty() && swaps.is_empty() {
-        return invalid("Move, rotate, resize or replace an object before saving a copy.");
+        return invalid("Change a placement before saving a copy.");
     }
     let mut file = File::open(&layout.source.path)?;
     let mut output = tempfile::Builder::new()
