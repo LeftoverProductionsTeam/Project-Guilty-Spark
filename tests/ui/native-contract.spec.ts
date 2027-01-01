@@ -9034,6 +9034,53 @@ test('campaign camera handoff edits the same saved shots with history and native
 });
 
 
+test('Machinima rehearsal leaves the center free for camera flight', async ({page})=>{
+  await openWorkshopControlFixture(page);
+  await chooseTool(page,'Machinima');
+  const stage=page.getByTestId('director-stage');
+  const canvas=stage.locator('canvas[data-gs-camera-pose]').first();
+  await expect(stage.locator('.forge-director-controls')).toBeVisible();
+  await openDrawer(page,'Lens & composition');
+  await page.getByLabel('Capture aspect ratio',{exact:true}).selectOption('1:1');
+  await page.getByRole('button',{name:'Record silent WebM',exact:true}).click();
+  for(const [width,height] of [[1480,930],[1024,720]]){
+    await page.setViewportSize({width,height});
+    await canvas.hover({timeout:5000});
+    const pose=()=>canvas.getAttribute('data-gs-camera-pose');
+    const start=await pose();
+    await page.mouse.down({button:'right'});
+    try{
+      await page.keyboard.down('w');
+      await expect.poll(pose).not.toBe(start);
+    }finally{
+      await page.keyboard.up('w');
+      await page.mouse.up({button:'right'});
+    }
+  }
+  const [clip]=await Promise.all([
+    page.waitForEvent('download',{timeout:10000}),
+    page.getByRole('button',{name:'Stop & save video',exact:true}).click(),
+  ]);
+  try{
+    expect(clip.suggestedFilename()).toMatch(/^spark-viewport-\d+\.webm$/);
+    const chunks:Buffer[]=[];
+    for await(const part of await clip.createReadStream())chunks.push(part);
+    const result=await page.evaluate(async data=>{
+      const video=document.createElement('video');
+      video.muted=true;
+      video.src='data:video/webm;base64,'+data;
+      await video.play();
+      const sample=document.createElement('canvas');
+      const ctx=sample.getContext('2d')!;
+      ctx.drawImage(video,0,0,100,100);
+      video.pause();
+      return {width:video.videoWidth,height:video.videoHeight,colors:new Set(new Uint32Array(ctx.getImageData(0,0,100,100).data.buffer)).size};
+    },Buffer.concat(chunks).toString('base64'));
+    expect(result.width).toBe(result.height);
+    expect(result.colors).toBeGreaterThan(32);
+  }finally{await clip.delete();}
+});
+
 test('Machinima can clear an unavailable actor source without losing geometry or camera state',async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a',JSON.stringify({'director.source':'missing-actor-source'})));
  await openWorkshopControlFixture(page);await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{if(command==='open_project'&&args.id==='missing-actor-source')throw Error('Synthetic actor source is unavailable');return invoke(command,args);};});
