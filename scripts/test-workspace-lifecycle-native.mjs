@@ -7803,6 +7803,44 @@ try{
       const ceLod=ceReduced&&process.env.SPARK_LIFECYCLE_CE_LOD==='1';
       const companions=[];
       let reviseSign;
+      async function verifyLinkedSign(item){
+        const shelf=main.getByRole('button',{name:'World Outliner',exact:true});
+        if(await shelf.getAttribute('aria-expanded')==='false')await shelf.click();
+        const outliner=main.getByRole('complementary',{name:'World Outliner',exact:true});
+        await outliner.getByLabel('Search scene objects').fill('no_swimming');
+        await outliner.locator('.object-row[data-object-id="'+item.objectId+'"] button.object-name').click();
+        await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+        const details=main.getByRole('group',{name:'CE scenery materials',exact:true});
+        const choice=details.getByRole('combobox',{name:'Halo shader for '+item.material,exact:true});
+        await expect(choice).toHaveValue(item.shader);
+        await expect(details.getByRole('button',{name:'Using saved texture',exact:true})).toBeDisabled();
+        const viewport=main.locator('.world-layout:visible');
+        if(item.guardian&&splitGuardian){
+          const display=main.getByLabel('Viewport display mode',{exact:true});
+          if(await display.inputValue()!=='render')await display.selectOption('render');
+          try{await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});}
+          catch(error){
+            console.error('Error loading detail',JSON.stringify(await viewport.evaluate(el=>({
+              count:el.getAttribute('data-saved-detail-count'),plan:el.getAttribute('data-saved-plan'),
+              status:[...document.querySelectorAll('[role=alert],[role=status]')].map(n=>n.textContent?.slice(0,160)).slice(-5)
+            }))));
+            throw error;
+          }
+        }
+        const originalShader='scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
+        await choice.selectOption(originalShader);
+        await expect(choice).toHaveValue(originalShader);
+        const preview=details.getByRole('button',{name:'Preview copied texture',exact:true});
+        await expect(preview).toHaveCount(0);
+        await details.getByRole('button',{name:'Copy saved model texture',exact:true}).click();
+        if(item.guardian&&splitGuardian)await expect(details).toContainText('Separate detail ×6');
+        await preview.click();
+        await details.getByRole('button',{name:'Clear preview',exact:true}).click();
+        await main.keyboard.press('Control+z');
+        await expect(choice).toHaveValue(item.shader);
+        if(item.guardian&&splitGuardian)await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});
+        await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
+      }
       if(ceScenery&&process.env.SPARK_LIFECYCLE_SIGN){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
         const {createReadStream}=await import('node:fs');
@@ -8130,44 +8168,7 @@ try{
         for(const item of companions){
           expect(restored.ceSceneryMaterials?.[item.assetId]?.[item.material]).toBe(item.shader);
           expect(restored.scene.find(row=>row.id===item.objectId)?.position).toEqual(item.position);
-          if(item.linked){
-            const shelf=main.getByRole('button',{name:'World Outliner',exact:true});
-            if(await shelf.getAttribute('aria-expanded')==='false')await shelf.click();
-            const outliner=main.getByRole('complementary',{name:'World Outliner',exact:true});
-            await outliner.getByLabel('Search scene objects').fill('no_swimming');
-            await outliner.locator('.object-row[data-object-id="'+item.objectId+'"] button.object-name').click();
-            await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
-            const details=main.getByRole('group',{name:'CE scenery materials',exact:true});
-            const choice=details.getByRole('combobox',{name:'Halo shader for '+item.material,exact:true});
-            await expect(choice).toHaveValue(item.shader);
-            await expect(details.getByRole('button',{name:'Using saved texture',exact:true})).toBeDisabled();
-            const viewport=main.locator('.world-layout:visible');
-            if(splitGuardian){
-              const display=main.getByLabel('Viewport display mode',{exact:true});
-              if(await display.inputValue()!=='render')await display.selectOption('render');
-              try{await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});}
-              catch(error){
-                console.error('Error loading detail',JSON.stringify(await viewport.evaluate(el=>({
-                  count:el.getAttribute('data-saved-detail-count'),plan:el.getAttribute('data-saved-plan'),
-                  status:[...document.querySelectorAll('[role=alert],[role=status]')].map(n=>n.textContent?.slice(0,160)).slice(-5)
-                }))));
-                throw error;
-              }
-            }
-            const originalShader='scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
-            await choice.selectOption(originalShader);
-            await expect(choice).toHaveValue(originalShader);
-            const preview=details.getByRole('button',{name:'Preview copied texture',exact:true});
-            await expect(preview).toHaveCount(0);
-            await details.getByRole('button',{name:'Copy saved model texture',exact:true}).click();
-            if(splitGuardian)await expect(details).toContainText('Separate detail ×6');
-            await preview.click();
-            await details.getByRole('button',{name:'Clear preview',exact:true}).click();
-            await main.keyboard.press('Control+z');
-            await expect(choice).toHaveValue(item.shader);
-            if(splitGuardian)await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});
-            await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
-          }
+          if(item.linked)await verifyLinkedSign(item);
         }
         expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[initialScenery.material]).toBe(initialScenery.shader);
         expect(restored.scene.find(row=>row.id===initialScenery.objectId)?.position).toEqual(initialScenery.position);
@@ -8767,6 +8768,10 @@ try{
           evidence.signPeers=await verifyCustomPeers(build,null,evidence,running.ceResourceSha256,hash);
           step('Both clients agreed on sign contact and the clear lane',evidence.signPeers);
         }else if(signView){
+          if(splitGuardian){
+            await main.reload();await openProject();await chooseTool(main,"Level editor");
+            await verifyLinkedSign(companions.find(item=>item.guardian));
+          }
           evidence.signFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Changed sign artwork in matched CE views',evidence.signFrames);
         }else if(ceSurface){
