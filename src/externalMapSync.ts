@@ -106,12 +106,12 @@ export class ExternalMapSyncController {
       ? this.callbacks.documents().find((d) => d.project.id === id && d.project.source?.sha256 === source)
       : undefined;
   }
-  async poll(forceMetadata = false): Promise<void> {
+  async poll(forceMetadata = false, onlyProject?:string): Promise<void> {
     if (!this.active) return;
     if (this.running) {
       if (forceMetadata) {
         await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
-        return this.poll(true);
+        return this.poll(true,onlyProject);
       }
       return;
     }
@@ -131,7 +131,7 @@ export class ExternalMapSyncController {
       for (const document of documents) {
         const id = document.project.id,
           source = document.project.source!.sha256;
-        if (!this.current(id, source)) continue;
+        if ((onlyProject!==undefined && onlyProject!==id) || !this.current(id, source)) continue;
         try {
           let watch = this.watches.get(id);
           if (!watch) {

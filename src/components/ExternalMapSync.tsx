@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { RefreshCw } from 'lucide-react';
 import { call, native } from '../api';
 import type { OpenProject } from '../types';
@@ -78,10 +79,28 @@ export default function ExternalMapSync({
     );
     controller.current = instance;
     void instance.poll();
+    // Coalesce bursts from a single Save. Scan again at the stability
+    // deadline instead of waiting up to another full polling interval.
+    const timers=new Map<string,number>();
+    const unlisten=listen<string>('spark:external-map-write',({payload:id})=>{
+      if(!alive||!latest.current.documents.some(d=>d.project.id===id))return;
+      clearTimeout(timers.get(id));
+      timers.set(id,window.setTimeout(async()=>{
+        timers.delete(id);
+        await instance.poll(true,id);
+        if(!alive||timers.has(id))return;
+        timers.set(id,window.setTimeout(()=>{
+          timers.delete(id);
+          void instance.poll(true,id);
+        },2010));
+      },50));
+    }).catch(()=>()=>{});
     const timer = setInterval(() => void instance.poll(), 2000);
     return () => {
       alive = false;
       clearInterval(timer);
+      for(const pending of timers.values())clearTimeout(pending);
+      void unlisten.then(stop=>stop());
       instance.dispose();
       controller.current = null;
     };

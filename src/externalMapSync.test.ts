@@ -104,6 +104,17 @@ function setup(bridgeOverrides: Partial<ExternalSyncBridge> = {}) {
 }
 
 describe('external map revision monitoring', () => {
+  it('a file notification scans only the affected map without retiring peer monitors',async()=>{
+    const watching=(id:string)=>({...report(),projectId:id,watchId:id,status:'watching',candidate:null});
+    const poll=vi.fn(async(id:string)=>watching(id));
+    const {controller,set,bridge}=setup({start:async id=>watching(id),poll});
+    set([document(),document('peer')]);
+    await controller.poll();
+    poll.mockClear();
+    await controller.poll(true,'peer');
+    expect(poll.mock.calls).toEqual([['peer',true]]);
+    expect(bridge.stop).not.toHaveBeenCalled();
+  });
   it('keeps the protected original idle until the working copy is ready',async()=>{
     const start=vi.fn(async()=>report()).mockResolvedValueOnce({
       ...report(),watchId:'',status:'protected',candidate:null,

@@ -22,6 +22,7 @@ struct Watch {
     project_id: String,
     resources: Option<PathBuf>,
     monitor: changes::MapChangeMonitor,
+    _events: Option<notify::RecommendedWatcher>,
     touched: Instant,
 }
 
@@ -155,7 +156,25 @@ pub(super) async fn external_map_watch_start(
             .resource_directory
             .clone()
             .or_else(|| path.parent().map(Path::to_path_buf));
+        // Watch the parent so replace-by-rename saves are observed too.
+        // Notifications only wake the existing stable-save validator.
+        let events = path.parent().and_then(|parent| {
+            let target = path.file_name()?.to_owned();
+            let id = project_id.clone();
+            let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
+                if let Ok(event) = result {
+                    if !event.kind.is_access() && event.paths.iter().any(|p| {
+                        p.file_name().is_some_and(|name| name.eq_ignore_ascii_case(&target))
+                    }) {
+                        let _ = window.emit_to(window.label(), "spark:external-map-write", &id);
+                    }
+                }
+            }).ok()?;
+            watcher.watch(parent, notify::RecursiveMode::NonRecursive).ok()?;
+            Some(watcher)
+        });
         let watch = Watch {
+            _events: events,
             owner,
             project_id,
             resources,
