@@ -194,5 +194,15 @@ export async function reviewNativeCeSource({page,targets,use,current,save,hash,e
  const correction=JSON.parse(await fs.readFile(correctionFile,'utf8'));
  expect(correction.corrections).toHaveLength(3);expect(correction.lossless).toBe(false);
  for(const item of correction.corrections){expect(await hash(path.join(sourceRoot,item.tag))).toBe(item.beforeSha256);expect(await hash(path.join(selected.tagsDirectory,item.tag))).toBe(item.afterSha256);}
+ // A new tag root invalidates the earlier confirmation. Confirm only the
+ // isolated copy whose before/after hashes we just checked.
+ const folder=await use(targets,'textbox',/Editable Halo Tags folder/);
+ await expect(folder).toHaveValue(selected.tagsDirectory);
+ await(await use(targets,'checkbox',/I selected a CE base tagset/)).check();
+ await save();
+ await expect.poll(async()=>{
+  const p=await current();
+  return p.buildTargets.find(t=>t.id===p.activeBuildTarget);
+ }).toMatchObject({id:selected.id,tagsDirectory:selected.tagsDirectory,ceCompatibleTagset:true});
  return {tagsDirectory:selected.tagsDirectory,corrections:correction.corrections,lossless:false,sourceTagsUnchanged:true,nativeRecords:correction.nativeRecords};
 }
