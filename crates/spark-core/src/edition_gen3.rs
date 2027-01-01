@@ -399,6 +399,13 @@ impl Placements<'_> {
                     return Err(bad());
                 }
                 pose.push(slot as f32);
+                // Gravemind2401/Reclaimer 36224d7a4581f2a1f255099bf706aa56be9f6e21
+                // Halo3 and HaloReach ScenarioTag.config.cs: Scale at byte 32.
+                let scale = f32::from_bits(word(row, 32));
+                if !scale.is_finite() {
+                    return Err(bad());
+                }
+                pose.push(scale);
                 objects.push(Placement::fixed(
                     kind,
                     format!("{label} · {}", i + 1),
@@ -703,7 +710,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut swaps = std::collections::BTreeMap::new();
     for change in changes {
         let obj = layout.objects.get(change.index).ok_or_else(bad)?;
-        if change.tag || !seen.insert(change.index) || !matches!(change.pose.len(),6|7) || !valid_pose(&change.pose[..6]) {
+        if change.tag || !seen.insert(change.index) || !matches!(change.pose.len(),6..=8) || !valid_pose(&change.pose[..6]) {
             return invalid("Choose each placement once. Use finite coordinates and angles within two rotations.");
         }
         if let Some(&slot)=change.pose.get(6) {
@@ -719,6 +726,15 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 }
             }
         }
+        if let Some(&scale) = change.pose.get(7).filter(|&&v| v != obj.pose[7]) {
+            if !scale.is_normal() || scale <= 0.0 {
+                return invalid("Enter a positive size multiplier for this placement.");
+            }
+            let at = obj.axis_offset(6);
+            if at % 4 != 0 || at as u64 + 4 > size || fields.insert(at, scale.to_le_bytes()).is_some() {
+                return Err(bad());
+            }
+        }
         for (axis, (&from, &to)) in obj.pose.iter().zip(&change.pose).take(6).enumerate() {
             if from == to {
                 continue;
@@ -731,7 +747,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         }
     }
     if fields.is_empty() && swaps.is_empty() {
-        return invalid("Move, rotate or replace an object before saving a copy.");
+        return invalid("Move, rotate, resize or replace an object before saving a copy.");
     }
     let mut file = File::open(&layout.source.path)?;
     let mut output = tempfile::Builder::new()
@@ -773,7 +789,8 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         || result.palettes!=layout.palettes
         || changes.iter().any(|change|{
             let actual=&result.objects[change.index].pose;
-            actual[..6]!=change.pose[..6] || actual[6]!=change.pose.get(6).copied().unwrap_or(layout.objects[change.index].pose[6])
+            actual.get(..change.pose.len()) != Some(change.pose.as_slice())
+                || actual[change.pose.len()..] != layout.objects[change.index].pose[change.pose.len()..]
         })
     {
         return invalid("The edited placements failed readback. No copy was published.");

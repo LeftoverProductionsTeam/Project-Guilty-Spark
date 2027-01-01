@@ -85,11 +85,11 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
                     slot.copy_from_slice(&(id as u16).to_le_bytes());
                 }
             }
-            for (axis, value) in change.pose.iter().take(6).enumerate() {
+            for (axis, value) in change.pose.iter().take(6).chain(change.pose.get(7)).enumerate() {
                 let at = placement.axis_offset(0) + 4 * axis;
                 if (start..start + n).contains(&at) {
                     let slot = &mut expected[at - start..at - start + 4];
-                    assert_eq!(&*slot, &placement.pose[axis].to_le_bytes());
+                    assert_eq!(&*slot, &placement.pose[if axis == 6 { 7 } else { axis }].to_le_bytes());
                     slot.copy_from_slice(&value.to_le_bytes());
                 }
             }
@@ -122,7 +122,7 @@ fn installed_mcc_placement_copies() {
         assert_eq!(layout.objects.len(), scenery + crates);
         for (i, object) in layout.objects.iter().enumerate() {
             assert_eq!(object.kind, if i < scenery { "Scenery" } else { "Crates" });
-            assert_eq!(object.pose.len(), 7);
+            assert_eq!(object.pose.len(), 8);
             assert!(layout.palettes[&object.kind].iter().any(|(id,name)|
                 *id as f32==object.pose[6]&&object.label.starts_with(name)));
         }
@@ -131,6 +131,7 @@ fn installed_mcc_placement_copies() {
             for v in &mut pose[..6] {
                 *v += if *v > 0.0 { -0.125 } else { 0.125 };
             }
+            pose[7] = if pose[7] == 1.25 { 0.75 } else { 1.25 };
             Change {
                 tag: false,
                 index,
@@ -173,6 +174,11 @@ fn installed_mcc_placement_copies() {
                 }],
             );
             reject(&layout.sha, &[moved(0), moved(0)]);
+            for invalid in [-1., f32::NAN, f32::INFINITY] {
+                let mut edit = moved(0);
+                edit.pose[7] = invalid;
+                reject(&layout.sha, &[edit]);
+            }
             for invalid in [-1.,0.5,32768.,f32::NAN] {
                 let mut edit=moved(0);
                 edit.pose[6]=invalid;

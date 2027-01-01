@@ -1044,7 +1044,7 @@ export default function EditionMaps() {
             <section>
               <h2>Open an existing map</h2>
               <p>
-                Browse tags in MCC Halo 3, ODST and Reach maps. Move, rotate or replace scenery and crates in a new copy.
+                Browse tags in MCC Halo 3, ODST and Reach maps. Move, rotate, resize or replace scenery and crates in a new copy.
                 Game loading for these copies is unverified.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
@@ -1431,14 +1431,33 @@ export default function EditionMaps() {
                                 }catch(e){setNotice('');setError(String(e));}
                               }}>Copy loadout to {group.length-1} other {group.length===2?'start':'starts'}</button>}
                           {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
-                          {pose.length === 7 && item && !item.ai && (
+                          {gen3 && pose.length === 8 && !item?.ai && (
+                            <label key={map.sha + '-' + index + '-' + step + '-scale'}>
+                              {group.length > 1 ? 'Pivot size ×' : 'Size ×'}
+                              <input type="number" step="any" disabled={pending}
+                                defaultValue={pose[7] || 1}
+                                onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+                                onBlur={e=>{
+                                  const input=e.currentTarget;
+                                  const size=Math.fround(input.valueAsNumber);
+                                  if(!Number.isFinite(size)||size<2**-126){
+                                    input.value=String(pose[7] || 1);
+                                    setError('Enter a positive size. Use 1 for normal size or 2 for double.');
+                                    return;
+                                  }
+                                  setError('');
+                                  if(size!==Math.fround(pose[7] || 1))apply([...pose.slice(0,7),size]);
+                                }}/>
+                            </label>
+                          )}
+                          {pose.length >= 7 && item && !item.ai && (
                             <label>
                               Asset
                               <select
                                 disabled={pending}
                                 aria-label="Asset from this map"
                                 value={pose[6]}
-                                onChange={(e) => apply([...pose.slice(0, 6), Number(e.target.value)])}
+                                onChange={(e) => apply([...pose.slice(0, 6), Number(e.target.value), ...pose.slice(7)])}
                               >
                                 {map.palettes[item.kind].map(([id, path]) => (
                                   <option key={id} value={id}>
