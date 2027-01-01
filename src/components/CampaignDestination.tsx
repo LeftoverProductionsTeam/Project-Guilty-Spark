@@ -4,6 +4,8 @@ import {call} from '../api';
 import {validCampaignLevel} from '../creatorStudio';
 import {scenarioSlug} from '../hceekSourcePack';
 
+export const campaignOrderHint='Forerunner co-op repeats a standalone map outside the campaign order. Choose a next map to continue the story.';
+
 export function CampaignDestination({version,mapName,value,label,choose,optional=false}:{
   version:13|609;mapName?:string;value:string;label:string;choose:(name:string)=>void;optional?:boolean;
 }){
@@ -77,6 +79,6 @@ export function CampaignDestination({version,mapName,value,label,choose,optional
       </select>
     </label>}
     {message&&<small role="status">{message}</small>}
-    <small>{value?(version===609?'For a private test, install '+value+'.map in Forerunner’s CE campaigns. Play copies the installed version.':'Install '+value+'.map alongside this mission on each player’s PC. Forerunner needs both maps to continue.'):optional?'Leave blank to follow the campaign order or end a standalone mission.':'Choose the next campaign map before building.'}</small>
+    <small>{value?(version===609?'For a private test, install '+value+'.map in Forerunner’s CE campaigns. Play copies the installed version.':'Install '+value+'.map alongside this mission on each player’s PC. Forerunner needs both maps to continue.'):optional?campaignOrderHint:'Choose the next campaign map before building.'}</small>
   </>;
 }

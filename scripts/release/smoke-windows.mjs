@@ -132,6 +132,8 @@ try {
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'haloCustomEdition',autoBuild:false}});
     const {project}=await call('create_quickforge_project',{title:'Collection check',template:'vrCampaign',target:'haloCustomEdition'});
     const id=project.id,weapon='weapons/assault rifle/assault rifle';
+    project.quickForge.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',
+      position:[-3,-1.6,.1],count:1,spacing:1,startActive:true,team:'covenant'}];
     project.quickForge.placements.push({id:'rifle-1',name:'Rifle',tagClass:'weap',tagPath:weapon,
       position:[0,0,.25],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
     await call('save_project',{project});
@@ -163,16 +165,39 @@ try {
     const tab=page.getByRole('tab',{name:'Mission director',exact:true});
     await tab.focus();await page.keyboard.press('Control+z');await expect(timing).toHaveValue('');
     await page.keyboard.press('Control+y');await expect(timing).toHaveValue('gs_pick_rifle1');
+    const rows=page.locator('.studio-mission-record');
+    const completion=async row=>{
+      const summary=row.locator('.studio-native-objective > summary');
+      await revealPagedControl(summary);await summary.click();
+    };
+    await completion(rows.nth(1));
+    await rows.nth(1).getByLabel('Save a checkpoint after this objective').check();
+    await rows.nth(1).getByLabel('Wait for a safe save before continuing').check();
+    await trigger.selectOption('timer');await add.click();
+    await completion(rows.nth(2));
+    await rows.nth(2).getByLabel('Finish the mission after this objective').check();
+    await rows.nth(2).getByLabel('Campaign destination 3').selectOption('named');
+    const destination=rows.nth(2).getByLabel('Next map 3');
+    await destination.fill('be_native');await destination.press('Tab');
     const prepare=page.getByRole('button',{name:'Prepare mission for native build',exact:true,includeHidden:true});
     if(!await prepare.isVisible())await page.locator('summary').filter({hasText:/^Native mission build$/}).click();
     await page.getByLabel('Native mission activation',{exact:true}).selectOption('startup');
     await prepare.click();
     await expect(page.locator('.creator-studio')).toContainText('A mission binding is attached.');
+    const encounters=page.locator('details.studio-handoff > summary').filter({hasText:/^Campaign AI encounters/});
+    await revealPagedControl(encounters);await encounters.click();
+    const clear=page.getByRole('button',{name:'Add clear objective',exact:true});
+    await revealPagedControl(clear);await clear.click();
+    await expect(rows).toHaveCount(4);
     await page.keyboard.press('Control+s');
-    await expect.poll(async()=>(await read()).quickForge.logic?.handwrittenSources?.find(s=>s.filename==='gs_mission.hsc')?.content,{timeout:12000}).toContain('(object_create gs_pick_rifle1)');
+    await expect.poll(async()=>(await read()).quickForge.logic?.handwrittenSources?.find(s=>s.filename==='gs_mission.hsc')?.content,{timeout:12000})
+      .toMatch(/\(object_create gs_pick_rifle1\)[\s\S]*\(game_save_no_timeout\)[\s\S]*\(ai_place guards\)[\s\S]*\(map_name "be_native"\)/);
     await open();await chooseTool(page,'Creator Studio');await openMissionBeats(page);
     await expect(choice).toHaveValue(weapon);await expect(timing).toHaveValue('gs_pick_rifle1');
-    receipt.checks.push('Campaign pickup clearance, position, timing, Undo/Redo, native preparation and saved project reopen');
+    await expect(rows.nth(1).locator(':scope > summary')).toContainText('Safe checkpoint');
+    await expect(rows.nth(2).locator(':scope > summary')).toContainText('Clear guards');
+    await expect(rows.nth(3).locator(':scope > summary')).toContainText('Next map');
+    receipt.checks.push('Campaign pickup clearance, timing, Undo/Redo, safe checkpoint, prepared combat, next map and saved project reopen');
     console.log('Campaign pickup controls passed',receipt.executableSha256);
   }
   if(process.env.SPARK_CORNER_QA==='1'){

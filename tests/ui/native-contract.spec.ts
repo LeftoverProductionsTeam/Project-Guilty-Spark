@@ -8970,7 +8970,7 @@ test('objective camera scenes select saved ranges and preserve source history wi
  },defaultNativePlayerProfile());await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Cinematic timeline',exact:true}).click();
  for(const name of ['Return view','Other view']){await page.getByRole('button',{name:'Add shot',exact:true}).click();await page.locator('.studio-record').last().getByRole('textbox',{name:'Name',exact:true}).fill(name);}
  await page.getByRole('tab',{name:'Mission director',exact:true}).click();const row=page.locator('.studio-record').first(),scene=row.locator('details').filter({has:page.locator('summary').filter({hasText:/^Camera scene$/})});await scene.locator(':scope > summary').click();const enabled=scene.getByRole('checkbox',{name:'Play a camera scene for this objective',exact:true});await enabled.check();
- await scene.getByRole('combobox',{name:'Mission last shot 1',exact:true}).selectOption({index:0});await scene.getByRole('combobox',{name:'Mission scene timing 1',exact:true}).selectOption('complete');await expect(scene).toContainText('1 shots · 3 seconds.');
+ await scene.getByRole('combobox',{name:'Mission last shot 1',exact:true}).selectOption({index:0});await scene.getByRole('combobox',{name:'Mission scene timing 1',exact:true}).selectOption('complete');await expect(scene).toContainText('1 shot · 3 seconds.');
  const build=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});await build.locator(':scope > summary').click();const intro=build.getByRole('checkbox',{name:'Play saved camera shots as the mission intro',exact:true});await expect(intro).not.toBeChecked();await build.getByRole('button',{name:'Prepare mission for native build',exact:true}).click();await expect(build).toContainText('A mission binding is attached.');
  await page.keyboard.press('Control+s');const source=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.logic?.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content);await expect.poll(source).toContain('(script static void gs_scene_1');const prepared=await source();expect(prepared).not.toContain('(script static void gs_cinematic');expect(prepared.indexOf('(gs_scene_1)')).toBeLessThan(prepared.indexOf('(game_won)'));
  await page.getByRole('tab',{name:'Cinematic timeline',exact:true}).click();await expect(page.getByRole('button',{name:'Remove shot 1',exact:true})).toBeDisabled();await expect(page.getByRole('button',{name:'Remove shot 2',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Edit cameras visually',exact:true}).click();await openDrawer(page,'Camera keys');await expect(page.getByRole('button',{name:'Delete key',exact:true})).toBeDisabled();
@@ -11201,9 +11201,13 @@ test('Mission director saves visual retry and next-map choices', async ({page})=
  await rescue.getByRole('combobox',{name:'On rescue failure 2',exact:true}).selectOption('retryCheckpoint');
  await finish.locator(':scope > summary').click();
  await finish.getByRole('combobox',{name:'Mission trigger 3',exact:true}).selectOption('timer');
+ await finish.getByRole('button',{name:'Switch to Delay',exact:true}).click();
+ await expect(finish.getByRole('combobox',{name:'Mission trigger 3',exact:true})).toHaveValue('timer');
  await finish.getByText('Native objective & completion',{exact:true}).click();
- await finish.getByRole('checkbox',{name:'Request native level completion after this beat',exact:true}).check();
+ await finish.getByRole('checkbox',{name:'Finish the mission after this objective',exact:true}).check();
+ await expect(finish).toContainText('Forerunner co-op repeats a standalone map');
  await finish.getByRole('combobox',{name:'Campaign destination 3',exact:true}).selectOption('named');
+ await expect(finish).not.toContainText('Forerunner co-op repeats a standalone map');
  const sequel=finish.getByRole('textbox',{name:'Next map 3',exact:true});
  await sequel.fill('be_chapter_2');await sequel.press('Tab');
  await page.keyboard.press('Control+s');

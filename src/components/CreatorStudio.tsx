@@ -1,5 +1,5 @@
 import {missionAreaLabel,missionPickupChoices,missionPickupSpawn,lateMissionPickups} from '../creatorStudio';
-import { CampaignDestination } from './CampaignDestination';
+import { CampaignDestination, campaignOrderHint } from './CampaignDestination';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceDraft,deviceObjectId} from '../nativeDevicePlacement';
 import type {NativeDeviceView} from '../nativeDevicePlacement';
 import {useWorkspaceFileActions} from './WorkspacePanels';
@@ -306,6 +306,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(latestProject.current!==project)throw Error('The mission changed. Choose the group again.');
       if(edit(result.project,'Change objective group to '+name)!==false)setError(result.warning);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
+  }
+  function objectiveTriggerLabel(beat:MissionBeat,trigger=beat.trigger){
+    return ({manual:'Manual',triggerVolume:trigger===beat.trigger?missionAreaLabel(beat):'Area arrival',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[trigger];
   }
   function changeTrigger(beat:MissionBeat,trigger:MissionBeat['trigger']){
     if(trigger===beat.trigger)return;
@@ -910,7 +913,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <div className="studio-objective-grid" ref={objectiveList}>
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" data-objective-id={beat.id} key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
-        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:missionAreaLabel(beat),weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}
+        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{objectiveTriggerLabel(beat)}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}
           {beat.checkpoint&&<small>{beat.waitForCheckpoint||checkpoints.required.has(i)?'Safe checkpoint':'Checkpoint'}</small>}
           {beat.escortFailure==='retryCheckpoint'&&<small>{checkpoints.fallback.has(i)?'Retry':'Needs checkpoint'}</small>}
           {beat.completeMission&&<small>{beat.nextLevel?'Next map':'Mission end'}</small>}</summary>
@@ -966,7 +969,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <div role="group" aria-label={removal.replacement&&pendingGroup?"Choose when the group spawns":"Review mission script changes"} onKeyDown={event=>{
             if(event.key==='Escape'){event.stopPropagation();setRemoval(undefined);}
           }}>
-            {removal.replacement&&beat.trigger==='manual'&&<p role="alert">Changing how this objective finishes removes <code>{manualCallback(beat,i+1)}</code>. Update scripts that call it before rebuilding. Later objectives keep their numbers.</p>}
+            {removal.replacement&&beat.trigger==='manual'&&<p role="alert">Switch to <strong>{objectiveTriggerLabel(beat,removal.replacement)}</strong>? This removes the manual trigger <code>{manualCallback(beat,i+1)}</code>. Update scripts that call it before rebuilding. Later objectives keep their numbers.</p>}
             {!removal.replacement&&studio.missions.slice(i).some(row=>row.trigger==='manual')&&<>
             <p role="alert">Removing this objective changes the following script calls. Check any scripts outside this project separately.</p>
             <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
@@ -983,7 +986,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>{removal.replacement?'Cancel change':'Cancel removal'}</button>
               {linkWarning&&<small role="alert">{linkWarning}</small>}
               <button type="button" disabled={!!linkWarning} onClick={()=>removeObjective(i)}>
-                {removal.replacement?(pendingGroup?'Change and keep inactive':'Change trigger and remove callback'):pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
+                {removal.replacement?(pendingGroup?'Change and keep inactive':'Switch to '+objectiveTriggerLabel(beat,removal.replacement)):pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
               </button>
               {pendingGroup&&<button type="button" disabled={!!linkWarning} onClick={()=>removeObjective(i,true)}>{removal.replacement?'Change and spawn at map start':'Remove and spawn at map start'}</button>}
             </div>
@@ -1193,7 +1196,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               <label>Last shot<select aria-label={'Mission last shot '+(i+1)} value={beat.cinematicCue.lastShotId}
                 onChange={event=>{const last=studio.shots.findIndex(shot=>shot.id===event.target.value),first=studio.shots.findIndex(shot=>shot.id===beat.cinematicCue!.firstShotId);updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,lastShotId:event.target.value,...(last<first?{firstShotId:event.target.value}:{})}});}}>
                 {studio.shots.map((shot,index)=><option key={shot.id} value={shot.id}>{index+1} · {shot.name||'Untitled shot'}</option>)}</select></label></div>
-            <p className="studio-hint">{(()=>{try{const shots=missionCinematicShots(studio,beat);return shots.length+' shots · '+shots.reduce((total,shot)=>total+shot.durationMs,0)/1000+' seconds.';}catch{return 'Select existing scene boundaries in timeline order.';}})()} A skipped objective plays no scene; a failed escort skips its success scene.
+            <p className="studio-hint">{(()=>{try{const shots=missionCinematicShots(studio,beat);return shots.length+(shots.length===1?' shot · ':' shots · ')+shots.reduce((total,shot)=>total+shot.durationMs,0)/1000+' seconds.';}catch{return 'Select existing scene boundaries in timeline order.';}})()} A skipped objective plays no scene; a failed escort skips its success scene.
               Completion scenes run before checkpoint or level completion. Native playback and restored control require game testing.</p>
           </>}
           <p className="studio-hint">Prepare mission for native build snapshots these shots even with the separate mission intro off. Save and rebuild after changing a scene or shot.
@@ -1220,7 +1223,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               onChange={event=>updateBeat(beat.id,event.target.checked?{completeMission:true}:{completeMission:undefined,nextLevel:undefined})}/>Finish the mission after this objective
           </label>{beat.completeMission===true&&<><label>Campaign destination<select aria-label={'Campaign destination '+(i+1)} value={beat.nextLevel==null?'order':'named'} onChange={event=>updateBeat(beat.id,{nextLevel:event.target.value==='named'?'':undefined})}>
             <option value="order">Use campaign order</option><option value="named">Choose a Forerunner map</option>
-          </select></label>{beat.nextLevel!=null&&<CampaignDestination
+          </select></label>{beat.nextLevel==null?<small>{campaignOrderHint}</small>:<CampaignDestination
             key={project.id} mapName={project.quickForge?.name} version={project.quickForge?.runtimeId==='mccSteam'||(!project.quickForge&&project.source?.cacheVersion===13)?13:609}
             label={'Next map '+(i+1)} value={beat.nextLevel} choose={nextLevel=>updateBeat(beat.id,{nextLevel})}/>}</>}</div>
         </details>
