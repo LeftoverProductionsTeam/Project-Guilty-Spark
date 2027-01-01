@@ -10,6 +10,8 @@
 
 ## Campaign scenes
 
+P04-004 effect revision 30bdef9bedb810cf79dfcb5b44aba9cb7f97f432be63f6f2c0f8fec36475e849 on Forerunner 400da259 saved, reopened and compiled Machinima fades and a flash in linked mission scenes. The same command below retained camera ticks 30/90 and 930/990, radio handle at 908, player traversal and stable destination entry. Temporary output peaked at 2,779,376,151 logical bytes and was disposed. Rendered effect frames, audible playback, music, actor actions and installed UI remain separate checks.
+
 P04-004 camera playback passed on solo CE map 5928e83b791619244a7a2ed7befd3fa422ba420b4d9b338cbc793895cf248bbe and Forerunner 400da259 (full hash below). The [linked scene workflow](CREATOR_HANDOFF.md#keep-camera-shots-with-a-mission) reopened exactly and compiled. Opening cameras appeared at ticks 30 and 90. Movement resumed at 150, reached the gate at 510 and crossed into the objective. A local radio handle appeared at 908 with dummy audio. Closing shots at 930 and 990 preceded four stable be_native spawn samples. Earlier five-second gate timing left the player stopped. With a 16-second release, continued input moved the player off the destination start, so the retained test stops walking during the ending. No proof of audible playback, animation, music or fades from this test. Reproduce with `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --campaign-scenes`.
 
 ## First Contact

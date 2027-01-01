@@ -59,7 +59,7 @@ pub struct DialogueCue {
     pub sound_emitter_id: Option<uuid::Uuid>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EffectCue {
     pub id: String,
@@ -216,7 +216,11 @@ pub struct MissionBeat {
 }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-pub struct MissionCinematicCue {pub first_shot_id:String,pub last_shot_id:String,pub phase:String}
+pub struct MissionCinematicCue {
+    pub first_shot_id:String,pub last_shot_id:String,pub phase:String,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub effects:Option<Vec<EffectCue>>,
+}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct MissionOutcomeCondition {pub beat_id:String,pub failed:bool}
@@ -925,6 +929,16 @@ pub fn mission_hud_messages(missions:&[MissionBeat])->Result<Vec<crate::firefigh
 fn bounded(s: &str, max: usize) -> bool {
     s.len() <= max && !s.chars().any(char::is_control)
 }
+fn valid_effects(effects: &[EffectCue], duration: u32) -> bool {
+    let mut ids = HashSet::new();
+    effects.len() <= 128 && effects.windows(2).all(|p|
+        p[0].at_ms.saturating_add(p[0].duration_ms) <= p[1].at_ms)
+        && effects.iter().all(|c| valid_id(&c.id) && ids.insert(&c.id)
+            && (100..=60_000).contains(&c.duration_ms)
+            && c.at_ms.saturating_add(c.duration_ms) <= duration
+            && matches!(c.kind.as_str(), "flash" | "fadeIn" | "fadeOut"))
+}
+
 fn valid_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 72 && s.bytes().all(|x| x.is_ascii_alphanumeric() || x == b'-' || x == b'_')
 }
@@ -1011,6 +1025,14 @@ impl CreatorStudio {
             if let Some(cue)=&beat.cinematic_cue {
                 let first=self.shots.iter().position(|shot|shot.id==cue.first_shot_id);let last=self.shots.iter().position(|shot|shot.id==cue.last_shot_id);
                 if !["start","complete"].contains(&cue.phase.as_str())||first.is_none()||last.is_none()||first>last{return invalid("Mission camera scene needs an existing first and last shot in timeline order");}
+                if let Some(effects)=&cue.effects {
+                    let duration=self.shots[first.unwrap()..=last.unwrap()].iter()
+                        .fold(0u32,|sum,s|sum.saturating_add(s.duration_ms));
+                    if effects.is_empty() || effects.iter().any(|c|c.sound_emitter_id.is_some())
+                        || !valid_effects(effects,duration) {
+                        return invalid("Keep visual effects inside the mission scene. Use a radio cue for sound.");
+                    }
+                }
             }
             if !valid_id(&beat.id) || !ids.insert(&beat.id)
                 || !bounded(&beat.title, 120) || !bounded(&beat.objective, 2048)
@@ -1121,16 +1143,7 @@ impl CreatorStudio {
         {
             return invalid("Invalid dialogue cue text or timing");
         }
-        let mut effect_ids = HashSet::new();
-        if self.effect_cues.len() > 128
-            || self.effect_cues.windows(2).any(|pair| pair[0].at_ms.saturating_add(pair[0].duration_ms) > pair[1].at_ms)
-            || self.effect_cues.iter().any(|cue| {
-                !valid_id(&cue.id) || !effect_ids.insert(&cue.id)
-                    || !(100..=60_000).contains(&cue.duration_ms)
-                    || cue.at_ms.saturating_add(cue.duration_ms) > 256 * 600_000
-                    || !matches!(cue.kind.as_str(), "flash" | "fadeIn" | "fadeOut")
-            })
-        {
+        if !valid_effects(&self.effect_cues, 256 * 600_000) {
             return invalid("Invalid effect cue kind or timing");
         }
         let server = &self.server;
@@ -1471,7 +1484,7 @@ mod tests {
         scene.missions[0].sound_cue.as_mut().unwrap().phase="scene".into();
         assert!(scene.validate().is_err());
         scene.shots.push(serde_json::from_value(serde_json::json!({"id":"cam","name":"Radio","durationMs":2000,"cameraPosition":[-4,-4,2],"lookAt":[-3,0,1],"fov":60,"subtitle":""})).unwrap());
-        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into()});
+        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into(),effects:None});
         scene.validate().unwrap();
         let mut project=crate::project::Project::new("Radio ownership");
         let binding=crate::native_asset_imports::Binding{id:beat.sound_cue.as_ref().unwrap().import_id.clone(),source_project_id:uuid::Uuid::new_v4().to_string(),

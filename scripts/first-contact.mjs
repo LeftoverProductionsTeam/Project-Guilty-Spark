@@ -378,6 +378,15 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           beat('reach'),
           beat('ending'),
         ];
+        const { copySceneEffects } = await import('../src/creatorStudio.ts');
+        studio.effectCues = [
+          { id: 'open', kind: 'fadeIn', atMs: 0, durationMs: 800 },
+          { id: 'signal', kind: 'flash', atMs: 2000, durationMs: 200 },
+          { id: 'close', kind: 'fadeOut', atMs: 7400, durationMs: 1000 },
+        ];
+        for (const beat of studio.missions) {
+          if (beat.cinematicCue) beat.cinematicCue.effects = copySceneEffects(studio, beat.cinematicCue);
+        }
         prepared = await attachNativeCampaignMission(prepared, 'startup', false);
       }
       const guards = [];

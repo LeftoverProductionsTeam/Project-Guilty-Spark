@@ -113,15 +113,37 @@ export function missionSoundProblems(project:Project):string[] {
       ['Mission '+beat.title+' needs its exact included native sound. Choose the imported sound again; no missing audio is replaced.'];
   });
 }
-export interface MissionCinematicCue {firstShotId:string;lastShotId:string;phase:'start'|'complete'}
+export interface MissionCinematicCue {
+  firstShotId:string;lastShotId:string;phase:'start'|'complete';
+  effects?: import('./machinima').EffectCue[];
+}
+
+/** Snapshot visual cues relative to this scene, keeping rehearsal audio separate. */
+export function copySceneEffects(studio:CreatorStudioDocument,cue:MissionCinematicCue) {
+  const shots=missionCinematicShots(studio,{cinematicCue:{...cue,effects:undefined}});
+  const start=studio.shots.slice(0,studio.shots.indexOf(shots[0])).reduce((t,s)=>t+s.durationMs,0);
+  const end=shots.reduce((t,s)=>t+s.durationMs,start);
+  const effects=(studio.effectCues??[]).filter(c=>c.atMs>=start&&c.atMs<end)
+    .map(({id,kind,atMs,durationMs})=>({id,kind,atMs:atMs-start,durationMs}));
+  if(!effects.length)throw Error('Add a fade or flash in Machinima within the selected shots first.');
+  missionCinematicShots(studio,{cinematicCue:{...cue,effects}});
+  return effects;
+}
 /** Stable shot IDs retain the selected sequence through rename, history and Save. */
 export function missionCinematicShots(studio:Pick<CreatorStudioDocument,'shots'>,beat:Pick<MissionBeat,'cinematicCue'>):CameraShot[] {
   const cue=beat.cinematicCue;if(cue==null)return [];
-  if(typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).some(key=>!['firstShotId','lastShotId','phase'].includes(key))||
+  if(typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).some(key=>!['firstShotId','lastShotId','phase','effects'].includes(key))||
     typeof cue.firstShotId!=='string'||typeof cue.lastShotId!=='string'||!['start','complete'].includes(cue.phase))throw Error('Invalid mission camera scene');
   const first=studio.shots.findIndex(shot=>shot.id===cue.firstShotId),last=studio.shots.findIndex(shot=>shot.id===cue.lastShotId);
   if(first<0||last<first)throw Error('Mission camera scene needs an existing first and last shot in timeline order. Select its range again.');
-  return studio.shots.slice(first,last+1);
+  const shots=studio.shots.slice(first,last+1);
+  if(cue.effects!==undefined){
+    const duration=shots.reduce((sum,s)=>sum+s.durationMs,0);
+    if(!validEffectCues(cue.effects)||!cue.effects.length||cue.effects.some(c=>c.soundEmitterId!==undefined||
+      Object.keys(c).some(k=>!['id','kind','atMs','durationMs'].includes(k))||c.atMs+c.durationMs>duration))
+      throw Error('Keep fades and flashes inside the selected shots. Extend the scene or remove its effects and copy again.');
+  }
+  return shots;
 }
 export function requireMissionCameraNames(studio:Pick<CreatorStudioDocument,'missions'|'shots'>):void {
   for(const beat of studio.missions){

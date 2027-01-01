@@ -163,7 +163,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;
     const selected=missionCinematicShots(studio,beat);if(!selected.length)return;
     const shots=selected.map(shot=>({...shot,cameraMarker:cinematicMarker(shot,studio.shots.findIndex(row=>row.id===shot.id))}));
-    const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,scriptName:'gs_scene_'+(index+1)});
+    const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,effects:beat.cinematicCue?.effects,scriptName:'gs_scene_'+(index+1)});
     sceneSources.push(source.content);addCameras(source);
   });
   const globals:string[]=[];
@@ -1166,7 +1166,7 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
 }
 
 /** Actual H1 camera_set/cinematic_start syntax. Raw exports require existing markers; native preparation writes their positions/FOV separately. */
-export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prepared?:boolean;scriptName?:string;areaTrigger?:{volume:string|null}}={}): ScriptExport {
+export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prepared?:boolean;effects?:import('./machinima').EffectCue[];scriptName?:string;areaTrigger?:{volume:string|null}}={}): ScriptExport {
   const errors=validateCreatorStudio(studio);if(errors.length)throw new Error(errors.join('; '));
   if(!studio.shots.length)throw new Error('Add at least one cinematic shot.');
   const deps:string[]=[],lines=heading('Cinematic Director');
@@ -1175,6 +1175,10 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
   const scriptName=ensureName(options.scriptName??'gs_cinematic','Cinematic script name');
   lines.push('(script static void '+scriptName,'  (cinematic_start)','  (camera_control true)','  (cinematic_show_letterbox true)');
   if(options.prepared)lines.push('  (player_enable_input false)');
+  const effects=options.effects??[];
+  if(effects.length)missionCinematicShots(studio,{cinematicCue:{
+    firstShotId:studio.shots[0].id,lastShotId:studio.shots.at(-1)!.id,phase:'start',effects}});
+  let shotStart=0, nextEffect=0;
   studio.shots.forEach((shot,i)=>{
     const ref=ensureName(shot.cameraMarker??undefined,`Shot ${i+1} cutscene camera point`);
     deps.push(`cutscene_camera_point:${ref}`);
@@ -1182,8 +1186,23 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
     lines.push(`  ; ${i+1}: ${safeComment(shot.name)} | ${safeComment(shot.subtitle)}`);
     lines.push(`  ; Source camera XYZ=${shot.cameraPosition.join(',')} lookAt=${shot.lookAt.join(',')} FOV=${shot.fov} ${options.prepared?'(prepared native marker)':'(place marker in Sapien)'}`);
     lines.push(`  (camera_set ${ref} ${options.prepared&&(i===0||shot.easing==='cut')?0:ticks(shot.durationMs)})`);
-    lines.push(`  (sleep ${ticks(shot.durationMs)})`);
+    // Split only the shot's existing wait. Never delay later cuts or dialogue.
+    const length=ticks(shot.durationMs);
+    let elapsed=0;
+    while(nextEffect<effects.length&&effects[nextEffect].atMs<shotStart+shot.durationMs){
+      const effect=effects[nextEffect++];
+      const at=Math.min(length-1,Math.round((effect.atMs-shotStart)*30/1000));
+      if(at>elapsed)lines.push(`  (sleep ${at-elapsed})`);
+      elapsed=at;
+      const duration=ticks(effect.durationMs);
+      if(effect.kind==='flash')lines.push('  (fade_out 1 1 1 0)',`  (fade_in 1 1 1 ${duration})`);
+      else if(effect.kind==='fadeIn')lines.push('  (fade_out 0 0 0 0)',`  (fade_in 0 0 0 ${duration})`);
+      else lines.push(`  (fade_out 0 0 0 ${duration})`);
+    }
+    lines.push(`  (sleep ${length-elapsed})`);
+    shotStart+=shot.durationMs;
   });
+  if(effects.length)lines.push('  (fade_in 0 0 0 0)');
   lines.push('  (cinematic_show_letterbox false)','  (camera_control false)','  (cinematic_stop)');
   if(options.prepared)lines.push('  (player_enable_input true)');
   lines.push(')','');

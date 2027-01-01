@@ -123,7 +123,7 @@ it('keeps CE resource filenames out of linked missions without changing MCC name
   expect(validCampaignLevel('sounds_2',609)).toBe(true);
   expect(validCampaignLevel('../sounds_2',609)).toBe(false);
 });
-import { campaignRetryCheckpoints, missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
+import { campaignRetryCheckpoints, missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, copySceneEffects, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
   it('counts continuous occupancy for timed area objectives and resets broken holds',()=>{
@@ -1130,6 +1130,33 @@ it('prepares a source-bound cinematic intro with mission history, review and sta
  const changed=structuredClone(prepared);changed.quickForge!.logic!.handwrittenSources!.find(source=>source.filename==='gs_mission.hsc')!.content+='; handwritten';await expect(attachNativeCampaignMission(changed,'manual',true)).rejects.toThrow(/checksum/);
 });
 
+
+it('copies only scene effects, preserves cuts and clears fade before returning control',async()=>{
+ const project=campaignDraft(),studio=project.studio!;
+ const cue={firstShotId:'b',lastShotId:'c',phase:'start' as const};
+ studio.shots=['a','b','c'].map(id=>({id,name:id,durationMs:1000,cameraPosition:[0,-4,3],lookAt:[4,0,1],fov:60,subtitle:''}));
+ studio.effectCues=[
+  {id:'skip',kind:'flash',atMs:0,durationMs:100},
+  {id:'in',kind:'fadeIn',atMs:1000,durationMs:500},
+  {id:'light',kind:'flash',atMs:1800,durationMs:300,soundEmitterId:'12345678-1234-1234-1234-123456789abc'},
+  {id:'out',kind:'fadeOut',atMs:2500,durationMs:500},
+ ];
+ const effects=copySceneEffects(studio,cue);
+ expect(effects.map(c=>c.atMs)).toEqual([0,800,1500]);
+ expect(effects[1]).not.toHaveProperty('soundEmitterId');
+ studio.missions=[{id:'arrival',title:'Arrival',objective:'Move',trigger:'timer',timerSeconds:1,encounterName:'',cinematicCue:{...cue,effects}}];
+ const prepared=await attachNativeCampaignMission(project,'startup',false);
+ const {module}=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(prepared)));
+ const scene=module.content.split('(script static void gs_scene_1')[1].split('(camera_control false)')[0];
+ expect(scene).toContain('(fade_in 0 0 0 15)');
+ expect(scene).toContain('(fade_in 1 1 1 9)');
+ expect(scene).toContain('(fade_out 0 0 0 15)');
+ expect(scene).toMatch(/\(fade_in 0 0 0 0\)\s+\(cinematic_show_letterbox false\)\s*$/);
+ expect([...scene.matchAll(/\(sleep (\d+)\)/g)].map(m=>+m[1])).toEqual([24,6,15,15]);
+ studio.shots[2].durationMs=900;
+ expect(()=>missionCinematicShots(studio,studio.missions[0])).toThrow(/inside the selected shots/);
+ expect(()=>copySceneEffects(studio,{...cue,lastShotId:'b'})).toThrow(/inside the selected shots/);
+});
 
 it('authors per-objective shot ranges without forcing an intro or bypassing conditional success',async()=>{
  const project=campaignDraft();project.history=[];

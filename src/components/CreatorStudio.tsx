@@ -17,7 +17,7 @@ import MissionSourceReview from './MissionSourceReview';
 import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, campaignRetryCheckpoints, isCampaignRetryCheckpoint, addMissionStep, missionTriggerChange, moveMissionObjective,
+  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, copySceneEffects, missionCinematicShots, missionCameraUsers, campaignRetryCheckpoints, isCampaignRetryCheckpoint, addMissionStep, missionTriggerChange, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -1261,6 +1261,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               <label>Last shot<select aria-label={'Mission last shot '+(i+1)} value={beat.cinematicCue.lastShotId}
                 onChange={event=>{const last=studio.shots.findIndex(shot=>shot.id===event.target.value),first=studio.shots.findIndex(shot=>shot.id===beat.cinematicCue!.firstShotId);updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,lastShotId:event.target.value,...(last<first?{firstShotId:event.target.value}:{})}});}}>
                 {studio.shots.map((shot,index)=><option key={shot.id} value={shot.id}>{index+1} · {shot.name||'Untitled shot'}</option>)}</select></label></div>
+            <div className="button-row">
+              <button type="button" onClick={()=>{
+                try{
+                  const effects=copySceneEffects(studio,beat.cinematicCue!);
+                  setError('');
+                  updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,effects}});
+                }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+              }}>{beat.cinematicCue.effects?'Refresh':'Copy'} fades &amp; flashes from Machinima</button>
+              {beat.cinematicCue.effects&&<button type="button" onClick={()=>updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,effects:undefined}})}>Remove scene effects ({beat.cinematicCue.effects.length})</button>}
+            </div>
+            {beat.cinematicCue.effects&&<small>Copied for these shots only. Refresh after timeline edits. Add sound separately with a radio cue.</small>}
             <p className="studio-hint">{(()=>{try{const shots=missionCinematicShots(studio,beat);return shots.length+(shots.length===1?' shot · ':' shots · ')+shots.reduce((total,shot)=>total+shot.durationMs,0)/1000+' seconds.';}catch{return 'Select existing scene boundaries in timeline order.';}})()} A skipped objective plays no scene; a failed escort skips its success scene.
               Completion scenes play before the checkpoint or level ends.</p>
           </>}

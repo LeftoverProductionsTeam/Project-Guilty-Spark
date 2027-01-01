@@ -429,6 +429,8 @@ In **Creator Studio → Cinematic timeline**, set each shot’s position, look-a
 
 For separate opening and ending scenes, leave **Play saved camera shots as the mission intro** off in **Mission director → Native mission build**. Open **Camera scene** on the first objective and play the opening shots at its start. On the final objective, select the ending shots and play them on completion. To synchronize a radio cue, choose **With first camera shot**.
 
+In **Machinima**, add a fade or flash within the scene and choose **Save effect cue**. In **Mission director → Camera scene**, select **Copy fades & flashes from Machinima**. The copy uses times relative to the first selected shot. Keep each effect inside the scene. Refresh the copy after changing the timeline or shot range. Removing the scene effects leaves the original timeline intact. Add radio audio separately.
+
 The full intro plays **every** shot, including the ending. If both options are enabled, **Play only linked scenes** switches off the full intro and keeps your objective links. Prepare the mission again after edits, then Save and build. A mission ZIP with an intro contains the camera function in the mission file. Avoid keeping a second copy from an older export.
 
 For recovered source, use **Read camera points** in the timeline, choose the existing point by name and click **Use camera pose**. The shot keeps its timing and links to objectives. This copies the scenario pose into your shot. To move the camera in the map, edit **Existing cutscene cameras** in Native source controls, then read the points again. Resolve any differences before preparing the recovered mission.
