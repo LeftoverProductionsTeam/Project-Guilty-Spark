@@ -92,7 +92,7 @@ try {
     'native bootstrap returned',
     'native application version matches',
   );
-  if(process.env.SPARK_COPY_CE==='1'&&app===path.resolve('Latest/GuiltySpark.exe')){
+  if((process.env.SPARK_COPY_CE==='1'||process.env.SPARK_QA_MISSION_SCENE==='1')&&app===path.resolve('Latest/GuiltySpark.exe')){
     // Installed acceptance is pinned to the already qualified binary. The working tree may have advanced.
     const installed=JSON.parse(await fs.readFile(path.join(path.dirname(app),'BUILD.json'),'utf8'));
     expect(installed.workingTreeDirty).toBe(false);
@@ -141,6 +141,8 @@ try {
     const id=project.id,weapon='weapons/assault rifle/assault rifle';
     project.quickForge.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',
       position:[-3,-1.6,.1],count:1,spacing:1,startActive:true,team:'covenant'}];
+    if(process.env.SPARK_QA_MISSION_SCENE==='1')project.quickForge.campaignEncounters.push({
+      ...project.quickForge.campaignEncounters[0],name:'guide',team:'human',position:[3,2,.1]});
     project.quickForge.placements.push({id:'rifle-1',name:'Rifle',tagClass:'weap',tagPath:weapon,
       position:[0,0,.25],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
     project.quickForge.placements.push({id:'gate',name:'Airlock',tagClass:'mach',tagPath:'levels/a10/devices/doors/door small/door small',
@@ -227,6 +229,36 @@ try {
       await tab.focus();await page.keyboard.press('Control+z');await expect(linked).not.toHaveValue(soundId);
       await page.keyboard.press('Control+y');await expect(linked).toHaveValue(soundId);
     }
+    const sceneTest=process.env.SPARK_QA_MISSION_SCENE==='1';
+    const scenePanel=async index=>{
+      const summary=rows.nth(index).locator('summary').filter({hasText:/^Camera scene$/});
+      await revealPagedControl(summary);
+      if(await summary.locator('..').getAttribute('open')===null)await summary.click();
+      return summary.locator('..');
+    };
+    if(sceneTest){
+      if(!soundId)throw Error('Scene check needs the owned radio fixture.');
+      await page.getByRole('tab',{name:'Cinematic timeline'}).click();
+      await page.getByRole('button',{name:'Add shot',exact:true}).click();
+      await tab.click();await openMissionBeats(page);
+      const scene=await scenePanel(1);
+      await scene.getByLabel('Play a camera scene for this objective').check();
+      await scene.locator('summary').filter({hasText:/^Scene music/}).click();
+      const track=scene.getByRole('combobox',{name:/Backing track/});
+      await track.selectOption(soundId);
+      await tab.focus();await page.keyboard.press('Control+z');await expect(track).toHaveValue('');
+      await page.keyboard.press('Control+y');await expect(track).toHaveValue(soundId);
+      await scene.locator('summary').filter({hasText:/^Actor animation/}).click();
+      await scene.getByRole('combobox',{name:/Scene actor/}).selectOption('guide');
+      await scene.getByLabel('Find map asset source').fill(path.parse(donor).name);
+      const maps=scene.getByLabel('Discovered asset source');
+      const option=maps.locator('option').filter({hasText:/be_native.*maps_ce/i});
+      await expect(option).toHaveCount(1,{timeout:30000});
+      await maps.selectOption(await option.getAttribute('value'));
+      await scene.getByText('Browse actor maps',{exact:true}).click();
+      await scene.getByLabel('Animation at scene start').selectOption('stand pistol idle%0',{timeout:30000});
+      console.log('Scene controls selected');
+    }
     const prepare=page.getByRole('button',{name:'Prepare mission for native build',exact:true,includeHidden:true});
     if(!await prepare.isVisible())await page.locator('summary').filter({hasText:/^Native mission build$/}).click();
     await page.getByLabel('Native mission activation',{exact:true}).selectOption('startup');
@@ -244,6 +276,15 @@ try {
     await expect(choice).toHaveValue(weapon);await expect(timing).toHaveValue('gs_pick_rifle1');
     await expect(gate).toHaveValue('entry_gate');await expect(waitForGate).toBeChecked();
     const savedGate=await read();
+    if(sceneTest){
+      const scene=await scenePanel(1);
+      await expect(scene).toContainText('stand pistol idle%0');
+      expect(savedGate.studio.missions[1].cinematicCue).toMatchObject({music:{importId:soundId,gain:0.4},actor:{encounter:'guide',clip:'stand pistol idle%0'}});
+      const script=savedGate.quickForge.logic.handwrittenSources.find(s=>s.filename==='gs_mission.hsc').content;
+      expect(script).toMatch(/custom_animation [^\n]+stand pistol idle%0[\s\S]*sound_impulse_start [^\n]+none 0\.4[\s\S]*camera_set[\s\S]*sound_impulse_stop/);
+      receipt.checks.push('Installed actor clip and scene music, Undo/Redo, native preparation, Save and reopen');
+      console.log('Scene controls reopened');
+    }
     expect(savedGate.quickForge.placements.find(p=>p.id==='gate').position).toEqual([2,0,expect.closeTo(.1,5)]);
     expect(savedGate.quickForge.logic.handwrittenSources.find(s=>s.filename==='gs_mission.hsc').content)
       .toMatch(/device_set_position entry_gate 1[\s\S]*device_get_position entry_gate\) 0\.99[\s\S]*game_save_no_timeout/);

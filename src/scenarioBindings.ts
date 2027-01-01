@@ -190,7 +190,14 @@ export function missionPlacesGroup(missions:readonly MissionBeat[],name:string){
     (beat.encounterName===name||beat.encounterName===name+'/source_squad'));
 }
 
-export function missionFightConflict(missions:readonly MissionBeat[],names:readonly string[]){
+function sceneActorConflict(missions:readonly MissionBeat[],names:readonly string[]){
+  const selected=new Set(names.map(name=>name.toLowerCase()));
+  const scene=missions.find(beat=>beat.cinematicCue?.actor&&selected.has(beat.cinematicCue.actor.encounter.toLowerCase()));
+  return scene?'The camera scene in "'+scene.title+'" needs '+scene.cinematicCue!.actor!.encounter+' active at startup. Choose a different group or remove the scene animation first.':'';
+}
+export function missionFightConflict(missions:readonly MissionBeat[],names:readonly string[],includeScenes=true){
+  const scene=includeScenes?sceneActorConflict(missions,names):'';
+  if(scene)return scene;
   const selected=new Set(names.map(name=>name.toLowerCase()));
   const owner=missions.find(beat=>['escort','encounterCleared'].includes(beat.trigger)&&
     selected.has(beat.encounterName.split('/')[0].toLowerCase()));
@@ -212,7 +219,7 @@ export function unassignedCampaignSpawns(doc:QuickForgeDocument|null|undefined,m
   if(!doc||doc.native||doc.gameMode!=='campaign')return [];
   const groups=doc.campaignEncounters??[];
   const rules=doc.logic?.rules??[];
-  return groups.filter(group=>!group.startActive&&!missionFightConflict(missions,[group.name])&&
+  return groups.filter(group=>!group.startActive&&!missionFightConflict(missions,[group.name],false)&&
     !competingMissionSpawn(rules,group.name,true));
 }
 
@@ -245,7 +252,7 @@ export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly Missi
   const {quickForge,missions:[assigned]}=addClearObjective(doc,[],name,id);
   const target=assigned.encounterName;
   const sameClear=current.trigger==='encounterCleared'&&current.squadNumber==null&&target.toLowerCase()===oldName;
-  const conflict=missionFightConflict(missions.filter(row=>row!==current&&
+  const conflict=sceneActorConflict(missions,[target])||missionFightConflict(missions.filter(row=>row!==current&&
     !(sameClear&&row.trigger==='encounterCleared'&&row.squadNumber==null)),[target]);
   if(conflict)throw Error(conflict);
   const group=quickForge.campaignEncounters.find(row=>row.name===target)!;

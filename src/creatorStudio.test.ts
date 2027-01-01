@@ -30,6 +30,10 @@ it('prevents duplicate fight ownership across mission steps and squad sequences'
   expect(missionFightConflict([{...beat,trigger:'escort'}],['reserve'])).toContain('reserve/source_squad');
   expect(missionFightConflict([{...beat,trigger:'manual'}],['reserve'])).toBe('');
   expect(missionFightConflict([beat],['reserve_2'])).toBe('');
+  const scene={...beat,trigger:'timer' as const,cinematicCue:{firstShotId:'one',lastShotId:'one',phase:'start' as const,actor:{encounter:'guide',graph:'characters/grunt/grunt',clip:'stand pistol idle%0'}}};
+  expect(missionFightConflict([scene],['GUIDE'])).toContain('active at startup');
+  expect(missionFightConflict([scene],['guards'])).toBe('');
+  expect(missionFightConflict([scene],['guide'],false)).toBe('');
   const {CampaignFightSetup}=await import('./components/LogicEvents');
   const doc={gameMode:'campaign',campaignEncounters:[]} as unknown as NonNullable<Project['quickForge']>;
   const html=renderToStaticMarkup(createElement(CampaignFightSetup,{doc,missions:[beat],standalone:true,commit:()=>{}}));

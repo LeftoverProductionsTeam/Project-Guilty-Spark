@@ -10,6 +10,8 @@
 
 ## Campaign scenes
 
+P04-004 · Latest d78aedfd (40bbc9b3) passed installed scene selection, music Undo/Redo, actor clip, prepared script, Save and reopen using separate guide and guards. Using the performer as a later combat spawn left the earlier mission script in place. Source now rejects that transfer before changing the mission. Focused regression passed, guard not installed. Windows build and checks 435 s, installer 36c05ae9, Latest 74,944,462 bytes, temporary peak 2,249,696,322 bytes disposed. Installed follow-up 17 s, 3,066 MiB peak commit.
+
 P04-004 · Scene music now uses a separate one-shot sound with independent gain and editable ZIP rebinding. Focused review preserved both channels. Native CE `f9e9608532abf520811d2677d4c7d019e77b2e05faf40d677e80fb8c91d8c777` / `400da259` used an owned short speech sample to test the backing channel (tick 66), actor recovery signal (95) and ending dialogue (969). Both fades and transition passed. 169 s, 3,324,223,281 bytes peak disposed. Silent run does not establish audible mix or cutoff. Installed controls still pending.
 
 P04-004 · CE `c134490a821a94f4eeb13dc6136d948b901a48a0d83fda317594cbf2fdbe2eae` / Forerunner `400da259`. A previous run signaled an interrupted animation (tick 249). The actor test now deliberately stops the clip, checks it stopped, then verifies playback and frame advance after the one-time recovery (tick 95). Radio 969, shots 990/1050, gradual closing brightness 93 → 88 → 78 → 66 → 52 → 37 → 24 → 12 → 4 → 0 before destination. QA 170 s, peak 3,323,984,244 bytes disposed. Installed UI, music and audible stop still open.
