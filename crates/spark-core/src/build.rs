@@ -18,6 +18,28 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) fn verify_original_scripts(source: &[maps::Script], built: &[maps::Script]) -> Result<()> {
+    if source.is_empty() {
+        return Ok(());
+    }
+    let mut remaining = std::collections::HashMap::with_capacity(built.len());
+    for script in built {
+        let key = (script.name.as_str(), script.script_type, script.return_type);
+        *remaining.entry(key).or_insert(0usize) += 1;
+    }
+    for script in source {
+        let key = (script.name.as_str(), script.script_type, script.return_type);
+        match remaining.get_mut(&key) {
+            Some(count) if *count > 0 => *count -= 1,
+            _ => return invalid(format!(
+                "The rebuilt map lost or changed the original script '{}'. Restore its definition from the matching scenario source and rebuild.",
+                script.name
+            )),
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MapExport {
@@ -1577,7 +1599,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         crate::bsp_compile::verify_stock_surface_edit(project, inspection, &output, &compiled)?;
         crate::native_lighting::verify_cache(project,&output,&compiled)?;
         crate::native_audio::verify_replacements(project, inspection, &compiled, &output, &dir)?;
-        for script in &inspection.scripts {if !compiled.scripts.iter().any(|s|s.name==script.name&&s.script_type==script.script_type&&s.return_type==script.return_type){return invalid("CE source rebuild lost an original script signature; reconcile the source instead of dropping it");}}
+        verify_original_scripts(&inspection.scripts, &compiled.scripts)?;
         for check in ["crc32_mismatched","is_protected","stub_count"] {
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;
             if !["0","false"].contains(&value.trim()){return invalid(format!("Native CE {check} check failed: {value}"));}
@@ -1917,9 +1939,7 @@ fn run_build_with_retention(
         {
             return invalid("Build output has the wrong cache version or scenario");
         }
-        if inspection.scripts.iter().any(|script|!validated.scripts.iter().any(|s|s.name==script.name)){
-            return invalid("Target compilation lost an original scenario script; recover its source before converting. This output is not accepted");
-        }
+        verify_original_scripts(&inspection.scripts, &validated.scripts)?;
         let mismatch = runner.run(
             &info,
             &[
@@ -2003,6 +2023,23 @@ fn core_check_reused_tag(file:&Path,relative:&str)->Result<()>{crate::reject_lin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn original_scripts_allow_additions_but_require_each_original_signature() {
+        let script = |name: &str, script_type, return_type| maps::Script {
+            name: name.into(), script_type, return_type,
+        };
+        let source = [script("patrol", 1, 4), script("start", 0, 4)];
+        let mut built = [script("start", 0, 4), script("extra", 1, 4), script("patrol", 1, 4)];
+        verify_original_scripts(&source, &built).unwrap();
+        built[2].script_type = 2;
+        assert!(verify_original_scripts(&source, &built).unwrap_err().to_string().contains("patrol"));
+        built[2] = script("patrol", 1, 5);
+        assert!(verify_original_scripts(&source, &built).is_err());
+        assert!(verify_original_scripts(&source, &built[..1]).is_err());
+        let repeated = [script("start", 0, 4), script("start", 0, 4)];
+        assert!(verify_original_scripts(&repeated, &built).is_err());
+    }
 
     fn ce_donor_binding(class: &str) -> crate::native_asset_imports::Binding {
         let id = uuid::Uuid::new_v4().to_string();
