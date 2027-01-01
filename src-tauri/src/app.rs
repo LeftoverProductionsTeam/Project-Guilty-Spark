@@ -1900,12 +1900,16 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
             // Never pass caller-selected arguments, output paths or commands to Ark.
             if std::env::var("SPARK_QA_ARK_BUTTON").as_deref()==Ok("1"){
                 if !std::env::var_os("SPARK_GENERATED_ROOT").is_some_and(|p|PathBuf::from(p).join("acceptance/library")==state.root)
-                    || !(matches!(mission,"010_jungle"|"sc100"|"03a_oldmombasa") || (slayer && matches!(mission,"guardian"|"lockout"))){
+                    || !(matches!(mission,"010_jungle"|"sc100"|"03a_oldmombasa") || (slayer && matches!(mission,"guardian"|"lockout"|"zanzibar"))){
                     return Err("Campaign capture requires the guarded desktop workspace.".into());
                 }
                 let logs=state.root.join(format!("preview-{mission}"));
                 fs::create_dir(&logs).map_err(error)?;
                 if slayer && h2 {cmd.env("HALO_NETWORK_TEST_ITEMS","1");}
+                if slayer && h2 && mission=="zanzibar" {
+                    cmd.env("HALO_NETWORK_TEST_VEHICLE","2").env("HALO_NETWORK_TEST_VEHICLE_NAME","ghost")
+                        .env("HALO_TEST_INPUT","bot:7");
+                }
                 if slayer && !h2 {cmd.env("HALO_H3_SPEC_LOG","1");}
                 if h2 && !slayer {cmd.env("HALO_TEST_COMMANDS_FRONT_END","1").env("HALO_TEST_COMMANDS","L90:@skip;L195:@skip");}
                 cmd.env("HALO_EXIT_AFTER",if h2{"68"}else{"58"}).env("HALO_CONSOLE_LOG","all")

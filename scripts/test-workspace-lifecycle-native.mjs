@@ -149,7 +149,8 @@ const arkSave=destination==='ce-interface'&&process.env.SPARK_QA_ARK_BUTTON==='1
 const profileCheck=privateCandidate&&destination==='mcc-h2-revision';
 const h2SavePlay=source==='--installed'&&destination==='mcc-h2-revision'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const h2Button=h2SavePlay||(profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1');
-const lockoutButton=destination==='mcc-h2-pickups'&&process.env.SPARK_QA_ARK_BUTTON==='1';
+const driveButton=destination==='mcc-h2-drive'&&process.env.SPARK_QA_ARK_BUTTON==='1';
+const lockoutButton=driveButton||(destination==='mcc-h2-pickups'&&process.env.SPARK_QA_ARK_BUTTON==='1');
 const guardianButton=destination==='mcc-h3-timer'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 if(privateCandidate&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
@@ -166,7 +167,7 @@ if (source==='--installed'||privateCandidate) {
   const tagRoundtrip=destination==='ce-tag-roundtrip';
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
-  const h2Revision=destination==='mcc-h2-pickup-play'||destination==='mcc-h2-pickups'||destination==='mcc-h2-revision'||destination==='mcc-h2-play';
+  const h2Revision=driveButton||destination==='mcc-h2-pickup-play'||destination==='mcc-h2-pickups'||destination==='mcc-h2-revision'||destination==='mcc-h2-play';
   const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
   const campaign=campaignCase(destination);
   const sequential=destination==='mcc-campaign-revisions';
@@ -556,7 +557,7 @@ if (source==='--installed'||privateCandidate) {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
-    if(h2Revision&&(!result.placements?.[0]?.changed?.receipt||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))
+    if(h2Revision&&!driveButton&&(!result.placements?.[0]?.changed?.receipt||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))
       throw Error('Incomplete Halo 2 revision check');
     if(findings){
       const proof=result.toolFindings;
@@ -758,7 +759,12 @@ if (source==='--installed'||privateCandidate) {
     const promoteProfiles=profileCheck&&h2Button&&process.env.SPARK_PROMOTE_PROFILES==='1';
     if(promoteProfiles&&(!result.placements?.[0]?.grouped||!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
       await digest(path.join(installed,'forerunner.exe'))!==runtimeSha))throw Error('Missing reviewed profile acceptance or changed installation');
-    if(lockoutButton){
+    if(driveButton){
+      const p=result.placements[0];
+      if(!result.complete||result.errors?.length||p.original!=='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7'||
+        p.sha===p.original||!(p.frames>0&&p.captures>=2&&p.distance>1)||await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)
+        throw Error('Missing edited Zanzibar driving acceptance');
+    }else if(lockoutButton){
       const p=result.placements[0];
       if(!result.complete||result.errors?.length||p.original!=='97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e'||
         p.sha!=='e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b'||
@@ -7447,7 +7453,8 @@ try{
     };
     const scenario=process.env.SPARK_LIFECYCLE_PLACEMENT_CASE||process.env.SPARK_LIFECYCLE_CRATES||'mcc-placements';
     const pickups=scenario==='mcc-h2-pickups'||scenario==='mcc-h2-pickup-play';
-    const revise=pickups||scenario==='mcc-h2-revision'||scenario==='mcc-h2-play';
+    const drive=scenario==='mcc-h2-drive';
+    const revise=drive||pickups||scenario==='mcc-h2-revision'||scenario==='mcc-h2-play';
     const loadout=revise||scenario==='mcc-h2-loadout';
     const alternate=process.env.SPARK_QA_H2_ALTERNATE;
     const reviewH2=(id,folder)=>reviewRuntime({id,runtimeId:'openCe',root:folder,executable:path.join(folder,'forerunner.exe'),dataRoot:folder,version:null,networkVersion:null});
@@ -7996,7 +8003,7 @@ try{
       report.placements.push(evidence);
     }
     const campaign=campaignCase(scenario),pair=(campaign!==undefined&&!revise)||scenario==='mcc-paired-edits';
-    const levels=sequential?[['halo3','010_jungle'],['halo3odst','sc100']]:pickups?[['halo2','lockout']]:campaign?[[campaign.game,campaign.file]]:pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
+    const levels=drive?[['halo2','zanzibar']]:sequential?[['halo3','010_jungle'],['halo3odst','sc100']]:pickups?[['halo2','lockout']]:campaign?[[campaign.game,campaign.file]]:pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
       [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']];
     for(const [game,file] of levels){
       const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,game==='halo2'?'h2_maps_win64_dx11':'maps',file+'.map');
@@ -8006,6 +8013,55 @@ try{
       try {
         await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
         if(sequential){await frameProps(dialog,map,game,file,original,campaignView(game,'left'));continue;}
+        if(drive){
+          const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null}})).map;
+          const before=await inspect(map),vehicles=before.objects.filter(o=>o.kind==='Vehicle spawn');
+          expect(vehicles[0].pose[6]).toBe(352);
+          const button=name=>dialog.getByRole('button',{name,exact:true});
+          const category=dialog.getByLabel('Placement type',{exact:true});
+          const asset=dialog.getByRole('combobox',{name:'Asset from this map',exact:true});
+          await category.selectOption('Vehicle spawn');
+          // Leave exactly one Ghost so a drive in another vehicle cannot pass.
+          for(const [i,v] of vehicles.entries()){
+            if(i!==0&&v.pose[6]!==354)continue;
+            await dialog.locator('.edition-list button').nth(i).click();
+            await expect(asset).toHaveValue(String(v.pose[6]));
+            const id=i===0?354:353;
+            await asset.selectOption(String(id));
+            v.pose[6]=id;
+            v.label=v.label.split(' · ')[0]+' · '+(id===354?'ghost':'warthog');
+          }
+          expect(vehicles.filter(v=>v.pose[6]===354)).toHaveLength(1);
+          await button('Undo').click();await button('Redo').click();
+          await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+          await button('Save a copy & play Slayer').click();
+          const status=dialog.getByRole('status').filter({hasText:/^Closed zanzibar preview\..*Saved and reopened /});
+          await expect(status.or(dialog.getByRole('alert'))).toBeVisible({timeout:145000});
+          await expect(dialog.getByRole('alert')).toHaveCount(0);
+          const output=(await status.innerText()).split('Saved and reopened ')[1];
+          const after=await inspect(output);
+          expect(after.objects).toEqual(before.objects);
+          expect(after.sha).toBe(await digest(output));
+          expect(await digest(map)).toBe(original);
+          const library=path.join(root,'library'),logs=path.join(library,'preview-zanzibar');
+          expect((await fs.readdir(library)).filter(n=>n.startsWith('ark-'))).toEqual([]);
+          const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
+          const frames=Number(log.match(/bgfx: zanzibar .*? in (\d+) frames; 0 vertex buffers bgfx would not make/)?.[1]);
+          const captures=new Set();
+          for(const f of await fs.readdir(logs))if(f.endsWith('.bmp'))captures.add(await digest(path.join(logs,f)));
+          const ride=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h\S+ riding.*? thr([\d.]+)/g)]
+            .map(m=>({tick:+m[1],xyz:m.slice(2,5).map(Number),throttle:+m[5]})).filter(t=>t.tick>=60&&t.tick<510);
+          const events=log.split(/\r?\n/).filter(l=>/last player.*vehicle|network test: no vehicle|h2 level: netgame item.*ghost/i.test(l));
+          console.log('Zanzibar drive',JSON.stringify({sha:after.sha,frames,events:events.slice(0,4),ride:ride.slice(0,5)}));
+          expect(events.some(l=>/drives vehicle .+ghost/i.test(l)&&!l.includes("not a driver"))).toBeTruthy();
+          expect(ride.length).toBeGreaterThan(2);
+          const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+          expect(dist(ride[0].xyz,vehicles[0].pose)).toBeLessThan(2);
+          expect(ride.some(t=>t.throttle>0)).toBeTruthy();
+          const distance=Math.max(...ride.map(t=>dist(t.xyz,ride[0].xyz)));
+          report.placements.push({game,file,original,sha:after.sha,frames,captures:captures.size,distance});
+          continue;
+        }
         if(scenario==='mcc-h3-timer'){
           const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
           const before=await inspect(map);
