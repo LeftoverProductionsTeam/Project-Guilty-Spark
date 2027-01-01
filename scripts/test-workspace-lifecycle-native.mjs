@@ -7956,6 +7956,8 @@ try{
           expect(changes.length).toBeGreaterThan(1);
           const setup=await invoke(main,'edition_map_save',{source:before.source,sha:original,gen3:true,libraryCopy:true,changes});
           const button=name=>dialog.getByRole('button',{name,exact:true});
+          await dialog.getByLabel('Close map editor').click();
+          await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
           await dialog.getByLabel('Map or Xbox ISO path').fill(setup.source.path);
           await button('Open file').click();
           await button('Edit placements').click();
@@ -7970,8 +7972,10 @@ try{
           await expect(status).toBeVisible({timeout:60000});
           const output=(await status.innerText()).slice('Saved and reopened '.length);
           const after=await inspect(output);
-          setup.objects[index].pose[8]=7;
-          expect(after.objects).toEqual(setup.objects);
+          const staged=await inspect(setup.source.path);
+          expect(staged.sha).toBe(setup.sha);
+          staged.objects[index].pose[8]=7;
+          expect(after.objects).toEqual(staged.objects);
           await stageCampaign(output,game,file);
           report.placements.push({game,file,original,seconds:7,sha:after.sha});
           continue;
