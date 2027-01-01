@@ -65,7 +65,8 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
     await button('Redo').click();
     await expect(asset).toHaveValue(other.id);
   }
-  const pickups: {kind:string; from:string; to:string; name:string}[]=[];
+  const pickups: {kind:string; from:string; to:string; name:string; seconds?:number}[]=[];
+  const timer=dialog.getByRole('spinbutton',{name:/^Multiplayer respawn/});
   if(swap && (basename==='salvation'||basename==='sc100')){
     const category=dialog.getByLabel('Placement type',{exact:true});
     for(const kind of (basename==='sc100'?['Vehicles','Equipment','Weapons']:['Equipment','Weapons'])){
@@ -79,7 +80,19 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
       await expect(asset).toHaveValue(from);
       await button('Redo').click();
       await expect(asset).toHaveValue(other.id);
-      pickups.push({kind,from,to:other.id,name:other.name});
+      let seconds:number|undefined;
+      if(kind==='Vehicles')await expect(timer).toHaveCount(0);
+      else {
+        const prior=await timer.inputValue();
+        seconds=prior==='37'?42:37;
+        await timer.fill(String(seconds));
+        await timer.press('Enter');
+        await button('Undo').click();
+        await expect(timer).toHaveValue(prior);
+        await button('Redo').click();
+        await expect(timer).toHaveValue(String(seconds));
+      }
+      pickups.push({kind,from,to:other.id,name:other.name,seconds});
     }
     await category.selectOption('Scenery');
   }
@@ -115,6 +128,7 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
   }
   for(const change of pickups){
     await dialog.getByLabel('Placement type',{exact:true}).selectOption(change.kind);
+    if(change.seconds!==undefined)await expect(timer).toHaveValue(String(change.seconds));
     await expect(asset).toHaveValue(change.to);
     await expect(asset.locator('option:checked')).toHaveText(change.name);
   }

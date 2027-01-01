@@ -2297,9 +2297,9 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     // Two AI starts translated together plus the first start's loadout (88e35d37).
     values:[0,0,1],groupX:-593.397705078125,
     sha:'cb42192d0d9b6b6883afc1db906d91db03029bcf1ba212481858dd77a4c9c0c1',
-    changed:{revision:'91e73ba2eea701eb1f85aadd71e029f39702e6154dee63abc864900409c9d06e',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',objects:883,
+    changed:{revision:'91e73ba2eea701eb1f85aadd71e029f39702e6154dee63abc864900409c9d06e',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',props:883,
     sha:view?view.sha:'bf076b068c499b44dcd787e9af0a003a49168d8ef2825a50c37d5a0bef4e3a55',
-    original:'4498e75a9e75fa71c7f5d07925402344c3611d4a01fe98d3309924c74afe1c6d'}:{file:'sc100',game:'halo3odst',objects:466,
+    original:'4498e75a9e75fa71c7f5d07925402344c3611d4a01fe98d3309924c74afe1c6d'}:{file:'sc100',game:'halo3odst',props:466,
     original:'284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263',
     sha:view?view.sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
   assertion(await hash(source)).toBe(edit.original);
@@ -7687,7 +7687,8 @@ try{
       expect(after.scenario).toBe(before.scenario);expect(after.game).toBe(before.game);
       expect(after.objects).toEqual(before.objects);expect(after.palettes).toEqual(before.palettes);
       const offsets=await checkViewBytes(map,savedPath,changes);
-      const evidence={game,file,view:view.side,changes,offsets,original,intermediate:intermediate?.sha,sha,objects:after.objects.length};
+      const evidence={game,file,view:view.side,changes,offsets,original,intermediate:intermediate?.sha,sha,objects:after.objects.length,
+        props:after.objects.filter(o=>o.kind==='Scenery'||o.kind==='Crates').length};
       let finalPath=savedPath;
       if(process.env.SPARK_QA_PROP_SWAP==='1'){
         await select('Crates');
@@ -7898,7 +7899,8 @@ try{
       expect(after.objects).toHaveLength(before.objects.length);
       for(const [i,obj] of after.objects.entries())expect(obj).toEqual(before.objects[i]);
       expect(after.palettes).toEqual(before.palettes);
-      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,pointer,groupZ,original,sha,objects:after.objects.length};
+      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,pointer,groupZ,original,sha,objects:after.objects.length,
+        props:after.objects.filter(o=>o.kind==='Scenery'||o.kind==='Crates').length};
       await stageCampaign(savedPath,game,file);
       console.log('Paired changes',JSON.stringify(evidence));
       step('Reopened two edits after Undo and Redo',evidence);
@@ -12230,6 +12232,10 @@ try{
             expect(idx).toBeGreaterThan(0);
             const row=before.objects[idx];
             expect(row.pose[6]).toBe(Number(change.from));
+            if(change.seconds!==undefined){
+              expect(row.pose[8]).not.toBe(change.seconds);
+              row.pose[8]=change.seconds;
+            }
             row.pose[6]=Number(change.to);
             row.label=change.name+' · '+row.label.split(' · ').at(-1);
           }
