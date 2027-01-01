@@ -365,7 +365,8 @@ function sharedDetailRepeat(slots:ShaderTexture[],base:ShaderTexture){
   const uv=base.transform;
   if(base.usage!=='base_map'||!uv||!uv[0]||!uv[1])return;
   const layers=slots.filter(s=>s.usage==='detail_map');
-  if(layers.length!==1||layers[0].datum!==base.datum)return;
+  if(layers.length!==1)return;
+  if(layers[0].datum!==base.datum&&(!layers[0].dds||!layers[0].image||layers[0].image.format===33||!ceMaterialFits(layers[0].image)))return;
   const d=layers[0].transform;
   if(!d)return;
   const ratio=Math.fround(d[0]/uv[0]);
@@ -385,11 +386,12 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
     const previous=currentTexture();
     setTransfer(true);
     setStatus('Checking all texture levels…');
-    try{
+    async function checked(row:ShaderTexture){
+      if(!row.image||!row.dds)throw Error('Reopen this texture first.');
       const full=await call<ShaderTexture>('edition_map_open',{source,material:[index,name],textureDatum:row.datum});
       const changed='Texture changed. Reopen the map before copying.';
       if(!full.dds||full.datum!==row.datum||full.path!==row.path||full.slot!==row.slot||
-         JSON.stringify(full.image)!==JSON.stringify(row.image))throw Error(changed);
+         JSON.stringify(full.image)!==JSON.stringify(row.image)||JSON.stringify(full.transform)!==JSON.stringify(row.transform))throw Error(changed);
       const bytes=decodeBoundedBase64(full.dds,16*1024*1024,128);
       const top=decodeBoundedBase64(row.dds,16*1024*1024,128);
       if(Math.max(1,new DataView(bytes.buffer).getUint32(28,true))!==row.image.mipmaps+1 ||
@@ -397,6 +399,12 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
       const digest=await crypto.subtle.digest('SHA-256',bytes.subarray(128));
       const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
       const tag=await bitmapTag({bytes,hash});
+      return {bytes,tag,encoded:full.dds};
+    }
+    try{
+      const {bytes,tag}=await checked(row);
+      const layer=transform?.length===5?slots?.find(s=>s.usage==='detail_map'&&s.datum!==row.datum):undefined;
+      const detail=layer?(await checked(layer)).encoded:undefined;
       if(!target?.isConnected)return;
       const stem='h3_'+row.path.split(/[\\/]/).pop()!.replace(/[^a-z0-9_-]/gi,'_').slice(0,64)+'_'+row.datum.toString(16);
       if(exportTag){
@@ -404,8 +412,8 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
         setStatus('CE bitmap prepared with all original levels.');
       }else{
         if(previous!==currentTexture())throw Error('Another texture was copied. Choose Copy again to replace it.');
-        copyTexture(new File([bytes],stem+'.dds',{type:'image/vnd-ms.dds'}),transform??undefined);
-        setStatus('Copied '+(row.image.mipmaps+1)+' levels. Select imported scenery in Details and choose Use copied texture.');
+        copyTexture(new File([bytes],stem+'.dds',{type:'image/vnd-ms.dds'}),transform??undefined,detail);
+        setStatus('Copied '+(row.image.mipmaps+1)+' levels'+(detail?' and the detail image':'')+'. Select imported scenery in Details and choose Use copied texture.');
       }
     }catch(error){setStatus(String(error));}
     finally{setTransfer(false);}
@@ -445,7 +453,7 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
         {imageSlot&&(row.dds||mapping&&row.transform)&&row.image&&<><br/>{row.image.format===33?<small>Two-channel normal map · CE cannot use this format directly</small>:
           ceMaterialFits(row.image)?<><button type="button" disabled={transfer} onClick={()=>void send(imageSlot,false,mapping?row.transform:null)}>Copy texture for CE</button>
           {repeat&&row.transform&&<button type="button" disabled={transfer}
-            title="Use the same bitmap as CE detail. CE uses its own blending and may look different."
+            title="Copy the base and detail layers together. CE blending may look different."
             onClick={()=>void send(imageSlot,false,[...row.transform!,repeat])}>Copy with {repeat}× detail for CE</button>}
           {row.dds&&<button type="button" disabled={transfer} onClick={()=>void send(row,true)}>Export CE bitmap tag</button>}</>:<small>CE needs power-of-two dimensions up to 4096 and a DDS up to 16 MiB.</small>}</>}
       </p>})}

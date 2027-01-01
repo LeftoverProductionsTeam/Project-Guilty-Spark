@@ -204,17 +204,17 @@ pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource
 }
 
 pub fn revise_artwork_slots(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>)->Result<ModelSource>{
-    revise_artwork_mapping(path,expected,encoded,slots,None)
+    revise_artwork_mapping(path,expected,encoded,slots,None,None)
 }
 
-pub fn revise_artwork_mapping(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<&[f32]>)->Result<ModelSource>{
+pub fn revise_artwork_mapping(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<&[f32]>,detail:Option<&str>)->Result<ModelSource>{
     if encoded.len()>22_369_624 {return invalid("Choose a saved DDS up to 16 MiB");}
     let bytes=read_local(path)?;
     if crate::hex_bytes(Sha256::digest(&bytes))!=expected {
         return invalid("The model changed. Reopen the placement before replacing its texture");
     }
     let source=std::str::from_utf8(&bytes).map_err(|_|crate::SparkError::Invalid("Expected a UTF-8 OBJ".into()))?;
-    with_mapped_artwork(source,encoded,slots,mapping)
+    with_mapped_artwork(source,encoded,slots,mapping,detail)
 }
 
 fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)],mapping:Option<&[f32]>)->Result<()>{
@@ -249,10 +249,10 @@ fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)],mappi
 
 #[cfg(test)]
 fn with_revised_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>)->Result<ModelSource>{
-    with_mapped_artwork(source,encoded,slots,None)
+    with_mapped_artwork(source,encoded,slots,None,None)
 }
 
-fn with_mapped_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<&[f32]>)->Result<ModelSource>{
+fn with_mapped_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<&[f32]>,detail:Option<&str>)->Result<ModelSource>{
     use base64::{engine::general_purpose::STANDARD,Engine};
     let (body,prior)=match assets::linked_artwork(source)? {
         Some((body,prior,_))=>(body,Some(prior)),
@@ -277,6 +277,21 @@ fn with_mapped_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>
         text.push('\n');
     }
     text.push_str("# end-spark-dds\n");
+    if let Some(layer)=detail {
+        if layer.len()>22_369_624 || mapping.map(<[f32]>::len)!=Some(5) || slots.is_none(){
+            return invalid("Choose a compatible detail image and repeat scale.");
+        }
+        let bytes=STANDARD.decode(layer).map_err(|_|crate::SparkError::Invalid("Invalid detail image".into()))?;
+        if bytes.len()<=128 || bytes.len()>16*1024*1024 {return invalid("Choose a detail DDS up to 16 MiB.");}
+        let digest=crate::hex_bytes(Sha256::digest(&bytes[128..]));
+        text.push_str(&format!("# spark-detail-v1 {digest}\n"));
+        for chunk in layer.as_bytes().chunks(1024){
+            text.push_str("#:");
+            text.push_str(std::str::from_utf8(chunk).unwrap());
+            text.push('\n');
+        }
+        text.push_str("# end-spark-dds\n");
+    }
     if text.len()+body.len()>BYTE_LIMIT as usize {return invalid("Choose a smaller texture. The combined model exceeds 64 MiB");}
     if let Some(selected)=slots {append_artwork_body(&mut text,body,selected,mapping)?;}
     else {text.push_str(body);}
@@ -463,10 +478,17 @@ mod tests {
         let updated=with_revised_artwork(&old,&encoded,Some(&slots))?;
         assert_eq!(updated.imported.mesh.artwork_materials.get("sides").unwrap(),"glass");
         assert_eq!(updated.imported.mesh.artwork_materials.len(),1);
-        let mapped=with_mapped_artwork(std::str::from_utf8(&updated.bytes).unwrap(),&encoded,Some(&slots),Some(&[5.,2.5,0.25,-0.25,2.]))?;
+        let mapped=with_mapped_artwork(std::str::from_utf8(&updated.bytes).unwrap(),&encoded,Some(&slots),Some(&[5.,2.5,0.25,-0.25,2.]),None)?;
         let mesh=&mapped.imported.mesh;
         assert_eq!(mesh.artwork_detail_repeat,Some(2.));
-        assert!(with_mapped_artwork(&source,&encoded,Some(&slots),Some(&[1.,1.,0.,0.,-2.])).is_err());
+        assert!(with_mapped_artwork(&source,&encoded,Some(&slots),Some(&[1.,1.,0.,0.,-2.]),None).is_err());
+        let layer=crate::bitmap_preview::base64(&crate::bitmap_preview::dds_top_mip(4,4,"DXT5",&[3;16])?);
+        let pair=with_mapped_artwork(&source,&encoded,Some(&slots),Some(&[1.,1.,0.,0.,6.]),Some(&layer))?;
+        assert_eq!(pair.imported.artwork_bytes,280);
+        assert_eq!(pair.imported.detail.as_ref().unwrap().0,crate::hex_bytes(Sha256::digest([3u8;16])));
+        let saved=std::str::from_utf8(&pair.bytes).unwrap();
+        assert!(assets::parse_obj(&saved.replace("# spark-detail-v1 ","# spark-detail-v1 0")).is_err());
+        assert_eq!(with_revised_artwork(saved,&encoded,Some(&slots))?.bytes,updated.bytes);
         let base=&updated.imported.mesh;
         for part in &mesh.parts {
             for j in part.index_start..part.index_start+part.index_count {

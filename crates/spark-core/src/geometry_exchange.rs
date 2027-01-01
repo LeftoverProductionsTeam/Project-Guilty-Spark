@@ -105,7 +105,7 @@ fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
     if expected.is_none() && origin.is_none(){return Ok(())}
     let text=std::str::from_utf8(edited).map_err(utf8)?;
     let body=if let Some((body,saved,_))=assets::linked_artwork(text)? {
-        if expected.as_ref()!=Some(&saved){return invalid("Model artwork changed outside Spark. Export the visible geometry without comments to retain the saved texture.")}
+        if expected.as_ref()!=Some(&saved) || original[..original.len()-visible.len()].replace("\r\n","\n")!=text[..text.len()-body.len()].replace("\r\n","\n"){return invalid("Model artwork changed outside Spark. Export the visible geometry without comments to retain the saved texture.")}
         body
     }else{
         if text.lines().any(|line|line.starts_with("#:")||line.starts_with("# end-spark-dds")){
@@ -127,6 +127,12 @@ fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
     let insert=impact.filter(|_|current.is_none());
     let mut material=insert.map(|value|format!("# CE impact {value}\n")).unwrap_or_default();
     if expected.is_some() {
+        let uv=|source:&str|source.lines().take_while(|line|line.starts_with('#')).find(|line|line.starts_with("# CE artwork UV ")).map(str::to_owned);
+        match (uv(visible),uv(body)){
+            (Some(line),None)=>material.push_str(&format!("{line}\n")),
+            (a,b) if a!=b=>return invalid("Texture mapping changed outside Spark. Export without comments to keep the original mapping."),
+            _=>{}
+        }
         let saved=assets::artwork_materials(visible,None)?;
         let retained=assets::artwork_materials(body,None)?;
         if !retained.is_empty() && retained!=saved {

@@ -18,13 +18,16 @@ export function subscribeTexture(listener:()=>void){
 }
 const mappings=new WeakMap<File,readonly number[]>();
 export const textureMapping=(file:File)=>mappings.get(file);
-export function copyTexture(file:File|null,mapping?:readonly number[]){
+const detailImages=new WeakMap<File,string>();
+export const textureDetail=(file:File)=>detailImages.get(file);
+export function copyTexture(file:File|null,mapping?:readonly number[],detail?:string){
   if(file&&(!file.name.toLowerCase().endsWith('.dds')||file.size<128||file.size>16*1024*1024))
     throw Error('Copy a DDS up to 16 MiB for native artwork review.');
   if(file&&mapping){
     if((mapping.length!==4&&mapping.length!==5)||!mapping.every(Number.isFinite))throw Error('Invalid texture placement.');
     mappings.set(file,[...mapping]);
   }
+  if(file&&detail)detailImages.set(file,detail);
   copiedTexture=file;
   for(const listener of textureListeners)listener();
 }

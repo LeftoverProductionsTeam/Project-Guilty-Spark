@@ -38,6 +38,8 @@ pub struct Model {
     #[serde(skip)]
     artwork_bytes: usize,
     #[serde(skip)]
+    detail: Option<(String,[u8;128])>,
+    #[serde(skip)]
     expected_mesh: maps::MeshData,
     #[serde(skip)]
     expected_materials: Vec<SourceMaterialRange>,
@@ -531,6 +533,7 @@ fn prepare_model(
         shader_paths,
         artwork_header: imported.artwork_header,
         artwork_bytes: imported.artwork_bytes,
+        detail: imported.detail.clone(),
         expected_mesh,
         expected_materials,
     })
@@ -959,7 +962,7 @@ impl<T: ModelPlacements> Plan<T> {
                     return invalid("Copy the model again with its original texture header");
                 }
                 if let Some(previous)=result.insert(path.clone(),model) {
-                    if previous.expected_mesh.artwork_detail_repeat!=model.expected_mesh.artwork_detail_repeat {
+                    if previous.detail!=model.detail || previous.expected_mesh.artwork_detail_repeat!=model.expected_mesh.artwork_detail_repeat {
                         return invalid("Two placements use the same saved shader with different detail scales. Use matching detail settings or assign a different shader to one.");
                     }
                     if previous.artwork_header!=model.artwork_header ||
@@ -1077,7 +1080,13 @@ impl<T: ModelPlacements> Plan<T> {
                 continue;
             }
             let text=pinned_obj(&model.source,&model.source_sha256,&model.tag)?;
-            let (_,_,_,bytes)=assets::read_artwork(&text)?.ok_or_else(||fail("Missing saved model texture"))?;
+            let (body,_,_,bytes)=assets::read_artwork(&text)?.ok_or_else(||fail("Missing saved model texture"))?;
+            let layer=assets::read_detail(body)?;
+            let detail_bytes=match (&model.detail,layer){
+                (Some((expected,_)),Some((_,_,digest,bytes))) if expected==digest=>Some(bytes),
+                (None,None)=>None,
+                _=>return invalid("The saved detail texture changed. Reopen the placement.")
+            };
             drop(text);
             let bitmap=crate::native_operations::lightmap_page::scenery_bitmap(&bytes)?;
             let target=stage.join(safe_relative(&format!("{path}.bitmap"))?);
@@ -1094,7 +1103,15 @@ impl<T: ModelPlacements> Plan<T> {
             let mut args=vec!["-t".into(),stage.to_string_lossy().into_owned(),"-N".into()];
             // Invader shader_model.json (same pin as the material type below).
             if let Some(scale)=model.expected_mesh.artwork_detail_repeat {
-                args.extend(["-S".into(),"detail_map".into(),format!("{tag}.bitmap"),
+                let detail_tag=if let Some(data)=detail_bytes {
+                    let detail_path=stage.join(safe_relative(&format!("{path}_detail.bitmap"))?);
+                    crate::reject_links(&detail_path)?;
+                    let detail=crate::native_operations::lightmap_page::scenery_bitmap(&data)?;
+                    let mut output=fs::File::options().write(true).create_new(true).open(detail_path)?;
+                    std::io::Write::write_all(&mut output,&detail)?;
+                    format!("{tag}_detail.bitmap")
+                }else{format!("{tag}.bitmap")};
+                args.extend(["-S".into(),"detail_map".into(),detail_tag,
                     "-S".into(),"detail_map_scale".into(),scale.to_string(),
                     "-S".into(),"detail_map_v_scale".into(),"1".into()]);
             }
@@ -1270,8 +1287,16 @@ impl<T: ModelPlacements> Plan<T> {
                 return invalid("The compiled scenery shader does not use its saved texture");
             }
             let detail=model.expected_mesh.artwork_detail_repeat;
+            let (detail_id,detail_image)=if let Some((digest,header))=&model.detail {
+                let target=format!("{path}_detail");
+                let tag=inspection.tags.iter().find(|t|!t.external&&t.class=="bitm"&&t.path.replace('\\',"/").eq_ignore_ascii_case(&target))
+                    .ok_or_else(||fail("Compiled scenery lost its detail bitmap"))?;
+                let image=crate::bitmap_preview::validate_scenery_art(&bytes,&inspection.header,
+                    tag.data_offset.ok_or_else(||fail("Missing detail image data"))?,header,digest)?;
+                (tag.id,Some(image))
+            }else{(bitmap.id,None)};
             if let Some(scale)=detail {
-                if !shader.fields.iter().any(|f|f.key=="shader-primary-detail-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id)))
+                if !shader.fields.iter().any(|f|f.key=="shader-primary-detail-bitmap" && f.value.as_u64()==Some(u64::from(detail_id)))
                     || !shader.shader_preview.as_ref().is_some_and(|p|p.detail_scales[0]==scale && p.detail_v_scale==1.) {
                     return invalid("The compiled detail texture or scale changed. Review the material before playing.");
                 }
@@ -1286,7 +1311,7 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             verified_art.insert(path.clone(),serde_json::json!({
-                "detailRepeat":detail,"verifiedShaderImpact":impact.map(|id|IMPACTS[id as usize]),
+                "detailRepeat":detail,"detailBitmapId":detail.map(|_|detail_id),"detailImage":detail_image,"verifiedShaderImpact":impact.map(|id|IMPACTS[id as usize]),
                 "path":path,"shaderId":shader.id,"bitmapId":bitmap.id,"image":texture
             }));
         }

@@ -17,6 +17,8 @@ pub struct ObjImport {
     pub(crate) artwork_header: Option<[u8;128]>,
     #[serde(skip)]
     pub(crate) artwork_bytes: usize,
+    #[serde(skip)]
+    pub(crate) detail: Option<(String,[u8;128])>,
     pub has_uvs: bool,
     #[serde(default)]
     pub complete_uvs: bool,
@@ -25,11 +27,20 @@ pub struct ObjImport {
 }
 
 pub fn linked_artwork(text:&str)->Result<Option<(&str,String,&str)>> {
-    Ok(read_artwork(text)?.map(|(body,encoded,digest,_)|(body,encoded,digest)))
+    let Some((body,encoded,digest,_))=read_artwork(text)? else {return Ok(None)};
+    Ok(Some((read_detail(body)?.map_or(body,|row|row.0),encoded,digest)))
 }
 
 pub(crate) fn read_artwork(text:&str)->Result<Option<(&str,String,&str,Vec<u8>)>> {
-    let Some(raw)=text.strip_prefix("# spark-dds-v1 ") else {return Ok(None)};
+    read_layer(text,"# spark-dds-v1 ")
+}
+
+pub(crate) fn read_detail(text:&str)->Result<Option<(&str,String,&str,Vec<u8>)>> {
+    read_layer(text,"# spark-detail-v1 ")
+}
+
+fn read_layer<'a>(text:&'a str,marker:&str)->Result<Option<(&'a str,String,&'a str,Vec<u8>)>> {
+    let Some(raw)=text.strip_prefix(marker) else {return Ok(None)};
     let Some((digest,tail))=raw.split_once('\n') else {return invalid("Missing model artwork")};
     let Some((block,rest))=tail.split_once("# end-spark-dds") else {return invalid("Incomplete model artwork")};
     let Some(visible)=rest.strip_prefix("\r\n").or_else(||rest.strip_prefix('\n')) else {return invalid("Malformed artwork boundary")};
@@ -256,6 +267,16 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         Some((body,_,hash,bytes))=>(body,Some(hash.to_string()),Some(bytes[..128].try_into().unwrap()),bytes.len()),
         None=>(text,None,None,0),
     };
+    let (text,detail,artwork_bytes)=match read_detail(text)? {
+        Some((rest,_,hash,bytes))=>{
+            if artwork_sha256.is_none() || rest.starts_with("# spark-detail-v1 ") {
+                return invalid("A detail image needs one base texture.");
+            }
+            crate::native_operations::lightmap_page::scenery_bitmap(&bytes)?;
+            (rest,Some((hash.to_string(),bytes[..128].try_into().unwrap())),artwork_bytes+bytes.len())
+        }
+        None=>(text,None,artwork_bytes)
+    };
     // A single bounded comment block is part of the same hashed source.
     // Parsing each stream separately keeps all Wavefront indices local.
     if let Some((render, block)) = split_collision(text) {
@@ -295,6 +316,8 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         visible.mesh.artwork_sha256=artwork_sha256;
         visible.artwork_header=artwork_header;
         visible.artwork_bytes=artwork_bytes;
+        if detail.is_some()&&visible.mesh.artwork_detail_repeat.is_none(){return invalid("Restore the detail scale before importing.");}
+        visible.detail=detail;
         let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
         for p in hull.mesh.positions.chunks_exact(3) {
             for axis in 0..3 {
@@ -427,5 +450,6 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if referenced_uvs && partial_uvs {warnings.push("Some face corners lack UVs; untextured corners received (0, 0).".into());}
     if has_external_material_library {warnings.push("Material group names are preserved; external MTL/texture image files are not automatically loaded.".into());}
     warnings.push("OBJ source preserved. QuickForge/Workshop can compile closed static scenery with complete UVs and assigned Halo materials; animated assets and compiled-map additions need their native source workflows.".into());
-    Ok(ObjImport {mesh,collision:None,artwork_header,artwork_bytes,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
+    if detail.is_some()&&mesh.artwork_detail_repeat.is_none(){return invalid("Restore the detail scale before importing.");}
+    Ok(ObjImport {mesh,collision:None,artwork_header,artwork_bytes,detail,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
 }

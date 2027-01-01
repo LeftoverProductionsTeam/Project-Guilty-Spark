@@ -120,6 +120,9 @@ if(source==='--route-play'){
   process.exit(0);
 }
 // Run installed acceptance without rebuilding or retaining a second application.
+const splitGuardian=process.env.SPARK_QA_GUARDIAN_SPLIT==='1';
+const guardianPayload=splitGuardian?'f27cc106871c55dca2202be7fb2b4aa93c26987bec68e432737279cfe5b8e866':'dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc';
+const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b87535b929';
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
 if(privateCandidate&&!patrol&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
@@ -604,7 +607,7 @@ if (source==='--installed'||privateCandidate) {
       });
       if(versions[0].cache===versions[1].cache || signs[0].sourceSha256===signs[1].sourceSha256 ||
           signs.some((s,i)=>!(/^[a-f0-9]{64}$/.test(s.sourceSha256)) ||
-            s.savedArtwork.image.payloadSha256!==['ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312',process.env.SPARK_QA_GUARDIAN_TRANSFER==='1'?'dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc':'b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb'][i] ||
+            s.savedArtwork.image.payloadSha256!==['ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312',process.env.SPARK_QA_GUARDIAN_TRANSFER==='1'?guardianPayload:'b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb'][i] ||
             s.placement.position?.length!==3 || s.placement.position.some((x,j)=>
               !Number.isFinite(x)||Math.abs(x-signs[0].placement.position[j])>.001)))
         throw Error('Expected two distinct CE builds with the same sign placement and the specified source and replacement textures');
@@ -7822,15 +7825,16 @@ try{
           try {
             if(replacement){
               await dialog.getByLabel('Map tag class').selectOption('rmsh',{timeout:12000});
-              await dialog.getByLabel('Search map tags').fill('sky_guardian_treebark_a');
-              const row=dialog.locator('tbody tr').filter({hasText:'sky_guardian_treebark_a'});
+              const term=splitGuardian?'koth_shield_generator':'sky_guardian_treebark_a';
+              await dialog.getByLabel('Search map tags').fill(term);
+              const row=dialog.locator('tbody tr').filter({hasText:term});
               await row.getByRole('button',{name:'Show textures'}).click();
               if(process.env.SPARK_QA_GUARDIAN_UV==='1'){
                 await row.getByLabel('Copy scale and offset for CE scenery').check();
-                await expect(row.getByRole('button',{name:'Copy texture for CE'})).toHaveCount(2);
-                await row.locator('p').filter({hasText:'Base color'}).getByRole('button',{name:process.env.SPARK_QA_GUARDIAN_DETAIL==='1'?'Copy with 2× detail for CE':'Copy texture for CE'}).click();
+                await expect(row.getByRole('button',{name:'Copy texture for CE'})).toHaveCount(splitGuardian?3:2);
+                await row.locator('p').filter({hasText:'Base color'}).getByRole('button',{name:splitGuardian?'Copy with 6× detail for CE':process.env.SPARK_QA_GUARDIAN_DETAIL==='1'?'Copy with 2× detail for CE':'Copy texture for CE'}).click();
               }else await row.getByRole('button',{name:'Copy texture for CE'}).click();
-              await expect(row.getByRole('status')).toContainText('Copied 11 levels',{timeout:30000});
+              await expect(row.getByRole('status')).toContainText(splitGuardian?'Copied 9 levels and the detail image':'Copied 11 levels',{timeout:30000});
               const digest=crypto.createHash('sha256');
               for await(const bytes of createReadStream(guardian))digest.update(bytes);
               expect(digest.digest('hex')).toBe('edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504');
@@ -7868,7 +7872,7 @@ try{
           await tree.getByRole('button',{name:'Selected properties',exact:true}).click();
           const group=main.getByRole('group',{name:'CE scenery materials',exact:true});
           const choice=group.getByRole('combobox',{name:'Halo shader for '+sign.material,exact:true});
-          const payloadSha256=guardian?'dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc':'b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb';
+          const payloadSha256=guardian?guardianPayload:'b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb';
           const shader='scenery/spark_art/gs_'+payloadSha256.slice(0,32)+'_art_6';
           await expect(choice).toHaveValue(sign.shader);
           await group.getByRole('button',{name:'Use copied texture on this placement',exact:true}).click();
@@ -7889,9 +7893,11 @@ try{
             expect(crypto.createHash('sha256').update(obj).digest('hex')).toBe(asset.sha256);
             expect(obj.startsWith('# spark-dds-v1 '+digest+'\n')).toBe(true);
             const parts=obj.split('# end-spark-dds\n');
-            expect(parts).toHaveLength(2);
-            expect(parts[1]).toContain('# spark-collision-v1\n');
-            return parts[1];
+            const pair=splitGuardian&&digest===guardianPayload;
+            expect(parts).toHaveLength(pair?3:2);
+            if(pair)expect(parts[1].startsWith('# spark-detail-v1 '+guardianDetail+'\n')).toBe(true);
+            expect(parts.at(-1)).toContain('# spark-collision-v1\n');
+            return parts.at(-1);
           };
           expect(saved.assets.find(row=>row.id===sign.assetId).sha256).toBe(sign.assetSha256);
           const firstBody=await body(sign.assetId,linked.payloadSha256);
@@ -7900,7 +7906,7 @@ try{
           // Compare the exact remaining source including the complete linked hull.
           const revisedBody=await body(assetId,payloadSha256);
           expect(revisedBody).toBe(firstBody.replace(origin+'# CE impact metal_thin\n',
-            origin+(guardian&&process.env.SPARK_QA_GUARDIAN_UV==='1'?'# CE artwork UV 5 2.5 0 0'+(process.env.SPARK_QA_GUARDIAN_DETAIL==='1'?' 2':'')+'\n':'')+'# CE texture metal_thin '+sign.material+'\n'));
+            origin+(splitGuardian?'# CE artwork UV 1 1 0 0 6\n':guardian&&process.env.SPARK_QA_GUARDIAN_UV==='1'?'# CE artwork UV 5 2.5 0 0'+(process.env.SPARK_QA_GUARDIAN_DETAIL==='1'?' 2':'')+'\n':'')+'# CE texture metal_thin '+sign.material+'\n'));
           Object.assign(linked,{guardian:!!guardian,assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
         };
       }
@@ -7975,12 +7981,16 @@ try{
             expect(native.cacheSha256).toBe(build.sha256);
             const art=native.savedArtwork;
             if(model.guardian&&process.env.SPARK_QA_GUARDIAN_DETAIL==='1'){
-              expect(art.detailRepeat).toBe(2);
+              expect(art.detailRepeat).toBe(splitGuardian?6:2);
+              if(splitGuardian){
+                expect(art.detailBitmapId).not.toBe(art.bitmapId);
+                expect(art.detailImage).toMatchObject({width:256,height:256,levels:9,format:'BGRA8',payloadSha256:guardianDetail});
+              }
               const shader=inspection.tags.find(t=>t.id===art.shaderId);
-              expect(shader?.fields.find(f=>f.key==='shader-primary-detail-bitmap')?.value).toBe(art.bitmapId);
+              expect(shader?.fields.find(f=>f.key==='shader-primary-detail-bitmap')?.value).toBe(splitGuardian?art.detailBitmapId:art.bitmapId);
               console.log('Verified CE detail',art.bitmapId,art.detailRepeat);
             }
-            expect(art).toMatchObject({path:model.shader,verifiedShaderImpact:'metal_thin',image:{width:model.guardian?512:128,height:model.guardian?1024:256,format:'DXT1',levels:model.guardian?11:7,
+            expect(art).toMatchObject({path:model.shader,verifiedShaderImpact:'metal_thin',image:{...(model.guardian&&splitGuardian?{width:256,height:256,format:'DXT5',levels:9}:{width:model.guardian?512:128,height:model.guardian?1024:256,format:'DXT1',levels:model.guardian?11:7}),
               payloadSha256:model.payloadSha256}});
             const shaderTag=inspection.tags.find(t=>t.id===art.shaderId && t.class==='soso' && !t.external);
             expect(shaderTag?.fields.find(f=>f.key==='shader-base-bitmap')?.value).toBe(art.bitmapId);
