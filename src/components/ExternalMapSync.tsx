@@ -33,6 +33,8 @@ export default function ExternalMapSync({
   const [accepting, setAccepting] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [copyError, setCopyError] = useState('');
+  const [creating,setCreating]=useState<string|null>(null);
+  const [workingError,setWorkingError]=useState('');
   useEffect(() => {
     if (!native) return;
     let alive = true;
@@ -94,8 +96,9 @@ export default function ExternalMapSync({
   usePanelAttention('source-changes',attention.length+failures.length);
   const mapped = documents.filter((document) => document.project.source);
   if (!mapped.length) return null;
+  const protectedMaps=mapped.filter(d=>reports[d.project.id]?.status==='protected');
   const watched = mapped.filter(
-    (document) => reports[document.project.id] && reports[document.project.id].status !== 'error',
+    (document) => reports[document.project.id] && !['error','protected'].includes(reports[document.project.id].status),
   ).length;
   const pending = Object.values(reports).filter(
     (report) => ids.has(report.projectId) && ['saving', 'changed', 'incomplete'].includes(report.status),
@@ -113,7 +116,7 @@ export default function ExternalMapSync({
       <div className="external-map-sync-status">
         <span>
           <strong>Changes from other editors</strong> · {watched} map{watched === 1 ? '' : 's'} monitored
-          {watched < mapped.length ? ` · ${mapped.length - watched} starting / unavailable` : ''}
+          {watched + protectedMaps.length < mapped.length ? ` · ${mapped.length - watched - protectedMaps.length} starting / unavailable` : ''}
           {pending ? ` · ${pending} pending` : ''}
           {failures.length ? ` · ${failures.length} errors` : ''}
         </span>
@@ -132,6 +135,19 @@ export default function ExternalMapSync({
           {scanning ? 'Checking…' : 'Scan now'}
         </button>
       </div>
+      {protectedMaps.length>0&&<p>Use a separate copy in another editor. It starts from the original map and leaves your Spark edits here.</p>}
+      {protectedMaps.map(({project})=><div key={project.id}>
+        <strong>{project.title}</strong>{' '}
+        <button disabled={creating!==null} onClick={async()=>{
+          setCreating(project.id);setWorkingError('');
+          try{
+            const path=await call<string|null>('external_map_working_copy',{projectId:project.id});
+            if(path)await controller.current?.poll(true);
+          }catch(error){setWorkingError(String(error));}
+          finally{setCreating(null);}
+        }}>{creating===project.id?'Creating…':'Create working copy'}</button>
+      </div>)}
+      {workingError&&<Notice tone="error">{workingError}</Notice>}
       <details>
         <summary>External editor files</summary>
         <p>
@@ -139,16 +155,16 @@ export default function ExternalMapSync({
           waits for a stable save, then inspects changed bytes. Clean maps refresh as a new preserved
           revision; Spark authoring is kept separately. Loose SDK tag edits still need a map build.
         </p>
-        {mapped.map((document) => (
+        {mapped.filter(d=>reports[d.project.id]?.watchId).map((document) => (
           <div className="external-map-sync-paths" key={document.project.id}>
             <strong>{document.project.title}</strong>
             <span>{reports[document.project.id]?.status ?? 'Starting watcher'}</span>
             <label>
               Working map{' '}
-              <code>{reports[document.project.id]?.path ?? document.project.source!.originalPath}</code>
+              <code>{reports[document.project.id].path}</code>
               <button
                 onClick={() =>
-                  void copyPath(reports[document.project.id]?.path ?? document.project.source!.originalPath)
+                  void copyPath(reports[document.project.id].path)
                 }
               >
                 Copy working path

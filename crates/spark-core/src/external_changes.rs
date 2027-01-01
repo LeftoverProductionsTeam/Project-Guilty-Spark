@@ -83,6 +83,24 @@ pub struct MapChangeMonitor {
     report: ChangeReport,
 }
 
+/// Publish only a complete, verified copy. Never overwrite an existing map.
+pub fn create_working_copy(source:&Path, expected:&str, output:&Path)->Result<()> {
+    for path in [source,output] {
+        crate::library::validate_local_input_path(path)?;
+        crate::reject_links(path)?;
+    }
+    let parent=output.parent().ok_or_else(||crate::SparkError::Invalid("Choose a local map folder".into()))?;
+    let mut temp=tempfile::NamedTempFile::new_in(parent)?;
+    let input=fs::File::open(source)?;
+    let copied=std::io::copy(&mut input.take(maps::MAX_CACHE_BYTES+1),&mut temp)?;
+    temp.as_file().sync_all()?;
+    if copied>maps::MAX_CACHE_BYTES || maps::hash_file(temp.path())?!=expected {
+        return invalid("The source map changed. Reopen it before creating a working copy.");
+    }
+    temp.persist_noclobber(output).map_err(|e|e.error)?;
+    Ok(())
+}
+
 fn hash_token(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }

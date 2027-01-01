@@ -575,6 +575,12 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
         if(command==='retain_workspace_draft')return 'C:/synthetic/rejected-draft.json';
         if (command === 'auto_connect_classic_textures') return null;
         if (command === 'auto_connect_sound_resources') return null;
+        if (command === 'external_map_watch_start' && (window as any).__protectSource)
+          return {watchId:'',projectId:args.projectId,path:'C:/original.map',status:'protected',candidate:null,message:'Protected'};
+        if (command === 'external_map_working_copy' && (window as any).__protectSource){
+          (window as any).__protectSource=false;
+          return 'C:/synthetic/external.map';
+        }
         if (command === 'external_map_watch_start' || command === 'external_map_watch_poll') return {watchId:args.projectId??args.watchId,projectId:args.projectId??args.watchId,path:'C:/synthetic/external.map',status:'watching',candidate:null,message:'Watching a synthetic input; no real filesystem is read.'};
         if (command === 'external_map_watch_stop') return null;
         if (command === 'runtime_workbench_report') {
@@ -3021,6 +3027,19 @@ async function prepareExternalRevision(page:Page,matchesSource=true){await page.
     return original(command,args);
   };
 },matchesSource);await openDrawer(page,'Changes');}
+test('external saves offer a separate working copy without exposing the protected map for editing',async({page})=>{
+  await page.addInitScript(()=>{(window as any).__protectSource=true;});
+  await mockDesktop(page);await openFixture(page);await openDrawer(page,'Changes');
+  const panel=page.getByLabel('External map changes');
+  await expect(panel.getByRole('button',{name:'Create working copy'})).toBeVisible();
+  await panel.getByText('External editor files',{exact:true}).click();
+  await expect(panel.getByText('Copy working path',{exact:true})).toHaveCount(0);
+  await panel.getByRole('button',{name:'Create working copy'}).click();
+  await expect(panel).toContainText('1 map monitored');
+  await expect(panel.getByText('Copy working path',{exact:true})).toBeVisible();
+  await expect(panel).toContainText('C:/synthetic/external.map');
+});
+
 test('external saves refresh a clean map and retain its tag view without changing another open map',async({page})=>{
   await mockDesktop(page);await openFixture(page);await prepareExternalRevision(page);
   await expect(page.getByLabel('External map changes')).toContainText('1 map monitored');

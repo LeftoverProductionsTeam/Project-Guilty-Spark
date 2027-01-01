@@ -44,6 +44,38 @@ fn baseline(monitor: &mut MapChangeMonitor) {
 }
 
 #[test]
+fn memory_workspace_preserves_external_revision_after_staging_cleanup() {
+    let temp=tempfile::tempdir().unwrap();
+    let root=temp.path().join("library");
+    let original=temp.path().join("original.map");
+    let working=temp.path().join("working.map");
+    let staged=temp.path().join("staged.map");
+    write(&original,&changed(0),0);
+    let library=Library::workspace(&root).unwrap();
+    let (old,initial)=library.import_map(&original,None).unwrap();
+    let copy=spark_core::external_changes::create_working_copy;
+    copy(&original,&initial.sha256,&working).unwrap();
+    write(&working,&changed(1),1);
+    assert!(copy(&original,&initial.sha256,&working).is_err());
+    assert_eq!(fs::read(&working).unwrap(),changed(1));
+    fs::copy(&working,&staged).unwrap();
+    let sha=maps::hash_file(&staged).unwrap();
+    let import=|hash:&str|library.import_external_snapshot(&staged,Some(temp.path()),&working,hash,&old);
+    assert!(import(&initial.sha256).is_err());
+    assert_eq!(library.list().unwrap().len(),1);
+    let (revision,_)=import(&sha).unwrap();
+    assert_eq!(import(&sha).unwrap().0.id,revision.id);
+    fs::remove_file(staged).unwrap();
+    write(&working,&changed(2),2);
+    drop(library);
+    let reopened=Library::workspace(&root).unwrap().get(&revision.id).unwrap();
+    let source=reopened.source.unwrap();
+    assert_eq!(source.original_path,working);
+    assert_eq!(fs::read(source.preserved_path).unwrap(),changed(1));
+    assert_eq!(fs::read(original).unwrap(),changed(0));
+}
+
+#[test]
 fn unchanged_polls_only_check_metadata_after_initial_identity_check() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("working.map");

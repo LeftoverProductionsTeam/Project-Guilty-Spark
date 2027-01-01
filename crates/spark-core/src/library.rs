@@ -800,8 +800,19 @@ impl Library {
             }
             return session.import_map_reusing(path,resources,reuse);
         }
+        self.import_snapshot(path,resources,reuse,None)
+    }
+    /// A watched save is staged briefly. Never bind a memory-first document
+    /// to that temporary path. Reuse the normal transactional source copy.
+    pub fn import_external_snapshot(&self,path:&Path,resources:Option<&Path>,working:&Path,expected:&str,previous:&Project)->Result<(Project,maps::MapInspection)>{
+        if self.session_only{return invalid("External revisions require a persistent project library");}
+        validate_local_input_path(working)?;
+        crate::reject_links(working)?;
+        self.import_snapshot(path,resources,MapReuse::EditableProject,Some((working,expected,previous)))
+    }
+    fn import_snapshot(&self,path:&Path,resources:Option<&Path>,reuse:MapReuse,external:Option<(&Path,&str,&Project)>)->Result<(Project,maps::MapInspection)>{
         let transaction=self.db.unchecked_transaction()?;
-        let (project,inspection,mut files)=self.import_map_internal(path,resources,reuse,false,None)?;
+        let (project,inspection,mut files)=self.import_map_internal(path,resources,reuse,false,None,external)?;
         if let Err(reason)=transaction.commit(){return Err(abort_import(&mut files,reason.into()));}
         if let Some(files)=&mut files{files.accepted=true;}
         Ok((project,inspection))
@@ -810,23 +821,26 @@ impl Library {
     /// Retain its verified source identity in RAM for the existing decoders.
     pub fn preview_map(&self,path:&Path,resources:Option<&Path>)->Result<(Project,maps::MapInspection)> {
         validate_local_input_path(path)?;crate::reject_links(path)?;
-        let (project,inspection,_)=self.import_map_internal(path,resources,MapReuse::Never,true,None)?;
+        let (project,inspection,_)=self.import_map_internal(path,resources,MapReuse::Never,true,None,None)?;
         Ok((project,inspection))
     }
     /// Reuse the ordinary RAM preview path while retaining an already admitted
     /// source's exact resource pins. Hosting preferences never select its banks.
     pub fn preview_source(&self,source:&Source)->Result<(Project,maps::MapInspection)> {
         for path in [&source.original_path,&source.preserved_path].into_iter().chain(source.resource_directory.iter()).chain(source.audio_resources.iter().map(|a|&a.directory)) {validate_local_input_path(path)?;crate::reject_links(path)?;}
-        let (project,inspection,_)=self.import_map_internal(&source.preserved_path,source.resource_directory.as_deref(),MapReuse::Never,true,Some(source))?;
+        let (project,inspection,_)=self.import_map_internal(&source.preserved_path,source.resource_directory.as_deref(),MapReuse::Never,true,Some(source),None)?;
         Ok((project,inspection))
     }
-    fn import_map_internal(&self,path:&Path,resources:Option<&Path>,reuse:MapReuse,preview:bool,bound_source:Option<&Source>)->Result<(Project,maps::MapInspection,Option<ImportFiles>)> {
+    fn import_map_internal(&self,path:&Path,resources:Option<&Path>,reuse:MapReuse,preview:bool,bound_source:Option<&Source>,external:Option<(&Path,&str,&Project)>)->Result<(Project,maps::MapInspection,Option<ImportFiles>)> {
         // Persist the location now, so later app working directories cannot
         // reinterpret a relative map/resource selection. Missing resources are
         // still allowed; their absolute location remains explicit.
         let resource_directory=std::path::absolute(resources.or(path.parent()).filter(|p|!p.as_os_str().is_empty()).unwrap_or(Path::new(".")))?;
         let resource_directory=if resource_directory.is_dir(){fs::canonicalize(resource_directory)?}else{resource_directory};
         let inspection = maps::inspect_map(path, Some(&resource_directory))?;
+        if external.is_some_and(|(_,expected,_)|inspection.sha256!=expected){
+            return invalid("The staged map changed before import. Scan again.");
+        }
         if let Some(source)=bound_source {
             if !preview||source.sha256!=inspection.sha256||source.cache_version!=inspection.header.version||source.scenario_path!=inspection.scenario_path{return invalid("The source preview does not match its admitted native identity");}
         }
@@ -917,6 +931,13 @@ impl Library {
             resource_sha256,
         });
         if let Some(source)=bound_source{p.source=Some(source.clone());}
+        if let Some((working,_,previous))=external{
+            if let Some(source)=p.source.as_mut(){source.original_path=working.to_owned();}
+            p.provenance=previous.provenance.clone();
+            let mut title=previous.title.clone();
+            while title.len()>170{title.pop();}
+            p.title=format!("{title} · external revision");
+        }
         p.scene = inspection.objects.clone();
         if let Some(files)=&mut files{files.expect_project(&p)?;}
         let saved=self.save_internal(&p, Some(&inspection),preview);
@@ -975,7 +996,7 @@ impl Library {
                     }
                 }
             }
-            let (mut imported,_,files)=self.import_map_internal(&src.original_path, src.resource_directory.as_deref(),MapReuse::Never,false,None)?;
+            let (mut imported,_,files)=self.import_map_internal(&src.original_path, src.resource_directory.as_deref(),MapReuse::Never,false,None,None)?;
             if let Some(source)=imported.source.as_mut(){source.resource_sha256=src.resource_sha256.clone();source.resource_directory=src.resource_directory.clone();source.audio_resources=src.audio_resources.clone();}(imported,files)
         } else {
             let p=Project::new(&incoming.title);

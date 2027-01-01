@@ -61,6 +61,47 @@ fn prune(state: &mut ExternalChangesState) {
 }
 
 #[tauri::command]
+pub(super) async fn external_map_working_copy(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    project_id: String,
+) -> Reply<Option<PathBuf>> {
+    let owner = window.label().to_owned();
+    let source = {
+        let state = app.state::<AppState>();
+        check_document_owner(&state, &project_id, &owner)?;
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        project.source.ok_or("Open a map first")?
+    };
+    let ext = if source.original_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("yelo")) {
+        "yelo"
+    } else {
+        "map"
+    };
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Create a new working map for external edits")
+        .add_filter("Working map", &[ext])
+        .set_file_name(format!("working.{ext}"))
+        .save_file().await else { return Ok(None) };
+    let output = file.path().to_owned();
+    if !output.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+        return Err(format!("Choose a new .{ext} file"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        check_document_owner(&state, &project_id, &owner)?;
+        let current = lock(&state.library)?.get(&project_id).map_err(error)?;
+        if !current.source.is_some_and(|s| s.sha256 == source.sha256 && s.preserved_path == source.preserved_path) {
+            return Err("The map changed. Open it again before creating a copy.".into());
+        }
+        changes::create_working_copy(&source.preserved_path, &source.sha256, &output)
+            .map_err(|e| format!("Choose a new local filename. No existing map was replaced. {e}"))?;
+        lock(&state.external_changes)?.bindings.insert((owner, project_id), output.clone());
+        Ok(Some(output))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn external_map_watch_start(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -95,9 +136,11 @@ pub(super) async fn external_map_watch_start(
             .unwrap_or_else(|| source.original_path.clone());
         core::reject_links(&path).map_err(error)?;
         if path == source.preserved_path {
-            return Err(
-                "Preserved source copies are immutable; choose an external working map".into(),
-            );
+            return Ok(ExternalWatchReport {
+                watch_id: String::new(), project_id, path,
+                status: "protected".into(), candidate: None,
+                message: "Create a working copy to monitor external edits.".into(),
+            });
         }
         let clock = watches.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         let monitor = changes::MapChangeMonitor::new(
@@ -269,25 +312,16 @@ pub(super) async fn external_map_change_import(
             .map_err(error)?
             .iter()
             .any(|e| e.sha256.as_deref() == Some(&candidate_sha256));
-        let (mut project, inspection) = library
-            .import_map(&staging.file, watch.resources.as_deref())
+        let (project, inspection) = library
+            .import_external_snapshot(
+                &staging.file, watch.resources.as_deref(), watch.monitor.path(),
+                &candidate_sha256, &previous,
+            )
             .map_err(error)?;
         if inspection.sha256 != candidate_sha256 {
             return Err(
                 "Imported external revision has a different identity; no tab was replaced".into(),
             );
-        }
-        if !deduplicated {
-            if let Some(source) = project.source.as_mut() {
-                source.original_path = watch.monitor.path().to_path_buf();
-            }
-            project.provenance = previous.provenance.clone();
-            let mut title = previous.title.clone();
-            while title.len() > 170 {
-                title.pop();
-            }
-            project.title = format!("{title} · external revision");
-            library.save(&project, Some(&inspection)).map_err(error)?;
         }
         let watched_path = watch.monitor.path().to_path_buf();
         let previous_project_id = watch.project_id.clone();

@@ -4787,6 +4787,7 @@ pub fn run() {
             community_host_native::community_control_disconnect,
             invitations_native::invitation_prepare,
             invitations_native::invitation_handoff,
+            external_changes_native::external_map_working_copy,
             external_changes_native::external_map_watch_start,
             external_changes_native::external_map_watch_poll,
             external_changes_native::external_map_watch_stop,

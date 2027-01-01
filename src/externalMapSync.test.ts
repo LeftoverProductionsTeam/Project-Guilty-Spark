@@ -104,6 +104,20 @@ function setup(bridgeOverrides: Partial<ExternalSyncBridge> = {}) {
 }
 
 describe('external map revision monitoring', () => {
+  it('keeps the protected original idle until the working copy is ready',async()=>{
+    const start=vi.fn(async()=>report()).mockResolvedValueOnce({
+      ...report(),watchId:'',status:'protected',candidate:null,
+    });
+    const {controller,bridge,reports,errors}=setup({start});
+    await controller.poll();
+    await controller.poll();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(reports).toHaveBeenCalledWith(expect.objectContaining({status:'protected'}));
+    expect(bridge.poll).not.toHaveBeenCalled();
+    await controller.poll(true);
+    expect(bridge.poll).toHaveBeenCalledWith('watch',true);
+    expect(errors).not.toHaveBeenCalled();
+  });
   it('counts saved tag and scene authoring as conflicts even when dirty is false', () => {
     const value = document();
     expect(hasSourceBoundEdits(value.project, value.inspection)).toBe(false);

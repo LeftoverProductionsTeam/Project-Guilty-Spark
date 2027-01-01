@@ -140,6 +140,13 @@ export class ExternalMapSyncController {
             const failure=this.startFailures.get(id);
             if(!forceMetadata&&failure&&Date.now()<failure.retryAt)continue;
             const started = await this.bridge.start(id);
+            if(started.status==='protected'){
+              if(this.current(id,source)){
+                this.startFailures.set(id,{source,delay:0,retryAt:Infinity});
+                this.callbacks.report(started);
+              }
+              continue;
+            }
             this.startFailures.delete(id);
             if (!this.current(id, source)) {
               await this.bridge.stop(started.watchId).catch(() => {});
