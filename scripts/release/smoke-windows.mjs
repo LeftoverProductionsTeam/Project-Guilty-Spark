@@ -6,7 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
-import { checkWorkspaceTitles, chooseTool, createMultiplayerMap, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
+import { checkWorkspaceTitles, chooseTool, createMultiplayerMap, dragWorkspaceDrawer, openDrawer, openMissionBeats, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
 const [application, commit, output] = process.argv.slice(2);
 if (process.platform !== 'win32' || !application || !/^[a-f0-9]{40}$/.test(commit ?? '') || !output)
   throw Error('smoke-windows <packaged executable> <full source commit> <fresh evidence directory>');
@@ -127,6 +127,54 @@ try {
   receipt.checks.push('embedded frontend bytes match build');
   }
 
+  if(process.env.SPARK_QA_MISSION_PICKUP==='1'){
+    const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'haloCustomEdition',autoBuild:false}});
+    const {project}=await call('create_quickforge_project',{title:'Collection check',template:'vrCampaign',target:'haloCustomEdition'});
+    const id=project.id,weapon='weapons/assault rifle/assault rifle';
+    project.quickForge.placements.push({id:'rifle-1',name:'Rifle',tagClass:'weap',tagPath:weapon,
+      position:[0,0,.25],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
+    await call('save_project',{project});
+    const read=async()=>(await call('open_project',{id})).project;
+    const open=async()=>{
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+id+'"]').click({timeout:12000});
+      await chooseTool(page,'Level editor');
+    };
+    await open();
+    const locate=page.getByRole('button',{name:'Locate buried pickup',exact:true});
+    await locate.click({timeout:12000});
+    const x=page.locator('.forge-inspector').getByRole('spinbutton',{name:'Position X',exact:true});
+    await x.fill('-3',{timeout:10000});await x.press('Tab');
+    await expect(locate).toHaveCount(0);
+    await page.keyboard.press('Control+s');
+    await expect.poll(async()=>(await read()).quickForge.placements[0].position,{timeout:12000}).toEqual([-3,0,.25]);
+    expect((await read()).quickForge.geometry).toEqual(project.quickForge.geometry);
+    await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+    const add=page.getByRole('button',{name:'Add beat',exact:true});
+    const trigger=page.getByLabel('New objective completes when');
+    await trigger.selectOption('timer');await add.click();
+    await trigger.selectOption('weaponOwned');await add.click();
+    const choice=page.getByLabel('Mission collection weapon 2',{exact:true});
+    await revealPagedControl(choice);await choice.selectOption(weapon);
+    const timing=page.getByLabel('Weapon appears 2',{exact:true});
+    await timing.selectOption({label:'When this objective starts'});
+    const tab=page.getByRole('tab',{name:'Mission director',exact:true});
+    await tab.focus();await page.keyboard.press('Control+z');await expect(timing).toHaveValue('');
+    await page.keyboard.press('Control+y');await expect(timing).toHaveValue('gs_pick_rifle1');
+    const prepare=page.getByRole('button',{name:'Prepare mission for native build',exact:true,includeHidden:true});
+    if(!await prepare.isVisible())await page.locator('summary').filter({hasText:/^Native mission build$/}).click();
+    await page.getByLabel('Native mission activation',{exact:true}).selectOption('startup');
+    await prepare.click();
+    await expect(page.locator('.creator-studio')).toContainText('A mission binding is attached.');
+    await page.keyboard.press('Control+s');
+    await expect.poll(async()=>(await read()).quickForge.logic?.handwrittenSources?.find(s=>s.filename==='gs_mission.hsc')?.content,{timeout:12000}).toContain('(object_create gs_pick_rifle1)');
+    await open();await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+    await expect(choice).toHaveValue(weapon);await expect(timing).toHaveValue('gs_pick_rifle1');
+    receipt.checks.push('Campaign pickup clearance, position, timing, Undo/Redo, native preparation and saved project reopen');
+    console.log('Campaign pickup controls passed',receipt.executableSha256);
+  }
   if(process.env.SPARK_CORNER_QA==='1'){
     await page.evaluate(settings=>window.__TAURI_INTERNALS__.invoke('save_settings',{settings}),{
       ...boot.settings,onboardingCompleted:true,preferredHalo:'mccSteam',autoBuild:false
