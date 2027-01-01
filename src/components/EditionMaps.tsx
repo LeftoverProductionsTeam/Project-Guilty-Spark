@@ -331,11 +331,29 @@ function describeImage(image:MaterialImage|null){
     [width+' × '+height,imageFormats[format]??'Format '+format,imageCurves[curve]??'Color space '+curve,
       mipmaps===0?'No mipmaps':mipmaps+' mipmap'+(mipmaps===1?'':'s')].join(' · ');
 }
-type ShaderTexture = {image:MaterialImage|null;slot:number; usage:string | null; datum:number; path:string; transform:number[] | null};
+function MaterialThumbnail({dds}:{dds:string}) {
+  const draw=useMemo(()=> (target:HTMLCanvasElement|null)=>{
+    if(!target)return;
+    try {
+      const {width,height,pixels}=decodeHaloDds(decodeBoundedBase64(dds,16*1024*1024+128,128).buffer);
+      const context=target.getContext('2d');
+      if(!context)throw Error();
+      target.width=width;
+      target.height=height;
+      const frame=context.createImageData(width,height);
+      frame.data.set(pixels);
+      context.putImageData(frame,0,0);
+      target.hidden=false;
+    }catch{target.hidden=true;}
+  },[dds]);
+  return <canvas ref={draw} aria-label="Texture preview" style={{float:'left',width:64,height:64,objectFit:'contain',marginRight:8}}/>;
+}
+type ShaderTexture = {dds:string|null;image:MaterialImage|null;slot:number; usage:string | null; datum:number; path:string; transform:number[] | null};
 
 function MaterialTextures({source,index,name}:{source:Source;index:number;name:string}) {
   const [status,setStatus]=useState('');
   const [slots,setSlots]=useState<ShaderTexture[]>();
+  const previews=useMemo(()=>new Set(slots?.filter(row=>row.dds).map(row=>row.datum)),[slots]);
   const [loading,setLoading]=useState(false);
   const [expanded,setExpanded]=useState(false);
   async function toggle(){
@@ -353,7 +371,9 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
     <button type="button" aria-expanded={expanded} onClick={()=>void toggle()}>{expanded?'Hide textures':'Show textures'}</button>
     {expanded && <div role="status">
       {loading?'Reading textures…':status || (slots?.length===0?'No bitmap references.':null)}
-      {slots?.map(row=><p key={row.slot}>
+      {slots?.map(row=><p key={row.slot} style={{display:'flow-root'}}>
+        {row.dds && <MaterialThumbnail dds={row.dds}/>}
+        {!row.dds && <small>{previews.has(row.datum)?'Same image as above':'Preview unavailable'} · </small>}
         <strong title={row.usage??undefined}>Slot {row.slot+1}{row.usage && <> · {Object.hasOwn(textureRoles,row.usage)?textureRoles[row.usage]:row.usage.replaceAll('_',' ')}</>}</strong> · {row.path}<br/>
         <small>{describeImage(row.image)}</small><br/>
         {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}

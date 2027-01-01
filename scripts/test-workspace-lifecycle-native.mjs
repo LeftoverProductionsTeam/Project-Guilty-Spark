@@ -7417,6 +7417,12 @@ try{
         await expect(row.locator('p').filter({hasText:'Detail'})).toContainText('Scale 10 × 5');
         await expect(row.locator('p').filter({hasText:'guardian_sky_tree_a'})).toHaveCount(2);
         await expect(row.locator('p').filter({hasText:'512 × 1024 · DXT1 · xRGB · 10 mipmaps'})).toHaveCount(2);
+        const preview=row.getByLabel('Texture preview');
+        await expect(preview).toBeVisible();
+        expect(await preview.evaluate(canvas=>{
+          const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+          return [canvas.width,canvas.height,data.some((value,i)=>i%4===0 && value!==data[0])];
+        })).toEqual([512,1024,true]);
         await row.getByRole('button',{name:'Hide textures'}).click();
         await expect(row.getByRole('status')).toHaveCount(0);
         await dialog.getByLabel('Search map tags').fill('koth_shield_generator');

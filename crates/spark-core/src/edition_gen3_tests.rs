@@ -19,9 +19,15 @@ fn guardian_material_tiling() {
         assert_eq!(row.path,r"levels\multi\guardian\sky\bitmaps\guardian_sky_tree_a");
         assert_eq!(row.transform,Some([[5.,2.5,0.,0.],[10.,5.,0.,0.]][i]));
     }
+    use base64::Engine;
+    let dds=base64::engine::general_purpose::STANDARD.decode(rows[0].dds.as_ref().unwrap()).unwrap();
+    assert_eq!(&dds[..4],b"DDS ");
+    assert_eq!(Sha256::digest(&dds[128..]).iter().map(|b|format!("{b:02x}")).collect::<String>(),"60c417c32cb4ae3de8b74bc19d1739fb88b53beb5b59620dde4bde34a20cd94a");
+    assert!(rows[1].dds.is_none());
     let shield=material(&map,164,r"objects\multi\shaders\koth_shield_generator").unwrap();
     assert_eq!(shield.iter().map(|row|row.usage.as_deref()).collect::<Vec<_>>(),
         [Some("base_map"),Some("detail_map"),Some("bump_map"),Some("self_illum_map")]);
+    assert!(shield.iter().all(|row|row.dds.is_none()));
     for (row,expected) in shield.iter().zip([(16,3),(11,1),(33,3),(14,1)]) {
         let image=row.image.unwrap();
         assert_eq!((image.width,image.height,image.mipmaps),(256,256,8));
