@@ -1400,7 +1400,10 @@ export default function EditionMaps() {
                           {owner!==null&&renderModel!==null&&rigidModels.has(renderModel)&&
                             <ModelImage key={map.sha+':'+owner+':'+renderModel} map={map} index={renderModel} owner={owner} pose={pose}/>}
                           {pose.slice(0, item?.ai?.axes ?? 6).map((value, i) => {
-                            const shown = i >= 3 ? (value * 180) / Math.PI : value;
+                            // Save replies use the shortest round-trip decimal for native floats.
+                            // Restore that same precision before formatting, as on a fresh open.
+                            const nativeValue = Math.fround(value);
+                            const shown = i >= 3 ? (nativeValue * 180) / Math.PI : nativeValue;
                             return (
                               <label key={map.sha + '-' + index + '-' + step + '-' + i}>
                                 {axes[i]}
