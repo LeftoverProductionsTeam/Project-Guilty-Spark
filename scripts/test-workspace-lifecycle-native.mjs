@@ -12221,6 +12221,8 @@ try{
           expect(copy.palettes).toEqual(before.palettes);
           expect(copy.objects.length).toBe(before.objects.length);
           expect(copy.objects[0].pose[6]).toBe(Number(replacement.to));
+          expect(copy.objects[0].pose[7]).toBe(edit.multiplier);
+          expect(copy.objects[0].pose[7]).not.toBe(before.objects[0].pose[7]);
           expect(copy.objects[0].label).toContain(replacement.name);
           expect(copy.objects.slice(1)).toEqual(before.objects.slice(1));
           expect((await inspect(map)).sha).toBe(before.sha);

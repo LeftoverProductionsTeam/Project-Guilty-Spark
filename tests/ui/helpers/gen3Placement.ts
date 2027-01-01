@@ -41,7 +41,17 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
 
   const asset=dialog.getByRole('combobox',{name:'Asset from this map',exact:true});
   let replacement:{from:string;to:string;name:string}|undefined;
+  const size=dialog.getByRole('spinbutton',{name:'Size ×',exact:true});
+  let multiplier:number|undefined;
   if(swap){
+    const initial=await size.inputValue();
+    multiplier=Number(initial)===1.25?0.75:1.25;
+    await size.fill(String(multiplier));
+    await size.press('Enter');
+    await button('Undo').click();
+    await expect(size).toHaveValue(initial);
+    await button('Redo').click();
+    await expect(size).toHaveValue(String(multiplier));
     const from=await asset.inputValue();
     const options=await asset.locator('option').evaluateAll(nodes=>nodes.map(o=>({id:o.value,name:o.text})));
     const original=options.find(o=>o.id===from);
@@ -81,10 +91,11 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
   await expect(x).toHaveValue(displayedX);
   expect(String(Number(Math.fround(Number(persisted)).toFixed(6)))).toBe(displayedX);
   if(replacement){
+    await expect(size).toHaveValue(String(multiplier));
     await expect(asset).toHaveValue(replacement.to);
     await expect(asset.locator('option:checked')).toHaveText(replacement.name);
   }
-  return { game, file, oldX, newX, persisted, savedPath, replacement };
+  return { game, file, oldX, newX, persisted, savedPath, replacement, multiplier };
 }
 
 /** Exercise the crate category independently of the previously verified scenery X edit. */
