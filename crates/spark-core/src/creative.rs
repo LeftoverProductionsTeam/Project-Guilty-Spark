@@ -185,6 +185,8 @@ pub struct MissionBeat {
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub checkpoint:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")]
+    pub wait_for_checkpoint:Option<bool>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
     pub complete_mission:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub next_level:Option<String>,
@@ -972,6 +974,7 @@ impl CreatorStudio {
         }
         let mut branches:HashMap<&str,(&str,Option<u8>)>=HashMap::new();
         for (index,beat) in self.missions.iter().enumerate() {
+            if beat.wait_for_checkpoint==Some(true)&&beat.checkpoint!=Some(true){return invalid("Enable a checkpoint before waiting for a safe save.");}
             if let Some(cue)=&beat.cinematic_cue {
                 let first=self.shots.iter().position(|shot|shot.id==cue.first_shot_id);let last=self.shots.iter().position(|shot|shot.id==cue.last_shot_id);
                 if !["start","complete"].contains(&cue.phase.as_str())||first.is_none()||last.is_none()||first>last{return invalid("Mission camera scene needs an existing first and last shot in timeline order");}

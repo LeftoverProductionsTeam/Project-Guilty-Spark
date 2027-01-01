@@ -5,7 +5,7 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, campaignRetryCheckpoints, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {addHandwrittenSource, copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 export { haloSourceDeclarations, type HaloSourceDeclaration } from './scenarioBindings.ts';
 import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
@@ -201,14 +201,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;if(beat.escortFailure==='continue')globals.push('(global boolean gs_result_'+(index+1)+'_done false)','(global boolean gs_result_'+(index+1)+'_failed false)');});
   const scripted:string[]=['(script dormant gs_mission', options.waitForLogic?'  (sleep_until gs_logic_ready 1)':'  (sleep 1)'];
   if(options.cinematicIntro)scripted.push('  (sleep_until (> (list_count (players)) 0) 1)','  (gs_cinematic)');
-  const retryCheckpoints = new Set<number>();
-  let lastCheckpoint: number | undefined;
-  for (const [index, beat] of studio.missions.entries()) {
-    if (beat.escortFailure === 'retryCheckpoint' && lastCheckpoint !== undefined) {
-      retryCheckpoints.add(lastCheckpoint);
-    }
-    if (isCampaignRetryCheckpoint(beat)) lastCheckpoint = index;
-  }
+  const retryCheckpoints = campaignRetryCheckpoints(studio.missions);
   let optionalStart=0;
   studio.missions.forEach((beat,local)=>{const i=indices?.[local]??local;
     if(early&&local===1)optionalStart=scripted.length;
@@ -376,7 +369,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     if(scope)scripted.push('  (if '+running+' (begin');
     scripted.push(...cueLines(beat,i,'complete'),...sceneCall(beat,i,'complete'));
     scripted.push('  (print "gs objective complete")');
-    if (retryCheckpoints.has(local)) {
+    if (retryCheckpoints.has(local) || beat.waitForCheckpoint===true) {
       // Keep following objectives from spawning enemies before the native safe save.
       scripted.push('  (game_save_no_timeout)', '  (sleep 1)', '  (sleep_until (not (game_saving)) 1)');
     } else if (beat.checkpoint === true) {
@@ -451,7 +444,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     ...(studio.missions.some(beat=>beat.encounterTeam!=null)?['Explicit encounter teams affect only that native AI group at runtime; Source preserves its authored team. Actor assets and global alliances are unchanged. Player factions, allegiance and actual combat still require compatible game acceptance.']:[]),
     'Mission source requires hand-authored scenario trigger volumes, encounters, objectives, AI navigation, BSP and tag assets.',
     ...(studio.missions.some(beat=>beat.nextLevel)?['Install the named sequel in the same Forerunner campaign before playtesting. Runtime lookup is checked when the objective completes.']:[]),
-    'Opt-in HUD objectives need their matching standard message tag. Native checkpoint requests may time out when unsafe; level completion can advance the campaign. Compilation/gameplay remain unverified.',
+    'Opt-in HUD objectives need their matching standard message tag. Standard checkpoints may time out. Waiting for a safe save can pause objectives until combat ends; level completion can advance the campaign. Compilation/gameplay remain unverified.',
   ],generatedOnly:true};
 }
 
@@ -607,7 +600,7 @@ export interface NativeMissionBinding {
 }
 
 // Exhaustive against the saved beat type: new creator fields must remain reviewable.
-const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,areaRule:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
+const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,areaRule:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,waitForCheckpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
 export async function nativeMissionHash(body:string):Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))]
     .map(value=>value.toString(16).padStart(2,'0')).join('');
@@ -644,7 +637,7 @@ export async function readNativeMissionModule(module:{filename:string;content:st
     (beat.timerSeconds!=null&&typeof beat.timerSeconds!=='number')||
     (beat.hudText!=null&&typeof beat.hudText!=='string')||
     (beat.nextLevel!=null&&typeof beat.nextLevel!=='string')||
-    [beat.squadBriefing,beat.hudObjective,beat.checkpoint,beat.completeMission].some(value=>value!=null&&typeof value!=='boolean')))
+    [beat.squadBriefing,beat.hudObjective,beat.checkpoint,beat.waitForCheckpoint,beat.completeMission].some(value=>value!=null&&typeof value!=='boolean')))
     throw Error('Attached mission contains unsupported beat fields. Keep the original source for explicit review.');
   if(binding.cinematicIntro!==undefined&&(typeof binding.cinematicIntro!=='boolean'||binding.cinematic===undefined))throw Error('Prepared cinematic activation has no valid camera snapshot.');
   if(binding.cinematic===undefined&&binding.missions.some(beat=>beat.cinematicCue!=null))throw Error('Prepared mission scenes are missing their reviewed camera shots.');
@@ -667,7 +660,7 @@ export function sameMissionData(a:NativeMissionBinding['missions'],b:NativeMissi
   const normalize=(values:NativeMissionBinding['missions'])=>values.map(beat=>({...beat,
     squadNumber:beat.squadNumber??null,squadBriefing:beat.squadBriefing===true,allowSharedPresentation:beat.allowSharedPresentation??null,earlyExtraction:beat.earlyExtraction===true,resetOnDeployment:beat.resetOnDeployment===true,guidance:beat.guidance?{flag:beat.guidance.flag??null,object:beat.guidance.object??null,height:beat.guidance.height}:null,
     areaRule:beat.areaRule??null,transportInsertion:beat.transportInsertion??null,encounterTeam:beat.encounterTeam??null,triggerRef:beat.triggerRef??null,weaponPath:beat.weaponPath??null,createWeaponObject:beat.createWeaponObject??null,timerSeconds:beat.timerSeconds??null,minimumSurvivors:beat.minimumSurvivors??null,escortRequiresPlayer:beat.escortRequiresPlayer===true,escortRoute:beat.escortRoute??null,escortFailure:beat.escortFailure??null,conditionResult:beat.conditionResult??null,
-    hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
+    hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,...(beat.waitForCheckpoint===true?{waitForCheckpoint:true}:{}),completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
   return sameJson(normalize(a),normalize(b));
 }
 export function validateRegionalMission(missions: CreatorStudioDocument['missions']): void {

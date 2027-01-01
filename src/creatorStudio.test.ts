@@ -224,6 +224,16 @@ describe('Project-integrated Creator Studio', () => {
     ]);
   });
 
+  it('waits for a safe save only on selected objectives and preserves the choice on import',async()=>{
+    const studio=emptyCreatorStudio();
+    studio.missions=[{id:'arrival',title:'Arrival',objective:'Land',trigger:'timer',timerSeconds:2,encounterName:'',checkpoint:true,waitForCheckpoint:true},
+      {id:'exit',title:'Exit',objective:'Leave',trigger:'timer',timerSeconds:3,encounterName:'',checkpoint:true}];
+    const source=recoveredCampaignMission(studio,'startup',true);
+    expect(source.content).toMatch(/\(game_save_no_timeout\)\s*\(sleep 1\)\s*\(sleep_until \(not \(game_saving\)\) 1\)[\s\S]*\(game_save\)/);
+    expect((await readRecoveredMissionSource(source.content)).missions).toEqual(studio.missions);
+    studio.missions[0].checkpoint=false;
+    expect(()=>exportHaloCeMission(studio)).toThrow(/Enable a checkpoint/);
+  });
   it('generates scoped native campaign retry and sequel calls and rejects unsafe routes', async () => {
     const studio=emptyCreatorStudio();
     studio.missions=[

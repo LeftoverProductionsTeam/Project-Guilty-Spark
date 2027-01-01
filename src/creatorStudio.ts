@@ -165,6 +165,7 @@ export interface MissionBeat {
   hudObjective?: boolean | null;
   hudText?: string | null;
   checkpoint?: boolean | null;
+  waitForCheckpoint?: boolean | null;
   completeMission?: boolean | null;
   nextLevel?: string | null;
   /** Evaluate this native player-volume condition when the beat begins; false skips it. */
@@ -524,9 +525,22 @@ export function isCampaignRetryCheckpoint(beat:MissionBeat):boolean {
   return beat.checkpoint===true&&beat.squadNumber==null&&beat.trigger!=='escort'&&beat.conditionVolume==null&&beat.conditionResult==null;
 }
 
+export function campaignRetryCheckpoints(missions:MissionBeat[]) {
+  const retryCheckpoints = new Set<number>();
+  let lastCheckpoint: number | undefined;
+  for (const [index, beat] of missions.entries()) {
+    if (beat.escortFailure === 'retryCheckpoint' && lastCheckpoint !== undefined) {
+      retryCheckpoints.add(lastCheckpoint);
+    }
+    if (isCampaignRetryCheckpoint(beat)) lastCheckpoint = index;
+  }
+  return retryCheckpoints;
+}
+
 export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {
   const groups=new Map<string,{volume:string;firstBeat:MissionBeat;index:number}>();
   for(const [index,beat] of missions.entries()){
+    if(beat.waitForCheckpoint===true&&beat.checkpoint!==true)throw Error('Enable a checkpoint before waiting for a safe save.');
     if(beat.areaRule!=null&&(beat.trigger!=='triggerVolume'||beat.transportInsertion!=null||!['all','leave','hold','holdAll'].includes(beat.areaRule)))throw Error('Choose a player arrival rule or an aircraft insertion for this area.');
     if((beat.areaRule==='hold'||beat.areaRule==='holdAll')&&
        (!Number.isInteger(beat.timerSeconds)||beat.timerSeconds!<1||beat.timerSeconds!>600))
@@ -698,7 +712,7 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       (m.minimumSurvivors != null && (!Number.isInteger(m.minimumSurvivors)||m.minimumSurvivors<1||m.minimumSurvivors>32)) ||
       (m.timerSeconds != null && (!Number.isInteger(m.timerSeconds) || m.timerSeconds<0 || m.timerSeconds>600)) ||
       (m.hudText != null && !safeText(m.hudText,254)) ||
-      [m.hudObjective,m.checkpoint,m.completeMission].some(value=>value!=null&&typeof value!=='boolean'))
+      [m.hudObjective,m.checkpoint,m.waitForCheckpoint,m.completeMission].some(value=>value!=null&&typeof value!=='boolean'))
       failures.push(`Invalid mission beat ${m.id?.slice(0, 40) ?? '(unknown)'}`);
   }
   try{missionBranchGroups(doc.missions,true);}catch(error){failures.push(String(error));}

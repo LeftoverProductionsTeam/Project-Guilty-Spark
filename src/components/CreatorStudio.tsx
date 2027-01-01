@@ -17,7 +17,7 @@ import MissionSourceReview from './MissionSourceReview';
 import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, addMissionStep, missionTriggerChange, moveMissionObjective,
+  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, campaignRetryCheckpoints, isCampaignRetryCheckpoint, addMissionStep, missionTriggerChange, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -1196,7 +1196,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             {project.quickForge&&!project.quickForge.native?'The prepared native build creates a standard message tag; a script-only export does not include that tag.':'For recovered source, Save and use Runtime & Tools → Details → Edit or attach scenario HaloScript → Campaign objective HUD messages. Review HaloScript calls to these message names separately.'}</p><p className="studio-hint">The engine can refuse unsafe checkpoints. Completion follows the selected campaign configuration. Prepare again after changes; HUD display, checkpoint restoration and level progression need game verification.</p></details>
           <div className="studio-native-completion"><label className="checkbox-label" title="For a later rescue retry, the next objective waits here until the party is safe and the checkpoint is saved."><input type="checkbox" checked={beat.checkpoint===true}
             disabled={beat.completeMission===true&&beat.checkpoint!==true}
-            onChange={event=>updateBeat(beat.id,{checkpoint:event.target.checked?true:undefined})}/>Save a checkpoint after this objective</label>
+            onChange={event=>updateBeat(beat.id,{checkpoint:event.target.checked?true:undefined,waitForCheckpoint:undefined})}/>Save a checkpoint after this objective</label>
+          {beat.checkpoint && (campaignRetryCheckpoints(studio.missions).has(i)
+            ? <small>Rescue retries require a safe save before the next objective.</small>
+            : <label className="checkbox-label" title="Combat can delay the next objective until the game can save safely."><input type="checkbox" checked={beat.waitForCheckpoint===true}
+                onChange={event=>updateBeat(beat.id,{waitForCheckpoint:event.target.checked?true:undefined})}/>Wait for a safe save before continuing</label>)}
           <label className="checkbox-label" title="Only the final unconditional beat can request completion; disable its checkpoint and optional condition first.">
             <input type="checkbox" checked={beat.completeMission===true}
               disabled={beat.completeMission!==true&&(i+1!==studio.missions.length||beat.checkpoint===true||beat.conditionVolume!=null||beat.conditionResult!=null)}

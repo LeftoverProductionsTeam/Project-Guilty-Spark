@@ -13715,11 +13715,22 @@ test('Campaign areas become native objectives from the Inspector with history an
  await expect(inspector.getByText('Add objective',{exact:true})).toBeVisible();
  await page.keyboard.press('Control+y');
  await expect(inspector).toContainText('Used by Courtyard');
+ await inspector.getByText('Open Mission Director').click();
+ const arrival=page.locator('.studio-mission-record[open]').filter({hasText:'Courtyard'});
+ await arrival.locator('.studio-native-objective > summary').click();
+ const save=arrival.getByLabel('Save a checkpoint after this objective');
+ await save.check();
+ const wait=arrival.getByLabel('Wait for a safe save before continuing');
+ await wait.check();
+ await save.uncheck();
+ await expect(wait).toHaveCount(0);
+ await page.keyboard.press('Control+z');
+ await expect(wait).toBeChecked();
  await selectArea('Hangar');
  await inspector.getByText('End mission here').click();
  await expect(inspector).toContainText('Used by Hangar');
  await inspector.getByText('Open Mission Director').click();
- await expect(page.locator('.studio-mission-record[open]')).toContainText('Hangar');
+ await expect(page.locator('.studio-mission-record[open] > summary').filter({hasText:'Hangar'})).toBeVisible();
  await page.getByRole('tab',{name:'Game modes',exact:true}).click();
  await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
  await page.getByLabel('Trigger or object',{exact:true}).selectOption({label:'Hangar'});
@@ -13734,6 +13745,7 @@ test('Campaign areas become native objectives from the Inspector with history an
  await expect.poll(()=>page.evaluate(()=>{
    const p=(window as any).__sparkMock.saved;
    return p?.studio?.missions?.length===2&&p.studio.missions[1].completeMission&&p.studio.missions[1].triggerRef==='hangar_exit'&&
+     p.studio.missions[0].waitForCheckpoint&&p.quickForge.logic.handwrittenSources.some((s:any)=>s.filename==='gs_mission.hsc'&&s.content.includes('(game_save_no_timeout)'))&&
      p.studio.missions.every((beat:any,i:number)=>beat.triggerRef&&beat.triggerRef===p.quickForge.logic.triggers[i].nativeName&&
        p.quickForge.logic.handwrittenSources.some((s:any)=>s.filename==='gs_mission.hsc'&&s.content.includes(beat.triggerRef)));
  })).toBe(true);
