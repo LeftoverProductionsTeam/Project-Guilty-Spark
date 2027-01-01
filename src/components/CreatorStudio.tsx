@@ -1078,7 +1078,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         {beat.trigger==='escort'&&<>
           <label>Rescue troop source<select aria-label={'Rescue troop source '+(i+1)} value={beat.transportInsertion??'mission'} onChange={event=>updateBeat(beat.id,{transportInsertion:event.target.value==='mission'?undefined:event.target.value as MissionBeat['transportInsertion']})}><option value="mission">Mission spawns this group</option><option value="pelican" disabled={!forerunnerMission||beat.squadNumber!=null}>First Pelican insertion</option><option value="spirit" disabled={!forerunnerMission||beat.squadNumber!=null}>First Spirit insertion</option></select></label>
           {beat.transportInsertion&&<p className="studio-hint">Shared Forerunner campaign only. Build the matching generated transport module first with this exact group marked Disembark at first insertion. The reviewed source/controller retains spawn ownership and the controller manages boarding; this escort waits for first landing and the NPC disembark phase before following/rescue. Dead or missing troops fail the survivor minimum. It does not spawn a duplicate group. The first-delivery latch is shared, not a repeatable per-squad signal. Read mission source again after changing the transport.</p>}
-          {(recoveredSource||beat.escortRoute!=null)&&<label>Escort command list<select aria-label={'Escort command list '+(i+1)} value={beat.escortRoute??''}
+          {!recoveredSource&&<label>Escort movement<select aria-label={'Escort movement '+(i+1)} value={beat.escortRoute?'patrol':'follow'}
+            onChange={event=>{
+              let route=1;
+              while(studio.missions.some(row=>row.escortRoute?.toLowerCase()==='gs_walk_'+route))route++;
+              updateBeat(beat.id,{escortRoute:event.target.value==='patrol'?'gs_walk_'+route:undefined});
+            }}>
+            <option value="follow">Follow players</option>
+            <option value="patrol">Walk patrol points</option>
+          </select><small>{beat.escortRoute?'Set points in Campaign AI encounters. Spark requests each point once, ignoring patrol waits and weights. End inside the rescue area. Movement on newly built maps is unverified.':
+            'Following depends on squad movement settings. For a fixed route, choose patrol points.'}</small></label>}
+          {recoveredSource&&<label>Escort command list<select aria-label={'Escort command list '+(i+1)} value={beat.escortRoute??''}
             disabled={!beat.escortRoute&&(readingNativeAreas||!escortCommandLists.length)}
             onChange={event=>updateBeat(beat.id,{escortRoute:event.target.value||undefined})}>
             <option value="">Follow players</option>

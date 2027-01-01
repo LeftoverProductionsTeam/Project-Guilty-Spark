@@ -1067,7 +1067,6 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
   const shots=project.studio?.shots??[];
   const forerunner=missions.some(beat=>beat.trigger==='forerunnerExtractionSettled');
   if(forerunner&&!['haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))throw Error('Forerunner Extraction objectives require a standard CE campaign build target. This callback is unsupported in legacy/MCC/Xbox runtime exports.');
-  if(missions.some(beat=>beat.escortRoute!=null))throw Error('Escort command lists require reviewed native scenario source. Build the base map and prepare this mission against its working tags.');
   const output=exportHaloCeMission({...emptyCreatorStudio(),missions,shots},{forerunner});
   requireCampaignReferences(output,doc,shots.map(cinematicMarker),missions);
   if(forerunner){const layout=extractionLayout(doc,{activationPowered:false});if(layout.issues.length)throw Error(layout.issues.map(issue=>issue.message).join('\n'));}

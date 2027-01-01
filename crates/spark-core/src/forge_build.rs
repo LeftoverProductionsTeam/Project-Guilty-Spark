@@ -781,6 +781,36 @@ pub fn run_prepared_job(
                 values.extend(output.lines().map(str::to_owned));
             }
             operation.verify_readback(&stage,"scnr",&tag,&before,&values.join("\n"))?;
+            // Use the same reviewed append as AI & scenario, against this build's fresh tags.
+            if let Ok(Some(binding))=&mission {
+                use crate::native_operations::{self as ops, NativeCommand, NativeCommandList, Operation};
+                let mut fields=after;
+                for beat in &binding.missions {
+                    let Some(name)=beat.escort_route.as_deref() else {continue};
+                    let group=beat.encounter_name.split('/').next().unwrap_or_default();
+                    let patrol=document.campaign_encounters.iter().find(|entry|entry.name==group)
+                        .and_then(|entry|entry.patrol.as_ref()).filter(|route|!route.points.is_empty())
+                        .ok_or_else(||SparkError::Invalid(format!("Add patrol points to {group} before building its escort route.")))?;
+                    let index=ops::native_command_source(&fields)?.lists.len() as u16;
+                    let list=NativeCommandList{index,name:name.into(),flags:[false;6],bsp:-1,
+                        points:patrol.points.iter().map(|point|point.position).collect(),
+                        commands:(0..patrol.points.len()).map(|i|NativeCommand{
+                            atom:"go_to".into(),modifier:0,parameters:[0.;2],point1:i as i16,point2:-1,
+                            animation:-1,script:-1,recording:-1,command:-1,object_name:-1
+                        }).collect()};
+                    let append=Operation::CommandList{list,append:true,source_sha256:maps::hash_file(&stage.join(&tag))?};
+                    let args=append.arguments_with_fields(&stage,"scnr",&tag,&fields)?;
+                    runner.run(&edit,&args,workspace,"campaign-escort",71)?;
+                    let updated=runner.run(&edit,&listing,workspace,"campaign-escort-review",71)?;
+                    ops::reviewed_difference(&fields,&updated,&append)?;
+                    let destination=beat.trigger_ref.as_deref().unwrap_or_default();
+                    if !ops::native_escort_routes(&updated)?.iter().any(|route|route.name==name&&route.issue.is_none()
+                        &&route.arrival_volumes.iter().any(|area|area==destination)) {
+                        return invalid(format!("Move the last patrol point for {group} inside {destination} before building the escort."));
+                    }
+                    fields=updated;
+                }
+            }
             project::atomic_write(&workspace.join("campaign-encounter-review.json"),&serde_json::to_vec_pretty(&changes)?,false)?;
         }
         crate::native_logic::prepare_supply_ammunition(document,&sources.scenario_path,&stage,workspace,&invader(tools,"invader-edit").unwrap(),&runner)?;

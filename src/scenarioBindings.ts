@@ -381,6 +381,25 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
         return {dependency,label,...inspectWaveGroup(plan,group,scenario??(nativeSquads?{}:undefined),inspection,actorPaths,playerStarts)};
       }
     }
+    if(source?.gameMode==='campaign'&&!source.native&&kind==='command_list'){
+      const owners=missions.filter(beat=>beat.trigger==='escort'&&beat.escortRoute?.toLowerCase()===name.toLowerCase());
+      const group=owners[0]?.encounterName.split('/')[0];
+      const points=source.campaignEncounters?.find(entry=>entry.name===group)?.patrol?.points;
+      const area=source.logic?.triggers.find(row=>row.nativeName===owners[0]?.triggerRef);
+      const end=points?.at(-1)?.position;
+      let inside=false;
+      if(area&&end){
+        // Invert the yaw used by native_logic::trigger_geometry around the authored center.
+        const [x,y,z]=end.map((v,i)=>v-area.position[i]);
+        const c=Math.cos(area.rotation[2]),s=Math.sin(area.rotation[2]);
+        inside=[c*x+s*y,c*y-s*x,z].every((v,i)=>Math.abs(v)<=area.dimensions[i]/2);
+      }
+      const issue=!/^gs_walk_[1-9]\d{0,2}$/.test(name)||owners.length!==1?'Choose a separate patrol route for each escort.':
+        !points?.length?'Add patrol points in Campaign AI encounters. End inside the rescue area.':
+        !inside?'Move the last patrol point inside the selected rescue area.':'';
+      return {dependency,label:'Escort route · '+name,status:issue?'absentInAuthoringSource':'presentInAuthoringSource',
+        detail:issue||'Uses patrol points in order. Build checks the final point against the rescue area.'};
+    }
     if(scenario&&kind==='command_list'){
       const beats=missions.filter(beat=>beat.escortRoute?.toLowerCase()===name.toLowerCase());
       const issue=beats.length?beats.map(beat=>escortRouteIssue(scenario.escortRoutes,name,beat.triggerRef)).find(Boolean):

@@ -8797,6 +8797,7 @@ test('Campaign escort objective links the destination and spawn in one edit',asy
  await page.evaluate(()=>{
    const p=(window as any).__sparkMock.projects.a.project;
    p.quickForge.campaignEncounters[0].startActive=true;
+   p.quickForge.campaignEncounters[0].patrol={points:[{id:'waypoint',position:[0,0,0],facingRadians:0,weight:1,waitSeconds:[0,0]}]};
    p.studio.missions=[{id:'exit',title:'Exit',objective:'Return to base',trigger:'triggerVolume',triggerRef:'rally',encounterName:'',completeMission:true}];
  });
  await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
@@ -8821,6 +8822,17 @@ test('Campaign escort objective links the destination and spawn in one edit',asy
    const p=(window as any).__sparkMock.saved;
    return !p?.quickForge?.campaignEncounters[0].startActive&&p?.quickForge?.logic.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content;
  })).toMatch(/ai_place survivors[\s\S]*ai_follow_target_players survivors[\s\S]*volume_test_objects_all rally[\s\S]*volume_test_objects rally[\s\S]*game_won/);
+ const movement=page.getByLabel('Escort movement 1',{exact:true});
+ if(!await movement.isVisible())await rows.first().click();
+ await revealPagedControl(movement);
+ await movement.selectOption('patrol');
+ const prepare=page.getByRole('button',{name:'Prepare mission for native build',exact:true});
+ if(!await prepare.isVisible())await page.getByText('Native mission build',{exact:true}).click();
+ await revealPagedControl(prepare);await prepare.click();
+ await expect(page.getByText(/A mission binding is attached/)).toBeVisible();
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.logic.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content))
+   .toContain('(ai_command_list survivors gs_walk_1)');
 });
 
 test('Campaign clear objective refreshes prepared combat before the ending in one edit',async({page})=>{
