@@ -1,3 +1,4 @@
+import {privateCaptureEnv} from "./workshop-drive.mjs";
 import {campaignProfileArgs,checkCampaignProfile,readExportPayload} from './native-qa-export.mjs';
 import { seedQaPlayer, adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
@@ -850,39 +851,6 @@ async function campaignTestPlayer(context,run,engine,expectedHash){
   return saves;
 }
 
-function privateCaptureEnv(dir,renderer,level,sceneName,shots,compact){
-  return {...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
-    HALO_DATA_ROOT:dir,HALO_RENDERER:renderer,HALO_CACHE_ROOT:path.join(dir,'cache'),HALO_NO_VSYNC:'1',
-    HALO_LOG_ROOT:path.join(dir,'logs'),
-    HALO_SAVE_ROOT:path.join(dir,'saves'),
-    HALO_CONFIG_FILE:path.join(dir,'config.toml'),
-    HALO_HIDDEN_WINDOW:'1',
-    HALO_NO_AUDIO:'1',
-    HALO_NETWORK_TEST:'local:'+level,
-    HALO_NETWORK_TEST_START:'2',
-    HALO_TEST_INPUT:'bot:7',
-    HALO_EXIT_AFTER:'22',
-    HALO_MAX_FPS:compact?'30':'60',
-    HALO_FULLSCREEN:'false',
-    HALO_WINDOW_SIZE:compact?'640x480':'800x600',
-    HALO_NET_ONLINE:'false',
-    HALO_NET_PUBLIC_LOBBY:'false',
-    HALO_NET_REPORT_HOSTED:'false',
-    HALO_NET_REPORT_GAMES:'false',
-    HALO_NET_REPORT_EVENTS:'false',
-    HALO_NET_ALLOW_UPNP:'false',
-    HALO_MAP_TORRENTS:'false',
-    HALO_WORKSHOP_MAPS:'false',
-    HALO_USAGE_STATS:'false',
-    HALO_UPDATE_AUTO:'false',
-    HALO_CRASH_REPORTS:'no',
-    HALO_DISCORD_REGISTER_LAUNCH:'false',
-    HALO_PATHTRACE_SCENE:sceneName,
-    HALO_PATHTRACE_TEXTURES:'1',
-    HALO_SCREENSHOT_DIR:shots,
-    HALO_SCREENSHOT_EVERY:'180',
-    HALO_SCREENSHOT_LIMIT:'7'};
-}
 const runOwned=async(...args)=>{const pending=promisify(execFile)(...args);if(pending.child)await finishStorage.trackProcess(pending.child);return pending;};
 const interrupt=async()=>{try{await finishStorage.interrupt();}finally{process.exit(130);}};
 process.once('SIGINT',interrupt);process.once('SIGTERM',interrupt);

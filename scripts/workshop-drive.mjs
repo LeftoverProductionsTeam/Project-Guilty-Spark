@@ -1,4 +1,122 @@
+import path from "node:path";
+export function privateCaptureEnv(dir,renderer,level,sceneName,shots,compact){
+  return {...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
+    HALO_DATA_ROOT:dir,HALO_RENDERER:renderer,HALO_CACHE_ROOT:path.join(dir,'cache'),HALO_NO_VSYNC:'1',
+    HALO_LOG_ROOT:path.join(dir,'logs'),
+    HALO_SAVE_ROOT:path.join(dir,'saves'),
+    HALO_CONFIG_FILE:path.join(dir,'config.toml'),
+    HALO_HIDDEN_WINDOW:'1',
+    HALO_NO_AUDIO:'1',
+    HALO_NETWORK_TEST:'local:'+level,
+    HALO_NETWORK_TEST_START:'2',
+    HALO_TEST_INPUT:'bot:7',
+    HALO_EXIT_AFTER:'22',
+    HALO_MAX_FPS:compact?'30':'60',
+    HALO_FULLSCREEN:'false',
+    HALO_WINDOW_SIZE:compact?'640x480':'800x600',
+    HALO_NET_ONLINE:'false',
+    HALO_NET_PUBLIC_LOBBY:'false',
+    HALO_NET_REPORT_HOSTED:'false',
+    HALO_NET_REPORT_GAMES:'false',
+    HALO_NET_REPORT_EVENTS:'false',
+    HALO_NET_ALLOW_UPNP:'false',
+    HALO_MAP_TORRENTS:'false',
+    HALO_WORKSHOP_MAPS:'false',
+    HALO_USAGE_STATS:'false',
+    HALO_UPDATE_AUTO:'false',
+    HALO_CRASH_REPORTS:'no',
+    HALO_DISCORD_REGISTER_LAUNCH:'false',
+    HALO_PATHTRACE_SCENE:sceneName,
+    HALO_PATHTRACE_TEXTURES:'1',
+    HALO_SCREENSHOT_DIR:shots,
+    HALO_SCREENSHOT_EVERY:'180',
+    HALO_SCREENSHOT_LIMIT:'7'};
+}
 import { setTimeout as delay } from 'node:timers/promises';
+
+// Run after the Workshop exits, under its existing exclusive QA lease.
+export async function walkFittedPassage(context, receipt, engine, maps) {
+  const fs = await import('node:fs/promises');
+  const {spawn} = await import('node:child_process');
+  const {createHash} = await import('node:crypto');
+  const {default:assert} = await import('node:assert/strict');
+  const {windowsResources,intensivePressure,capturePlan,stopQaProcess} = await import('./native-qa-storage.mjs');
+  const dir = context.directory;
+  const map = 'bsp_workshop_native_ui';
+  const output = receipt.nativeBuild.build.output;
+  assert(receipt.complete && receipt.nativeBuild.current && receipt.walkStarts.length===4);
+  assert.equal(path.basename(output),map+'.map');
+  const relative = path.relative(await fs.realpath(dir),await fs.realpath(output));
+  assert(!relative.startsWith('..') && !path.isAbsolute(relative));
+  const digest = async file => {
+    const h = createHash('sha256');
+    for await (const chunk of (await fs.open(file,'r')).createReadStream()) h.update(chunk);
+    return h.digest('hex');
+  };
+  const files = new Map();
+  async function copy(src,name) {
+    const dest = path.join(dir,name), sha = await digest(src);
+    await fs.copyFile(src,dest,fs.constants.COPYFILE_EXCL);
+    assert.equal(await digest(dest),sha);
+    files.set(dest,sha);
+    return sha;
+  }
+  for(const name of ['maps','maps_ce','logs','cache','saves']) await fs.mkdir(path.join(dir,name));
+  const runtime = await copy(path.join(engine,'forerunner.exe'),'forerunner.exe');
+  for(const name of ['SDL3.dll','openxr_loader.dll','maps/ui.map']) await copy(path.join(engine,name),name);
+  for(const name of ['sounds.map','bitmaps.map','loc.map']) await copy(path.join(maps,name),'maps_ce/'+name);
+  const cache = await copy(output,'maps_ce/'+map+'.map');
+  const control = path.join(dir,'walk.txt');
+  await fs.writeFile(control,'wait\n',{flag:'wx'});
+  const env = privateCaptureEnv(dir,'d3d11',map+'@ce:slayer','',path.join(dir,'logs'),true);
+  delete env.HALO_PATHTRACE_SCENE;
+  delete env.HALO_PATHTRACE_TEXTURES;
+  Object.assign(env,{HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
+    HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:'77',
+    HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'2',HALO_NETWORK_TEST_ITEMS:'1',
+    HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+control});
+  await context.beginRendering('large');
+  const sample=await windowsResources([dir],context.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<7670)throw Error('Insufficient private game headroom');
+  const game=spawn(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,timeout:84000});
+  let log='',error;
+  game.on('error',e=>{error=e;});
+  const alive=()=>game.exitCode===null&&game.signalCode===null&&!game.killed&&!error;
+  for(const stream of [game.stdout,game.stderr]) stream.on('data',chunk=>{log+=chunk;});
+  try {
+    await context.trackProcess(game);
+    const until=Date.now()+30000;
+    const first=/network test: tick \d+ player 0: \(([-\d.]+) ([-\d.]+) [-\d.]+\) h[1-9]/;
+    while(alive()&&!first.test(log)&&Date.now()<until)await delay(100);
+    if(error)throw error;
+    const match=log.match(first);
+    assert(match,'No living player sample');
+    const start=receipt.walkStarts.find(s=>Math.abs(s.position[0]-Number(match[1]))<.25&&Math.abs(s.position[1]-Number(match[2]))<.25);
+    assert(start,'Unexpected spawn');
+    const [x,y]=start.position;
+    const trip=await driveWorkshopRoute({append:line=>fs.appendFile(control,line),log:()=>log,alive,
+      crossingPath:[[x,y,0],[28-x,y,0]]});
+    const debug=await fs.readFile(path.join(dir,'logs/debug.txt'),'utf8');
+    assert(debug.includes('Custom Edition map '+map+'@ce:')&&log.includes('renderer=bgfx-d3d11'));
+    const frame=path.join(dir,'logs/frame00090.bmp'), bmp=await fs.readFile(frame);
+    assert.equal(bmp.toString('ascii',0,2),'BM');
+    assert.deepEqual([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)],[640,480,32]);
+    const colors=new Set(), offset=bmp.readUInt32LE(10);
+    for(let j=120;j<360;j+=4)for(let i=100;i<540;i+=4)colors.add(bmp.readUInt32LE(offset+(640*j+i)*4)&0xffffff);
+    assert(colors.size>32);
+    for(const [file,sha] of files)assert.equal(await digest(file),sha);
+    console.log('Fitted passage return',JSON.stringify({runtime,cache,trip,colors:colors.size,frame:await digest(frame)}));
+  } catch(e) {
+    console.error(log.split(/\r?\n/).filter(l=>/network test: tick|error|failed/i.test(l)).slice(-3));
+    throw e;
+  } finally {
+    if(alive())await stopQaProcess(game);
+  }
+}
+
 
 // Read each peer independently. The guest must see the host score a point,
 // not merely receive the shortened goal or an end-of-round notification.

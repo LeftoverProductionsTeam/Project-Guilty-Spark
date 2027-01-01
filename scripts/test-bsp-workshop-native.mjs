@@ -218,12 +218,32 @@ try {
     const sky = sources.getByLabel('Halo sky tag',{exact:true});
     await sky.fill('levels/test/bloodgulch/bloodgulch');
     await sky.press('Tab');
+    if (fitted && process.env.SPARK_PASSAGE_WALK === '1') {
+      // Keep every Slayer spawn on a straight, clear route through the doorway.
+      expect(original.spawns).toHaveLength(4);
+      for (const [i,start] of original.spawns.entries()) {
+        const group = sources.getByRole('group',{name:start.name,exact:true});
+        for (const [axis,value] of [['X',i%2 ? 24 : 4],['Y',i<2 ? -1.5 : 1.5]]) {
+          const input = group.getByRole('spinbutton',{name:axis,exact:true});
+          await input.fill(String(value));
+          await input.press('Tab');
+          await expect(input).toHaveValue(String(value));
+        }
+      }
+      await save();
+      receipt.walkStarts = (await state()).spawns;
+      for (const [i,start] of receipt.walkStarts.entries()) {
+        expect(start.position).toEqual([i%2 ? 24 : 4,i<2 ? -1.5 : 1.5,0.1]);
+        expect(start.facing).toBeCloseTo(i%2 ? Math.PI : 0);
+      }
+    }
     await expect.poll(async()=>{await save();return (await state()).skyPath}).toBe('levels/test/bloodgulch/bloodgulch');
     await save();
     await page.reload();
     await page.locator('.map-card').filter({has:page.getByRole('heading',{name:created.project.title,exact:true})}).click();
     await expect(workshop).toBeVisible();
     expect((await state()).workshop.portals[0]).toEqual(authored);
+    if (receipt.walkStarts) expect((await state()).spawns).toEqual(receipt.walkStarts);
     if (fitted) await fs.writeFile(path.join(root,'passage.json'), JSON.stringify(await state()), {flag:'wx'});
     if (process.env.SPARK_VISUAL_RECOVER_CE_SOURCE === '1') {
       const view = page.getByRole('region',{name:'Map viewer',exact:true});
