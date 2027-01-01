@@ -133,7 +133,7 @@ function PlacementTexture({apply,groups,multiple,ids}:{apply:ReplaceTexture;grou
     {file&&<button type="button" disabled={saving||!selected} title={file.name} onClick={()=>void replace(file)}>
       {all?'Use copied texture on all placements':'Use copied texture on this placement'}
     </button>}
-    {file&&textureMapping(file)&&<small>Includes scale and offset · {textureMapping(file)!.join(', ')}</small>}
+    {file&&textureMapping(file)&&<small>Includes scale and offset · {textureMapping(file)!.slice(0,4).join(', ')}{textureMapping(file)![4]&&' · Detail ×'+textureMapping(file)![4]}</small>}
     <small style={{overflowWrap:'anywhere'}}>{file&&file.name+' · '}{all?'One shared copy is saved in the Asset Library. Undo restores all placements together.':'Saves a separate model in the Asset Library. Other placements keep their textures.'}</small>
     {error&&<small role="alert">{error}</small>}
   </>;

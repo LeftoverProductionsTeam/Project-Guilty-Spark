@@ -7828,7 +7828,7 @@ try{
               if(process.env.SPARK_QA_GUARDIAN_UV==='1'){
                 await row.getByLabel('Copy scale and offset for CE scenery').check();
                 await expect(row.getByRole('button',{name:'Copy texture for CE'})).toHaveCount(2);
-                await row.locator('p').filter({hasText:'Base color'}).getByRole('button',{name:'Copy texture for CE'}).click();
+                await row.locator('p').filter({hasText:'Base color'}).getByRole('button',{name:process.env.SPARK_QA_GUARDIAN_DETAIL==='1'?'Copy with 2× detail for CE':'Copy texture for CE'}).click();
               }else await row.getByRole('button',{name:'Copy texture for CE'}).click();
               await expect(row.getByRole('status')).toContainText('Copied 11 levels',{timeout:30000});
               const digest=crypto.createHash('sha256');
@@ -7900,7 +7900,7 @@ try{
           // Compare the exact remaining source including the complete linked hull.
           const revisedBody=await body(assetId,payloadSha256);
           expect(revisedBody).toBe(firstBody.replace(origin+'# CE impact metal_thin\n',
-            origin+(guardian&&process.env.SPARK_QA_GUARDIAN_UV==='1'?'# CE artwork UV 5 2.5 0 0\n':'')+'# CE texture metal_thin '+sign.material+'\n'));
+            origin+(guardian&&process.env.SPARK_QA_GUARDIAN_UV==='1'?'# CE artwork UV 5 2.5 0 0'+(process.env.SPARK_QA_GUARDIAN_DETAIL==='1'?' 2':'')+'\n':'')+'# CE texture metal_thin '+sign.material+'\n'));
           Object.assign(linked,{guardian:!!guardian,assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
         };
       }
@@ -7974,6 +7974,12 @@ try{
             expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);
             expect(native.cacheSha256).toBe(build.sha256);
             const art=native.savedArtwork;
+            if(model.guardian&&process.env.SPARK_QA_GUARDIAN_DETAIL==='1'){
+              expect(art.detailRepeat).toBe(2);
+              const shader=inspection.tags.find(t=>t.id===art.shaderId);
+              expect(shader?.fields.find(f=>f.key==='shader-primary-detail-bitmap')?.value).toBe(art.bitmapId);
+              console.log('Verified CE detail',art.bitmapId,art.detailRepeat);
+            }
             expect(art).toMatchObject({path:model.shader,verifiedShaderImpact:'metal_thin',image:{width:model.guardian?512:128,height:model.guardian?1024:256,format:'DXT1',levels:model.guardian?11:7,
               payloadSha256:model.payloadSha256}});
             const shaderTag=inspection.tags.find(t=>t.id===art.shaderId && t.class==='soso' && !t.external);

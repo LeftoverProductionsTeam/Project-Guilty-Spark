@@ -361,6 +361,17 @@ function ceMaterialFits({width,height,format,mipmaps}:MaterialImage){
   return bytes<=16*1024*1024;
 }
 
+function sharedDetailRepeat(slots:ShaderTexture[],base:ShaderTexture){
+  const uv=base.transform;
+  if(base.usage!=='base_map'||!uv||!uv[0]||!uv[1])return;
+  const layers=slots.filter(s=>s.usage==='detail_map');
+  if(layers.length!==1||layers[0].datum!==base.datum)return;
+  const d=layers[0].transform;
+  if(!d)return;
+  const ratio=Math.fround(d[0]/uv[0]);
+  if(ratio>0&&ratio<=1024&&uv.every((n,i)=>Math.fround(n*ratio)===d[i]))return ratio;
+}
+
 function MaterialTextures({source,index,name}:{source:Source;index:number;name:string}) {
   const [status,setStatus]=useState('');
   const [slots,setSlots]=useState<ShaderTexture[]>();
@@ -424,6 +435,7 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
         <button type="button" onClick={()=>{copyTexture(null);setStatus('');}}>Clear copy</button>}
       {slots?.map(row=>{
         const imageSlot=previews.get(row.datum);
+        const repeat=mapping?sharedDetailRepeat(slots,row):undefined;
         return <p key={row.slot} style={{display:'flow-root'}}>
         {row.dds && <MaterialThumbnail dds={row.dds}/>}
         {!row.dds && <small>{previews.has(row.datum)?'Same image as above':'Preview unavailable'} · </small>}
@@ -432,6 +444,9 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
         {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}
         {imageSlot&&(row.dds||mapping&&row.transform)&&row.image&&<><br/>{row.image.format===33?<small>Two-channel normal map · CE cannot use this format directly</small>:
           ceMaterialFits(row.image)?<><button type="button" disabled={transfer} onClick={()=>void send(imageSlot,false,mapping?row.transform:null)}>Copy texture for CE</button>
+          {repeat&&row.transform&&<button type="button" disabled={transfer}
+            title="Use the same bitmap as CE detail. CE uses its own blending and may look different."
+            onClick={()=>void send(imageSlot,false,[...row.transform!,repeat])}>Copy with {repeat}× detail for CE</button>}
           {row.dds&&<button type="button" disabled={transfer} onClick={()=>void send(row,true)}>Export CE bitmap tag</button>}</>:<small>CE needs power-of-two dimensions up to 4096 and a DDS up to 16 MiB.</small>}</>}
       </p>})}
     </div>}

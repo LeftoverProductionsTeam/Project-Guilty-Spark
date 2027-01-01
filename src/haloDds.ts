@@ -22,7 +22,7 @@ export function copyTexture(file:File|null,mapping?:readonly number[]){
   if(file&&(!file.name.toLowerCase().endsWith('.dds')||file.size<128||file.size>16*1024*1024))
     throw Error('Copy a DDS up to 16 MiB for native artwork review.');
   if(file&&mapping){
-    if(mapping.length!==4||!mapping.every(Number.isFinite))throw Error('Invalid texture placement.');
+    if((mapping.length!==4&&mapping.length!==5)||!mapping.every(Number.isFinite))throw Error('Invalid texture placement.');
     mappings.set(file,[...mapping]);
   }
   copiedTexture=file;

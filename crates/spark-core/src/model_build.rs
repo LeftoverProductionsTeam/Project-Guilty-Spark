@@ -959,6 +959,9 @@ impl<T: ModelPlacements> Plan<T> {
                     return invalid("Copy the model again with its original texture header");
                 }
                 if let Some(previous)=result.insert(path.clone(),model) {
+                    if previous.expected_mesh.artwork_detail_repeat!=model.expected_mesh.artwork_detail_repeat {
+                        return invalid("Two placements use the same saved shader with different detail scales. Use matching detail settings or assign a different shader to one.");
+                    }
                     if previous.artwork_header!=model.artwork_header ||
                         previous.expected_mesh.artwork_sha256!=model.expected_mesh.artwork_sha256 {
                         return invalid("Two saved textures have conflicting image data. Assign a different material to one model");
@@ -1088,12 +1091,19 @@ impl<T: ModelPlacements> Plan<T> {
             std::io::Write::write_all(&mut file,&bitmap)?;
             drop(file);
             let tag=path.replace('/',"\\");
-            let fields=runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),"-S".into(),
-                "base_map".into(),format!("{tag}.bitmap"),
+            let mut args=vec!["-t".into(),stage.to_string_lossy().into_owned(),"-N".into()];
+            // Invader shader_model.json (same pin as the material type below).
+            if let Some(scale)=model.expected_mesh.artwork_detail_repeat {
+                args.extend(["-S".into(),"detail_map".into(),format!("{tag}.bitmap"),
+                    "-S".into(),"detail_map_scale".into(),scale.to_string(),
+                    "-S".into(),"detail_map_v_scale".into(),"1".into()]);
+            }
+            args.extend(["-S".into(),"base_map".into(),format!("{tag}.bitmap"),
                 "-S".into(),"material_type".into(),saved_impact(&path).ok_or_else(||fail("Select a CE impact material again"))?.into(),
                 "-G".into(),"base_map".into(),"-G".into(),"map_u_scale".into(),"-G".into(),"map_v_scale".into(),
                 "-G".into(),"shader_model_flags.two_sided".into(),"-G".into(),"shader_model_flags.not_alpha_tested".into(),
-                "-G".into(),"material_type".into(),format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
+                "-G".into(),"material_type".into(),format!("{tag}.shader_model")]);
+            let fields=runner.run(edit,&args,workspace,"scenery-artwork",24)?;
             verify_saved_shader(&fields,&path)?;
             crate::reject_links(&shader)?;
             if !shader.is_file(){return invalid("Invader did not create the saved texture shader")}
@@ -1259,6 +1269,13 @@ impl<T: ModelPlacements> Plan<T> {
             if !shader.fields.iter().any(|f|f.key=="shader-base-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id))) {
                 return invalid("The compiled scenery shader does not use its saved texture");
             }
+            let detail=model.expected_mesh.artwork_detail_repeat;
+            if let Some(scale)=detail {
+                if !shader.fields.iter().any(|f|f.key=="shader-primary-detail-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id)))
+                    || !shader.shader_preview.as_ref().is_some_and(|p|p.detail_scales[0]==scale && p.detail_v_scale==1.) {
+                    return invalid("The compiled detail texture or scale changed. Review the material before playing.");
+                }
+            }
             let impact=explicit_impact(&path);
             if let Some(expected)=impact {
                 // Native Shader base, MaterialType (Invader shader.json, same revision as haloObj.ts).
@@ -1269,7 +1286,7 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             verified_art.insert(path.clone(),serde_json::json!({
-                "verifiedShaderImpact":impact.map(|id|IMPACTS[id as usize]),
+                "detailRepeat":detail,"verifiedShaderImpact":impact.map(|id|IMPACTS[id as usize]),
                 "path":path,"shaderId":shader.id,"bitmapId":bitmap.id,"image":texture
             }));
         }

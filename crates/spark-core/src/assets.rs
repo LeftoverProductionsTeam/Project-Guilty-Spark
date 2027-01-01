@@ -207,11 +207,15 @@ fn artwork_uvs(text:&str,mesh:&mut MeshData)->Result<()> {
     let mut rows=text.lines().take_while(|line|line.starts_with('#'))
         .filter_map(|line|line.strip_prefix("# CE artwork UV "));
     let Some(row)=rows.next() else {return Ok(());};
-    let values=row.split_whitespace().take(5).map(str::parse::<f32>).collect::<std::result::Result<Vec<_>,_>>()
+    let values=row.split_whitespace().take(6).map(str::parse::<f32>).collect::<std::result::Result<Vec<_>,_>>()
         .map_err(|_|SparkError::Invalid("Invalid saved texture scale or offset".into()))?;
-    if rows.next().is_some() || values.len()!=4 || !values.iter().all(|v|v.is_finite()) ||
+    if rows.next().is_some() || !matches!(values.len(),4|5) || !values.iter().all(|v|v.is_finite()) ||
         mesh.artwork_materials.is_empty() || mesh.uvs.len()/2!=mesh.positions.len()/3 {
         return invalid("Choose a mapped material with complete texture coordinates.");
+    }
+    if let Some(&repeat)=values.get(4){
+        if repeat<=0. || repeat>1024. {return invalid("Choose a positive CE detail scale up to 1024.");}
+        mesh.artwork_detail_repeat=Some(repeat);
     }
     let mut shared=HashSet::new();
     for part in &mesh.parts {

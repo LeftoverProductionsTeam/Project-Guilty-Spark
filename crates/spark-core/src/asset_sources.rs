@@ -207,7 +207,7 @@ pub fn revise_artwork_slots(path:&Path,expected:&str,encoded:&str,slots:Option<&
     revise_artwork_mapping(path,expected,encoded,slots,None)
 }
 
-pub fn revise_artwork_mapping(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<[f32;4]>)->Result<ModelSource>{
+pub fn revise_artwork_mapping(path:&Path,expected:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<&[f32]>)->Result<ModelSource>{
     if encoded.len()>22_369_624 {return invalid("Choose a saved DDS up to 16 MiB");}
     let bytes=read_local(path)?;
     if crate::hex_bytes(Sha256::digest(&bytes))!=expected {
@@ -217,7 +217,7 @@ pub fn revise_artwork_mapping(path:&Path,expected:&str,encoded:&str,slots:Option
     with_mapped_artwork(source,encoded,slots,mapping)
 }
 
-fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)],mapping:Option<[f32;4]>)->Result<()>{
+fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)],mapping:Option<&[f32]>)->Result<()>{
     if slots.is_empty() || slots.len()>256 {return invalid("Choose the materials using the new texture");}
     let mut rest=body;
     if assets::transfer_origin(body).is_some(){
@@ -226,7 +226,12 @@ fn append_artwork_body(text:&mut String,body:&str,slots:&[(String,String)],mappi
         text.push_str(&body[..split]);
         rest=&body[split..];
     }
-    if let Some([u,v,x,y])=mapping {text.push_str(&format!("# CE artwork UV {u} {v} {x} {y}\n"));}
+    if let Some(values)=mapping {
+        if !matches!(values.len(),4|5){return invalid("Choose an image scale and offset again.");}
+        text.push_str("# CE artwork UV");
+        for v in values {text.push_str(&format!(" {v}"));}
+        text.push('\n');
+    }
     for (name,id) in slots {
         if name.is_empty() || name.len()>128 || name.contains(char::is_control) || name.contains('#')
             || (id!="-" && !crate::model_build::IMPACTS.contains(&id.as_str())) {
@@ -247,7 +252,7 @@ fn with_revised_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]
     with_mapped_artwork(source,encoded,slots,None)
 }
 
-fn with_mapped_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<[f32;4]>)->Result<ModelSource>{
+fn with_mapped_artwork(source:&str,encoded:&str,slots:Option<&[(String,String)]>,mapping:Option<&[f32]>)->Result<ModelSource>{
     use base64::{engine::general_purpose::STANDARD,Engine};
     let (body,prior)=match assets::linked_artwork(source)? {
         Some((body,prior,_))=>(body,Some(prior)),
@@ -458,8 +463,10 @@ mod tests {
         let updated=with_revised_artwork(&old,&encoded,Some(&slots))?;
         assert_eq!(updated.imported.mesh.artwork_materials.get("sides").unwrap(),"glass");
         assert_eq!(updated.imported.mesh.artwork_materials.len(),1);
-        let mapped=with_mapped_artwork(std::str::from_utf8(&updated.bytes).unwrap(),&encoded,Some(&slots),Some([5.,2.5,0.25,-0.25]))?;
+        let mapped=with_mapped_artwork(std::str::from_utf8(&updated.bytes).unwrap(),&encoded,Some(&slots),Some(&[5.,2.5,0.25,-0.25,2.]))?;
         let mesh=&mapped.imported.mesh;
+        assert_eq!(mesh.artwork_detail_repeat,Some(2.));
+        assert!(with_mapped_artwork(&source,&encoded,Some(&slots),Some(&[1.,1.,0.,0.,-2.])).is_err());
         let base=&updated.imported.mesh;
         for part in &mesh.parts {
             for j in part.index_start..part.index_start+part.index_count {
