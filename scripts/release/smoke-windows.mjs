@@ -92,7 +92,8 @@ try {
     'native bootstrap returned',
     'native application version matches',
   );
-  if((process.env.SPARK_COPY_CE==='1'||process.env.SPARK_QA_MISSION_SCENE==='1')&&app===path.resolve('Latest/GuiltySpark.exe')){
+  if((process.env.SPARK_COPY_CE==='1'||process.env.SPARK_QA_MISSION_SCENE==='1'||
+      (process.env.SPARK_WORKSHOP_SET==='1'&&process.env.SPARK_SPAWNER==='1'))&&app===path.resolve('Latest/GuiltySpark.exe')){
     // Installed acceptance is pinned to the already qualified binary. The working tree may have advanced.
     const installed=JSON.parse(await fs.readFile(path.join(path.dirname(app),'BUILD.json'),'utf8'));
     expect(installed.workingTreeDirty).toBe(false);
@@ -1119,6 +1120,16 @@ try {
       await expect(contents.locator(':scope > summary')).toContainText(/[1-9][0-9]* selected/);
       const distance=picker.getByLabel('Move X',{exact:true});
       await distance.fill('0.25');
+      const plan=picker.getByRole('img',{name:'Top view before and after moving'});
+      await expect(plan).toBeVisible();
+      await expect.poll(()=>plan.evaluate(svg=>{
+        const outlines=[...svg.querySelectorAll('path')];
+        const box=svg.viewBox.baseVal;
+        return {layers:outlines.length,contained:outlines.every(path=>{
+          const b=path.getBBox();
+          return b.x>=box.x && b.y>=box.y && b.x+b.width<=box.x+box.width && b.y+b.height<=box.y+box.height;
+        }),shift:outlines.length>=2?outlines[1].getBBox().x-outlines[0].getBBox().x:0};
+      })).toEqual({layers:4,contained:true,shift:0.25});
       await picker.getByRole('button',{name:'Apply to set',exact:true}).click();
       await expect(distance).toHaveValue('0');
       await page.keyboard.press('Control+s');
