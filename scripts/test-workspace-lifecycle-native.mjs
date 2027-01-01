@@ -690,7 +690,7 @@ if (source==='--installed'||privateCandidate) {
         ceServer?result.scope!==destination||result.ceServer?.sourceSha!==original||!result.ceServer?.restarted||!result.ceServer?.bundle||result.ceServer?.matches!==2:
         ceInterface?result.scope!==destination||result.ceInterface?.sourceSha!==original||!result.ceInterface?.restarted||result.ceInterface?.frames?.length!==3:
         ceView?result.scope!==destination||result.ceView?.runtime!==runtimeSha||result.ceView?.sha!==original||!result.ceView?.savedKeys||!result.ceView?.comparison?.samples:
-        handoffOnly?result.scope!==destination||!result.memoryLifecycle?.independentUndo||result.memoryLifecycle?.sourceSha!==original||!result.memoryLifecycle?.inheritedTagView||!result.memoryLifecycle?.explicitSaveAndDiscardReopen:
+        handoffOnly?result.scope!==destination||!result.memoryLifecycle?.cameras?.detached||!result.memoryLifecycle?.independentUndo||result.memoryLifecycle?.sourceSha!==original||!result.memoryLifecycle?.inheritedTagView||!result.memoryLifecycle?.explicitSaveAndDiscardReopen:
         mapDrop?result.scope!==destination||result.mapDrop?.sourceSha!==original||!result.mapDrop?.draws?.sky||!result.mapDrop?.lightmaps:
         demo?result.scope!==destination||result.demoScenery?.sourceSha!==original||!result.demoScenery?.restarted||result.demoScenery?.picks?.length!==2:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
@@ -6246,7 +6246,24 @@ async function nativeMemoryLifecycle(handoffOnly=false){
   const peerHash=handoffOnly?await digest(peerPath):null;
   const [opened,peer]=await invoke(main,'import_paths',{paths:handoffOnly?[path.resolve(nativeMap),peerPath]:[path.resolve(nativeMap)]});
   let {radius,pistol}=await openTags(opened);
-  const selectTab=async id=>{await main.locator('[data-map-tab-id="'+id+'"] [role="tab"]').click();await chooseTool(main,'Tag editor');};
+  const switchTab=id=>main.locator('[data-map-tab-id="'+id+'"] [role="tab"]').click();
+  const selectTab=async id=>{await switchTab(id);await chooseTool(main,'Tag editor');};
+  const canvas=main.locator('.world-layout:visible .viewport canvas:visible').first();
+  const pose=async()=>JSON.parse(await canvas.getAttribute('data-gs-camera-pose')??'{}');
+  const moveCamera=async delta=>{
+    await chooseTool(main,'Level editor');
+    await expect(canvas).toHaveAttribute('data-gs-camera-pose',/position/,{timeout:30000});
+    const start=await pose();
+    await canvas.hover();await main.mouse.wheel(0,delta);
+    await expect.poll(async()=>(await pose()).position).not.toEqual(start.position);
+    let last;
+    await expect.poll(async()=>{
+      const current=await pose(),stable=last&&JSON.stringify(last)===JSON.stringify(current);
+      last=current;return stable;
+    },{intervals:[300]}).toBe(true);
+    return last;
+  };
+  let cameras;
   if(handoffOnly){
     expect(peer.project.id).not.toBe(opened.project.id);
     await chooseTool(main,'Map library');
@@ -6256,8 +6273,19 @@ async function nativeMemoryLifecycle(handoffOnly=false){
     await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
     await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^pistol$/})}).click();
     await radius.fill('0.234');await radius.press('Tab');
-    await selectTab(opened.project.id);
+    const creek=await moveCamera(-360);
+    await switchTab(opened.project.id);
+    await expect(radius).toBeVisible();
     await expect(radius).not.toHaveValue('0.234');
+    const gulch=await moveCamera(240);
+    expect(gulch.position).not.toEqual(creek.position);
+    for(const [id,expected] of [[peer.project.id,creek],[opened.project.id,gulch]]){
+      await switchTab(id);
+      await expect.poll(pose).toEqual(expected);
+    }
+    cameras={creek,gulch};
+    await chooseTool(main,'Tag editor');
+    await expect(main.getByRole('textbox',{name:'Search tags',exact:true})).toHaveValue(pistol.path);
   }
   await radius.fill('0.123');await radius.press('Tab');
   await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();
@@ -6269,7 +6297,20 @@ async function nativeMemoryLifecycle(handoffOnly=false){
   await expect(child.getByRole('combobox',{name:'Filter tag class',exact:true})).toHaveValue('weap');
   await expect(childRadius).toHaveValue('0.123');expect((await state(main,opened.project.id)).writable).toBe(false);expect((await state(child,opened.project.id)).writable).toBe(true);
   if(handoffOnly){
-    await selectTab(peer.project.id);
+    await chooseTool(child,'Level editor');
+    const detached=child.locator('.world-layout:visible .viewport canvas:visible').first();
+    await expect(detached).toHaveAttribute('data-gs-camera-pose',/position/,{timeout:30000});
+    const childPose=async()=>JSON.parse(await detached.getAttribute('data-gs-camera-pose'));
+    const matches=(a,b)=>a.type===b.type&&a.zoom===b.zoom&&a.fov===b.fov&&
+      ['position','target','quaternion'].every(key=>a[key]?.length===b[key].length&&a[key].every((x,i)=>Math.abs(x-b[key][i])<0.00001));
+    await expect.poll(async()=>matches(await childPose(),cameras.gulch)).toBe(true);
+    await switchTab(peer.project.id);
+    await expect.poll(pose).toEqual(cameras.creek);
+    await expect.poll(async()=>matches(await childPose(),cameras.gulch)).toBe(true);
+    cameras.detached=await childPose();
+    await chooseTool(child,'Tag editor');
+    await expect(childRadius).toHaveValue('0.123');
+    await chooseTool(main,'Tag editor');
     await expect(radius).toHaveValue('0.234');
     await main.keyboard.press('Control+z');await expect(radius).not.toHaveValue('0.234');
     await expect(childRadius).toHaveValue('0.123');
@@ -6293,7 +6334,7 @@ async function nativeMemoryLifecycle(handoffOnly=false){
   await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();dialog=main.getByRole('dialog',{name:'Save changes before closing?',exact:true});await dialog.getByRole('button',{name:'Discard changes',exact:true}).click();await expect(main.getByRole('tablist',{name:'Open maps',exact:true})).toHaveCount(0);expect(await fs.readFile(file)).toEqual(saved);
   ({radius}=await openTags(await invoke(main,'open_project',{id:opened.project.id})));await expect(radius).toHaveValue('0.123');await main.getByRole('button',{name:'Close map '+opened.project.title,exact:true}).click();await expect(main.getByRole('tablist',{name:'Open maps',exact:true})).toHaveCount(0);
   expect(crypto.createHash('sha256').update(await fs.readFile(path.resolve(nativeMap))).digest('hex')).toBe(hash);
-  report.memoryLifecycle={rows,sourceSha:hash,peerHash,independentUndo:handoffOnly,inheritedTagView:true,milliseconds:performance.now()-began,actualNativeSource:true,mockedIpc:false,noSavedMapCopies:true,cancelRetainedEdit:true,windowCloseCancel:true,ramWindowHandoffAndUndoRedo:true,explicitSaveAndDiscardReopen:true,originalSourceUnchanged:true};
+  report.memoryLifecycle={rows,sourceSha:hash,peerHash,cameras,independentUndo:handoffOnly,inheritedTagView:true,milliseconds:performance.now()-began,actualNativeSource:true,mockedIpc:false,noSavedMapCopies:true,cancelRetainedEdit:true,windowCloseCancel:true,ramWindowHandoffAndUndoRedo:true,explicitSaveAndDiscardReopen:true,originalSourceUnchanged:true};
   step(handoffOnly?'Tag view, edits and Undo history transfer between native windows and survive Save and reopen checks':'Twenty actual map inspect/close cycles create no project copies; RAM window handoff, Cancel, explicit Save and Discard/reopen preserve source and history',report.memoryLifecycle);
 }
 async function nativeTagAnimation(opened){

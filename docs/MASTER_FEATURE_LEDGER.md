@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 169 of 475 verified (35.58%), 301 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 170 of 475 verified (35.79%), 300 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **P05-003** passed the original arena build requirement using the retained [Windows 66d4c03e arena playtest](CREATOR_HANDOFF.md#pickup-game-modes). The same map survived ZIP reimport and ran in Slayer and paired Team King. Separate computers and full-round completion remain outside this result.
 
