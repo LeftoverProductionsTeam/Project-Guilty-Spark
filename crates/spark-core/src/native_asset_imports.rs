@@ -266,7 +266,7 @@ pub fn find_source<'a>(project: &'a Project, sha256: &str, class: &str, path: &s
 /// The same exact cue identity drives origin checks and working-source staging.
 pub fn mission_sound_used(project:&Project,binding:&Binding)->bool {
     (project.quick_forge.as_ref().is_some_and(|doc|doc.game_mode=="campaign")||project.quick_forge.is_none()&&project.source.is_some())&&
-        binding.tag_class=="snd!"&&project.studio.as_ref().is_some_and(|studio|studio.missions.iter().any(|beat|beat.sound_cue.as_ref().is_some_and(|cue|
+        binding.tag_class=="snd!"&&project.studio.as_ref().is_some_and(|studio|studio.missions.iter().any(|beat|beat.sounds().any(|cue|
             cue.import_id==binding.id&&cue.sound_path==binding.native_path.replace('\\',"/"))))
 }
 /// Current placements select immutable imports; older unused receipts remain
@@ -1122,7 +1122,7 @@ pub fn verify_compiled(project: &Project, compiled: &maps::MapInspection) -> Res
         }) {
             // Unplaced sound source tags are retained in the project, not falsely certified as in-game emitters.
             let mission=project.studio.as_ref().is_some_and(|studio|studio.missions.iter().any(|beat|
-                beat.sound_cue.as_ref().is_some_and(|cue|cue.import_id==binding.id)));
+                beat.sounds().any(|cue|cue.import_id==binding.id)));
             if matches!(binding.tag_class.as_str(), "snd!" | "lsnd") && !mission {
                 continue;
             }

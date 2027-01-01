@@ -10,6 +10,8 @@
 
 ## Campaign scenes
 
+P04-004 · Scene music now uses a separate one-shot sound with independent gain and editable ZIP rebinding. Focused review preserved both channels. Native CE `f9e9608532abf520811d2677d4c7d019e77b2e05faf40d677e80fb8c91d8c777` / `400da259` used an owned short speech sample to test the backing channel (tick 66), actor recovery signal (95) and ending dialogue (969). Both fades and transition passed. 169 s, 3,324,223,281 bytes peak disposed. Silent run does not establish audible mix or cutoff. Installed controls still pending.
+
 P04-004 · CE `c134490a821a94f4eeb13dc6136d948b901a48a0d83fda317594cbf2fdbe2eae` / Forerunner `400da259`. A previous run signaled an interrupted animation (tick 249). The actor test now deliberately stops the clip, checks it stopped, then verifies playback and frame advance after the one-time recovery (tick 95). Radio 969, shots 990/1050, gradual closing brightness 93 → 88 → 78 → 66 → 52 → 37 → 24 → 12 → 4 → 0 before destination. QA 170 s, peak 3,323,984,244 bytes disposed. Installed UI, music and audible stop still open.
 
 P04-004 rendered opening verified on `8410c88806e48869d74bfdeebcf527ef51047daac907254c9d54d94bad4eeede` with Forerunner `400da259`. The original absolute pre-flash cutoff rejected a lit room (94). Comparing adjacent captures at 30 fps sampled every third frame showed 14 to 91 in 500 ms, steady 94, flash 255 at +1799 ms from the last dark sample. These are file timestamps, not exact simulation timing. Actor, radio, closing cameras and destination passed together. This earlier run covered only the opening fade. QA 169 s, peak 2,936,797,576 bytes, disposed.

@@ -166,8 +166,9 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;
     const selected=missionCinematicShots(studio,beat);if(!selected.length)return;
     const shots=selected.map(shot=>({...shot,cameraMarker:cinematicMarker(shot,studio.shots.findIndex(row=>row.id===shot.id))}));
-    const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,actor:beat.cinematicCue?.actor,effects:beat.cinematicCue?.effects,scriptName:'gs_scene_'+(index+1)});
-    sceneSources.push(source.content);addCameras(source);
+    const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,actor:beat.cinematicCue?.actor,music:beat.cinematicCue?.music,effects:beat.cinematicCue?.effects,scriptName:'gs_scene_'+(index+1)});
+    sceneSources.push(source.content);
+    addCameras(source);
   });
   const globals:string[]=[];
   if(guided)globals.push('(global short gs_nav_stage 0)','(global short gs_nav_drawn_stage 0)','(global boolean gs_nav_dirty false)','(global unit gs_nav_viewer none)','(global object_list gs_nav_members (list_get (players) 32767))',...Array.from({length:6},(_,i)=>'(global unit gs_nav_'+i+' none)'));
@@ -1178,7 +1179,7 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
 }
 
 /** Actual H1 camera_set/cinematic_start syntax. Raw exports require existing markers; native preparation writes their positions/FOV separately. */
-export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prepared?:boolean;actor?:SceneActor;effects?:import('./machinima').EffectCue[];scriptName?:string;areaTrigger?:{volume:string|null}}={}): ScriptExport {
+export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prepared?:boolean;actor?:SceneActor;music?:MissionSoundCue;effects?:import('./machinima').EffectCue[];scriptName?:string;areaTrigger?:{volume:string|null}}={}): ScriptExport {
   const errors=validateCreatorStudio(studio);if(errors.length)throw new Error(errors.join('; '));
   if(!studio.shots.length)throw new Error('Add at least one cinematic shot.');
   const deps:string[]=[],lines=heading('Cinematic Director');
@@ -1208,6 +1209,13 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
       '    (set '+started+' '+playActor+')',
       '    (if '+started+' (set '+remaining+' (unit_get_custom_animation_time '+handle+')))',
       '  ))','  (if '+started+' (print "Spark scene animation started") (print "Spark scene actor unavailable"))');
+  }
+  const music=options.music;
+  if(music&&(!validMissionSoundCue(music)||music.phase!=='scene'||!music.stopWithScene||music.delayMs||music.caption))throw Error('Choose a valid scene music track.');
+  const track=music?.soundPath.replaceAll('/','\\');
+  if(music){
+    deps.push('sound:'+music.soundPath);
+    lines.push('  (sound_impulse_start "'+track+'" none '+music.gain+')');
   }
   const effects=options.effects??[];
   if(effects.length)missionCinematicShots(studio,{cinematicCue:{
@@ -1248,6 +1256,7 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
   });
   if(actor)lines.push('  (if (and '+started+' (!= '+handle+' none)) (unit_stop_custom_animation '+handle+'))',
     '  (set '+handle+' none)','  (set '+started+' false)');
+  if(music)lines.push('  (sound_impulse_stop "'+track+'")');
   if(effects.length)lines.push('  (fade_in 0 0 0 0)');
   lines.push('  (cinematic_show_letterbox false)','  (camera_control false)','  (cinematic_stop)');
   if(options.prepared)lines.push('  (player_enable_input true)');

@@ -381,6 +381,15 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           beat('ending'),
         ];
         if (actorTest) {
+          // Exercise the music channel with a known short owned voice sample,
+          // separate in time from the observer and closing dialogue.
+          studio.missions[0].cinematicCue.music = {
+            ...studio.missions.at(-1).soundCue,
+            gain: 0.4,
+            delayMs: 0,
+            caption: '',
+            stopWithScene: true,
+          };
           const performer = {
             ...doc.campaignEncounters[0],
             name: 'guide',
@@ -775,9 +784,17 @@ function verifyScenes(log, starts, sound, actorTest) {
   console.log('Scene impulses', JSON.stringify(impulses.slice(0, 3)));
   if (
     actorTest &&
+    !impulses.some((line) => {
+      const start = line.match(/impulse (\d+) local 1 sound (-?\d+)/);
+      return start && +start[1] >= 60 && +start[1] < 80 && start[2] !== '-1';
+    })
+  )
+    throw Error('No backing track at opening camera');
+  if (
+    actorTest &&
     !impulses.some((l) => {
       const m = l.match(/impulse (\d+) local 1 sound (-?\d+)/);
-      return m && +m[1] >= 60 && +m[1] < 120 && m[2] !== '-1';
+      return m && +m[1] >= 90 && +m[1] < 120 && m[2] !== '-1';
     })
   )
     throw Error('No native actor frame advance during opening scene');

@@ -656,7 +656,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function selectMissionSound(beat:MissionBeat,binding:NativeAssetImport){
     updateBeat(beat.id,{soundCue:missionSoundCueForImport(binding,beat.soundCue)});
   }
-  async function includeMissionSound(beatId:string,reconnect=false,direct?:SoundEmitter){
+  async function includeMissionSound(beatId:string,reconnect=false,direct?:SoundEmitter,music=false){
     if(includingSound)return;
     const input=latestProject.current,beat=input.studio?.missions.find(beat=>beat.id===beatId);
     const emitter=direct??input.audioPreview?.emitters.find(emitter=>emitter.id===cueSources[beatId]);
@@ -669,16 +669,18 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(activeProject.current!==input.id||latest.id!==input.id||latest.studio!==input.studio||
         latest.source!==input.source||latest.quickForge!==input.quickForge||latest.audioPreview!==input.audioPreview)
         throw Error('The map, mission or sound changed during inclusion. No older cue was applied; prepared tags remain available for retry.');
-      const cue=missionSoundCueForImport(binding,beat.soundCue,emitter?.gain??1);
+      if(music&&!beat.cinematicCue)throw Error('Select a camera scene first.');
+      const cue=missionSoundCueForImport(binding,music?beat.cinematicCue?.music:beat.soundCue,music?0.4:emitter?.gain??1);
+      const patch=music?{cinematicCue:{...beat.cinematicCue!,music:{...cue,phase:'scene' as const,stopWithScene:true}}}:{soundCue:cue};
       const next=attachAssetImport(latest,binding);
-      if(edit({...next,studio:{...latest.studio!,missions:latest.studio!.missions.map(row=>row.id===beatId?{...row,soundCue:cue}:row)}},reconnect?'Reconnect saved native mission sound':'Include native mission radio sound')===false)
+      if(edit({...next,studio:{...latest.studio!,missions:latest.studio!.missions.map(row=>row.id===beatId?{...row,...patch}:row)}},music?'Include scene music':reconnect?'Reconnect saved native mission sound':'Include native mission radio sound')===false)
         throw Error('Return to the editing window to include this sound.');
       if(direct)setSoundBrowser(undefined);
       notify('Native sound included and linked to this objective. Preview uses the source; Save and prepare mission again before building.','success');
     }catch(problem){
       saveFailure=Error('Save stopped because the radio sound could not be included. Check its source and try again.');
       if(activeProject.current===input.id){
-        if(direct)setSoundFailure({beat:beatId,message:problem instanceof Error?problem.message:String(problem)});
+        if(direct)setSoundFailure({beat:music?'music:'+beatId:beatId,message:problem instanceof Error?problem.message:String(problem)});
         else setError(String(problem));
       }
     }finally{release(saveFailure);setIncludingSound(false);}
@@ -1320,6 +1322,26 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               <label>Last shot<select aria-label={'Mission last shot '+(i+1)} value={beat.cinematicCue.lastShotId}
                 onChange={event=>{const last=studio.shots.findIndex(shot=>shot.id===event.target.value),first=studio.shots.findIndex(shot=>shot.id===beat.cinematicCue!.firstShotId);updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,lastShotId:event.target.value,...(last<first?{firstShotId:event.target.value}:{})}});}}>
                 {studio.shots.map((shot,index)=><option key={shot.id} value={shot.id}>{index+1} · {shot.name||'Untitled shot'}</option>)}</select></label></div>
+            <details><summary>Scene music · {beat.cinematicCue.music?.soundPath.split('/').at(-1)??'None'}</summary>
+              <label>Backing track<select value={beat.cinematicCue.music?.importId??''} onChange={event=>{
+                const binding=project.nativeAssetImports?.find(b=>b.tagClass==='snd!'&&b.id===event.target.value);
+                const music=binding?{...missionSoundCueForImport(binding,beat.cinematicCue?.music,0.4),phase:'scene' as const,stopWithScene:true}:undefined;
+                updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,music}});
+              }}>
+                <option value="">No music</option>
+                {beat.cinematicCue.music&&!missionSoundImport(project,beat.cinematicCue.music)&&<option value={beat.cinematicCue.music.importId}>Missing track · choose again</option>}
+                {(project.nativeAssetImports??[]).filter(b=>b.tagClass==='snd!').map(b=><option key={b.id} value={b.id} disabled={b.id===beat.soundCue?.importId}>{b.tagPath}</option>)}
+              </select></label>
+              {beat.cinematicCue.music&&<NumberField label="Music volume" value={beat.cinematicCue.music.gain} min={0} max={1} step={.05}
+                onCommit={gain=>updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,music:{...beat.cinematicCue!.music!,gain}}})}/>}
+              <small>Plays once from the first shot and stops at scene end. Use a dedicated sound separate from dialogue.</small>
+              {!missionSoundUnavailable(project,sourceInspection)&&<>
+                <button type="button" disabled={includingSound} aria-expanded={soundBrowser==='music:'+beat.id}
+                  onClick={()=>{setSoundFailure(undefined);setSoundBrowser(soundBrowser==='music:'+beat.id?undefined:'music:'+beat.id);}}>Choose backing track from another map</button>
+                {soundFailure?.beat==='music:'+beat.id&&<div role="alert"><Notice>{soundFailure.message}</Notice></div>}
+                {soundBrowser==='music:'+beat.id&&<MissionSoundSource key={project.id} busy={includingSound} include={sound=>void includeMissionSound(beat.id,false,sound,true)}/>}
+              </>}
+            </details>
             {project.quickForge&&!project.quickForge.native&&<details><summary>Actor animation · {beat.cinematicCue.actor?.clip??'None'}</summary>
               <ScenePerformance groups={project.quickForge.campaignEncounters??[]} value={beat.cinematicCue.actor}
                 change={actor=>updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,actor}})}/>

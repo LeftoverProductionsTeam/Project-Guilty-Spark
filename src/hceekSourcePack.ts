@@ -383,6 +383,12 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
         throw Error('Reconnect the local recording for '+beat.title+' or remove it from the revision.');
       next.soundCue={...cue};
     }
+    const track=soundTargets.get('music:'+beat.id);
+    if(beat.cinematicCue?.music&&track){
+      const matches=project.nativeAssetImports?.filter(row=>row.id===track);
+      if(matches?.length!==1)throw Error('Choose a unique backing track for '+beat.title+'.');
+      next.cinematicCue={...beat.cinematicCue,music:missionSoundCueForImport(matches[0],beat.cinematicCue.music)};
+    }
     const sound=soundTargets.get(beat.id);
     if(beat.soundCue&&sound){
       const candidates=project.nativeAssetImports?.filter(row=>row.id===sound);
@@ -556,12 +562,14 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
     return [{id:beat.id,title:beat.title,path:cue.soundPath,available,keep:available}];
   });
   const sounds=missions.flatMap((beat,i)=>{
-    if(!beat.soundCue)return [];
-    const current=revision?local.missions[i].soundCue:null;
-    const recording=current&&missionSoundImport(project,current);
-    const target=recording&&(recording.id!==beat.soundCue.importId||current?.soundPath!==beat.soundCue.soundPath)?recording.id:'';
-    return [{id:beat.id,title:beat.title,source:beat.soundCue.soundPath,target,
-      resolved:!!missionSoundImport(project,beat.soundCue)}];
+    return [beat.soundCue,beat.cinematicCue?.music].flatMap((cue,channel)=>{
+      if(!cue)return [];
+      const current=revision?(channel?local.missions[i].cinematicCue?.music:local.missions[i].soundCue):null;
+      const recording=current&&missionSoundImport(project,current);
+      const target=recording&&(recording.id!==cue.importId||current?.soundPath!==cue.soundPath)?recording.id:'';
+      return [{id:channel?'music:'+beat.id:beat.id,title:beat.title+(channel?' · Scene music':''),source:cue.soundPath,target,
+        resolved:!!missionSoundImport(project,cue)}];
+    });
   });
   let scripts:ReturnType<typeof reviewCampaignFiles>|undefined,scriptIssue='';
   if(manifest.customSources?.length){

@@ -425,6 +425,8 @@ Save the project to keep the records. **Export evidence JSON** includes your rep
 
 ## Keep camera shots with a mission
 
+In **Mission director**, enable a camera scene on an objective. Open **Scene music**, choose an included one-shot sound or import one from a map you own, then adjust **Music volume**. This plays once from the first shot and stops at the end of the scene. Use a dedicated track separate from the radio cue. Looping sound tags are unsupported. Save and prepare the mission again before building. When opening an editable mission ZIP, reconnect the backing track and dialogue separately.
+
 In **Creator Studio → Cinematic timeline**, set each shot’s position, look-at target, roll, field of view and duration. Choose **Cut** for an instant change in a prepared campaign. Use **Edit cameras visually** to work with the same shots in Machinima.
 
 For separate opening and ending scenes, leave **Play saved camera shots as the mission intro** off in **Mission director → Native mission build**. Open **Camera scene** on the first objective and play the opening shots at its start. On the final objective, select the ending shots and play them on completion. To synchronize a radio cue, choose **With first camera shot**. By default the mission waits for the sound to finish. Select **Stop sound at scene end** to cut a longer cue at the last shot. Use a dedicated sound because Halo can stop other instances of the same sound.

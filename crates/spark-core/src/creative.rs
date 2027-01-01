@@ -216,12 +216,19 @@ pub struct MissionBeat {
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub cinematic_cue:Option<MissionCinematicCue>,
 }
+impl MissionBeat {
+    pub(crate) fn sounds(&self)->impl Iterator<Item=&MissionSoundCue>{
+        self.sound_cue.iter().chain(self.cinematic_cue.iter().filter_map(|scene|scene.music.as_ref()))
+    }
+}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct SceneActor { pub encounter:String, pub graph:String, pub clip:String }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct MissionCinematicCue {
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub music:Option<MissionSoundCue>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub actor:Option<SceneActor>,
     pub first_shot_id:String,pub last_shot_id:String,pub phase:String,
@@ -425,7 +432,7 @@ pub(crate) fn validate_working_mission(project:&crate::project::Project,binding:
         if beat.complete_mission==Some(true) && (index+1!=binding.missions.len()||beat.checkpoint==Some(true)||beat.condition_volume.is_some()||beat.condition_result.is_some()) {
             return invalid("Native level completion must be the final beat, without a checkpoint or optional condition on the same beat");
         }
-        if beat.sound_cue.as_ref().is_some_and(|cue|!cue.included(project)) {
+        if beat.sounds().any(|cue|!cue.included(project)) {
             return invalid(format!("Mission '{}' needs its exact included native sound; choose the imported sound again before preparing",beat.title));
         }
     }
@@ -854,7 +861,7 @@ pub(crate) fn verify_native_mission_with_hud(binding:&NativeMissionBinding,map:&
             }
         }
         if beat.trigger=="weaponOwned"{verify_mission_collection(beat,map,cache)?;}
-        if let Some(cue)=&beat.sound_cue {
+        for cue in beat.sounds() {
             let found=map.tags.iter().filter(|tag|tag.class=="snd!"&&tag.path.replace('\\',"/")==cue.sound_path).count();
             if found!=1{return invalid(format!("Compiled mission sound is missing or ambiguous: {}",cue.sound_path));}
         }
@@ -1034,6 +1041,12 @@ impl CreatorStudio {
             if let Some(cue)=&beat.cinematic_cue {
                 let first=self.shots.iter().position(|shot|shot.id==cue.first_shot_id);let last=self.shots.iter().position(|shot|shot.id==cue.last_shot_id);
                 if !["start","complete"].contains(&cue.phase.as_str())||first.is_none()||last.is_none()||first>last{return invalid("Mission camera scene needs an existing first and last shot in timeline order");}
+                if let Some(music)=&cue.music {
+                    if !music.valid()||music.phase!="scene"||music.stop_with_scene!=Some(true)||music.delay_ms!=0||!music.caption.is_empty()||
+                        beat.sound_cue.as_ref().is_some_and(|radio|radio.sound_path.eq_ignore_ascii_case(&music.sound_path)){
+                        return invalid("Choose a separate native sound for scene music");
+                    }
+                }
                 if let Some(actor)=&cue.actor {
                     if !script_ident(&actor.encounter) || actor.graph.len()>254 ||
                        !actor.graph.split('/').all(|p| !p.is_empty() && p.trim()==p &&
@@ -1502,7 +1515,7 @@ mod tests {
         scene.missions[0].sound_cue.as_mut().unwrap().phase="scene".into();
         assert!(scene.validate().is_err());
         scene.shots.push(serde_json::from_value(serde_json::json!({"id":"cam","name":"Radio","durationMs":2000,"cameraPosition":[-4,-4,2],"lookAt":[-3,0,1],"fov":60,"subtitle":""})).unwrap());
-        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into(),effects:None,actor:None});
+        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into(),effects:None,actor:None,music:None});
         scene.validate().unwrap();
         scene.missions[0].sound_cue.as_mut().unwrap().stop_with_scene=Some(true);
         scene.validate().unwrap();

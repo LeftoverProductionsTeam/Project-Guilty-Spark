@@ -109,6 +109,8 @@ export function missionSoundImport(project:Project,cue:MissionSoundCue) {
  * their receipts, bytes and origins during native staging. */
 export function missionSoundProblems(project:Project):string[] {
   return (project.studio?.missions??[]).flatMap(beat=>{
+    const music=beat.cinematicCue?.music;
+    if(music&&(!validMissionSoundCue(music)||!missionSoundImport(project,music)))return ['Choose the included scene music again for '+beat.title];
     const cue=beat.soundCue;if(!cue)return [];
     if(!validMissionSoundCue(cue))return ['Invalid radio cue on '+beat.title];
     return missionSoundImport(project,cue)?[]:
@@ -124,6 +126,7 @@ export function validateSceneActor(actor:SceneActor){
     throw Error('Choose a named encounter and a compatible native animation again.');
 }
 export interface MissionCinematicCue {
+  music?: MissionSoundCue;
   actor?: SceneActor;
   firstShotId:string;lastShotId:string;phase:'start'|'complete';
   effects?: import('./machinima').EffectCue[];
@@ -143,10 +146,11 @@ export function copySceneEffects(studio:CreatorStudioDocument,cue:MissionCinemat
 /** Stable shot IDs retain the selected sequence through rename, history and Save. */
 export function missionCinematicShots(studio:Pick<CreatorStudioDocument,'shots'>,beat:Pick<MissionBeat,'cinematicCue'>):CameraShot[] {
   const cue=beat.cinematicCue;if(cue==null)return [];
-  if(typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).some(key=>!['firstShotId','lastShotId','phase','effects','actor'].includes(key))||
+  if(typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).some(key=>!['firstShotId','lastShotId','phase','effects','actor','music'].includes(key))||
     typeof cue.firstShotId!=='string'||typeof cue.lastShotId!=='string'||!['start','complete'].includes(cue.phase))throw Error('Invalid mission camera scene');
   const first=studio.shots.findIndex(shot=>shot.id===cue.firstShotId),last=studio.shots.findIndex(shot=>shot.id===cue.lastShotId);
   if(first<0||last<first)throw Error('Mission camera scene needs an existing first and last shot in timeline order. Select its range again.');
+  if(cue.music!==undefined&&(!validMissionSoundCue(cue.music)||cue.music.phase!=='scene'||cue.music.stopWithScene!==true||cue.music.delayMs!==0||cue.music.caption!==''))throw Error('Choose a valid scene music track.');
   if(cue.actor!==undefined)validateSceneActor(cue.actor);
   const shots=studio.shots.slice(first,last+1);
   if(cue.effects!==undefined){
@@ -731,6 +735,7 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       else if(briefings.has(m.squadNumber)) failures.push('Choose only one terminal briefing for squad '+m.squadNumber+'.');
       else briefings.add(m.squadNumber);
     }
+    if(m.cinematicCue?.music&&m.soundCue&&String(m.cinematicCue.music.soundPath).toLowerCase()===String(m.soundCue.soundPath).toLowerCase())failures.push('Choose different sounds for dialogue and scene music on '+m.title);
     if(m.soundCue?.phase==='scene'&&!m.cinematicCue)failures.push('Choose a camera scene for '+m.title+' or change the radio timing.');
     try{missionCinematicShots(doc,m);}catch(error){failures.push(String(error));}
     if (!unique(m.id) || !safeText(m.title, 120) || !safeText(m.objective, 2048) || !safeText(m.encounterName, 128) || !triggerValues.has(m.trigger) ||
