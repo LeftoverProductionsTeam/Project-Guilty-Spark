@@ -202,6 +202,14 @@ export async function checkH2Loadout(main: Page, file: string, game: string) {
   expect(await selections()).toEqual(values);
   await button('Redo').click();
   await expect(x).toHaveValue(shown);
+  const grouped=Boolean(process.env.SPARK_QA_H2_ALTERNATE);
+  if(grouped){
+    await button('Copy loadout to 1 other start').click();
+    await button('Undo').click();
+    await expect(x).toHaveValue(shown);
+    await button('Redo').click();
+    await expect(x).toHaveValue(shown);
+  }
   await dialog.getByLabel('Save destination', { exact: true }).selectOption('exports');
   await button('Save a copy · 2').click();
   const status = dialog.getByRole('status').filter({ hasText: /^Saved and reopened / });
@@ -216,5 +224,5 @@ export async function checkH2Loadout(main: Page, file: string, game: string) {
   expect(await selections()).toEqual(values);
   for (const [i, field] of fields.entries()) await expect(field.locator('option:checked')).toHaveAttribute('title', paths[i]);
   await expect(x).toHaveValue(shown);
-  return { game, file, label, before, values, paths, groupX, savedPath };
+  return { game, file, label, before, values, paths, groupX, grouped, savedPath };
 }

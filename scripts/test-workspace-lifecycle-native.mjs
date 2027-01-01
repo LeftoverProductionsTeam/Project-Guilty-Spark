@@ -745,7 +745,7 @@ if (source==='--installed'||privateCandidate) {
     // Promote the exact tested executable under this lease.
     if(h2Button&&!(result.placements?.[0]?.changed?.play?.frames>0))throw Error('Missing Halo 2 campaign gameplay');
     const promoteProfiles=profileCheck&&h2Button&&process.env.SPARK_PROMOTE_PROFILES==='1';
-    if(promoteProfiles&&(!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
+    if(promoteProfiles&&(!result.placements?.[0]?.grouped||!result.placements?.[0]?.changed?.staleRefused||result.errors?.length||
       await digest(path.join(installed,'forerunner.exe'))!==runtimeSha))throw Error('Missing reviewed profile acceptance or changed installation');
     if(privateCandidate&&(promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
