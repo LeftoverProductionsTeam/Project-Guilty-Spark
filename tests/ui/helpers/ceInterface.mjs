@@ -144,7 +144,7 @@ async function paletteReadability(choice){
   },Array.from(png));
 }
 
-async function verifyLinkedInspector(page,invoke){
+async function verifyLinkedInspector(page){
   const file=path.resolve('D:/Project Forerunner/Latest/maps/a10.map');
   const sha='f7461e5b6eaf0314c4f03a1c6e43752b06ae3e4782b70b240a8c15e5f634b3ce';
   const original=async()=>{
@@ -153,9 +153,13 @@ async function verifyLinkedInspector(page,invoke){
     expect(hash.digest('hex')).toBe(sha);
   };
   await original();
-  const [{project,inspection}]=await invoke(page,'import_paths',{paths:[file]});
-  expect(inspection.sha256).toBe(sha);
-  const tag=inspection.tags.find(t=>t.class==='snd!'&&t.path.replaceAll('\\','/')==='sound/sinomatixx_foley/x10_foley1');
+  // Keep the campaign inspection in the editor instead of serializing the map over CDP.
+  const {project,source,tag}=await page.evaluate(async file=>{
+    const [{project,inspection}]=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[file]});
+    return {project:{id:project.id},source:inspection.sha256,
+      tag:inspection.tags.find(t=>t.class==='snd!'&&t.path.replaceAll('\\','/')==='sound/sinomatixx_foley/x10_foley1')};
+  },file);
+  expect(source).toBe(sha);
   expect(tag).toBeTruthy();
   await page.reload();
   await chooseTool(page,'Map library');
@@ -393,6 +397,6 @@ export async function verifyCeInterface(page,map,invoke,restart){
     recipient=true;
   }
   await checkOriginals(map);
-  const linked=process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'?await verifyLinkedInspector(page,invoke):undefined;
+  const linked=process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'?await verifyLinkedInspector(await restart()):undefined;
   return {sourceSha,palettes,readability,frames,themeTransfer,recipient,linked,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }
