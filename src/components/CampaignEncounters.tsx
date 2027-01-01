@@ -69,7 +69,8 @@ export function addEncounterStart(squad:NativeEncounterAppend,position:Vec3){
   return {entry:{...squad,grid:undefined,starts:[...starts,added],count:starts.length+1},point:added};
 }
 
-function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
+function PatrolCheck({source,squad,placing,insert,select,selectStart,focusBrush}:{
+  focusBrush?:(id:string)=>void;
   source:BspWorkshopSource;squad:NativeEncounterAppend;placing:boolean;
   insert?:(id:string|{beforeFirst:string})=>void;selectStart:(id:string)=>void;select?:(id:string)=>void;
 }){
@@ -99,6 +100,8 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
         <div key={(hit.startIndex===undefined?'point':'start')+hit.from}>
           <strong>{hit.startIndex===undefined?'Point '+hit.from:'Start '+hit.startIndex} → Point {hit.to}</strong> · {hit.reason} · {hit.part}, {Number(hit.distance.toFixed(3))} units from start
           <div className="button-row">
+            {focusBrush&&hit.brushId&&<button type="button" disabled={placing}
+              onClick={()=>focusBrush(hit.brushId!)}>Show blocker in Workshop</button>}
             {hit.part==='Turning clearance'?<button type="button" disabled={placing||!select||patrol[hit.to].visible===false}
               onClick={()=>select?.(patrol[hit.to].id)}>Select turn at point {hit.to}</button>:
             hit.startIndex!==undefined?<button type="button" disabled={placing||starts[hit.from].visible===false} onClick={()=>selectStart(starts[hit.from].id)}>Select start {hit.from}</button>:
@@ -114,7 +117,8 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
   </details>;
 }
 
-export default function CampaignEncounters({sources=[],documents=[],kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false,onClearObjective}:{
+export default function CampaignEncounters({sources=[],documents=[],kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false,onClearObjective,focusBrush}:{
+  focusBrush?:(id:string)=>void;
   onClearObjective?:(name:string,escortTo?:string)=>void;
   sources?:readonly {id:string;title:string}[];documents?:readonly MapDocument[];
   kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>boolean|void;onSelectStart?:(id:string,frame?:boolean)=>void;
@@ -772,7 +776,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         <details className="campaign-patrol"><summary>Native patrol route · {patrol.length} {patrol.length===1?'point':'points'}</summary>
           <p className="studio-hint">Add two or more points to loop a route. The line shows their order. Check in game that the squad can reach each point.</p>
           {onPlaceStart&&<button type="button" disabled={placing||importing||patrol.length>=32} onClick={()=>drawPoints('patrol')}>Draw patrol on map</button>}
-          {doc.workshop&&patrol.length>=1&&<PatrolCheck source={doc.workshop} squad={entry} placing={placing||importing}
+          {doc.workshop&&patrol.length>=1&&<PatrolCheck focusBrush={focusBrush} source={doc.workshop} squad={entry} placing={placing||importing}
             selectStart={id=>{setStartId(id);onSelectStart?.(campaignStartId(entry.name,id));}}
             insert={onPlaceStart?id=>drawPoints('patrol',id):undefined}
             select={id=>{setPatrolId(id);onSelectStart?.(campaignPatrolId(entry.name,id));}}/>}

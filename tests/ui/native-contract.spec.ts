@@ -3,7 +3,7 @@ import {SPARK_FEATURES,taskLabel} from '../../src/featureCatalog';
 import {workspaceLabel} from '../../src/workspaceCatalog';
 import {readFile} from 'node:fs/promises';
 import {PerspectiveCamera,Vector3} from 'three';
-import {workshopExample} from '../../src/bspWorkshop';
+import {boxBrush,workshopExample} from '../../src/bspWorkshop';
 import {campaignPatrolPoints} from '../../src/nativeOperations';
 import {exportHaloCeTransport,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations} from '../../src/haloScript';
 import {emptyCreatorStudio,blackEchoMission} from '../../src/creatorStudio';
@@ -8233,7 +8233,7 @@ test('a later submenu input keeps focus after navigating a long menu',async({pag
  await expect(input).toBeFocused();await expect(input).toHaveValue('x');
 });
 
-async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false, blockedPassage=false, stranded=false){
+async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false, blockedPassage=false, stranded=false,turn=false){
  const source=workshopExample({schemaVersion:1,name:'Synthetic Workshop controls',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[.5,.5,.5],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[]});
  source.workshop!.brushes.find(brush=>brush.id==='ramp')!.position=blockedPassage?[14,0,0]:[0,0,3];
  if(blockedPassage){
@@ -8245,6 +8245,13 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, pre
    source.gameMode='campaign';
    source.workshop!.brushes.find(b=>b.id==='ramp')!.position=[0,0,0];
    source.spawns.forEach((start,i)=>{start.position=[i,-11,.1];start.gameModes=['campaign'];start.team=0;});
+ }
+ if(turn){
+   source.gameMode='campaign';
+   const post=boxBrush('post','solid',[.28,-.34,.4],[.32,-.30,.6],'metal');
+   post.name='Post';source.workshop!.brushes.push(post);
+   source.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',position:[-5,0,.1],startActive:true,
+     patrol:{points:[[-4,0,.1],[0,0,.1],[0,4,.1]].map((position,i)=>({id:'point-'+i,position:position as [number,number,number],facingRadians:0,weight:1,waitSeconds:[0,0]}))}}];
  }
  if(surfaceMaterials)source.materials.push({id:'stone',name:'Stone',color:[.6,.4,.3],shaderPath:'levels/test/stone'});
  await page.addInitScript(source=>localStorage.setItem('spark-test-forge',JSON.stringify(source)),source);
@@ -8378,6 +8385,53 @@ test('Workshop returns to the same passage after moving a blocker',async({page})
  expect(guards.name).toBe('guards');
  const route=campaignPatrolPoints(guards);
  expect(route[0].position[0]).toBeGreaterThan(route[route.length-1].position[0]);
+});
+
+test('Workshop patrol selects a blocked turn and keeps the repaired route after reopen',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await openWorkshopControlFixture(page,false,false,false,false,true);
+ const route=page.locator('.campaign-patrol');
+ const review=route.locator('.campaign-path-check');
+ const check=review.getByRole('button',{name:'Check route',exact:true});
+ const open=async()=>{
+   await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'AI encounters',exact:true}).click();
+   for(const section of [route,review]){
+     await expect(section).toBeVisible();
+     if(!await section.evaluate(el=>(el as HTMLDetailsElement).open))await section.locator(':scope > summary').click();
+   }
+ };
+ await open();
+ await check.click();
+ await expect(review).toContainText('Blocked by Post');
+ await review.getByRole('button',{name:'Show blocker in Workshop'}).click();
+ const fields=page.locator('.bsp-source-fields:visible');
+ await expect(fields.getByLabel('Volume name',{exact:true})).toHaveValue('Post');
+ const shift=fields.getByRole('group',{name:'Position',exact:true}).getByLabel('X',{exact:true});
+ await shift.fill('2');await shift.press('Enter');
+ await expect(fields).toHaveAttribute('aria-busy','false');
+ await open();await check.click();
+ await expect(review).toContainText('No conflicts');
+ await page.keyboard.press('Control+z');
+ await check.click();await expect(review).toContainText('Blocked by Post');
+ await review.getByRole('button',{name:'Select turn at point 1'}).click();
+ const point=route.getByLabel('Campaign patrol point',{exact:true});
+ await expect(point).toHaveValue('point-1');
+ const x=route.getByLabel('Campaign patrol X',{exact:true});
+ await x.fill('-1');await x.press('Enter');
+ await expect(review.getByRole('status')).toHaveCount(0);
+ await check.click();await expect(review).toContainText('No conflicts');
+ await page.keyboard.press('Control+z');
+ await check.click();await expect(review).toContainText('Turning clearance');
+ await page.keyboard.press('Control+y');
+ await expect(x).toHaveValue('-1');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.campaignEncounters[0]?.patrol.points[1].position[0])).toBe(-1);
+ await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+ await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Level editor');
+ await open();
+ await point.selectOption('point-1');
+ await expect(x).toHaveValue('-1');
+ await check.click();await expect(review).toContainText('No conflicts');
 });
 
 test('Workshop precision warning opens both affected volumes',async({page})=>{
