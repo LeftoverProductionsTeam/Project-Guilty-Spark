@@ -780,11 +780,11 @@ async function sharedDoorway(a,b,c) {
     field.blur(),
     workshop(b).getByRole('button',{name:'Apply portal position',exact:true}).click(),
   ]);
-  async function check(fraction) {
+  async function check(fraction,offset=.5) {
     await expect.poll(async()=>{
       const w=(await view(a)).document.workshop;
       return [w.brushes.find(x=>x.id==='corridor').position[1],w.portals[0]?.fit?.fraction];
-    },{timeout:12000}).toEqual([.5,fraction]);
+    },{timeout:12000}).toEqual([offset,fraction]);
     const current=await view(a);
     const portals=current.document.workshop.portals;
     expect(portals).toHaveLength(1);
@@ -793,7 +793,7 @@ async function sharedDoorway(a,b,c) {
     expect(portals[0].points).toHaveLength(4);
     for(const [x,y,z] of portals[0].points){
       expect(x).toBeCloseTo(21-14*fraction,4);
-      expect(Math.abs(y-.5)).toBeCloseTo(2,4);
+      expect(Math.abs(y-offset)).toBeCloseTo(2,4);
       expect(Math.abs(z-1.5)).toBeCloseTo(1.5,4);
     }
     await converge(current);
@@ -804,12 +804,20 @@ async function sharedDoorway(a,b,c) {
   await b.page.keyboard.press('Control+z');
   const undone=await check(.5);
   await b.page.keyboard.press('Control+y');
+  const portalRestored=await check(.51);
+  expect(portalRestored.document.workshop).toEqual(moved.document.workshop);
+  // The second editor must be able to undo the corridor translation
+  // independently of the first editor's portal adjustment and redo.
+  await c.page.getByLabel('top orthographic editing view').click({position:{x:25,y:25}});
+  await c.page.keyboard.press('Control+z');
+  const corridorUndone=await check(.51,base.document.workshop.brushes.find(x=>x.id==='corridor').position[1]);
+  await c.page.keyboard.press('Control+y');
   const restored=await check(.51);
   expect(restored.document.workshop).toEqual(moved.document.workshop);
   for(const actor of actors)await save(actor,restored.document);
   // A silent retry or duplicate history entry would also produce matching geometry.
-  const revisions=[base,moved,undone,restored].map(v=>v.revision);
-  expect(revisions).toEqual([0,2,3,4]);
+  const revisions=[base,moved,undone,portalRestored,corridorUndone,restored].map(v=>v.revision);
+  expect(revisions).toEqual([0,2,3,4,5,6]);
   await mark('sharedDoorwayReturn',{revisions,portal:restored.document.workshop.portals[0]});
   await independentRecordings(a,b,c,restored.revision);
   // Stop all participants before opening any library so a live peer cannot
