@@ -487,6 +487,8 @@ mod tests {
         assert_eq!(pair.imported.artwork_bytes,280);
         assert_eq!(pair.imported.detail.as_ref().unwrap().0,crate::hex_bytes(Sha256::digest([3u8;16])));
         let saved=std::str::from_utf8(&pair.bytes).unwrap();
+        assert_eq!(assets::linked_images(saved)?,(encoded.clone(),Some(layer.clone())));
+        assert_eq!(pair.imported.mesh.artwork_detail_sha256.as_ref(),Some(&pair.imported.detail.as_ref().unwrap().0));
         assert!(assets::parse_obj(&saved.replace("# spark-detail-v1 ","# spark-detail-v1 0")).is_err());
         assert_eq!(with_revised_artwork(saved,&encoded,Some(&slots))?.bytes,updated.bytes);
         let base=&updated.imported.mesh;

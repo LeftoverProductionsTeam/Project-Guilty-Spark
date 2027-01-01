@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { applyHaloBlend, genericCombiner } from './haloTransparency';
-import { savedSceneryShader, resolveHaloPasses, createHaloMaterial, createHaloMaterialPasses, updateHaloMaterial } from './haloMaterial';
+import { savedModelShader, savedSceneryShader, resolveHaloPasses, createHaloMaterial, createHaloMaterialPasses, updateHaloMaterial } from './haloMaterial';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import type { MapHeader, Tag } from './types';
 import type { ShaderPreview, ShaderStage } from './types';
@@ -28,6 +28,20 @@ const metadata: ShaderPreview = {
   stages: [stage],
 };
 describe('native material repeats',()=>{
+  it('refreshes saved model detail and tiling without replacing the base',()=>{
+    const base=new THREE.Texture(),detail=new THREE.Texture();
+    const first=resolveHaloPasses(undefined,base,null,savedModelShader(),{});
+    const next=resolveHaloPasses(first,base,null,savedModelShader(6),{primaryDetail:detail});
+    try {
+      const {uniforms}=next.passes[0] as THREE.ShaderMaterial;
+      expect(uniforms.hasPrimary.value).toBe(true);
+      expect(uniforms.primaryDetail.value).toBe(detail);
+      expect(uniforms.primaryRepeat.value.toArray()).toEqual([6,6]);
+    } finally {
+      for(const pass of new Set([...first.passes,...next.passes]))pass.dispose();
+      base.dispose();detail.dispose();
+    }
+  });
   it('renders saved scenery as a one-sided CE model with alpha cutouts',()=>{
     const base=new THREE.DataTexture(null,128,256);
     const binding=resolveHaloPasses(undefined,base,null,savedSceneryShader,{});

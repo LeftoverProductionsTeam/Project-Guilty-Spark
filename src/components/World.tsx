@@ -1823,25 +1823,35 @@ export default function World({
   useEffect(()=>{
     let active=true;
     const images=uploads.current;
-    const needed=new Set(savedPlan.map(s=>s.key));
+    const needed=new Set(savedPlan.flatMap(s=>s.detail?[s.key,s.key+':detail']:[s.key]));
     const previous=images.size;
     for(const [key,image] of images){
       if(!needed.has(key)){images.delete(key);image.dispose();}
     }
     if(previous!==images.size)setSavedImages(new Map(images));
     void (async()=>{
-      for(const {key,assetId,assetSha256} of savedPlan){
+      for(const {key,assetId,assetSha256,detail} of savedPlan){
         if(!active)return;
         if(images.has(key))continue;
         try{
-          const encoded=await call<string>('asset_linked_artwork',{id:project.id,assetId,assetSha256,sourceSha256:project.source?.sha256??null});
+          const [base,layer]=await call<[string,string|null]>('asset_linked_artwork',{id:project.id,assetId,assetSha256,sourceSha256:project.source?.sha256??null,includeDetail:true});
           if(!active)return;
-          const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
-          const levels=decodeSceneryMipmaps(bytes.buffer);
-          const base=levels[0];
-          const image=new THREE.DataTexture(base.pixels,base.width,base.height,THREE.RGBAFormat);
-          configureSourceTexture(image,'shader',levels);
-          withinTextureBudget(image);
+          function upload(encoded:string){
+            const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
+            const levels=decodeSceneryMipmaps(bytes.buffer);
+            const top=levels[0];
+            const image=new THREE.DataTexture(top.pixels,top.width,top.height,THREE.RGBAFormat);
+            configureSourceTexture(image,'shader',levels);
+            withinTextureBudget(image);
+            return image;
+          }
+          const image=upload(base);
+          try{
+            if(detail){
+              if(!layer)throw Error('Reopen the placement to reload the detail image.');
+              images.set(key+':detail',upload(layer));
+            }
+          }catch(error){image.dispose();throw error;}
           images.set(key,image);
           setSavedImages(new Map(images));
         }catch(error){if(active)notify('Cannot preview the saved scenery texture. '+String(error));}
@@ -1852,7 +1862,14 @@ export default function World({
   const renderedShaderTextures=useMemo(()=>{
     return withLocalImages({...shaderTextures,...replacements,...retainedSceneryTextures(savedPlan,savedImages)},inspectorImages);
   },[shaderTextures,replacements,inspectorImages,savedImages,savedPlan]);
-  const extraTextures=useMemo(()=>({...sourceExtraTextures,...extraReplacements}),[sourceExtraTextures,extraReplacements]);
+  const extraTextures=useMemo(()=>{
+    const extras={...sourceExtraTextures,...extraReplacements};
+    for(const {key,id,detail} of savedPlan){
+      const image=detail&&savedImages.get(key+':detail');
+      if(image)extras[extraTextureKey(id,'primaryDetail')]=image;
+    }
+    return extras;
+  },[sourceExtraTextures,extraReplacements,savedPlan,savedImages]);
   extrasRef.current = extraTextures;
   // Use the same pinned source, native mip levels and cancellation boundary as
   // Shared tag. A compatible runtime fallback is never an original bitmap.

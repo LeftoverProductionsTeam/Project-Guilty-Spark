@@ -26,6 +26,11 @@ pub struct ObjImport {
     pub warnings: Vec<String>,
 }
 
+pub fn linked_images(text:&str)->Result<(String,Option<String>)>{
+    let Some((body,base,_,_))=read_artwork(text)? else {return invalid("This model has no saved artwork.");};
+    Ok((base,read_detail(body)?.map(|(_,encoded,_,_)|encoded)))
+}
+
 pub fn linked_artwork(text:&str)->Result<Option<(&str,String,&str)>> {
     let Some((body,encoded,digest,_))=read_artwork(text)? else {return Ok(None)};
     Ok(Some((read_detail(body)?.map_or(body,|row|row.0),encoded,digest)))
@@ -317,6 +322,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         visible.artwork_header=artwork_header;
         visible.artwork_bytes=artwork_bytes;
         if detail.is_some()&&visible.mesh.artwork_detail_repeat.is_none(){return invalid("Restore the detail scale before importing.");}
+        visible.mesh.artwork_detail_sha256=detail.as_ref().map(|(hash,_)|hash.clone());
         visible.detail=detail;
         let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
         for p in hull.mesh.positions.chunks_exact(3) {
@@ -451,5 +457,6 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if has_external_material_library {warnings.push("Material group names are preserved; external MTL/texture image files are not automatically loaded.".into());}
     warnings.push("OBJ source preserved. QuickForge/Workshop can compile closed static scenery with complete UVs and assigned Halo materials; animated assets and compiled-map additions need their native source workflows.".into());
     if detail.is_some()&&mesh.artwork_detail_repeat.is_none(){return invalid("Restore the detail scale before importing.");}
+    mesh.artwork_detail_sha256=detail.as_ref().map(|(hash,_)|hash.clone());
     Ok(ObjImport {mesh,collision:None,artwork_header,artwork_bytes,detail,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
 }

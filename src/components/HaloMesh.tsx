@@ -6,7 +6,7 @@ import { shaderLegend, shaderForTriangle } from '../renderView';
 import { batchBspGeometry, batchOpaqueObjectGeometry, renderIndices } from '../haloGeometry';
 import { materialLightmapKey } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
-import { savedSceneryShader, resolveHaloPasses, type HaloPassBinding, updateHaloMaterial } from '../haloMaterial';
+import { savedModelShader, resolveHaloPasses, type HaloPassBinding, updateHaloMaterial } from '../haloMaterial';
 import {glassWithoutDiffuse,inactivePlasma,nativeMeterInputs} from '../nativeShaderTextures';
 import {createChromaMaterial} from '../chromaKey';
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
@@ -91,6 +91,7 @@ export default function HaloMesh({
   const shaderTextures = materialLens ? EMPTY_SHADER_TEXTURES : suppliedShaderTextures;
   const shaderMetadata = materialLens ? EMPTY_SHADER_METADATA : suppliedShaderMetadata;
   const lightmapTextures = materialLens ? EMPTY_LIGHTMAP_TEXTURES : suppliedLightmapTextures;
+  const savedShader=useMemo(()=>savedModelShader(data.artworkDetailRepeat),[data.artworkDetailRepeat]);
   const extraTextures = materialLens ? EMPTY_EXTRA_TEXTURES : suppliedExtraTextures;
   const invalidate=useThree(state=>state.invalidate);
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
@@ -149,7 +150,7 @@ export default function HaloMesh({
       const lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
       let passes:THREE.Material[];
       const metadata=tag<0 && data.source==='obj' && data.artworkSha256
-        ? savedSceneryShader : shaderMetadata[tag];
+        ? savedShader : shaderMetadata[tag];
       const meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
       // Retain the source range for selection, wireframe and material inspection.
       // An inactive additive shield must not write the gray fallback or depth.
@@ -158,7 +159,9 @@ export default function HaloMesh({
         continue;
       }
       if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!wireframe){
-        const extra=extraForShader(extraTextures,tag);
+        const layers=extraForShader(extraTextures,tag);
+        const extra=tag<0&&data.artworkDetailRepeat&&!data.artworkDetailSha256
+          ? {...layers,primaryDetail:shaderTextures[tag]}:layers;
         const source=metadata,change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
         const resolved=resolveHaloPasses(committed.current?.sourceObject===sourceObject?committed.current.native.get(key):undefined,shaderTextures[tag]??null,lightMap,
           source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
@@ -183,7 +186,7 @@ export default function HaloMesh({
       slots.set(key,passes.map((_,i)=>values.length+i));values.push(...passes);
     }
     return{values,slots,native,sourceObject};
-  },[legend,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
+  },[legend,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,savedShader,data.artworkDetailSha256,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
   // Bind a changed placement before its first draw with these materials.
   useLayoutEffect(()=>{
     for(const material of materials?.values??[])material.userData.haloObjectLighting=localLighting??null;

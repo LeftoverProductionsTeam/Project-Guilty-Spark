@@ -10,6 +10,9 @@ import type {ShaderPreview} from './types';
 export const savedSceneryShader:ShaderPreview={
   kind:'model',alphaTest:true,twoSided:false,uvScale:[1,1],
 };
+export function savedModelShader(repeat?:number):ShaderPreview {
+  return repeat ? {...savedSceneryShader,detailScales:[repeat,1,1],detailVScale:1} : savedSceneryShader;
+}
 import {skyLightDirection,sunlightPosition} from './environment';
 import {applyHaloBlend,genericCombiner,haloWaveGlsl} from './haloTransparency';
 import {glassWithoutDiffuse,nativeMeterInputs,nativeBumpedReflection} from './nativeShaderTextures';

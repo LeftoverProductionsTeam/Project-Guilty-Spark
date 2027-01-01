@@ -154,14 +154,18 @@ export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspecti
 }
 
 // Only locally bound artwork uses negative renderer IDs. Native tag IDs are unsigned.
+function savedLayerKey(mesh:MeshData){
+  return mesh.artworkDetailSha256?mesh.artworkSha256+':'+mesh.artworkDetailSha256:mesh.artworkSha256;
+}
 export function savedScenerySlots(assets:Asset[],meshes:Record<string,MeshData>,bindings:Project['ceSceneryMaterials']) {
-  const slots = new Map<string,{id:number;assetId:string;assetSha256:string}>();
+  const slots = new Map<string,{id:number;assetId:string;assetSha256:string;detail?:string}>();
   if (!bindings) return slots;
   for (const asset of assets) {
     const digest=meshes[asset.id]?.artworkSha256;
     const path=savedSceneryPath(digest);
-    if (!digest || !path || slots.has(digest) || !Object.values(bindings[asset.id]??{}).some(value=>usesSavedTexture(value,path))) continue;
-    slots.set(digest,{id:-1-slots.size,assetId:asset.id,assetSha256:asset.sha256});
+    const key=digest&&savedLayerKey(meshes[asset.id]);
+    if (!key || !path || slots.has(key) || !Object.values(bindings[asset.id]??{}).some(value=>usesSavedTexture(value,path))) continue;
+    slots.set(key,{id:-1-slots.size,assetId:asset.id,assetSha256:asset.sha256,detail:meshes[asset.id].artworkDetailSha256});
   }
   return slots;
 }
@@ -169,7 +173,7 @@ export function savedScenerySlots(assets:Asset[],meshes:Record<string,MeshData>,
 // Renderer slot numbers can shift when a binding is removed. Only reuse an
 // upload for the same verified source, library asset and file revision.
 export function sceneryTexturePlan(projectId:string,source:string|undefined,
-  slots:Iterable<{id:number;assetId:string;assetSha256:string}>,visible:ReadonlySet<number>){
+  slots:Iterable<{id:number;assetId:string;assetSha256:string;detail?:string}>,visible:ReadonlySet<number>){
   return [...slots].filter(s=>visible.has(s.id)).map(s=>({
     ...s,key:JSON.stringify([projectId,source,s.assetId,s.assetSha256]),
   }));
@@ -200,7 +204,7 @@ export function cePreviewMeshes(shaders: CeMapShaders, slots = new Map<string,{i
       if (!Object.hasOwn(bindings, name)) continue;
       const digest=mesh.artworkSha256;
       const tag = digest && usesSavedTexture(bindings[name],savedSceneryPath(digest))
-        ? slots.get(digest) : shaders.get(bindings[name]);
+        ? slots.get(savedLayerKey(mesh)!) : shaders.get(bindings[name]);
       if (!tag) continue;
       materialRanges.push({indexStart,indexCount,shaderTagId:tag.id,bspIndex:0,lightmapIndex:0,
         lightmapPage:-1,hasLightmapUvs:false,hasIncidentRadiosity:false,lightmapBitmapTagId:null});

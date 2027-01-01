@@ -2907,8 +2907,8 @@ fn read_owned_model(path: &Path, asset_sha256: &str) -> Reply<assets::ObjImport>
 #[tauri::command]
 async fn asset_linked_artwork(
     app: tauri::AppHandle, id: String, asset_id: String,
-    asset_sha256: String, source_sha256: Option<String>,
-) -> Reply<String> {
+    asset_sha256: String, source_sha256: Option<String>, include_detail:Option<bool>,
+) -> Reply<serde_json::Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let path = {
@@ -2919,8 +2919,10 @@ async fn asset_linked_artwork(
         if core::hex_bytes(sha2::Sha256::digest(&bytes))!=asset_sha256 {
             return Err("Model source changed. Reopen the original model before loading its texture.".into());
         }
-        assets::linked_artwork(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?
-            .map(|(_,encoded,_)|encoded).ok_or_else(||"This model has no saved artwork.".to_string())
+        let (base,detail)=assets::linked_images(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?;
+        Ok(if include_detail==Some(true) {
+            serde_json::Value::Array(vec![base.into(),detail.into()])
+        } else {serde_json::Value::String(base)})
     }).await.map_err(error)?
 }
 

@@ -154,6 +154,8 @@ export interface SceneObject {
 export interface MeshData {
   linkedCollisionBounds?:[Vec3,Vec3];
   artworkSha256?:string;
+  artworkDetailRepeat?:number;
+  artworkDetailSha256?:string;
   artworkImpact?:string;
   artworkMaterials?:Record<string,string>;
   transferOrigin?:string;

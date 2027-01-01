@@ -356,6 +356,8 @@ pub struct MeshData {
     pub artwork_sha256: Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub artwork_detail_repeat: Option<f32>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub artwork_detail_sha256: Option<String>,
     /// Optional placement default, never an override for an existing assignment.
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub artwork_impact: Option<String>,

@@ -263,6 +263,18 @@ it('brings a single embedded texture from an unbound library model into CE witho
   expect(historyReducer(undo,{type:'redo'}).current?.ceSceneryMaterials).toEqual(placed.ceSceneryMaterials);
 });
 
+it('keeps independent detail images separate when the base is shared',()=>{
+  const digest='a'.repeat(64),path=savedSceneryPath(digest)!;
+  const base={...mapped,artworkSha256:digest};
+  const meshes={stone:base,shield:{...base,artworkDetailRepeat:6,artworkDetailSha256:'d'.repeat(64)}};
+  const bindings={stone:{Trim:path},shield:{Trim:path}};
+  const slots=savedScenerySlots([asset,{...asset,id:'shield',sha256:'b'.repeat(64)}],meshes,bindings);
+  const render=cePreviewMeshes(new Map(),slots)(meshes,bindings);
+  expect(render.stone.materialRanges?.[0].shaderTagId).toBe(-1);
+  expect(render.shield.materialRanges?.[0].shaderTagId).toBe(-2);
+  expect(sceneryTexturePlan('map','source',slots.values(),new Set([-2]))).toMatchObject([{assetId:'shield',detail:'d'.repeat(64)}]);
+});
+
 it('shares saved artwork only across matching OBJ bindings and releases it on undo',()=>{
   const digest='e'.repeat(64), path=savedSceneryPath(digest)!;
   const raw={...mapped,artworkSha256:digest};
