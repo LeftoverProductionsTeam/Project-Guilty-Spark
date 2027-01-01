@@ -53,7 +53,7 @@ fn name(bytes: &[u8]) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
-fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<Option<(Catalog, Vec<Placement>)>> {
+fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>) -> Result<Option<(Catalog, Vec<Placement>)>> {
     if !path
         .extension()
         .is_some_and(|v| v.eq_ignore_ascii_case("map"))
@@ -172,25 +172,36 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<O
             file_start: start,
             protected,
         };
-        if let Some((index,name))=material {
+        if let Some((index,name,transfer))=material {
             slots=view.material_slots(index,name,&mut section)?;
             let mut seen=std::collections::HashSet::new();
             let mut budget=16usize<<20;
             let plans:Vec<_>=slots.iter().take(64).enumerate().filter_map(|(i,row)|{
-                if !seen.insert(row.datum){return None;}
-                let plan=view.texture_page(row.datum,row.image?,&mut section).ok()?;
+                if transfer.is_some_and(|id|id!=row.datum) || !seen.insert(row.datum){return None;}
+                let plan=view.texture_page(row.datum,row.image?,false,&mut section).ok()?;
                 budget=budget.checked_sub(plan.raw)?;
                 Some((i,plan))
             }).collect();
-            let mut shared=if plans.iter().any(|(_,page)|page.shared) {
+            let tail=if let Some(id)=transfer {
+                let Some((i,_))=plans.first() else {return invalid("This image is unavailable. Reopen the map with its matching shared.map.");};
+                let image=slots[*i].image.ok_or_else(bad)?;
+                if image.format==33 {return invalid("CE cannot store this two-channel normal map directly.");}
+                if image.mipmaps>0 {
+                    let plan=view.texture_page(id,image,true,&mut section)?;
+                    if plan.raw+128>budget {return invalid("This texture exceeds the 16 MiB CE transfer limit.");}
+                    Some((*i,plan))
+                } else {None}
+            } else {None};
+            let mut shared=if plans.iter().chain(tail.iter()).any(|(_,page)|page.shared) {
                 open_shared(path,&options,build).ok()
             } else {None};
             // Stream each packed page once. Bound inflate work separately from retained pixels.
             let mut pages=std::collections::BTreeMap::new();
-            for (i,page) in plans {
+            for (i,page) in plans.into_iter().chain(tail) {
                 pages.entry((page.length,page.shared,page.offset,page.packed,page.checksum))
                     .or_insert_with(Vec::new).push((i,page));
             }
+            let mut mip_bytes=None;
             let mut work=1usize<<30;
             for ((length,external,offset,packed,checksum),group) in pages {
                 let (source,limit,base)=if external {
@@ -201,7 +212,23 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str)>) -> Result<O
                 if at<16384 || at+packed as u64>limit || length.max(packed)>work {continue;}
                 work-=length.max(packed);
                 if source.seek(SeekFrom::Start(at)).is_err(){continue;}
-                let _=decode_page(source.take(packed as u64),packed,length,checksum,&group,&mut slots);
+                let _=decode_page(source.take(packed as u64),packed,length,checksum,&group,&mut slots,&mut mip_bytes);
+            }
+            if let Some(id)=transfer {
+                use base64::Engine;
+                let slot=slots.iter_mut().find(|s|s.datum==id && s.dds.is_some())
+                    .ok_or_else(||SparkError::Invalid("Could not verify the texture. Check the original map and shared.map.".into()))?;
+                let levels=1+u32::from(slot.image.ok_or_else(bad)?.mipmaps);
+                if levels>1 {
+                    let Some(tail)=mip_bytes else {return invalid("Missing or damaged mipmaps. Restore the matching map and shared.map before copying.");};
+                    let codec=base64::engine::general_purpose::STANDARD;
+                    let mut dds=codec.decode(slot.dds.take().ok_or_else(bad)?).map_err(|_|bad())?;
+                    dds[10]|=2;
+                    dds[28..32].copy_from_slice(&levels.to_le_bytes());
+                    dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
+                    dds.extend_from_slice(&tail);
+                    slot.dds=Some(codec.encode(dds));
+                }
             }
             material_names(&mut file,size,&h,&mut slots)?;
             (String::new(),Vec::new())
@@ -405,7 +432,7 @@ pub struct MaterialImage {
 impl Placements<'_> {
     // Gravemind2401/Reclaimer 36224d7a layout references in CONTAMINATION.md.
     // Use primary data only when there is no secondary page. Never open a filename from a map.
-    fn texture_page(&self,datum:u32,image:MaterialImage,section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>)
+    fn texture_page(&self,datum:u32,image:MaterialImage,tail:bool,section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>)
         ->Result<TexturePage> {
         let (format,unit)=match image.format {11=>("BGRA8",4),14=>("DXT1",8),15=>("DXT3",16),16=>("DXT5",16),33=>("ATI2",16),_=>return Err(bad())};
         let edge=if image.format==11 {1} else {4};
@@ -427,19 +454,25 @@ impl Placements<'_> {
         let layout=root("play")?;
         let segment=block(layout+60,word(&entry,32)>>16,16)?;
         let second=word(&segment,0)>>16;
-        let (page,begin)=if second==65535 {(word(&segment,0)&65535,word(&segment,4))}
+        let (page,begin)=if tail || second==65535 {(word(&segment,0)&65535,word(&segment,4))}
             else {(second,word(&segment,8))};
         if page>=32768 {return Err(bad());}
         let data=block(layout+24,page,88)?;
         let length=word(&data,16) as usize;
-        let begin=begin as usize;
+        let mut begin=begin as usize;
+        let bytes=if tail {
+            let levels=usize::from(image.mipmaps)+1;
+            let last=crate::bitmap_preview::flat_mip_span(image.width,image.height,image.format!=11,unit,levels,levels-1,usize::MAX,false)?;
+            if second==65535 {begin+=bytes;}
+            last.offset+last.size-bytes
+        } else {bytes};
         if begin+bytes>length {return Err(bad());}
         let cache=word(&data,4)&65535;
         if cache!=65535 {
             let reference=block(layout+12,cache,264)?;
             if name(&reference[..256])?!=r"maps\shared.map" {return Err(bad());}
         }
-        Ok(TexturePage{offset:word(&data,8),packed:word(&data,12) as usize,raw:bytes,begin,length,
+        Ok(TexturePage{offset:word(&data,8),packed:word(&data,12) as usize,raw:bytes,begin,length,tail,
             format,shared:cache!=65535,checksum:word(&data,20)})
     }
 
@@ -457,7 +490,7 @@ impl Placements<'_> {
 }
 
 struct TexturePage {
-    offset:u32, packed:usize, raw:usize, begin:usize, length:usize, format:&'static str, shared:bool, checksum:u32,
+    offset:u32, packed:usize, raw:usize, tail:bool, begin:usize, length:usize, format:&'static str, shared:bool, checksum:u32,
 }
 
 fn open_shared(path:&Path,options:&std::fs::OpenOptions,build:&str)->Result<(File,u64)> {
@@ -475,7 +508,7 @@ fn open_shared(path:&Path,options:&std::fs::OpenOptions,build:&str)->Result<(Fil
 }
 
 fn decode_page(data:impl Read,packed:usize,length:usize,checksum:u32,
-    group:&[(usize,TexturePage)],slots:&mut [MaterialSlot])->Result<()> {
+    group:&[(usize,TexturePage)],slots:&mut [MaterialSlot],mip_bytes:&mut Option<Vec<u8>>)->Result<()> {
     use base64::Engine;
     let mut inflater=flate2::bufread::DeflateDecoder::new(std::io::BufReader::with_capacity(65536,data));
     let mut images:Vec<_>=group.iter().map(|(_,page)|Vec::with_capacity(page.raw)).collect();
@@ -499,6 +532,7 @@ fn decode_page(data:impl Read,packed:usize,length:usize,checksum:u32,
     for ((i,page),pixels) in group.iter().zip(images) {
         let image=slots[*i].image.ok_or_else(bad)?;
         if pixels.len()!=page.raw {return Err(bad());}
+        if page.tail {*mip_bytes=Some(pixels);continue;}
         let dds=crate::bitmap_preview::dds_top_mip(image.width,image.height,page.format,&pixels)?;
         slots[*i].dds=Some(base64::engine::general_purpose::STANDARD.encode(dds));
     }
@@ -534,8 +568,13 @@ fn material_names(file:&mut File,size:u64,h:&[u8],slots:&mut [MaterialSlot])->Re
     Ok(())
 }
 
+pub fn material_texture(path:&Path,index:usize,name:&str,datum:u32)->Result<MaterialSlot>{
+    parse(path,false,Some((index,name,Some(datum))))?.ok_or_else(bad)?.0.slots
+        .into_iter().find(|s|s.datum==datum && s.dds.is_some()).ok_or_else(bad)
+}
+
 pub fn material(path: &Path, index: usize, name: &str) -> Result<Vec<MaterialSlot>> {
-    let catalog = parse(path, false, Some((index, name)))?.ok_or_else(bad)?.0;
+    let catalog = parse(path, false, Some((index, name,None)))?.ok_or_else(bad)?.0;
     Ok(catalog.slots)
 }
 

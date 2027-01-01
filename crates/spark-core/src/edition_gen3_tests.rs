@@ -40,6 +40,21 @@ fn guardian_material_tiling() {
         assert_eq!((image.width,image.height,image.mipmaps),(256,256,8));
         assert_eq!((image.format,image.curve),expected);
     }
+    let shield_name=r"objects\multi\shaders\koth_shield_generator";
+    for (shader,material_name,row,expected) in [
+        (106,name,&rows[0],"dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc"),
+        (164,shield_name,&shield[0],"f27cc106871c55dca2202be7fb2b4aa93c26987bec68e432737279cfe5b8e866"),
+        (164,shield_name,&shield[1],"e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b87535b929"),
+        (164,shield_name,&shield[3],"52f448df618109d9db29c72e21dea818f93727a021ada00a77ada0b9e8926642"),
+    ] {
+        let texture=material_texture(&map,shader,material_name,row.datum).unwrap();
+        let bytes=base64::engine::general_purpose::STANDARD.decode(texture.dds.unwrap()).unwrap();
+        assert_eq!(word(&bytes,28),u32::from(row.image.unwrap().mipmaps)+1);
+        let tag=crate::edition_maps::ce_bitmap_bytes(&bytes,expected).unwrap();
+        assert_eq!(&tag[172..tag.len()-112],&bytes[128..]);
+    }
+    assert!(material_texture(&map,164,shield_name,shield[2].datum).is_err());
+    assert!(material_texture(&map,106,name,shield[0].datum).is_err());
     assert!(material(&map,106,"different").is_err());
     assert!(material(&map,110,&rows[0].path).is_err());
     assert_eq!(crate::maps::hash_file(&map).unwrap(),sha);

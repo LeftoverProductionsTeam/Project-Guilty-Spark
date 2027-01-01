@@ -7423,6 +7423,9 @@ try{
           const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
           return [canvas.width,canvas.height,data.some((value,i)=>i%4===0 && value!==data[0])];
         })).toEqual([512,1024,true]);
+        await row.getByRole('button',{name:'Copy texture for CE'}).click();
+        await expect(row.getByRole('status')).toContainText('Copied 11 levels',{timeout:30000});
+        await row.getByRole('button',{name:'Clear copy'}).click();
         await row.getByRole('button',{name:'Hide textures'}).click();
         await expect(row.getByRole('status')).toHaveCount(0);
         await dialog.getByLabel('Search map tags').fill('koth_shield_generator');
@@ -7439,6 +7442,10 @@ try{
             return [c.width,c.height,data.some((v,i)=>i%4!==3 && v!==data[i%4])];
           })).toEqual([256,256,true]);
         }
+        await expect(shield.getByRole('button',{name:'Copy texture for CE'})).toHaveCount(3);
+        await shield.locator('p').filter({hasText:'Self-illumination'}).getByRole('button',{name:'Copy texture for CE'}).click();
+        await expect(shield.getByRole('status')).toContainText('Copied 9 levels',{timeout:30000});
+        await shield.getByRole('button',{name:'Clear copy'}).click();
         report.guardianTextures=true;
       }
       await dialog.getByLabel('Map tag class').selectOption('scnr',{timeout:12000});

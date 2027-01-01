@@ -34,6 +34,17 @@ const RigidPreview=lazy(()=>import('./ImportedMesh').then(module=>({default:modu
 type BitmapReply = { datum:number; images:number; levels:number; payload_sha:string; dds:string };
 type RigidAsset = { mesh:ReturnType<typeof mccRigidMesh>; datum:number; shader:number };
 
+  async function bitmapTag(snapshot:{bytes:Uint8Array<ArrayBuffer>;hash:string}){
+    const data=await call<ArrayBuffer>('edition_ce_bitmap',snapshot.bytes,{'x-spark-payload':snapshot.hash});
+    if(!(data instanceof ArrayBuffer)||data.byteLength!==snapshot.bytes.length+156)
+      throw Error('The bitmap tag is incomplete. Reload the image before exporting.');
+    const tag=new Uint8Array(data);
+    verifyCeBitmapLayout(snapshot.bytes,tag);
+    const digest=await crypto.subtle.digest('SHA-256',tag.subarray(172,tag.length-112));
+    if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==snapshot.hash)
+      throw Error('The bitmap differs from the preview. Reload the image or export the original DDS.');
+    return tag;
+  }
 function linkedTag(map:Layout,slot:number,role:string){
   const matches=map.links?.[slot]?.filter(link=>link.role===role);
   return matches?.length===1?matches[0].target:null;
@@ -127,17 +138,6 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
   }
   const options=result&&ceTextureOptions(result.bytes.length,result.decoded.width,result.decoded.height);
   const includeTag=options?.includeTag;
-  async function bitmapTag(snapshot:NonNullable<typeof result>){
-    const data=await call<ArrayBuffer>('edition_ce_bitmap',snapshot.bytes,{'x-spark-payload':snapshot.hash});
-    if(!(data instanceof ArrayBuffer)||data.byteLength!==snapshot.bytes.length+156)
-      throw Error('The bitmap tag is incomplete. Reload the image before exporting.');
-    const tag=new Uint8Array(data);
-    verifyCeBitmapLayout(snapshot.bytes,tag);
-    const digest=await crypto.subtle.digest('SHA-256',tag.subarray(172,tag.length-112));
-    if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==snapshot.hash)
-      throw Error('The bitmap differs from the preview. Reload the image or export the original DDS.');
-    return tag;
-  }
   async function exportBundle(includeCollision=false,ceSource=false){
     if(!result?.asset)return;
     try{
@@ -350,9 +350,54 @@ function MaterialThumbnail({dds}:{dds:string}) {
 }
 type ShaderTexture = {dds:string|null;image:MaterialImage|null;slot:number; usage:string | null; datum:number; path:string; transform:number[] | null};
 
+function ceMaterialFits({width,height,format,mipmaps}:MaterialImage){
+  let bytes=128;
+  for(let i=0;i<=mipmaps;i++){
+    bytes+=format===11?width*height*4:Math.ceil(width/4)*Math.ceil(height/4)*(format===14?8:16);
+    if(!i&&!ceTextureOptions(bytes,width,height).direct)return false;
+    width=Math.max(1,width>>1);
+    height=Math.max(1,height>>1);
+  }
+  return bytes<=16*1024*1024;
+}
+
 function MaterialTextures({source,index,name}:{source:Source;index:number;name:string}) {
   const [status,setStatus]=useState('');
   const [slots,setSlots]=useState<ShaderTexture[]>();
+  const panel=useRef<HTMLDivElement>(null);
+  const [transfer,setTransfer]=useState(false);
+  const copied=useSyncExternalStore(subscribeTexture,currentTexture,currentTexture);
+  async function send(row:ShaderTexture,exportTag:boolean){
+    if(transfer||!row.dds||!row.image)return;
+    const target=panel.current;
+    const previous=currentTexture();
+    setTransfer(true);
+    setStatus('Checking all texture levels…');
+    try{
+      const full=await call<ShaderTexture>('edition_map_open',{source,material:[index,name],textureDatum:row.datum});
+      const changed='Texture changed. Reopen the map before copying.';
+      if(!full.dds||full.datum!==row.datum||full.path!==row.path||full.slot!==row.slot||
+         JSON.stringify(full.image)!==JSON.stringify(row.image))throw Error(changed);
+      const bytes=decodeBoundedBase64(full.dds,16*1024*1024,128);
+      const top=decodeBoundedBase64(row.dds,16*1024*1024,128);
+      if(Math.max(1,new DataView(bytes.buffer).getUint32(28,true))!==row.image.mipmaps+1 ||
+         top.subarray(128).some((v,i)=>bytes[i+128]!==v))throw Error(changed);
+      const digest=await crypto.subtle.digest('SHA-256',bytes.subarray(128));
+      const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+      const tag=await bitmapTag({bytes,hash});
+      if(!target?.isConnected)return;
+      const stem='h3_'+row.path.split(/[\\/]/).pop()!.replace(/[^a-z0-9_-]/gi,'_').slice(0,64)+'_'+row.datum.toString(16);
+      if(exportTag){
+        downloadLocalBlob(stem+'.bitmap',new Blob([tag],{type:'application/octet-stream'}));
+        setStatus('CE bitmap prepared with all original levels.');
+      }else{
+        if(previous!==currentTexture())throw Error('Another texture was copied. Choose Copy again to replace it.');
+        copyTexture(new File([bytes],stem+'.dds',{type:'image/vnd-ms.dds'}));
+        setStatus('Copied '+(row.image.mipmaps+1)+' levels. Select imported scenery in Details and choose Use copied texture.');
+      }
+    }catch(error){setStatus(String(error));}
+    finally{setTransfer(false);}
+  }
   const previews=useMemo(()=>new Set(slots?.filter(row=>row.dds).map(row=>row.datum)),[slots]);
   const [loading,setLoading]=useState(false);
   const [expanded,setExpanded]=useState(false);
@@ -367,16 +412,22 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
     }catch(error){setStatus(String(error));}
     finally{setLoading(false);}
   }
-  return <div>
-    <button type="button" aria-expanded={expanded} onClick={()=>void toggle()}>{expanded?'Hide textures':'Show textures'}</button>
+  return <div ref={panel}>
+    <button type="button" disabled={transfer} aria-expanded={expanded} onClick={()=>void toggle()}>{expanded?'Hide textures':'Show textures'}</button>
     {expanded && <div role="status">
       {loading?'Reading textures…':status || (slots?.length===0?'No bitmap references.':null)}
+      {slots?.some(row=>row.dds)&&<small style={{display:'block'}}>CE copies the image and its mipmaps. Shader effects, color settings and scale stay in Halo 3.</small>}
+      {copied&&slots?.some(row=>copied.name.endsWith('_'+row.datum.toString(16)+'.dds'))&&
+        <button type="button" onClick={()=>{copyTexture(null);setStatus('');}}>Clear copy</button>}
       {slots?.map(row=><p key={row.slot} style={{display:'flow-root'}}>
         {row.dds && <MaterialThumbnail dds={row.dds}/>}
         {!row.dds && <small>{previews.has(row.datum)?'Same image as above':'Preview unavailable'} · </small>}
         <strong title={row.usage??undefined}>Slot {row.slot+1}{row.usage && <> · {Object.hasOwn(textureRoles,row.usage)?textureRoles[row.usage]:row.usage.replaceAll('_',' ')}</>}</strong> · {row.path}<br/>
         <small>{describeImage(row.image)}</small><br/>
         {row.transform ? <>Scale {row.transform[0]} × {row.transform[1]} · Offset {row.transform[2]}, {row.transform[3]}</> : 'No texture transform'}
+        {row.dds&&row.image&&<><br/>{row.image.format===33?<small>Two-channel normal map · CE cannot use this format directly</small>:
+          ceMaterialFits(row.image)?<><button type="button" disabled={transfer} onClick={()=>void send(row,false)}>Copy texture for CE</button>
+          <button type="button" disabled={transfer} onClick={()=>void send(row,true)}>Export CE bitmap tag</button></>:<small>CE needs power-of-two dimensions up to 4096 and a DDS up to 16 MiB.</small>}</>}
       </p>)}
     </div>}
   </div>;
