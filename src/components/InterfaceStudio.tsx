@@ -5,7 +5,7 @@ import type { InterfaceSprite } from '../ownedInterfaceBitmap';
 import { readOwnedBitmapLayout, type OwnedBitmapLayout } from '../ownedBitmapLayout';
 import { textureResourceScope } from '../textureResourceScope';
 import type {ReactNode} from 'react';
-import type { InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
+import type { ArtFrame, InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
 import { downloadLocalText } from '../exportHelpers';
 import { cueNames, DEFAULT_INTERFACE, exportThemeProfile, importThemeProfile } from '../interfacePreferences';
 import { PageTitle, Pill } from './ui';
@@ -114,6 +114,10 @@ export default function InterfaceStudio({
   const [desktopOrb,setDesktopOrb]=useMapState('global','workspace.desktopOrb',false);
   const [launchVoiceStatus]=useMapState('global','home.voice.status','One matching character line per launch; no repeats until all recoverable lines have played.');
   const section=['appearance','window','sounds','art'].includes(savedSection)?savedSection:'appearance';
+  const [editWorkspace,setEditWorkspace]=useState(false);
+  const artTarget=preferences.bitmapBackground&&editWorkspace?'workspaceFrame':'headerFrame';
+  const framing=preferences[artTarget];
+  const updateFrame=(patch:Partial<ArtFrame>)=>onChange({...preferences,[artTarget]:{...framing,...patch}});
   const [bitmapQuery,setBitmapQuery]=useState('');
   const [chosenBitmap,setChosenBitmap]=useState<number|null>(preferences.bitmap?.bitmapTagId ?? null);
   const [soundQuery,setSoundQuery]=useState('');
@@ -302,7 +306,30 @@ export default function InterfaceStudio({
       </> : <p>Open a Halo map with bitmap tags to choose an image. <button onClick={onOpenMap}>Open a map</button></p>}
       {preferences.bitmapBackground&&<button type="button" onClick={()=>onChange({...preferences,bitmapBackground:false})}>Restore workspace background</button>}
       <p role="status" className="interface-bitmap-status"><ShieldCheck size={14}/>{bitmapStatus}</p>
-      {bitmapUrl && <img className="interface-art-thumbnail" src={bitmapUrl} alt="Applied header artwork preview"/>}
+      {bitmapUrl && <fieldset className="art-layout">
+        <legend>Artwork layout</legend>
+        <div className="art-layout-tools">
+          {preferences.bitmapBackground&&<select aria-label="Edit artwork on" value={artTarget} onChange={e=>setEditWorkspace(e.target.value==='workspaceFrame')}>
+            <option value="headerFrame">Top bar</option><option value="workspaceFrame">Workspace</option>
+          </select>}
+          <select aria-label="Image fit" value={framing.fit} onChange={e=>updateFrame({fit:e.target.value as ArtFrame['fit']})}>
+            <option value="cover">Fill area</option><option value="contain">Show whole image</option><option value="tile">Repeat at original size</option>
+          </select>
+          <button type="button" onClick={()=>updateFrame(DEFAULT_INTERFACE[artTarget])}>Reset layout</button>
+        </div>
+        <small>Choose a point on the image or move the sliders to align the artwork.</small>
+        <div className="art-anchor" onPointerDown={event=>{
+          const box=event.currentTarget.getBoundingClientRect();
+          if(event.button!==0||!box.width||!box.height)return;
+          updateFrame({x:Math.round(100*(event.clientX-box.left)/box.width),y:Math.round(100*(event.clientY-box.top)/box.height)});
+        }}>
+          <img className="interface-art-thumbnail" draggable={false} src={bitmapUrl} alt="Applied header artwork preview"/>
+          <span style={{left:framing.x+'%',top:framing.y+'%'}}/>
+        </div>
+        {(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Horizontal':'Vertical'}
+          <input type="range" min="0" max="100" value={framing[axis]} onChange={e=>updateFrame({[axis]:e.target.valueAsNumber})}/>
+          <output>{framing[axis]}%</output></label>)}
+      </fieldset>}
     </section>}
     {section==='sounds'&&<section className="analysis-card interface-sound-workshop">
       <h2><AudioLines size={19}/> Sound workshop · local Halo sources</h2>

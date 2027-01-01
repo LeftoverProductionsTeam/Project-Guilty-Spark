@@ -19,7 +19,26 @@ export interface LocalCueReference {
   sampleSha256?: string;
   label: string;
 }
+export type ArtFrame={fit:'cover'|'contain'|'tile';x:number;y:number};
+const defaultFrame:ArtFrame={fit:'cover',x:50,y:50};
+function readFrame(value:unknown):ArtFrame|null{
+  if(!isRecord(value))return null;
+  const {fit,x,y}=value;
+  if((fit!=='cover'&&fit!=='contain'&&fit!=='tile')||
+      typeof x!=='number'||typeof y!=='number'||!Number.isInteger(x)||!Number.isInteger(y)||
+      x<0||x>100||y<0||y>100)return null;
+  return {fit,x,y};
+}
+export function artLayers({fit,x,y}:ArtFrame){
+  return {
+    backgroundSize:'100% 100%, '+(fit==='tile'?'auto':fit),
+    backgroundPosition:'center, '+x+'% '+y+'%',
+    backgroundRepeat:fit==='tile'?'no-repeat, repeat':'no-repeat',
+  };
+}
 export interface InterfacePreferences {
+  headerFrame:ArtFrame;
+  workspaceFrame:ArtFrame;
   schemaVersion: 1;
   theme: ThemeName;
   uiScale:number|null; // null follows the current window size, including fullscreen.
@@ -75,6 +94,8 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   glowIntensity:0.65,
   monitorEyeColor:'#57dfff',
   cues: {},
+  headerFrame:{...defaultFrame},
+  workspaceFrame:{...defaultFrame},
   bitmapBackground: false,
   bitmap: null,
 };
@@ -137,6 +158,8 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     glowSecondary:color(v.glowSecondary,DEFAULT_INTERFACE.glowSecondary),
     glowIntensity:typeof v.glowIntensity==='number'&&Number.isFinite(v.glowIntensity)?Math.max(0,Math.min(1,v.glowIntensity)):DEFAULT_INTERFACE.glowIntensity,
     cues,
+    headerFrame:readFrame(v.headerFrame)??{...defaultFrame},
+    workspaceFrame:readFrame(v.workspaceFrame)??{...defaultFrame},
     bitmapBackground:v.bitmapBackground===true && validLocalInterfaceBitmapRef(v.bitmap),
     bitmap: validLocalInterfaceBitmapRef(v.bitmap) ? {
       projectId:v.bitmap.projectId,bitmapTagId:v.bitmap.bitmapTagId,sourceSha256:v.bitmap.sourceSha256.toLowerCase(),
@@ -163,7 +186,8 @@ export function exportThemeProfile(input:InterfacePreferences) {
     cues[name]={sourceHash,sampleSha256,tagId,pitchRange,permutation};
   }
   const bitmap=p.bitmap?{...p.bitmap,projectId:undefined}:null;
-  return JSON.stringify({format:'spark-theme-v1',appearance,cues,bitmap,bitmapBackground:p.bitmapBackground},null,2);
+  return JSON.stringify({format:'spark-theme-v1',appearance,cues,bitmap,bitmapBackground:p.bitmapBackground,
+    headerFrame:p.headerFrame,workspaceFrame:p.workspaceFrame},null,2);
 }
 
 export function importThemeProfile(text:string,current:InterfacePreferences,
@@ -182,6 +206,11 @@ export function importThemeProfile(text:string,current:InterfacePreferences,
     Object.assign(next,{[key]:clean[key]});
   }
   if(colorsOnly)return next;
+  for(const key of ['headerFrame','workspaceFrame'] as const){
+    const frame=raw[key]===undefined?{...defaultFrame}:readFrame(raw[key]);
+    if(!frame)throw invalid();
+    next[key]=frame;
+  }
   const missing=(hash:string)=>new Error('Open the matching map ('+hash.slice(0,10)+') with its resources, then import again. Or choose Colors only to keep your artwork and sounds.');
   if(raw.bitmap!==null){
     if(!isRecord(raw.bitmap))throw invalid();

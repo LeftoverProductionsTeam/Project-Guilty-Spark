@@ -90,7 +90,7 @@ import type {
 import type {ViewportAsset} from './viewportAssets';
 import {createEmitter,emptySoundScene} from './spatialAudio';
 import { browserBootstrap, call, native } from './api';
-import { applyInterfacePreferences, readInterfacePreferences, saveInterfacePreferences, INTERFACE_STORAGE_KEY } from './interfacePreferences';
+import { artLayers, applyInterfacePreferences, readInterfacePreferences, saveInterfacePreferences, INTERFACE_STORAGE_KEY } from './interfacePreferences';
 import { useWorkspaceBackground } from './useWorkspaceBackground';
 import type { CueName, LocalCueReference } from './interfacePreferences';
 import {useInterfaceScale} from './useInterfaceScale';
@@ -2433,6 +2433,7 @@ export default function App() {
     matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)
     ? 'linear-gradient(90deg,rgba(7,17,26,.96) 0%,rgba(9,24,35,.9) 44%,rgba(8,22,33,.58) 100%),url("'+ownedHeaderArt.url+'")'
     : undefined;
+  const workspaceArt=artLayers(interfacePreferences.workspaceFrame);
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
   const windowTitle = orbWorkspace === 'quickforge' ? 'Level Editor'
@@ -2442,7 +2443,9 @@ export default function App() {
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}
         data-map-art={artImage && interfacePreferences.bitmapBackground ? 'true' : undefined}
-        style={artImage && interfacePreferences.bitmapBackground ? {'--gs-map-art':artImage} as React.CSSProperties : undefined}>
+        style={artImage && interfacePreferences.bitmapBackground ? {'--gs-map-art':artImage,
+          '--gs-art-position':workspaceArt.backgroundPosition,'--gs-art-size':workspaceArt.backgroundSize,
+          '--gs-art-repeat':workspaceArt.backgroundRepeat} as React.CSSProperties : undefined}>
         <NavigationShell className="application gs-drawers" data-panel-window={requestedPanel(location.search,workspace)??undefined} inert={closing || undefined} onWheelCapture={event=>{const field=event.target;if(field instanceof HTMLInputElement&&field.type==='number'&&document.activeElement===field)field.blur();}}>
           <header
             id="gs-window-header"
@@ -2452,8 +2455,7 @@ export default function App() {
               artImage
                 ? {
                     backgroundImage: artImage,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
+                    ...artLayers(interfacePreferences.headerFrame),
                   }
                 : undefined
             }

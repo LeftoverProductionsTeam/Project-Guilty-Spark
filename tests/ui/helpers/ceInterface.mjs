@@ -279,6 +279,24 @@ export async function verifyCeInterface(page,map,invoke,restart){
     expect(await image(page,'main.main-content')).toBe(header);
     frames.push({frame,visible});
   }
+  const layout=page.getByRole('group',{name:'Artwork layout',exact:true});
+  await layout.getByLabel('Image fit').selectOption('contain');
+  await layout.getByRole('slider',{name:/Horizontal/}).press('End');
+  await layout.getByLabel('Edit artwork on').selectOption('workspaceFrame');
+  await layout.getByLabel('Image fit').selectOption('tile');
+  await layout.getByRole('slider',{name:/Vertical/}).press('Home');
+  const placement={
+    headerFrame:{fit:'contain',x:100,y:50},
+    workspaceFrame:{fit:'tile',x:50,y:0}
+  };
+  const checkPlacement=async page=>{
+    await expect.poll(()=>settings(page)).toMatchObject(placement);
+    await expect(page.locator('#gs-window-header')).toHaveCSS('background-size','100% 100%, contain');
+    await expect(page.locator('#gs-window-header')).toHaveCSS('background-position','50% 50%, 100% 50%');
+  };
+  await checkPlacement(page);
+  await expect(page.locator('main.main-content')).toHaveCSS('background-repeat','no-repeat, repeat');
+  await expect(page.locator('main.main-content')).toHaveCSS('background-position','50% 50%, 50% 0%');
   await page.getByRole('button',{name:'Restore workspace background',exact:true}).click();
   await expect.poll(()=>image(page,'main.main-content')).toBe(previous);
   await tab(page,'Menu sounds');
@@ -372,6 +390,7 @@ export async function verifyCeInterface(page,map,invoke,restart){
   await openStudio(page,projectId);
   await tab(page,'Header art');
   await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
+  await checkPlacement(page);
   await expect(page.getByLabel('Sprite frame',{exact:true})).toHaveValue('7');
   await expect(page.locator('html')).toHaveAttribute('data-gs-theme','forerunner');
   await tab(page,'Menu sounds');
@@ -403,6 +422,7 @@ export async function verifyCeInterface(page,map,invoke,restart){
       cues:{confirm:{...expected,projectId:local.id},select:{...expected,projectId:local.id}},uiAudioEnabled:false});
     await tab(page,'Header art');
     await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
+    await checkPlacement(page);
     await tab(page,'Menu sounds');
     await page.getByRole('checkbox',{name:'Enable optional menu sounds'}).check();
     await preview(page);

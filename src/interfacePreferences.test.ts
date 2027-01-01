@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_INTERFACE, INTERFACE_STORAGE_KEY, readInterfacePreferences,
   sanitizeInterfacePreferences, saveInterfacePreferences, validCueRef,
-  applyInterfacePreferences, exportThemeProfile, importThemeProfile,
+  artLayers, applyInterfacePreferences, exportThemeProfile, importThemeProfile,
 } from './interfacePreferences';
 
 it('shares references across libraries without exposing media, project names or playback settings',()=>{
@@ -24,6 +24,24 @@ it('shares references across libraries without exposing media, project names or 
   expect(()=>importThemeProfile(text.replace('covenant','unknown'),local,()=>undefined)).toThrow();
   expect(()=>importThemeProfile(text.replaceAll(bank,'bad'),local,()=> 'recipient')).toThrow();
   expect(local.bitmap).toBeNull();
+});
+
+it('keeps independent artwork alignment through restart and transfer, including legacy profiles',()=>{
+  const frame={fit:'contain' as const,x:0,y:85};
+  const prefs={...DEFAULT_INTERFACE,headerFrame:frame,workspaceFrame:{fit:'tile' as const,x:100,y:25}};
+  const text=exportThemeProfile(prefs);
+  expect(importThemeProfile(text,DEFAULT_INTERFACE,()=>undefined)).toEqual(prefs);
+  expect(importThemeProfile(text,DEFAULT_INTERFACE,()=>undefined,true)).toEqual(DEFAULT_INTERFACE);
+  expect(sanitizeInterfacePreferences(JSON.parse(JSON.stringify(prefs)))).toEqual(prefs);
+  expect(artLayers(frame)).toMatchObject({backgroundPosition:'center, 0% 85%',backgroundSize:'100% 100%, contain'});
+  expect(artLayers(prefs.workspaceFrame).backgroundRepeat).toBe('no-repeat, repeat');
+  const old=JSON.parse(text);
+  delete old.headerFrame;delete old.workspaceFrame;
+  expect(importThemeProfile(JSON.stringify(old),prefs,()=>undefined)).toEqual(DEFAULT_INTERFACE);
+  for(const corrupt of [{...frame,x:-1},{...frame,y:101},{...frame,fit:'url(bad)'}]){
+    expect(()=>importThemeProfile(JSON.stringify({...old,headerFrame:corrupt}),prefs,()=>undefined)).toThrow();
+    expect(sanitizeInterfacePreferences({...prefs,headerFrame:corrupt}).headerFrame).toEqual(DEFAULT_INTERFACE.headerFrame);
+  }
 });
 
 describe('local Halo interface profiles', () => {
