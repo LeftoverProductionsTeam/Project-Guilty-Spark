@@ -109,10 +109,10 @@ const worldTracing=process.env.SPARK_QA_WORLD_TRACING;
 if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='--installed'||
     process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG!=='1'||process.env.SPARK_CHECK_DIRECT_PLAY!=='1'))
   throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
-if(source==='--first-contact'||source==='--firing-groups'){
+if(['--first-contact','--firing-groups','--campaign-scenes'].includes(source)){
   if(destination||process.argv.length!==3)throw Error('Run '+source+' by itself');
   const {verifyFirstContact}=await import('./first-contact.mjs');
-  await verifyFirstContact(stageCopiedCampaign,source==='--firing-groups');
+  await verifyFirstContact(stageCopiedCampaign,source);
   process.exit(0);
 }
 if(source==='--route-play'){

@@ -13,7 +13,9 @@ import {
   capturePlan,
 } from './native-qa-storage.mjs';
 
-export async function verifyFirstContact(stageCopiedCampaign, firingTest = false) {
+export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-contact') {
+  const firingTest = mode === '--firing-groups';
+  const scenes = mode === '--campaign-scenes';
   const hooks = registerHooks({
     resolve(s, c, next) {
       try {
@@ -346,6 +348,38 @@ export async function verifyFirstContact(stageCopiedCampaign, firingTest = false
           expected += ['east_flank', 'breach', 'boarding_party'].includes(id) ? 2 : 1;
         }
       }
+      if (scenes) {
+        // Use the same beat-linked ranges as Mission Director. Movement into the
+        // landing volume is required between scenes to prove control returns.
+        const studio = prepared.studio;
+        studio.shots.unshift(
+          {
+            ...studio.shots[0],
+            id: 'hangar_cam',
+            name: 'Hangar',
+            cameraPosition: [-5, -3, 3],
+            lookAt: [4, 0, 1],
+          },
+          {
+            ...studio.shots[1],
+            id: 'door_cam',
+            name: 'Airlock',
+            cameraPosition: [5, 2, 2],
+            lookAt: [13, 0, 0.5],
+          },
+        );
+        const beat = (id) => studio.missions.find((b) => b.id === id);
+        studio.missions = [
+          {
+            ...beat('wait'),
+            timerSeconds: 16,
+            cinematicCue: { phase: 'start', firstShotId: 'hangar_cam', lastShotId: 'door_cam' },
+          },
+          beat('reach'),
+          beat('ending'),
+        ];
+        prepared = await attachNativeCampaignMission(prepared, 'startup', false);
+      }
       const guards = [];
       if (firingTest) {
         const { campaignTacticalModes } = await import('../src/nativeOperations.ts');
@@ -427,20 +461,29 @@ export async function verifyFirstContact(stageCopiedCampaign, firingTest = false
       console.log('Trace logs', path.join(dir, 'logs'));
       const file = path.join(dir, 'logs', 'session.log'),
         stream = await fs.open(file, 'wx');
-      if (firingTest) {
-        Object.assign(env, { HALO_TEST_INPUT: '', HALO_NETWORK_TEST_AIM_AI: '0', HALO_EXIT_AFTER: '19' });
+      if (firingTest || scenes) {
+        Object.assign(env, {
+          // Stop walking during the closing shots so the destination spawn is stationary.
+          HALO_TEST_INPUT: scenes
+            ? 'menu:' + [...Array(16).fill('wait,hold:W'), ...Array(30).fill('wait')].join(',')
+            : '',
+          HALO_NETWORK_TEST_AIM_AI: '0',
+          HALO_EXIT_AFTER: scenes ? '55' : '19',
+        });
         try {
           await runDevelopmentCommand(
             path.join(dir, 'forerunner.exe'),
             [],
-            { ...c, deadlineSeconds: 45 },
+            { ...c, deadlineSeconds: scenes ? 65 : 45 },
             { cwd: dir, env, stdio: ['ignore', stream.fd, stream.fd] },
           );
         } finally {
           await stream.close();
         }
         for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
-        return verifyFiringGroups(await fs.readFile(file, 'utf8'), guards);
+        const log = await fs.readFile(file, 'utf8');
+        if (scenes) return verifyScenes(log, starts, binding.nativePath);
+        return verifyFiringGroups(log, guards);
       }
       const inputFile = (env.HALO_TEST_INPUT_FILE = path.join(dir, 'logs', 'controller.txt'));
       const sourceLog = await fs.open(file, 'r');
@@ -543,6 +586,45 @@ export async function verifyFirstContact(stageCopiedCampaign, firingTest = false
   }
 }
 
+function verifyScenes(log, starts, sound) {
+  const cameras = [
+    ...log.matchAll(/network test: tick (\d+).*?\| (playing|game over) to .*? camera \(([^)]+)\)/g),
+  ];
+  console.log('Scene samples', JSON.stringify(cameras.slice(0, 55).map((m) => [+m[1], m[3]])));
+  let cursor = -1;
+  function after(label, accept) {
+    const sample = cameras.find((m) => m.index > cursor && accept(m[3].split(' ').map(Number)));
+    if (!sample) throw Error('Missing camera sample: ' + label);
+    cursor = sample.index;
+    return +sample[1];
+  }
+  const at = (x, y, z) => after([x, y, z].join(','), ([a, b, h]) => a === x && b === y && z === h);
+  const intro = at(-5, -3, 3),
+    door = at(5, 2, 2);
+  const gate = after('control restored at gate', ([x, y]) => x > 13 && x < 14 && Math.abs(y) < 0.3);
+  const landing = after('walked into landing volume', ([x, y]) => x > 20 && x < 27 && Math.abs(y) < 1);
+  const cue = log
+    .slice(cursor)
+    .split(/\r?\n/)
+    .find(
+      (line) =>
+        line.includes('network test: script impulse') &&
+        line.replaceAll('\\', '/').includes(sound.replaceAll('\\', '/')),
+    )
+    ?.match(/impulse (\d+) local 1 sound (-?\d+)/);
+  if (!cue || cue[2] === '-1') throw Error('Missing radio playback');
+  const close = at(163, -4, 2),
+    departure = at(170, -4, 3);
+  if (close < +cue[1] || close - +cue[1] > 30) throw Error('Radio not synchronized');
+  const cut = log.indexOf('be_native.map', cursor);
+  if (cut < 0) throw Error('No destination after ending');
+  verifyDestination(cameras, cut, starts, departure);
+  console.log(
+    'Scenes verified',
+    JSON.stringify({ intro, door, gate, landing, radio: +cue[1], close, departure }),
+  );
+}
+
 function verifyFiringGroups(log, guards) {
   const tracks = new Map();
   for (const [, tick, id, x, y, z, h, dead] of log.matchAll(
@@ -632,6 +714,11 @@ export function verifyRoute(log, starts, sound, expected) {
     if (!visit) throw Error('No ordered arrival at ' + center);
     previous = visit[0];
   }
+  verifyDestination(cameras, cut, starts, +score[1]);
+  if (seconds < 300 || seconds > 480) throw Error('Outside the five to eight minute mission window');
+}
+
+function verifyDestination(cameras, cut, starts, previousTick) {
   const entry = cameras.filter((m) => m.index > cut && m[2] === 'playing').slice(0, 4);
   console.log(
     'Destination entry',
@@ -639,7 +726,7 @@ export function verifyRoute(log, starts, sound, expected) {
   );
   if (
     entry.length !== 4 ||
-    +entry[0][1] >= +score[1] ||
+    +entry[0][1] >= previousTick ||
     !starts.some(([x, y, z]) =>
       entry.every((m) => {
         const [a, b, h] = m[3].split(' ').map(Number);
@@ -648,5 +735,4 @@ export function verifyRoute(log, starts, sound, expected) {
     )
   )
     throw Error('No stable entry at a destination scenario start');
-  if (seconds < 300 || seconds > 480) throw Error('Outside the five to eight minute mission window');
 }

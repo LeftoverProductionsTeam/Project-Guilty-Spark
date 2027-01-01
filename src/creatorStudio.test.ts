@@ -1138,6 +1138,9 @@ it('authors per-objective shot ranges without forcing an intro or bypassing cond
  project.studio!.missions=[{id:'first',title:'Insertion',objective:'Move out',trigger:'timer',timerSeconds:1,encounterName:'',cinematicCue:{firstShotId:'approach',lastShotId:'approach',phase:'start'}},
   {id:'finish',title:'Return',objective:'Finish',trigger:'timer',timerSeconds:1,encounterName:'',completeMission:true,cinematicCue:{firstShotId:'ending',lastShotId:'ending',phase:'complete'}}];
  expect(validateCreatorStudio(project.studio!)).toEqual([]);expect(missionCinematicShots(project.studio!,project.studio!.missions[0]).map(shot=>shot.id)).toEqual(['approach']);expect(missionCameraUsers(project.studio!,'approach').map(beat=>beat.id)).toEqual(['first']);
+ const duplicateIntro=exportHaloCeMission(project.studio!,{cinematicIntro:true,preparedCinematics:true});
+ expect(duplicateIntro.warnings.join(' ')).toContain('full intro includes all objective scenes');
+ expect(exportHaloCeMission(project.studio!,{preparedCinematics:true}).warnings.join(' ')).not.toContain('full intro includes');
  const original=JSON.stringify(project),prepared=await attachNativeCampaignMission(project,'startup',false),review=await reviewNativeCampaignMission(prepared);expect(JSON.stringify(project)).toBe(original);
  expect(review.binding.cinematicIntro).toBe(false);expect(review.binding.cinematic).toEqual(project.studio!.shots);const content=review.module.content;
  expect(content).not.toContain('(script static void gs_cinematic');expect(content).toContain('(script static void gs_scene_1');expect(content).toContain('(camera_set gs_cs_002 0)');expect(content.slice(content.indexOf('(script dormant gs_mission')).indexOf('(gs_scene_1)')).toBeLessThan(content.slice(content.indexOf('(script dormant gs_mission')).indexOf('(sleep 30)'));expect(content.indexOf('(gs_scene_2)')).toBeLessThan(content.indexOf('(game_won)'));

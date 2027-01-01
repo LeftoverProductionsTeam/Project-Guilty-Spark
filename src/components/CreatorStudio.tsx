@@ -859,9 +859,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         </select></label>
         {project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&<><label className="checkbox-label"><input type="checkbox" checked={missionCinematic} disabled={preparingMission}
           onChange={event=>setNextCinematic(event.target.checked?'enabled':'disabled')}/>Play saved camera shots as the mission intro</label>
-        <p className="studio-hint">{studio.shots.length} saved shots. This choice applies to mission exports and the next native preparation. Camera scenes linked to objectives play independently of the intro.
-          The intro waits for a player, then restores input and camera before objectives. Cut snaps; other moves use native interpolation.
-          Subtitles are rehearsal notes. Disable Machinima in-game recording first; edited shots require preparation again. Native playback still needs game testing.</p></>}
+        <p className="studio-hint">The intro plays all {studio.shots.length} shots before the first objective. To save the ending for later, leave this off and link shots to individual objectives.</p>
+        {missionCinematic&&studio.missions.some(beat=>beat.cinematicCue)&&<Notice tone="warning">
+          Linked scenes will also play in the intro, even for objectives the player skips.
+          <button type="button" disabled={preparingMission} onClick={()=>setNextCinematic('disabled')}>Play only linked scenes</button>
+        </Notice>}</>}
         {(!project.quickForge||project.quickForge.native)&&<p className="studio-hint">Recovered source uses the existing reviewed HaloScript editor. Scene camera points must already exist in native source; author their poses with the native camera editor. Use the existing native cinematic source controls for an intro. Original startup scripts remain active until explicitly revised.</p>}
         <button type="button" disabled={preparingMission||!studio.missions.length}
           onClick={()=>void prepareNativeMission()}> {preparingMission?'Preparing source…':!project.quickForge||project.quickForge.native?'Prepare recovered mission source…':'Prepare mission for native build'} </button>
@@ -1260,10 +1262,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
                 onChange={event=>{const last=studio.shots.findIndex(shot=>shot.id===event.target.value),first=studio.shots.findIndex(shot=>shot.id===beat.cinematicCue!.firstShotId);updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,lastShotId:event.target.value,...(last<first?{firstShotId:event.target.value}:{})}});}}>
                 {studio.shots.map((shot,index)=><option key={shot.id} value={shot.id}>{index+1} · {shot.name||'Untitled shot'}</option>)}</select></label></div>
             <p className="studio-hint">{(()=>{try{const shots=missionCinematicShots(studio,beat);return shots.length+(shots.length===1?' shot · ':' shots · ')+shots.reduce((total,shot)=>total+shot.durationMs,0)/1000+' seconds.';}catch{return 'Select existing scene boundaries in timeline order.';}})()} A skipped objective plays no scene; a failed escort skips its success scene.
-              Completion scenes run before checkpoint or level completion. Native playback and restored control require game testing.</p>
+              Completion scenes play before the checkpoint or level ends.</p>
           </>}
-          <p className="studio-hint">Prepare mission for native build snapshots these shots even with the separate mission intro off. Save and rebuild after changing a scene or shot.
-            Disable in-game recording first. Raw script exports still need the named native camera points.</p>
+          <p className="studio-hint">After editing shots, turn off in-game recording, prepare the mission again, save and rebuild. Subtitles are rehearsal notes. Script-only exports need matching camera points.</p>
         </details>
         <details className="studio-native-objective"><summary>Native objective &amp; completion</summary>
           <div className="studio-native-hud-fields"><label className="checkbox-label"><input type="checkbox" checked={beat.hudObjective===true}

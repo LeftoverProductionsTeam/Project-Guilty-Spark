@@ -8,6 +8,10 @@
 
 **Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. MCC playback remains open.
 
+## Campaign scenes
+
+P04-004 camera playback passed on solo CE map 5928e83b791619244a7a2ed7befd3fa422ba420b4d9b338cbc793895cf248bbe and Forerunner 400da259 (full hash below). The [linked scene workflow](CREATOR_HANDOFF.md#keep-camera-shots-with-a-mission) reopened exactly and compiled. Opening cameras appeared at ticks 30 and 90. Movement resumed at 150, reached the gate at 510 and crossed into the objective. A local radio handle appeared at 908 with dummy audio. Closing shots at 930 and 990 preceded four stable be_native spawn samples. Earlier five-second gate timing left the player stopped. With a 16-second release, continued input moved the player off the destination start, so the retained test stops walking during the ending. No proof of audible playback, animation, music or fades from this test. Reproduce with `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --campaign-scenes`.
+
 ## First Contact
 
 P04-001, P04-002, P05-004, P4-07 and P7-03 passed solo CE gameplay. Run `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --first-contact` with the pinned local inputs. Spark saved, reopened and compiled seven connected rooms and generated mission scripts. Automated input reached the closed gate, crossed all six links, fought through checkpoint retries (three player deaths), triggered radio at tick 9472 and reached both camera positions at 9480 and 9540. After 319 seconds, four samples confirmed entry at a native start in be_native.
