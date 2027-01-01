@@ -8792,6 +8792,37 @@ async function setupRescueSource(page:Page){
   p.studio={schemaVersion:1,missions:[{id:'rescue',title:'Rescue',objective:'Escort',trigger:'escort',encounterName:'survivors',triggerRef:'rally',minimumSurvivors:1,checkpoint:true},{id:'success',title:'Continue mission',objective:'Success route',trigger:'manual',encounterName:''},{id:'failure',title:'Recover operation',objective:'Failure route',trigger:'manual',encounterName:''}],shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
  },defaultNativePlayerProfile());
 }
+test('Campaign escort objective links the destination and spawn in one edit',async({page})=>{
+ await setupRescueSource(page);
+ await page.evaluate(()=>{
+   const p=(window as any).__sparkMock.projects.a.project;
+   p.quickForge.campaignEncounters[0].startActive=true;
+   p.studio.missions=[{id:'exit',title:'Exit',objective:'Return to base',trigger:'triggerVolume',triggerRef:'rally',encounterName:'',completeMission:true}];
+ });
+ await openFixture(page);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+ await page.getByText('Native mission build',{exact:true}).click();
+ await page.getByRole('button',{name:'Prepare mission for native build',exact:true}).click();
+ await expect(page.getByText(/A mission binding is attached/)).toBeVisible();
+ const ai=page.locator('details.studio-handoff > summary').filter({hasText:/^Campaign AI encounters/});
+ await revealPagedControl(ai);await ai.click();
+ const escort=page.getByText('Escort to a mission area',{exact:true});
+ await revealPagedControl(escort);await escort.click();
+ const add=page.getByRole('button',{name:'Add escort objective',exact:true});
+ await expect(add).toBeDisabled();
+ await page.getByLabel('Escort destination',{exact:true}).selectOption('rally');
+ await add.click();
+ const rows=page.locator('.studio-mission-record > summary');
+ await expect(rows.first()).toContainText('Escort survivors');
+ await expect(rows.last()).toContainText('Mission end');
+ await page.keyboard.press('Control+z');await expect(rows).toHaveCount(1);
+ await page.keyboard.press('Control+y');await expect(rows).toHaveCount(2);
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.saved;
+   return !p?.quickForge?.campaignEncounters[0].startActive&&p?.quickForge?.logic.handwrittenSources?.find((s:any)=>s.filename==='gs_mission.hsc')?.content;
+ })).toMatch(/ai_place survivors[\s\S]*ai_follow_target_players survivors[\s\S]*volume_test_objects_all rally[\s\S]*volume_test_objects rally[\s\S]*game_won/);
+});
+
 test('Campaign clear objective refreshes prepared combat before the ending in one edit',async({page})=>{
  await setupRescueSource(page);
  await page.evaluate(()=>{

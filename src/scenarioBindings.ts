@@ -252,7 +252,7 @@ export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly Missi
 }
 
 /** Add a single mission-owned encounter without changing other groups or active rules. */
-export function addClearObjective(doc:QuickForgeDocument,missions:readonly MissionBeat[],name:string,id:string){
+export function addClearObjective(doc:QuickForgeDocument,missions:readonly MissionBeat[],name:string,id:string,escortTo?:string){
   if(doc.gameMode!=='campaign'||doc.native)throw Error('Choose an editable campaign map.');
   if(missions.length>=128)throw Error('Remove an objective before adding another.');
   const groups=doc.campaignEncounters??[];
@@ -267,7 +267,15 @@ export function addClearObjective(doc:QuickForgeDocument,missions:readonly Missi
     throw Error('Turn off random amounts and respawning before assigning this group to an objective.');
   if(Math.min(group.count??1,group.difficulty?.normal??1,group.difficulty?.insane??1)<1)
     throw Error('Set at least one actor on every difficulty before adding this objective.');
-  const beat:MissionBeat={id,...clearLabels(group.name),hudObjective:true,trigger:'encounterCleared',encounterName:group.name};
+  const destinations=escortTo===undefined?[]:doc.logic?.triggers.filter(area=>area.nativeName?.toLowerCase()===escortTo.toLowerCase())??[];
+  if(escortTo!==undefined&&(!escortTo.trim()||destinations.length!==1))throw Error('Choose a uniquely named mission area for the escort.');
+  const destination=destinations[0];
+  const instruction='Lead '+group.name.replaceAll('_',' ')+' to '+(destination?.name||destination?.nativeName)+'.';
+  const beat:MissionBeat=destination?{
+    id,title:'Escort '+group.name,objective:instruction,hudText:instruction,
+    trigger:'escort',encounterName:group.name,triggerRef:destination.nativeName,
+    minimumSurvivors:1,escortRequiresPlayer:true,hudObjective:true
+  }:{id,...clearLabels(group.name),hudObjective:true,trigger:'encounterCleared',encounterName:group.name};
   return {missions:insertMissionObjective(missions,beat),quickForge:{...doc,campaignEncounters:groups.map(row=>row===group?missionSpawnGroup(row):row)}};
 }
 

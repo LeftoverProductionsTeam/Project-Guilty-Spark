@@ -904,10 +904,10 @@ export async function addCampaignArrival(project:Project,triggerId:string,finish
   return attachNativeCampaignMission({...project,quickForge,studio:next},activation,intro);
 }
 
-export async function addCampaignClearObjective(project:Project,name:string,id:string){
+export async function addCampaignClearObjective(project:Project,name:string,id:string,escortTo?:string){
   const studio=project.studio??emptyCreatorStudio();
   if(!project.quickForge)throw Error('Open an editable campaign first.');
-  const {missions,quickForge}=addClearObjective(project.quickForge,studio.missions,name,id);
+  const {missions,quickForge}=addClearObjective(project.quickForge,studio.missions,name,id,escortTo);
   return applyCampaignGroupEdit(project,{...project,quickForge,studio:{...studio,missions}});
 }
 

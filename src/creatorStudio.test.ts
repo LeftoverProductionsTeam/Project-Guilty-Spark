@@ -47,6 +47,13 @@ it('transfers a campaign spawn to one HUD objective and preserves actor settings
   expect(()=>replaceClearGroup(doc,[{...rescue,minimumSurvivors:3}],'rescue',group.name)).toThrow(/survivor minimum/);
   const [clear]=addMissionStep([],'clear','encounterCleared');
   expect(replaceClearGroup(doc,[clear],'clear',group.name).missions[0]).toEqual({...clear,encounterName:group.name});
+  const areas={...doc,logic:{triggers:[{name:'Landing pad',nativeName:'landing'}]}} as typeof doc;
+  const escorted=addClearObjective(areas,[],group.name,'escort','LANDING');
+  expect(escorted.missions[0]).toMatchObject({trigger:'escort',triggerRef:'landing',encounterName:group.name,
+    escortRequiresPlayer:true,minimumSurvivors:1,hudText:'Lead bridge guards to Landing pad.'});
+  expect(escorted.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
+  expect(()=>addClearObjective(doc,[],group.name,'escort','missing')).toThrow(/mission area/);
+  expect(()=>addClearObjective(areas,escorted.missions,group.name,'again','landing')).toThrow(/already spawns/);
   const next=addClearObjective(doc,[],group.name,'clear');
   expect(next.missions[0]).toMatchObject({trigger:'encounterCleared',encounterName:group.name,hudObjective:true,hudText:'Defeat bridge guards.'});
   expect(next.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});

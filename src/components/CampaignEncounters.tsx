@@ -113,7 +113,7 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
 }
 
 export default function CampaignEncounters({sources=[],documents=[],kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false,onClearObjective}:{
-  onClearObjective?:(name:string)=>void;
+  onClearObjective?:(name:string,escortTo?:string)=>void;
   sources?:readonly {id:string;title:string}[];documents?:readonly MapDocument[];
   kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>boolean|void;onSelectStart?:(id:string,frame?:boolean)=>void;
   onPlaceStart?:(place:(position:Vec3)=>boolean,repeatHint?:string)=>void; placing?:boolean;
@@ -271,6 +271,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const [copyTurn,setCopyTurn]=useState('0');
   const [origin,setOrigin]=useState<Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>>();
   const [originName,setOriginName]=useState('');
+  const [escortArea,setEscortArea]=useState('');
   const [fightId,setFightId]=useState('');
   const [tagLinks,setTagLinks]=useState(new Map<string,string>());
   const [pickupLinks,setPickupLinks]=useState(new Map<string,string>());
@@ -680,6 +681,18 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             <button type="button" disabled={importing||placing} onClick={()=>onClearObjective(entry.name)}>
               {missionPlacesGroup(project.studio?.missions??[],entry.name)?'Open mission objective':'Add clear objective'}
             </button>
+            {!missionPlacesGroup(project.studio?.missions??[],entry.name)&&<details>
+              <summary>Escort to a mission area</summary>
+              {doc.logic?.triggers.some(area=>area.nativeName)?<>
+                <label>Escort destination<select aria-label="Escort destination" value={escortArea} onChange={event=>setEscortArea(event.target.value)}>
+                  <option value="">Choose an area</option>
+                  {doc.logic.triggers.map(area=>area.nativeName&&<option key={area.id} value={area.nativeName}>{area.name||area.nativeName}</option>)}
+                </select></label>
+                <small>Reach the area together with at least one survivor. Test the route in game before relying on it.</small>
+                <button type="button" disabled={importing||placing||!escortArea||!doc.logic.triggers.some(area=>area.nativeName===escortArea)}
+                  onClick={()=>onClearObjective(entry.name,escortArea)}>Add escort objective</button>
+              </>:<small>Use Place mission area to add a destination first.</small>}
+            </details>}
             {awaiting?<><button type="button" disabled={importing||placing}
               onClick={()=>update({startActive:true})}>Spawn at map start</button>
               <small>Choose when this group appears, or leave it inactive for a custom script.</small></>:

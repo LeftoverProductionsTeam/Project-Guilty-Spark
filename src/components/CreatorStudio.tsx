@@ -283,17 +283,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       }
     });
   }
-  async function clearObjective(name:string){
+  async function clearObjective(name:string,escortTo?:string){
     const doc=project.quickForge;
     if(!doc)return;
     const existing=studio.missions.find(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name);
     if(existing){revealObjective(existing.id);return}
     try{
       const id=freshId();
-      const result=await addCampaignClearObjective(project,name,id);
+      const result=await addCampaignClearObjective(project,name,id,escortTo);
       if(activeProject.current!==project.id)return;
       if(latestProject.current!==project)throw Error('The mission changed. Choose the group again.');
-      if(edit(result.project,'Add clear objective for '+name)===false)return;
+      if(edit(result.project,(escortTo?'Add escort objective for ':'Add clear objective for ')+name)===false)return;
       setError(result.warning);
       revealObjective(id);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
