@@ -17,7 +17,8 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
   const firingTest = mode === '--firing-groups';
   const mixTest = mode === '--scene-mix';
   const actorTest = mode === '--scene-actor' || mixTest;
-  const scenes = actorTest || mode === '--campaign-scenes';
+  const paired = mode === '--scene-pair';
+  const scenes = paired || actorTest || mode === '--campaign-scenes';
   const hooks = registerHooks({
     resolve(s, c, next) {
       try {
@@ -201,6 +202,10 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
       const old = doc.spawns[0];
       doc.spawns = lineUpCampaignStarts(doc, first, 1, 0, 2, true);
       assertion(doc.spawns[0].id).toBe(old.id);
+      if (paired) {
+        // Local slot order is negotiated. Both players approach in single file.
+        doc.spawns = lineUpCampaignStarts(doc, first, 2, 90, 2).map((start) => ({ ...start, facing: 0 }));
+      }
       p.studio = {
         ...emptyCreatorStudio(),
         missions: [
@@ -606,7 +611,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
       if (!a.customEditionBuildVerified || !a.sourceReopenedExactly) throw Error('Native validation failed');
 
       const build = a.receipt.build;
-      const { dir, files, map, env, runtime } = await stageCopiedCampaign(c, build, engine, donor);
+      const { dir, files, map, env, runtime, copy } = await stageCopiedCampaign(c, build, engine, donor);
       Object.assign(env, {
         HALO_NETWORK_TEST_AIM_AI: '1',
         HALO_NETWORK_TEST_SHOOT: '0',
@@ -637,8 +642,69 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         });
       await c.beginRendering('large');
       const sample = await windowsResources([dir], c.commandGuard);
-      intensivePressure(sample, true, 0, true, capturePlan(sample.vram, true).planned);
-      if (Math.min(sample.ram, sample.commit) < 7670) throw Error('Insufficient campaign headroom');
+      const players = paired ? 2 : 1;
+      intensivePressure(sample, true, 0, true, players * capturePlan(sample.vram, true).planned);
+      if (Math.min(sample.ram, sample.commit) < 5120 + players * 2550)
+        throw Error('Insufficient campaign headroom');
+      if (paired) {
+        const guest = path.join(root, 'squad-guest');
+        await fs.mkdir(guest);
+        for (const item of ['saves', 'logs', 'cache']) await fs.mkdir(path.join(guest, item));
+        for (const item of ['forerunner.exe', 'SDL3.dll', 'openxr_loader.dll']) {
+          const original = path.join(dir, item);
+          await copy(original, path.join(guest, item), await hash(original));
+        }
+        Object.assign(env, {
+          HALO_NETWORK_TEST: 'host:' + map + '@ce:coop',
+          HALO_NETWORK_TEST_START: '9',
+          HALO_NET_BROADCAST: '127.0.0.232',
+          HALO_NET_COOP_PUBLIC: 'false',
+          HALO_NET_COOP_ENEMIES_MODE: 'none',
+          HALO_NET_MAP_DOWNLOADS: 'never',
+          HALO_NET_MAP_DOWNLOADS_FROM_HOST: 'off',
+          HALO_NETWORK_TEST_AIM_AI: '0',
+          HALO_EXIT_AFTER: '72',
+          HALO_SCREENSHOT_LIMIT: '2',
+          HALO_TEST_INPUT: 'menu:' + [...Array(21).fill('wait,hold:W'), ...Array(32).fill('wait')].join(','),
+        });
+        const join = {
+          ...env,
+          HALO_NETWORK_TEST: 'join',
+          HALO_NET_ADDRESS: '127.0.0.232',
+          HALO_NET_BROADCAST: '127.0.0.231',
+          HALO_SAVE_ROOT: path.join(guest, 'saves'),
+          HALO_CACHE_ROOT: path.join(guest, 'cache'),
+          HALO_CONFIG_FILE: path.join(guest, 'config.toml'),
+          HALO_LOG_ROOT: path.join(guest, 'logs'),
+          HALO_SCREENSHOT_DIR: path.join(guest, 'logs'),
+        };
+        const results = await Promise.allSettled(
+          [
+            [dir, env],
+            [guest, join],
+          ].map(async ([cwd, settings]) => {
+            const file = path.join(cwd, 'logs', 'session.log'),
+              stream = await fs.open(file, 'wx');
+            try {
+              await runDevelopmentCommand(
+                path.join(cwd, 'forerunner.exe'),
+                [],
+                { ...c, deadlineSeconds: 88 },
+                { cwd, env: settings, stdio: ['ignore', stream.fd, stream.fd] },
+              );
+            } finally {
+              await stream.close();
+            }
+            return fs.readFile(file, 'utf8');
+          }),
+        );
+        for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
+        for (const result of results) if (result.status === 'rejected') throw result.reason;
+        return checkScenePeers(
+          results.map((r) => r.value),
+          starts,
+        );
+      }
       console.log('Trace logs', path.join(dir, 'logs'));
       const file = path.join(dir, 'logs', 'session.log'),
         stream = await fs.open(file, 'wx');
@@ -829,6 +895,66 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
   } finally {
     hooks.deregister();
   }
+}
+
+function checkScenePeers(logs, starts) {
+  const peers = logs.map((log, i) => {
+    const frames = [
+      ...log.matchAll(
+        /network test: tick (\d+).*?\| (playing|game over) to .*?\| local ([01]) camera \(([^)]+)\)/g,
+      ),
+    ].filter((m) => m[0].includes(' player 0: (') && m[0].includes(' player 1: ('));
+    console.log(
+      'Peer trace',
+      i,
+      frames.length,
+      JSON.stringify(
+        frames
+          .filter((m, j) => !j || m[4] !== frames[j - 1][4])
+          .slice(-12)
+          .map((m) => [m[1], m[3], m[4]]),
+      ),
+      log.includes('be_native.map'),
+      log
+        .split(/\r?\n/)
+        .filter((l) => l.includes('network test: tick '))
+        .at(-1)
+        ?.slice(-140),
+    );
+    return { frames, log };
+  });
+  assertion(new Set(peers.map((p) => p.frames[0]?.[3]))).toEqual(new Set(['0', '1']));
+  for (const [i, { frames, log }] of peers.entries()) {
+    const slot = frames[0][3];
+    let cursor = -1;
+    for (const point of ['-5.0 -3.0 3.0', '5.0 2.0 2.0', '163.0 -4.0 2.0', '170.0 -4.0 3.0']) {
+      const shot = frames.find((m) => m.index > cursor && m[3] === slot && m[4] === point);
+      if (!shot) throw Error('Missing camera ' + point + ' on peer ' + i);
+      cursor = shot.index;
+    }
+    const cut = log.indexOf('be_native.map', cursor);
+    if (cut < 0) throw Error('No campaign transition on peer ' + i);
+    const approach = frames.filter((m) => m.index < cursor && m[3] === slot && m[2] === 'playing');
+    const crossed = approach.find((m) => {
+      const [x, y, z] = m[4].split(' ').map(Number);
+      return x > 14 && x < 20 && Math.abs(y) < 0.67 && z > 0 && z < 1.05;
+    });
+    if (
+      !crossed ||
+      !approach.some((m) => {
+        const [x, y, z] = m[4].split(' ').map(Number);
+        return m.index > crossed.index && x >= 20.5 && x <= 25.5 && Math.abs(y) < 2.5 && z > 0 && z < 2;
+      })
+    )
+      throw Error('No local camera traversal through the gate into the landing zone on peer ' + i);
+    verifyDestination(
+      frames.map((m) => Object.assign([m[0], m[1], m[2], m[4]], { index: m.index })),
+      cut,
+      starts,
+      1000,
+    );
+  }
+  console.log('Peer scenes verified');
 }
 
 function verifyScenes(log, starts, sound, actorTest) {

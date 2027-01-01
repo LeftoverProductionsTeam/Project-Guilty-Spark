@@ -30,6 +30,8 @@ P04-004 camera playback passed on solo CE map 5928e83b791619244a7a2ed7befd3fa422
 
 ## First Contact
 
+**C32-campaign · two-player scene route.** `--scene-pair` on CE 39f738e1 / Forerunner 400da259. Side-by-side starts stalled at x=13.8 or 7.8. Negotiated player slots can reverse. Single-file starts passed both opening cameras, traversal to x=23.5 and 23.2, ending shots at 930/990, then four stable destination samples each (40,−110 and 41,−111). 178 s, 3,903,282,700 bytes peak, disposed. Traversal assertions added from retained traces. This shorter route excludes the full combat sequence and human playthrough.
+
 P04-001, P04-002, P05-004, P4-07 and P7-03 passed solo CE gameplay. Run `node --experimental-strip-types scripts/test-workspace-lifecycle-native.mjs --first-contact` with the pinned local inputs. Spark saved, reopened and compiled seven connected rooms and generated mission scripts. Automated input reached the closed gate, crossed all six links, fought through checkpoint retries (three player deaths), triggered radio at tick 9472 and reached both camera positions at 9480 and 9540. After 319 seconds, four samples confirmed entry at a native start in be_native.
 
 Map SHA-256 `d078f7eec542378d4d2d6001b0cc980f8d90f19effbd4423cf9fc99d14a36cb9`, Forerunner `400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c`. This run used source authoring and dummy audio. Installed editor reproduction, audible playback, human pacing and multiplayer remain separate checks.
