@@ -103,6 +103,44 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
 }
 
 #[test]
+#[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT with Halo 3 and ODST campaign maps"]
+fn installed_campaign_gameplay_placements() {
+    let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    for map in ["halo3/maps/030_outskirts.map", "halo3odst/maps/sc140.map", "halo3odst/maps/sc100.map"] {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("campaign.map");
+        let source = Source { path: root.join(map), member: None };
+        let layout = edit_layout(source.clone()).unwrap_or_else(|e| panic!("{map}: {e}"));
+        let mut edits = vec![];
+        for kind in ["Vehicles", "Equipment", "Weapons"] {
+            let Some((index, obj)) = layout.objects.iter().enumerate().find(|(_, o)| o.kind == kind) else {
+                eprintln!("{map} no {kind}");
+                continue;
+            };
+            let mut pose = obj.pose.clone();
+            pose[0] += 0.25;
+            if let Some((slot, name)) = layout.palettes[kind].iter().find(|(_, name)| !obj.label.starts_with(name)) {
+                pose[6] = *slot as f32;
+                eprintln!("{map} {kind} {} -> {name}", obj.label);
+            } else {
+                eprintln!("{map} {kind} moved {}", obj.label);
+            }
+            edits.push(Change { index, pose, tag: false });
+        }
+        assert!(!edits.is_empty());
+        let saved = save(source, &layout.sha, &edits, &dest).unwrap();
+        let reopened = edit_layout(saved.source).unwrap();
+        for edit in &edits {
+            assert_eq!(reopened.objects[edit.index].pose, edit.pose);
+        }
+        check_copy(&layout, &edits, &dest);
+        if !map.ends_with("sc100.map") {
+            assert!(edits.iter().any(|e| layout.objects[e.index].kind == "Vehicles"));
+        }
+    }
+}
+
+#[test]
 #[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT with installed Halo 3, ODST and Reach maps"]
 fn installed_mcc_placement_copies() {
     let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
