@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 166 of 475 verified (34.95%), 304 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 167 of 475 verified (35.16%), 303 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**P05-003** passed the original arena build requirement using the retained [Windows 66d4c03e arena playtest](CREATOR_HANDOFF.md#pickup-game-modes). The same map survived ZIP reimport and ran in Slayer and paired Team King. Separate computers and full-round completion remain outside this result.
 
 **Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
 

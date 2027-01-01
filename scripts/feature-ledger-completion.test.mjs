@@ -21,7 +21,14 @@ test('counter uses final acceptance only, including blocked and deferred rows in
   const count = status => rows.filter(row => row.endsWith(',"' + status + '"')).length;
   const verified = count('Verified');
   assert.equal(rows.length, 475);
-  assert.deepEqual(summary(), {
+  const actual = summary();
+  const displayed = readFileSync(new URL('../docs/MASTER_FEATURE_LEDGER.md', import.meta.url), 'utf8')
+    .split(/\r?\n/).find(line => line.startsWith('**Current acceptance'));
+  assert.ok(displayed?.startsWith(
+    `**Current acceptance · ${actual.verified} of ${actual.requirements} verified (${actual.percentVerified}%), ` +
+    `${actual.incomplete} incomplete, ${actual.blocked} blocked, ${actual.explicitlyDeferred} explicitly deferred.**`
+  ), 'Update the current ledger heading to match final acceptance');
+  assert.deepEqual(actual, {
     requirements: rows.length,
     verified,
     incomplete: count('Incomplete'),
