@@ -20,7 +20,7 @@ import { useWorkspaceActivity } from './WorkspaceActivity';
 import SpatialAudioListener from './SpatialAudioListener';
 import { Suspense, useEffect, useMemo, useRef,useState } from 'react';
 import MachinimaActor from './MachinimaActor';
-import ViewportSession from './ViewportSession';
+import ViewportSession, {StudioCameraLines,useStudioCameras} from './ViewportSession';
 import type {RehearsalActorControl,RehearsalFrame} from './MachinimaActor';
 import {downloadLocalText} from '../exportHelpers';
 import type { MutableRefObject } from 'react';
@@ -520,6 +520,7 @@ function WalkCamera({ document: doc, snapshot, collisionEnabled, onError }: {
 }
 
 function ForgeScene(props: ForgeViewportProps) {
+  const peerCameras = useStudioCameras(props.cinema || props.recording ? undefined : props.sessionId);
   const altDrag=useRef(false);
   const {
     document: doc,
@@ -687,6 +688,7 @@ function ForgeScene(props: ForgeViewportProps) {
         position={[25, -30, 25]}
       />
       <ViewportTelemetry />
+      {!props.cinema && !props.recording && <StudioCameraLines peers={peerCameras}/>}
       {props.sessionId && <SpatialAudioListener mapId={props.sessionId} />}
       <SceneEnvironment value={sourceSurfaceEnvironment(doc.environment)} overrideLighting greenScreen={props.greenScreen}/>
       {!props.cinema && <SceneEffects settings={props.renderFeatures} />}

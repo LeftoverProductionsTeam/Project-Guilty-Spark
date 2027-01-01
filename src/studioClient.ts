@@ -1,6 +1,38 @@
 import type { QuickForgeDocument } from './forge';
 import { sameJson } from './semanticJson';
+type Point = [number, number, number];
+export interface StudioCamera {
+  origin: Point;
+  rays: Point[];
+}
+export interface StudioCameraRequest {
+  projectId: string;
+  camera?: StudioCamera;
+}
+
+export function readStudioCamera(projectId: string) {
+  const detail: StudioCameraRequest = {projectId};
+  window.dispatchEvent(new CustomEvent('guilty-spark-studio-camera', {detail}));
+  return detail.camera;
+}
+
+export function cameraOutline(camera: StudioCamera): Point[] {
+  const corners = camera.rays.map(([x,y,z]): Point => [
+    camera.origin[0]+x*3, camera.origin[1]+y*3, camera.origin[2]+z*3,
+  ]);
+  return corners.flatMap((corner,i) => [camera.origin,corner,corner,corners[(i+1)%4]]);
+}
+
+export function remoteCameras(view?: StudioView | null) {
+  if (!view?.encrypted || !view.cameraPresence || !view.authorId) return [];
+  return (view.participants ?? []).flatMap(p => {
+    if (p.id===view.authorId || !p.online || !p.camera || p.camera.rays.length!==4) return [];
+    return [{id:p.id,name:p.name,color:creatorColor(p.id),camera:p.camera}];
+  });
+}
+
 export interface StudioPerson {
+  camera?: StudioCamera;
   id: string;
   name: string;
   role: 'owner' | 'editor' | 'viewer';
@@ -21,6 +53,7 @@ export interface StudioView {
   durable?: boolean;
   participants?: StudioPerson[];
   selectionPresence?: boolean;
+  cameraPresence?: boolean;
   activeBuildRevision?: number | null;
   history?: { id: string; author: string; kind: string; revision: number; acceptedAt?: string }[];
   canUndo?: boolean;

@@ -1,4 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Vector3 } from 'three';
+import { Line } from '@react-three/drei';
+import { cameraOutline, remoteCameras, type StudioCameraRequest, type StudioView } from '../studioClient';
+import { sameJson } from '../semanticJson';
 import { useFrame, useThree } from '@react-three/fiber';
 import { readMapSession, writeMapSession } from '../mapSession';
 interface Pose {
@@ -25,6 +29,33 @@ export function hasViewportSession(id: string, channel: string, type: string) {
     pose.zoom < 10000
   );
 }
+export function useStudioCameras(projectId?: string) {
+  const [peers,setPeers]=useState<ReturnType<typeof remoteCameras>>([]);
+  useEffect(()=>{
+    setPeers([]);
+    if(!projectId)return;
+    let expiry: number | undefined;
+    function receive(event:Event){
+      const d=(event as CustomEvent<{projectId:string; view?:StudioView; paused?:boolean}>).detail;
+      if(d?.projectId!==projectId)return;
+      clearTimeout(expiry);
+      const next=remoteCameras(d.paused ? null : d.view);
+      setPeers(old=>sameJson(old,next)?old:next);
+      if(next.length)expiry=window.setTimeout(()=>setPeers([]),3200);
+    }
+    window.addEventListener('guilty-spark-studio-status',receive);
+    return ()=>{
+      clearTimeout(expiry);
+      window.removeEventListener('guilty-spark-studio-status',receive);
+    };
+  },[projectId]);
+  return peers;
+}
+export function StudioCameraLines({peers}:{peers:ReturnType<typeof remoteCameras>}) {
+  return <>{peers.map(p=><Line key={p.id} segments points={cameraOutline(p.camera)}
+    color={p.color} lineWidth={1.5} raycast={()=>null} depthWrite={false} />)}</>;
+}
+
 export default function ViewportSession({
   id,
   channel,
@@ -54,6 +85,20 @@ export default function ViewportSession({
   const view = camera as import('three').PerspectiveCamera | import('three').OrthographicCamera;
   const controlMatches = !!controls && (controls as unknown as { object: unknown }).object === camera;
   const contextReady = ready && !!camera.userData.gsEditorCamera && (!requiresControls || controlMatches);
+  useEffect(()=>{
+    if(!contextReady || (channel!=='bsp' && channel!=='forge') || !('isPerspectiveCamera' in camera))return;
+    function sample(event:Event){
+      const request=(event as CustomEvent<StudioCameraRequest>).detail;
+      if(request?.projectId!==id || pause.current || document.hidden || !gl.domElement.getClientRects().length)return;
+      const origin=camera.getWorldPosition(new Vector3());
+      const rays=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,y])=>
+        new Vector3(x,y,0).unproject(camera).sub(origin).normalize().toArray());
+      if(finite(origin.toArray(),3) && rays.every(r=>finite(r,3)&&Math.abs(Math.hypot(...r)-1)<.001))
+        request.camera={origin:origin.toArray(),rays};
+    }
+    window.addEventListener('guilty-spark-studio-camera',sample);
+    return ()=>window.removeEventListener('guilty-spark-studio-camera',sample);
+  },[camera,gl,contextReady,channel,id]);
   useEffect(() => {
     if (!contextReady) return;
     const pose = readMapSession<Pose | null>(id, key, null);

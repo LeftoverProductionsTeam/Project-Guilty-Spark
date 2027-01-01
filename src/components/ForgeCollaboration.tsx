@@ -11,7 +11,7 @@ import { verifyForerunnerHostPhysics, verifyForerunnerLocalForge } from '../runt
 import ForerunnerGuestForge from './ForerunnerGuestForge';
 import { localForge, mergeForge, portableForge } from '../forgeSession';
 import {
-  announceStudio, creatorColor,
+  announceStudio, creatorColor, readStudioCamera,
   studioDifferences,
   type StudioInfo as Info,
   type StudioView as View,
@@ -94,6 +94,10 @@ export default function ForgeCollaboration({
   ]);
   const [manualAddress, setManualAddress] = useState(false),
     [networkError, setNetworkError] = useState('');
+  const [cameraSession,setCameraSession] = useState<string | null>(null);
+  const cameraSessionRef = useRef<string | null>(null);
+  cameraSessionRef.current = cameraSession;
+  useEffect(()=>{setCameraSession(null);},[projectId,session?.sessionId]);
   const retryAttempt = useRef(0);
   const dragPreview = useRef<{ brush: WorkshopTransform | null; sequence: number } | null>(null),
     previewSequence = useRef(0),
@@ -353,7 +357,9 @@ export default function ForgeCollaboration({
           }
           return readMapSession<string[]>(projectId, 'forge.selection', []).slice(0, 8);
         })() : undefined;
-        next = await call<View>('forge_session_poll', { projectId, sessionId: id, selection });
+        const camera = before.encrypted && before.cameraPresence && !latest.current.hidden &&
+          cameraSessionRef.current === id ? readStudioCamera(projectId) : undefined;
+        next = await call<View>('forge_session_poll', { projectId, sessionId: id, selection, camera });
       }
       if (!active.current || next.sessionId !== id) return;
       setRoundTrip(Math.round(performance.now() - began));
@@ -989,6 +995,13 @@ export default function ForgeCollaboration({
                   : 'Legacy cleartext'}
               {roundTrip !== null ? ` · ${roundTrip} ms response` : ''}
             </p>
+            {view?.encrypted && view.cameraPresence && (
+              <label title="Show your viewing direction in the Level Editor and BSP Workshop. Other creators keep control of their own views.">
+                <input type="checkbox" checked={cameraSession===session.sessionId}
+                  onChange={e=>setCameraSession(e.target.checked ? session.sessionId : null)}/>
+                Share my camera direction for this session
+              </label>
+            )}
             {view?.durable && buildOwner && (
               <p className="studio-build-status" aria-label="Shared build status">
                 Build owner {buildOwner.name}{buildOwner.id === view.authorId ? ' (you)' : ''}
@@ -1008,7 +1021,7 @@ export default function ForgeCollaboration({
                 return <div key={person.id} style={{'--studio-author-color': creatorColor(person.id)} as CSSProperties}>
                   <span className={person.online ? 'studio-online' : 'subtle'}>
                     {person.name}{person.id === view?.authorId ? ' (you)' : ''} · {person.role}
-                    {person.online ? '' : ' · offline'}
+                    {person.online ? (person.camera ? ' · sharing view' : '') : ' · offline'}
                     {person.online && names.length > 0 && <small className="studio-person-selection">Selected {names.join(', ')}</small>}
                   </span>
                   {session.role === 'host' && person.id !== 'host' && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { workshopExample } from './bspWorkshop';
-import { creatorColor, workshopPresence, studioDifferences } from './studioClient';
+import { cameraOutline, remoteCameras, creatorColor, workshopPresence, studioDifferences, type StudioView, type StudioCamera } from './studioClient';
 import { DEFAULT_ENVIRONMENT } from './environment';
 import type { QuickForgeDocument } from './forge';
 const base: QuickForgeDocument = {
@@ -17,6 +17,22 @@ const base: QuickForgeDocument = {
   spawns: [],
   objectives: [],
 };
+
+it('keeps camera guides separate from local views and requires an encrypted, supported host',()=>{
+  const camera:StudioCamera={origin:[2,3,4],rays:[[1,0,0],[0,1,0],[-1,0,0],[0,-1,0]]};
+  const person={id:'artist',name:'Artist',role:'editor' as const,online:true,camera};
+  const view:StudioView={authorId:'self',sessionId:'test',document:base,peers:2,revision:0,lastAuthor:'self',
+    detail:'',encrypted:true,cameraPresence:true,participants:[person,{...person,id:'self'},{...person,id:'away',online:false}]};
+  const guides=remoteCameras(view);
+  expect(guides.map(g=>g.name)).toEqual(['Artist']);
+  const points=cameraOutline(guides[0].camera);
+  expect(points).toHaveLength(16);
+  expect(points.slice(0,4)).toEqual([[2,3,4],[5,3,4],[5,3,4],[2,6,4]]);
+  expect(points.at(-1)).toEqual(points[1]);
+  expect(remoteCameras({...view,encrypted:false})).toEqual([]);
+  expect(remoteCameras({...view,cameraPresence:undefined})).toEqual([]);
+  expect(remoteCameras(null)).toEqual([]);
+});
 
 it('shows only other online creators on Workshop volumes without invalidating unchanged polls', () => {
   const document = workshopExample({...base, materials:[{id:'surface',name:'metal',shaderPath:null,color:[1,1,1]}]});

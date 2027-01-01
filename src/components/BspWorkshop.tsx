@@ -13,7 +13,7 @@ import { Edges, Line, OrbitControls, PerspectiveCamera } from '@react-three/drei
 import * as THREE from 'three';
 import TransformControls from './HaloTransformControls';
 import RightMouseFly from './RightMouseFly';
-import ViewportSession from './ViewportSession';
+import ViewportSession, {StudioCameraLines,useStudioCameras} from './ViewportSession';
 import { WrlErrorOverlay } from './ForgeViewport';
 import BspSurfaces from './BspSurfaces';
 import {BspSourcePicker, BspPartGizmo} from './BspSourceHandles';
@@ -30,7 +30,7 @@ import useEndToFloor from '../useEndToFloor';
 import { useMapState } from '../mapSession';
 import { beginProjectMutation } from '../projectMutation';
 import { mergeForge } from '../forgeSession';
-import { workshopPresence, type WorkshopPresence, type StudioView, type WorkshopPreview } from '../studioClient';
+import { cameraOutline, workshopPresence, type WorkshopPresence, type StudioView, type WorkshopPreview } from '../studioClient';
 import {
   placeWorkshopPrimitive, placeLibrarySection,
   clipBrush, workshopCutLine, cutWorkshopVolume, type CutResult, type WorkshopCut,
@@ -305,7 +305,7 @@ function Ortho({
   onBrush,
   onMove,
   onGesture,
-  ghosts, presence, cutParts, keepCut, onCut,
+  ghosts, presence, peerCameras, cutParts, keepCut, onCut,
 }: {
   projectId: string;
   view: Exclude<BspView, 'perspective'>;
@@ -321,6 +321,7 @@ function Ortho({
   onGesture: (v: boolean) => void;
   ghosts: BspBrush[];
   presence: WorkshopPresence;
+  peerCameras: ReturnType<typeof useStudioCameras>;
   cutParts?:BspBrush[];
   keepCut:CutResult;
   onCut:(brush:BspBrush,plane:WorkshopCut)=>void;
@@ -639,6 +640,22 @@ function Ortho({
             strokeDasharray={kept?undefined:'4 3'} vectorEffect="non-scaling-stroke"/>)}
         </g>;
       })}
+      {peerCameras.map(peer=>{
+        const [x,y]=[peer.camera.origin[axes[0]],-peer.camera.origin[axes[1]]];
+        const dx=x-camera.x,dy=y+camera.y;
+        const scale=Math.max(1,Math.abs(dx)/(.43*width),Math.abs(dy)/(.36*vertical));
+        const labelX=camera.x+dx/scale,labelY=-camera.y+dy/scale;
+        return <g key={peer.id} pointerEvents="none" data-peer-camera={peer.name}>
+          <path d={cameraOutline(peer.camera).map((p,i)=>
+            (i%2?'L':'M')+p[axes[0]]+','+(-p[axes[1]])).join(' ')}
+            stroke={peer.color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" fill="none" />
+          {scale>1 && <path d="M0 0 L-1 -0.5 L-1 0.5Z" fill={peer.color}
+            transform={`translate(${labelX} ${labelY}) rotate(${Math.atan2(dy,dx)*180/Math.PI}) scale(${1.6/camera.zoom})`}/>}
+          <text x={labelX} y={labelY+2.1/camera.zoom} textAnchor={dx>0?'end':'start'}
+            fill={peer.color} fontSize={1.6/camera.zoom} stroke="#111c25" strokeWidth={.4/camera.zoom}
+            paintOrder="stroke">{peer.name}{scale>1?' · off screen':''}</text>
+        </g>;
+      })}
       {preview && tool!=='clip' && (
         <rect
           x={preview.x}
@@ -774,6 +791,7 @@ export default function BspWorkshop(props: Props) {
     gestureBasis = useRef<QuickForgeDocument | null>(null),
     alive = useRef(true),
     operation = useRef(false);
+  const peerCameras=useStudioCameras(projectId);
   const [presence,setPresence] = useState<WorkshopPresence>(() => new Map());
   const [peerPreviews, setPeerPreviews] = useState<(WorkshopPreview & { expiresAt: number })[]>([]);
   const [retainedDraft, setRetainedDraft] = useState<{
@@ -1408,6 +1426,7 @@ export default function BspWorkshop(props: Props) {
                     />
                     <OrbitControls makeDefault target={[12, 0, 1]} enableDamping={false} />
                     <ViewportSession id={projectId} channel="bsp" requiresControls />
+                    <StudioCameraLines peers={peerCameras}/>
                     <FrameWorkshopBrush request={props.frameBrush} brush={brush} errors={props.frameErrors ? props.wrlOverlay : null} />
                     <RightMouseFly />
                     {props.wrlOverlay && <WrlErrorOverlay diagnostics={props.wrlOverlay} />}
@@ -1467,6 +1486,7 @@ export default function BspWorkshop(props: Props) {
                     brushes={w.brushes}
                     ghosts={ghosts}
                     presence={presence}
+                    peerCameras={peerCameras}
                     selected={selection}
                     tool={tool}
                     grid={grid}

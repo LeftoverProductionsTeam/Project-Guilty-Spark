@@ -88,9 +88,24 @@ fn send(stream: &mut impl Write, value: &impl Serialize) -> Result<()> {
 fn receive<T: serde::de::DeserializeOwned>(stream: &mut impl Read) -> Result<T> {
     Ok(serde_json::from_slice(&read_frame(stream)?)?)
 }
+/// Perspective origin and four unit rays, never part of the source journal.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudioCamera {
+    pub origin: [f64; 3],
+    pub rays: [[f64; 3]; 4],
+}
+impl StudioCamera {
+    fn valid(&self) -> bool {
+        self.origin.iter().all(|v| v.abs() < 1e8)
+            && self.rays.iter().all(|r| (r.iter().map(|v| v*v).sum::<f64>() - 1.).abs() < 0.001)
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Presence {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<StudioCamera>,
     pub id: String,
     pub name: String,
     pub role: String,
@@ -138,6 +153,8 @@ pub struct View {
     pub participants: Vec<Presence>,
     #[serde(default)]
     pub selection_presence: bool,
+    #[serde(default)]
+    pub camera_presence: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_build_revision: Option<u64>,
     pub history: Vec<Activity>,
@@ -179,6 +196,8 @@ enum Command {
         revision: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         selection: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        camera: Option<StudioCamera>,
     },
     Propose {
         operation_id: String,
@@ -225,6 +244,7 @@ struct Room {
     leases: BTreeMap<String, (String, Instant)>,
     previews: BTreeMap<String, (crate::studio_workshop::BrushTransform, Instant)>,
     selections: BTreeMap<String, (Vec<String>, Instant)>,
+    cameras: BTreeMap<String, (StudioCamera, Instant)>,
     active_build_revision: Option<u64>,
 }
 const MAX_SELECTED_OBJECTS: usize = 8;
@@ -239,6 +259,22 @@ fn selectable_object(document: &QuickForgeDocument, id: &str) -> bool {
         })
 }
 impl Room {
+    fn set_camera(&mut self, author: &str, camera: Option<StudioCamera>, publish: bool) -> Result<()> {
+        let now = Instant::now();
+        self.cameras.retain(|_, (_, until)| *until > now);
+        if let Some(pose) = camera {
+            if !self.encrypted || !pose.valid() {
+                return invalid("Invalid camera preview or unencrypted session");
+            }
+            self.cameras.insert(author.into(), (pose, now + Duration::from_secs(3)));
+        } else if publish {
+            self.cameras.remove(author);
+        }
+        Ok(())
+    }
+    fn camera(&self, author: &str) -> Option<StudioCamera> {
+        self.cameras.get(author).filter(|(_, until)| *until > Instant::now()).map(|(pose, _)| *pose)
+    }
     fn set_selection(&mut self, author: &str, selection: Option<Vec<String>>) {
         let Some(selection) = selection else { return; };
         let now = Instant::now();
@@ -339,6 +375,7 @@ impl Room {
             name: self.host_name.clone(),
             role: "owner".into(),
             online: true,
+            camera: self.camera("host"),
             selected_objects: self.selected_objects("host"),
         }];
         participants.extend(
@@ -356,6 +393,7 @@ impl Room {
                     }
                     .into(),
                     online: self.online(&m.id),
+                    camera: if self.online(&m.id) { self.camera(&m.id) } else { None },
                     selected_objects: if self.online(&m.id) { self.selected_objects(&m.id) } else { vec![] },
                 }),
         );
@@ -390,7 +428,7 @@ impl Room {
                 remaining_ms: until.saturating_duration_since(Instant::now()).as_millis(),
             })
             .collect();
-        View{session_id:self.journal.session_id.clone(),revision:self.journal.revision,document:self.journal.document.clone(),peers:participants.iter().filter(|p|p.online).count(),last_author:self.journal.transactions.back().map_or("host",|t|t.author.as_str()).into(),detail:"Shared source, including bounded Workshop brush edits. Native/game-side replication has separate acceptance gates.".into(),game:self.game.clone(),author_id:author.into(),role:role.into(),encrypted:self.encrypted,durable:self.storage.is_some(),leases:self.leases.iter().filter(|(_,(_,until))|*until>Instant::now()).map(|(target,(author,until))|LeaseView{target:target.clone(),author:author.clone(),remaining_ms:until.saturating_duration_since(Instant::now()).as_millis()}).collect(),workshop_previews,acknowledged_operations:self.journal.acknowledged_operations(),operation_limit:self.journal.operation_limit(),participants,selection_presence:true,active_build_revision:self.active_build_revision,history:self.journal.transactions.iter().rev().take(12).map(|t|Activity{id:t.id.clone(),author:t.author.clone(),kind:format!("{:?}",t.kind).to_ascii_lowercase(),revision:t.revision,accepted_at:t.accepted_at.clone()}).collect(),can_undo:role!="viewer"&&self.journal.can_undo(author),can_redo:role!="viewer"&&self.journal.can_redo(author),acknowledged_operation_id:ack}
+        View{session_id:self.journal.session_id.clone(),revision:self.journal.revision,document:self.journal.document.clone(),peers:participants.iter().filter(|p|p.online).count(),last_author:self.journal.transactions.back().map_or("host",|t|t.author.as_str()).into(),detail:"Shared source, including bounded Workshop brush edits. Native/game-side replication has separate acceptance gates.".into(),game:self.game.clone(),author_id:author.into(),role:role.into(),encrypted:self.encrypted,durable:self.storage.is_some(),leases:self.leases.iter().filter(|(_,(_,until))|*until>Instant::now()).map(|(target,(author,until))|LeaseView{target:target.clone(),author:author.clone(),remaining_ms:until.saturating_duration_since(Instant::now()).as_millis()}).collect(),workshop_previews,acknowledged_operations:self.journal.acknowledged_operations(),operation_limit:self.journal.operation_limit(),participants,selection_presence:true,camera_presence:self.encrypted,active_build_revision:self.active_build_revision,history:self.journal.transactions.iter().rev().take(12).map(|t|Activity{id:t.id.clone(),author:t.author.clone(),kind:format!("{:?}",t.kind).to_ascii_lowercase(),revision:t.revision,accepted_at:t.accepted_at.clone()}).collect(),can_undo:role!="viewer"&&self.journal.can_undo(author),can_redo:role!="viewer"&&self.journal.can_redo(author),acknowledged_operation_id:ack}
     }
     fn heartbeat(view: View) -> Heartbeat {
         Heartbeat {
@@ -508,8 +546,10 @@ impl Room {
                 self.rates.remove(&r.client);
                 self.previews.remove(&r.client);
                 self.selections.remove(&r.client);
+                self.cameras.remove(&r.client);
             }
-            Command::Poll { revision, selection } => {
+            Command::Poll { revision, selection, camera } => {
+                self.set_camera(&r.client, camera, selection.is_some())?;
                 self.set_selection(&r.client, selection);
                 unchanged = revision == Some(self.journal.revision);
             }
@@ -729,6 +769,7 @@ impl Host {
                 leases: BTreeMap::new(),
                 previews: BTreeMap::new(),
                 selections: BTreeMap::new(),
+                cameras: BTreeMap::new(),
                 active_build_revision: None,
             }),
         });
@@ -1028,6 +1069,9 @@ impl Guest {
             return invalid("Host returned invalid bounded Workshop/session metadata");
         }
         for person in &view.participants {
+            if person.camera.is_some_and(|pose| !person.online || !view.encrypted || !view.camera_presence || !pose.valid()) {
+                return invalid("Host returned invalid camera preview");
+            }
             if person.selected_objects.len() > MAX_SELECTED_OBJECTS || person.selected_objects.iter()
                 .any(|id| id.len() > 128 || !person.online || !selectable_object(&view.document, id)) {
                 return invalid("Host returned an invalid SparkLink object selection");
@@ -1093,19 +1137,25 @@ impl Peer {
         self.poll_with_selection(None)
     }
     pub fn poll_with_selection(&self, selection: Option<Vec<String>>) -> Result<View> {
+        self.poll_with_presence(selection, None)
+    }
+    pub fn poll_with_presence(&self, selection: Option<Vec<String>>, camera: Option<StudioCamera>) -> Result<View> {
         match self {
             Self::Host(h) => {
                 h.open()?;
                 let mut room = locked(&h.room)?;
+                room.set_camera("host", camera, selection.is_some())?;
                 room.set_selection("host", selection);
                 Ok(room.view("host", None))
             }
             Self::Guest(g) => {
-                let (revision, supported) = {
+                let (revision, supported, camera_supported) = {
                     let cached = locked(&g.cached)?;
-                    (cached.as_ref().map(|v| v.revision), cached.as_ref().is_some_and(|v| v.selection_presence))
+                    (cached.as_ref().map(|v| v.revision), cached.as_ref().is_some_and(|v| v.selection_presence),
+                     cached.as_ref().is_some_and(|v| v.encrypted && v.camera_presence))
                 };
-                g.request(Command::Poll { revision, selection: if supported { selection } else { None } })
+                g.request(Command::Poll { revision, selection: if supported { selection } else { None },
+                    camera: if camera_supported { camera } else { None } })
             }
         }
     }
@@ -1248,6 +1298,39 @@ mod studio_tests {
         let next = host.begin_build(1).unwrap();
         assert_eq!(guest.poll().unwrap().active_build_revision, Some(1));
         drop(next);
+        guest.leave();
+        host.close();
+    }
+
+    #[test]
+    fn cameras_use_heartbeats_without_writing_shared_source() {
+        let directory = tempfile::tempdir().unwrap();
+        let doc = crate::bsp_workshop::example().unwrap();
+        let root = directory.path().join("session");
+        let host = Host::persistent(doc, Ipv4Addr::LOCALHOST, None, &root, "Owner", true).unwrap();
+        let (guest, joined) = Guest::join_studio(&host.endpoint.to_string(), &host.key(),
+            host.certificate.as_deref(), "Editor", None, Duration::from_secs(3)).unwrap();
+        assert!(joined.camera_presence);
+        let guest = Peer::Guest(guest);
+        let owner = Peer::Host(host.clone());
+        let head = std::fs::read(root.join("head.json")).unwrap();
+        let camera = StudioCamera { origin: [1., 2., 3.], rays: [[0., 0., -1.]; 4] };
+        let mut bad = camera;
+        bad.rays[1][1] = 20.;
+        assert!(owner.poll_with_presence(Some(vec![]), Some(bad)).is_err());
+        guest.poll_with_presence(Some(vec![]), Some(camera)).unwrap();
+        let observed = owner.poll().unwrap();
+        assert_eq!(observed.revision, joined.revision);
+        assert_eq!(observed.participants.iter().find(|p| p.id==joined.author_id).unwrap().camera, Some(camera));
+        owner.poll_with_presence(Some(vec![]), Some(camera)).unwrap();
+        assert_eq!(guest.poll().unwrap().participants[0].camera, Some(camera));
+        host.room.lock().unwrap().cameras.get_mut("host").unwrap().1 = Instant::now();
+        assert_eq!(guest.poll().unwrap().participants[0].camera, None);
+        guest.poll_with_presence(Some(vec![]), None).unwrap();
+        assert!(owner.poll().unwrap().participants.iter().all(|p| p.camera.is_none()));
+        assert_eq!(head, std::fs::read(root.join("head.json")).unwrap());
+        let old = serde_json::to_value(Command::Poll {revision: Some(0), selection: None, camera: None}).unwrap();
+        assert!(old.get("camera").is_none());
         guest.leave();
         host.close();
     }

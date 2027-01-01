@@ -764,6 +764,7 @@ pub(super) fn poll(
     session_id: Option<&str>,
     resume: bool,
     selection: Option<Vec<String>>,
+    camera: Option<spark_core::studio_session::StudioCamera>,
 ) -> Reply<View> {
     let (id, peer, binding) = peer(state, owner, project_id, session_id)?;
     if resume
@@ -773,7 +774,7 @@ pub(super) fn poll(
     {
         matches_game(state, &binding)?;
     }
-    let view = if resume { peer.resume() } else { peer.poll_with_selection(selection) }.map_err(error)?;
+    let view = if resume { peer.resume() } else { peer.poll_with_presence(selection, camera) }.map_err(error)?;
     if lock(&state.forge_session)?
         .as_ref()
         .is_none_or(|s| s.id != id)
