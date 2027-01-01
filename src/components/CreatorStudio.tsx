@@ -9,6 +9,9 @@ import {call,native} from '../api';
 import type {NativeTagContext} from '../nativeOperations';
 import {NATIVE_VOLUME_VIEW,nativeVolumeMatches,volumeDraft} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
+import { loadOwnedModelAnimations } from '../useNativeModelAnimations';
+import { validateSceneActor, type SceneActor } from '../creatorStudio';
+import type { NativeEncounterAppend } from '../nativeOperations';
 import {CampaignLoadout} from './NativePlayerProfileEditor';
 import CampaignEncounters from './CampaignEncounters';
 import GameModeAuthoring from './GameModeAuthoring';
@@ -94,6 +97,60 @@ function SquadBriefingCheck({beat}:{beat:MissionBeat}) {
 }
 
 /** Project-backed design tools; none of these controls execute commands in a game. */
+function ScenePerformance({groups,value,change}:{groups:NativeEncounterAppend[];value?:SceneActor;change:(v?:SceneActor)=>void}){
+  const [source,setSource]=useState<OpenProject>();
+  const [name,setName]=useState(value?.encounter??'');
+  const [result,setResult]=useState<{graph:string;clips:{name:string;frames:number}[];problem?:string}>();
+  const available=groups.filter(g=>g.startActive&&(g.count??1)===1&&(!g.difficulty||g.difficulty.normal===1&&g.difficulty.insane===1));
+  const group=available.find(g=>g.name===name);
+  const path=group?.actorPath.replaceAll('\\','/').toLowerCase();
+  useEffect(()=>{
+    setResult(undefined);
+    if(!source?.inspection||!path)return;
+    let current=true;
+    const {tags,sha256}=source.inspection;
+    const variant=tags.find(t=>t.class==='actv'&&t.path.replaceAll('\\','/').toLowerCase()===path);
+    const unitId=variant?.references.find(ref=>ref.label==='Actor unit')?.targetId;
+    const fail=(problem:string)=>{if(current)setResult({problem,graph:'',clips:[]});};
+    if(unitId==null||!tags.some(t=>t.id===unitId&&t.class==='bipd')){
+      fail('Choose a map containing this actor variant and its biped.');return;
+    }
+    void loadOwnedModelAnimations({sourceProjectId:source.project.id,sourceSha256:sha256,tagId:unitId}).then(data=>{
+      if(!current)return;
+      const graph=tags.find(t=>t.id===data.graphTagId&&t.class==='antr')?.path.replaceAll('\\','/');
+      const counts=new Map<string,number>();
+      for(const {name:clip} of data.baseClips??[]){
+        const key=clip.toLowerCase();
+        counts.set(key,(counts.get(key)??0)+1);
+      }
+      const clips=(data.baseClips??[]).filter(({name:clip})=>{
+        try{validateSceneActor({encounter:name,graph:graph??'',clip});}catch{return false;}
+        return counts.get(clip.toLowerCase())===1;
+      });
+      if(!graph||!clips.length){fail('No compatible full-body clips found for this actor.');return;}
+      setResult({graph,clips});
+    }).catch(e=>fail(String(e)));
+    return ()=>{current=false;};
+  },[source,path,name]);
+  return <>
+    {value&&<p>{value.encounter} · {value.clip} <button type="button" onClick={()=>change()}>Remove animation</button></p>}
+    {!available.length?<small>Add an encounter with one actor active at startup on every difficulty.</small>:<>
+      <label>Scene actor<select value={name} onChange={e=>{setName(e.target.value);setResult(undefined);}}>
+        <option value="">Choose an encounter</option>{available.map(g=><option key={g.name} value={g.name}>{g.name}</option>)}
+      </select></label>
+      {group&&<><small>Choose a map containing {group.actorPath}. The actor must be alive when the scene starts.</small>
+        <AssetSourceBrowser initialOpen actionLabel="Browse actor maps" onLoaded={setSource}/>
+        {source&&!result&&<small role="status">Reading actor animations…</small>}
+        {result?.problem&&<Notice>{result.problem}</Notice>}
+        {!!result?.clips.length&&<label>Animation at scene start<select value={value?.encounter===name&&value.graph===result.graph?value.clip:''}
+          onChange={e=>change(e.target.value?{encounter:name,graph:result.graph,clip:e.target.value}:undefined)}>
+          <option value="">No animation</option>{result.clips.map(({name,frames})=><option key={name} value={name}>{name} · {frames} frames</option>)}
+        </select></label>}
+      </>}
+    </>}
+  </>;
+}
+
 function MissionSoundSource({busy,include}:{busy:boolean;include:(sound:SoundEmitter)=>void}){
   const [source,setSource]=useState<OpenProject>(),[query,setQuery]=useState(''),[choice,setChoice]=useState('');
   const matches=useMemo(()=>{
@@ -1261,6 +1318,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
               <label>Last shot<select aria-label={'Mission last shot '+(i+1)} value={beat.cinematicCue.lastShotId}
                 onChange={event=>{const last=studio.shots.findIndex(shot=>shot.id===event.target.value),first=studio.shots.findIndex(shot=>shot.id===beat.cinematicCue!.firstShotId);updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,lastShotId:event.target.value,...(last<first?{firstShotId:event.target.value}:{})}});}}>
                 {studio.shots.map((shot,index)=><option key={shot.id} value={shot.id}>{index+1} · {shot.name||'Untitled shot'}</option>)}</select></label></div>
+            {project.quickForge&&!project.quickForge.native&&<details><summary>Actor animation · {beat.cinematicCue.actor?.clip??'None'}</summary>
+              <ScenePerformance groups={project.quickForge.campaignEncounters??[]} value={beat.cinematicCue.actor}
+                change={actor=>updateBeat(beat.id,{cinematicCue:{...beat.cinematicCue!,actor}})}/>
+            </details>}
             <div className="button-row">
               <button type="button" onClick={()=>{
                 try{

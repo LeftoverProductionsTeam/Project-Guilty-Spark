@@ -216,7 +216,12 @@ pub struct MissionBeat {
 }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct SceneActor { pub encounter:String, pub graph:String, pub clip:String }
+#[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct MissionCinematicCue {
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub actor:Option<SceneActor>,
     pub first_shot_id:String,pub last_shot_id:String,pub phase:String,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub effects:Option<Vec<EffectCue>>,
@@ -737,6 +742,8 @@ pub fn verify_native_mission(binding:&NativeMissionBinding,map:&crate::maps::Map
 
 pub(crate) fn verify_native_mission_with_hud(binding:&NativeMissionBinding,map:&crate::maps::MapInspection,cache:&std::path::Path,retained_hud:Option<(&str,&[crate::maps::NativeHudMessage])>)->Result<()> {
     validate_mission_scopes(&binding.missions)?;
+    let actors=binding.missions.iter().filter_map(|beat|beat.cinematic_cue.as_ref()?.actor.as_ref()).collect::<Vec<_>>();
+    if !actors.is_empty(){crate::maps::verify_scene_actors(cache,map,&actors)?;}
     if binding.missions.iter().any(|beat|beat.transport_insertion.is_some()) {
         if map.header.version!=609||map.header.extended{return invalid("Dropship insertion needs standard Forerunner CE609 source");}
         let globals=crate::maps::scenario_global_readback(cache,map)?;
@@ -1025,6 +1032,15 @@ impl CreatorStudio {
             if let Some(cue)=&beat.cinematic_cue {
                 let first=self.shots.iter().position(|shot|shot.id==cue.first_shot_id);let last=self.shots.iter().position(|shot|shot.id==cue.last_shot_id);
                 if !["start","complete"].contains(&cue.phase.as_str())||first.is_none()||last.is_none()||first>last{return invalid("Mission camera scene needs an existing first and last shot in timeline order");}
+                if let Some(actor)=&cue.actor {
+                    if !script_ident(&actor.encounter) || actor.graph.len()>254 ||
+                       !actor.graph.split('/').all(|p| !p.is_empty() && p.trim()==p &&
+                           p.bytes().all(|b|b.is_ascii_alphanumeric()||b"_- ".contains(&b))) ||
+                       actor.clip.is_empty() || actor.clip.len()>31 || actor.clip.trim()!=actor.clip ||
+                       !actor.clip.bytes().all(|b|b.is_ascii_alphanumeric()||b"_ %.-".contains(&b)) {
+                        return invalid("Choose a named scene actor and a native animation.");
+                    }
+                }
                 if let Some(effects)=&cue.effects {
                     let duration=self.shots[first.unwrap()..=last.unwrap()].iter()
                         .fold(0u32,|sum,s|sum.saturating_add(s.duration_ms));
@@ -1484,7 +1500,7 @@ mod tests {
         scene.missions[0].sound_cue.as_mut().unwrap().phase="scene".into();
         assert!(scene.validate().is_err());
         scene.shots.push(serde_json::from_value(serde_json::json!({"id":"cam","name":"Radio","durationMs":2000,"cameraPosition":[-4,-4,2],"lookAt":[-3,0,1],"fov":60,"subtitle":""})).unwrap());
-        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into(),effects:None});
+        scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into(),effects:None,actor:None});
         scene.validate().unwrap();
         let mut project=crate::project::Project::new("Radio ownership");
         let binding=crate::native_asset_imports::Binding{id:beat.sound_cue.as_ref().unwrap().import_id.clone(),source_project_id:uuid::Uuid::new_v4().to_string(),

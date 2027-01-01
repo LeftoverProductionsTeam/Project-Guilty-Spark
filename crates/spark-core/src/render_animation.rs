@@ -16,8 +16,11 @@ pub struct NativeAnimations {
     pub object_tag_id: u32,
     pub graph_tag_id: u32,
     pub clips: Vec<AnimationClip>,
+    pub base_clips: Vec<NativeBaseClip>,
     pub unavailable: Vec<String>,
 }
+#[derive(Serialize)]
+pub struct NativeBaseClip { pub name:String, pub frames:u16 }
 fn data<'a>(r: &Reader<'a>, region: Region, at: usize, maximum: usize) -> Result<&'a [u8]> {
     let length = r.u32(at)? as usize;
     if length > maximum {
@@ -308,6 +311,12 @@ pub fn object_animation_clips(
         })
         .collect::<Result<Vec<_>>>()?;
     candidates.sort_by_key(|(row,name)|preview_priority(name,r.u16(*row+32).unwrap_or(u16::MAX)));
+    // Native playback can use compressed base clips without CPU preview decoding.
+    let mut base_clips=Vec::new();
+    for (row,name) in &candidates {
+        let frames=r.u16(*row+34)?;
+        if r.u16(*row+32)?==0 && frames>0 {base_clips.push(NativeBaseClip{name:name.clone(),frames});}
+    }
     let mut clips = vec![];
     let mut unavailable = vec![];
     let mut kinds = vec![];
@@ -358,6 +367,7 @@ pub fn object_animation_clips(
     Ok(NativeAnimations {
         object_tag_id: object_id,
         graph_tag_id: graph.id,
+        base_clips,
         clips,
         unavailable,
     })

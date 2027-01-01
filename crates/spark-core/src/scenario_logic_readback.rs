@@ -130,6 +130,39 @@ fn with_scenario<T>(path:&Path,inspection:&MapInspection,decode:impl FnOnce(&Rea
     if at<space.begin||at.checked_add(0x5b0).is_none_or(|end|end>space.end){return invalid("Compiled Logic scenario body escapes its tag region");}
     decode(&r,&space,at)
 }
+/// Resolve through the compiled actor, including replacement and imported variants.
+pub(crate) fn verify_scene_actors(path:&Path, map:&MapInspection, actors:&[&crate::creative::SceneActor])->Result<()> {
+    with_scenario(path,map,|r,space,_| {
+        let linked=|tag:&Tag,label:&str,class:&str| {
+            let id=tag.references.iter().find(|link|link.label==label)?.target_id;
+            map.tags.iter().find(|t|t.id==id && t.class==class && !t.external)
+        };
+        for actor in actors {
+            let mut matches=map.encounters.iter().filter(|e|e.name.eq_ignore_ascii_case(&actor.encounter));
+            let details=matches.next().and_then(|e|e.details.as_ref())
+                .filter(|d|matches.next().is_none() && d.flags&1==0 && d.squads.len()==1 &&
+                    d.squads[0].starting_locations.len()==1 && d.squads[0].normal_count==1 && d.squads[0].insane_count==1)
+                .ok_or_else(||SparkError::Invalid(format!("{} needs one active actor on every difficulty.",actor.encounter)))?;
+            let variant=details.squads[0].actor_variant_tag_id;
+            let graph=map.tags.iter().find(|t|Some(t.id)==variant && t.class=="actv" && !t.external)
+                .and_then(|t|linked(t,"Actor unit","bipd"))
+                .and_then(|t|linked(t,"Animation graph","antr"))
+                .filter(|t|t.path.replace('\\',"/").eq_ignore_ascii_case(&actor.graph))
+                .and_then(|t|t.data_offset)
+                .filter(|at|*at>=space.begin && at.checked_add(128).is_some_and(|end|end<=space.end))
+                .ok_or_else(||SparkError::Invalid(format!("Choose an animation from the same biped as {}.",actor.encounter)))?;
+            let (rows,count)=space.block(r,graph+116,180,2048)?;
+            let mut kinds=Vec::new();
+            for i in 0..count {
+                let at=rows+i*180;
+                if r.string(at,32)?.eq_ignore_ascii_case(&actor.clip){kinds.push(r.u16(at+32)?);}
+            }
+            if kinds!=[0]{return invalid(format!("Choose a unique full-body animation for {}. Its graph does not have a single matching base clip.",actor.encounter));}
+        }
+        Ok(())
+    })
+}
+
 pub(crate) fn scenario_vehicle_bsp_mask(
     path: &Path, map: &MapInspection, index: usize,
 ) -> Result<u16> {

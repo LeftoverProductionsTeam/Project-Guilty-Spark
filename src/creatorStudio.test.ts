@@ -1142,12 +1142,18 @@ it('copies only scene effects, preserves cuts and clears fade before returning c
   {id:'out',kind:'fadeOut',atMs:2500,durationMs:500},
  ];
  const effects=copySceneEffects(studio,cue);
+ const actor={encounter:'guide',graph:'characters/grunt/grunt',clip:'stand pistol idle'};
+ project.quickForge!.campaignEncounters=[{name:'guide',actorPath:'characters/grunt/grunt minor plasma pistol',position:[3,2,.1],startActive:true,count:1}];
  expect(effects.map(c=>c.atMs)).toEqual([0,800,1500]);
  expect(effects[1]).not.toHaveProperty('soundEmitterId');
- studio.missions=[{id:'arrival',title:'Arrival',objective:'Move',trigger:'timer',timerSeconds:1,encounterName:'',cinematicCue:{...cue,effects}}];
+ studio.missions=[{id:'arrival',title:'Arrival',objective:'Move',trigger:'timer',timerSeconds:1,encounterName:'',cinematicCue:{...cue,effects,actor}}];
  const prepared=await attachNativeCampaignMission(project,'startup',false);
  const {module}=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(prepared)));
  const scene=module.content.split('(script static void gs_scene_1')[1].split('(camera_control false)')[0];
+ expect(module.content).toMatch(/\(sleep 60\)\s+\(gs_scene_1\)/);
+ expect(scene).toContain('(custom_animation gs_scene_1_unit "characters\\grunt\\grunt" "stand pistol idle" true)');
+ expect(scene).toContain('(unit_stop_custom_animation gs_scene_1_unit)');
+ expect(()=>missionCinematicShots(studio,{cinematicCue:{...cue,actor:{...actor,clip:'bad" clip'}}})).toThrow(/compatible native/);
  expect(scene).toContain('(fade_in 0 0 0 15)');
  expect(scene).toContain('(fade_in 1 1 1 9)');
  expect(scene).toContain('(fade_out 0 0 0 15)');

@@ -5,6 +5,7 @@ import type { OwnedModelIdentity } from './useOwnedForgeModels';
 interface NativeAnimations {
   objectTagId: number;
   graphTagId: number;
+  baseClips?: {name:string;frames:number}[];
   clips: AnimationClip[];
   unavailable: string[];
 }

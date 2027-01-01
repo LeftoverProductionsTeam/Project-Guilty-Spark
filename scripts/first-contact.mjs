@@ -15,7 +15,8 @@ import {
 
 export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-contact') {
   const firingTest = mode === '--firing-groups';
-  const scenes = mode === '--campaign-scenes';
+  const actorTest = mode === '--scene-actor';
+  const scenes = actorTest || mode === '--campaign-scenes';
   const hooks = registerHooks({
     resolve(s, c, next) {
       try {
@@ -378,6 +379,60 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           beat('reach'),
           beat('ending'),
         ];
+        if (actorTest) {
+          const performer = {
+            ...doc.campaignEncounters[0],
+            name: 'guide',
+            position: [3, 2, 0.1],
+            team: 'human',
+          };
+          prepared.quickForge.campaignEncounters.push(performer);
+          const graph = 'characters/grunt/grunt';
+          const clipList = path.join(root, 'scene-clips.txt');
+          const clipFile = await fs.open(clipList, 'wx');
+          try {
+            await runDevelopmentCommand(
+              path.join(inv, 'invader-edit.exe'),
+              [
+                '-t',
+                tags,
+                '-G',
+                'animations[*].name',
+                '-G',
+                'animations[*].frame_count',
+                '-G',
+                'animations[*].type',
+                graph + '.model_animations',
+              ],
+              c,
+              { stdio: ['ignore', clipFile.fd, 'inherit'] },
+            );
+          } finally {
+            await clipFile.close();
+          }
+          const lines = (await fs.readFile(clipList, 'utf8')).trim().split(/\r?\n/);
+          const size = lines.length / 3;
+          const choices = lines
+            .slice(0, size)
+            .map((name, i) => ({ name, frames: Number(lines[i + size]), kind: lines[i + 2 * size] }));
+          const base = choices.filter(
+            (c) => c.kind === 'base' && c.frames >= 30 && /^[a-z0-9_ .-]+$/i.test(c.name),
+          );
+          const choice =
+            base.find((c) => /^stand pistol (move|turn)/i.test(c.name)) ??
+            choices.find((c) => /^stand pistol idle/i.test(c.name) && c.frames >= 30 && c.kind === 'base');
+          if (!choice) throw Error('Missing long base animation: ' + JSON.stringify(choices.slice(0, 6)));
+          const clip = choice.name;
+          console.log(
+            'Scene animation',
+            graph,
+            clip,
+            choice.frames,
+            choice.kind,
+            JSON.stringify(choices.find((c) => c.name === 'stand pistol idle%0')),
+          );
+          studio.missions[0].cinematicCue.actor = { encounter: performer.name, graph, clip };
+        }
         const { copySceneEffects } = await import('../src/creatorStudio.ts');
         studio.effectCues = [
           { id: 'open', kind: 'fadeIn', atMs: 0, durationMs: 800 },
@@ -388,6 +443,28 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
           if (beat.cinematicCue) beat.cinematicCue.effects = copySceneEffects(studio, beat.cinematicCue);
         }
         prepared = await attachNativeCampaignMission(prepared, 'startup', false);
+        if (actorTest) {
+          // Test-only observer. Early impulse = advancing, later impulses identify failed checks.
+          const { addHandwrittenSource } = await import('../src/nativeLogic.ts');
+          prepared.quickForge = addHandwrittenSource(
+            prepared.quickForge,
+            'zz_scene_probe.hsc',
+            [
+              '(global short qa_remaining 0)',
+              '(script startup qa_scene_probe',
+              '  (sleep_until gs_scene_1_play 1 110)',
+              '  (if (not gs_scene_1_play) (sleep 70))',
+              '  (if (not (unit_is_playing_custom_animation gs_scene_1_unit)) (sleep 90))',
+              '  (set qa_remaining (unit_get_custom_animation_time gs_scene_1_unit))',
+              '  (sleep 12)',
+              '  (if (not (unit_is_playing_custom_animation gs_scene_1_unit)) (sleep 170))',
+              '  (if (not (< (unit_get_custom_animation_time gs_scene_1_unit) qa_remaining)) (sleep 300))',
+              '  (sound_impulse_start "' + binding.nativePath.replaceAll('/', '\\') + '" none 0.1)',
+              ')',
+              '',
+            ].join('\r\n'),
+          );
+        }
       }
       const guards = [];
       if (firingTest) {
@@ -474,16 +551,17 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         Object.assign(env, {
           // Stop walking during the closing shots so the destination spawn is stationary.
           HALO_TEST_INPUT: scenes
-            ? 'menu:' + [...Array(16).fill('wait,hold:W'), ...Array(30).fill('wait')].join(',')
+            ? 'menu:' + [...Array(17).fill('wait,hold:W'), ...Array(30).fill('wait')].join(',')
             : '',
           HALO_NETWORK_TEST_AIM_AI: '0',
-          HALO_EXIT_AFTER: scenes ? '55' : '19',
+          HALO_EXIT_AFTER: scenes ? '62' : '19',
+          ...(scenes ? { HALO_SCREENSHOT_EVERY: '6', HALO_SCREENSHOT_LIMIT: '22' } : {}),
         });
         try {
           await runDevelopmentCommand(
             path.join(dir, 'forerunner.exe'),
             [],
-            { ...c, deadlineSeconds: scenes ? 65 : 45 },
+            { ...c, deadlineSeconds: scenes ? 75 : 45 },
             { cwd: dir, env, stdio: ['ignore', stream.fd, stream.fd] },
           );
         } finally {
@@ -491,7 +569,28 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         }
         for (const [name, sha] of files) assertion(await hash(name)).toBe(sha);
         const log = await fs.readFile(file, 'utf8');
-        if (scenes) return verifyScenes(log, starts, binding.nativePath);
+        if (scenes) {
+          const logs = path.join(dir, 'logs'),
+            light = [];
+          for (const name of (await fs.readdir(logs)).filter((f) => /^frame\d+\.bmp$/i.test(f)).sort()) {
+            const bmp = await fs.readFile(path.join(logs, name));
+            const w = bmp.readInt32LE(18),
+              h = Math.abs(bmp.readInt32LE(22)),
+              bpp = bmp.readUInt16LE(28) / 8;
+            if (![3, 4].includes(bpp)) throw Error('Unknown frame format');
+            let sum = 0,
+              n = 0;
+            for (let y = Math.floor(h / 4); y < (h * 3) / 4; y += 6)
+              for (let x = Math.floor(w / 4); x < (w * 3) / 4; x += 6) {
+                const offset = bmp.readUInt32LE(10) + y * Math.ceil((w * bpp) / 4) * 4 + x * bpp;
+                sum += bmp[offset] + bmp[offset + 1] + bmp[offset + 2];
+                n += 3;
+              }
+            light.push([name, Math.round(sum / n)]);
+          }
+          console.log('Scene luminance', JSON.stringify(light));
+          return verifyScenes(log, starts, binding.nativePath, actorTest);
+        }
         return verifyFiringGroups(log, guards);
       }
       const inputFile = (env.HALO_TEST_INPUT_FILE = path.join(dir, 'logs', 'controller.txt'));
@@ -595,7 +694,19 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
   }
 }
 
-function verifyScenes(log, starts, sound) {
+function verifyScenes(log, starts, sound, actorTest) {
+  console.log(
+    'Scene actor messages',
+    log
+      .split(/\r?\n/)
+      .filter(
+        (l) =>
+          l.includes('Spark scene') ||
+          /network test: actor (0|15|30) host/.test(l) ||
+          /animation.*not found/i.test(l),
+      )
+      .slice(0, 3),
+  );
   const cameras = [
     ...log.matchAll(/network test: tick (\d+).*?\| (playing|game over) to .*? camera \(([^)]+)\)/g),
   ];
@@ -608,6 +719,22 @@ function verifyScenes(log, starts, sound) {
     return +sample[1];
   }
   const at = (x, y, z) => after([x, y, z].join(','), ([a, b, h]) => a === x && b === y && z === h);
+  const impulses = log
+    .split(/\r?\n/)
+    .filter(
+      (l) =>
+        l.includes('network test: script impulse') &&
+        l.replaceAll('\\', '/').includes(sound.replaceAll('\\', '/')),
+    );
+  console.log('Scene impulses', JSON.stringify(impulses.slice(0, 3)));
+  if (
+    actorTest &&
+    !impulses.some((l) => {
+      const m = l.match(/impulse (\d+) local 1 sound (-?\d+)/);
+      return m && +m[1] >= 60 && +m[1] < 120 && m[2] !== '-1';
+    })
+  )
+    throw Error('No native actor frame advance during opening scene');
   const intro = at(-5, -3, 3),
     door = at(5, 2, 2);
   const gate = after('control restored at gate', ([x, y]) => x > 13 && x < 14 && Math.abs(y) < 0.3);

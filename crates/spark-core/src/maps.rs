@@ -2,6 +2,7 @@
 //! Known field offsets are deliberately a small audited subset, never guessed from tag names.
 #[path = "scenario_logic_readback.rs"]
 mod scenario_logic_readback;
+pub(crate) use scenario_logic_readback::verify_scene_actors;
 mod rehearsal;
 pub(crate) use rehearsal::{ce_rehearsal_bytes, ce_rehearsal_drive_bytes, verify_rehearsal_vehicle};
 pub(crate) use scenario_logic_readback::{scenario_pickup_flags, scenario_vehicle_bsp_mask, scenario_vehicle_bsp_masks, NAMED_OBJECT_BLOCKS, VEHICLE_SPAWN_FLAGS_KEY_PREFIX, VEHICLE_SPAWN_FLAGS_MASK, VEHICLE_SPAWN_FLAGS_OFFSET};

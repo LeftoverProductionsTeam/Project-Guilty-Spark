@@ -113,7 +113,16 @@ export function missionSoundProblems(project:Project):string[] {
       ['Mission '+beat.title+' needs its exact included native sound. Choose the imported sound again; no missing audio is replaced.'];
   });
 }
+export interface SceneActor { encounter:string; graph:string; clip:string }
+export function validateSceneActor(actor:SceneActor){
+  if(!actor||typeof actor!=='object'||Object.keys(actor).some(k=>!['encounter','graph','clip'].includes(k))||
+    typeof actor.encounter!=='string'||!/^[a-z_][a-z0-9_]{0,30}$/i.test(actor.encounter)||
+    typeof actor.graph!=='string'||actor.graph.length>254||!actor.graph.split('/').every(p=>/^[a-z0-9_-][a-z0-9_ -]*$/i.test(p)&&p.trim()===p)||
+    typeof actor.clip!=='string'||!/^[a-z0-9_ %.-]{1,31}$/i.test(actor.clip)||!actor.clip.trim()||actor.clip.trim()!==actor.clip)
+    throw Error('Choose a named encounter and a compatible native animation again.');
+}
 export interface MissionCinematicCue {
+  actor?: SceneActor;
   firstShotId:string;lastShotId:string;phase:'start'|'complete';
   effects?: import('./machinima').EffectCue[];
 }
@@ -132,10 +141,11 @@ export function copySceneEffects(studio:CreatorStudioDocument,cue:MissionCinemat
 /** Stable shot IDs retain the selected sequence through rename, history and Save. */
 export function missionCinematicShots(studio:Pick<CreatorStudioDocument,'shots'>,beat:Pick<MissionBeat,'cinematicCue'>):CameraShot[] {
   const cue=beat.cinematicCue;if(cue==null)return [];
-  if(typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).some(key=>!['firstShotId','lastShotId','phase','effects'].includes(key))||
+  if(typeof cue!=='object'||Array.isArray(cue)||Object.keys(cue).some(key=>!['firstShotId','lastShotId','phase','effects','actor'].includes(key))||
     typeof cue.firstShotId!=='string'||typeof cue.lastShotId!=='string'||!['start','complete'].includes(cue.phase))throw Error('Invalid mission camera scene');
   const first=studio.shots.findIndex(shot=>shot.id===cue.firstShotId),last=studio.shots.findIndex(shot=>shot.id===cue.lastShotId);
   if(first<0||last<first)throw Error('Mission camera scene needs an existing first and last shot in timeline order. Select its range again.');
+  if(cue.actor!==undefined)validateSceneActor(cue.actor);
   const shots=studio.shots.slice(first,last+1);
   if(cue.effects!==undefined){
     const duration=shots.reduce((sum,s)=>sum+s.durationMs,0);

@@ -545,6 +545,8 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     if(dependency.startsWith('transport_insertion:'))return {dependency,status:'notInspectable' as const,detail:'Recovered mission preparation verifies the exact generated dropship module owns this disembarking group. Shared first-insertion handoff requires CE609 Forerunner; it does not create a second NPC spawn.'};
     if(dependency.startsWith('waypoint_object:'))return {dependency,status:'notInspectable' as const,detail:'Mission preparation requires one real named native placement and the build verifies its reverse name/type/tag binding. The marker does not create the target object.'};
     if(dependency.startsWith('cutscene_flag:'))return {dependency,status:'notInspectable' as const,detail:'Read current CE609 working source. Mission preparation requires one native location flag; compilation checks its binding. A flag is not an automatically authored trigger.'};
+    if(dependency.startsWith('animation_graph:'))return {dependency,status:'notInspectable' as const,
+      detail:'Build to check the scene animation against the compiled actor and its biped.'};
     if(dependency.startsWith('sound:'))return {dependency,status:'notInspectable' as const,
       detail:'Mission preparation checks the exact included one-shot sound; native staging rechecks its owned import receipt and compiled tag. Game playback, sound class and multiplayer delivery need separate testing.'};
     if(kind==='hud_message'){

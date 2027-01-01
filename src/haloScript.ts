@@ -4,8 +4,8 @@
  *  Sapien/HEK; no existing Halo files are touched. Names are strictly allowlisted
  *  and never evaluated as arbitrary HaloScript by this application.
  */
-import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, campaignRetryCheckpoints, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import type { CameraShot, CreatorStudioDocument, SceneActor } from './creatorStudio';
+import { validateSceneActor, cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, campaignRetryCheckpoints, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {addHandwrittenSource, copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 export { haloSourceDeclarations, type HaloSourceDeclaration } from './scenarioBindings.ts';
 import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, addClearObjective, escortLabels, replaceClearGroup } from './scenarioBindings.ts';
@@ -159,11 +159,14 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   const sceneSources:string[]=[];
   const sceneCall=(beat:CreatorStudioDocument['missions'][number],index:number,phase:'start'|'complete'):string[]=>
     beat.cinematicCue?.phase===phase?['  (sleep_until (> (list_count (players)) 0) 1)',
+      // Opening actors can still be landing. Let the startup animation finish
+      // before both the radio and the first shot, keeping them synchronized.
+      ...(index===0&&phase==='start'&&beat.cinematicCue.actor&&options.waitForLogic&&!options.cinematicIntro?['  (sleep 60)']:[]),
       ...(beat.soundCue?.phase==='scene'?cueLines(beat,index,'scene'):['  (gs_scene_'+(index+1)+')'])]:[];
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;
     const selected=missionCinematicShots(studio,beat);if(!selected.length)return;
     const shots=selected.map(shot=>({...shot,cameraMarker:cinematicMarker(shot,studio.shots.findIndex(row=>row.id===shot.id))}));
-    const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,effects:beat.cinematicCue?.effects,scriptName:'gs_scene_'+(index+1)});
+    const source=exportHaloCeCinematic({...emptyCreatorStudio(),shots},{prepared:options.preparedCinematics,actor:beat.cinematicCue?.actor,effects:beat.cinematicCue?.effects,scriptName:'gs_scene_'+(index+1)});
     sceneSources.push(source.content);addCameras(source);
   });
   const globals:string[]=[];
@@ -1045,7 +1048,7 @@ export async function refreshPreparedObjectives(project:Project,next:Project):Pr
 /** Keep automatic campaign exports and native preparation on the same objective references. */
 export function requireCampaignReferences(output:ScriptExport,doc:NonNullable<Project['quickForge']>,cameras:string[],missions:CreatorStudioDocument['missions']){
   const bindings=inspectScenarioBindings([output],null,doc,cameras,undefined,undefined,undefined,undefined,undefined,undefined,missions);
-  const missing=bindings.filter(binding=>binding.status!=='presentInAuthoringSource'&&!binding.dependency.startsWith('hud_message:')&&!binding.dependency.startsWith('sound:'));
+  const missing=bindings.filter(binding=>binding.status!=='presentInAuthoringSource'&&!binding.dependency.startsWith('hud_message:')&&!binding.dependency.startsWith('sound:')&&!binding.dependency.startsWith('animation_graph:'));
   if(missing.length)throw Error(missing.map(binding=>binding.dependency+': '+binding.detail).join('\n'));
   for(const beat of missions)if(beat.trigger==='escort') {
     const name=beat.encounterName.split('/')[0];
@@ -1114,6 +1117,15 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
   if(doc.logic?.manualSource!=null)throw Error('Generated startup logic is overridden. Preserve handwritten source before returning Native HaloScript to generated logic.');
   const missions=project.studio?.missions;
   if(!missions?.length)throw Error('Add mission beats before preparing native mission source.');
+  for(const beat of missions){
+    const actor=beat.cinematicCue?.actor;
+    if(!actor)continue;
+    const matches=doc.campaignEncounters?.filter(e=>e.name===actor.encounter)??[];
+    const group=matches[0];
+    if(matches.length!==1||!group.startActive||(group.count??1)!==1||
+      (group.difficulty&&(group.difficulty.normal!==1||group.difficulty.insane!==1)))
+      throw Error('Choose one actor active at startup on every difficulty for '+beat.title+'.');
+  }
   if(missions.some(beat=>beat.squadNumber!=null))throw Error('Independent squads require reviewed CE609 working tags with numbered terminals/readiness gates. Build a base map, open its compiled source and use Prepare recovered mission source. The saved mission fields are preserved.');
   if(missions.some(beat=>beat.earlyExtraction===true))throw Error('Early evacuation requires reviewed CE609 working tags. Build or open the base map and use Prepare recovered mission source.');
   if(missions.some(beat=>beat.guidance!=null))throw Error('Native objective waypoints require reviewed CE609 working tags. Build or open a base map and use Prepare recovered mission source.');
@@ -1166,15 +1178,34 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
 }
 
 /** Actual H1 camera_set/cinematic_start syntax. Raw exports require existing markers; native preparation writes their positions/FOV separately. */
-export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prepared?:boolean;effects?:import('./machinima').EffectCue[];scriptName?:string;areaTrigger?:{volume:string|null}}={}): ScriptExport {
+export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prepared?:boolean;actor?:SceneActor;effects?:import('./machinima').EffectCue[];scriptName?:string;areaTrigger?:{volume:string|null}}={}): ScriptExport {
   const errors=validateCreatorStudio(studio);if(errors.length)throw new Error(errors.join('; '));
   if(!studio.shots.length)throw new Error('Add at least one cinematic shot.');
   const deps:string[]=[],lines=heading('Cinematic Director');
   const cameraPoints:PlannedCameraPoint[]=[];
   if(options.prepared)validateNativeCinematic(studio.shots);
   const scriptName=ensureName(options.scriptName??'gs_cinematic','Cinematic script name');
+  const actor=options.actor;
+  const handle=scriptName+'_unit', started=scriptName+'_play';
+  if(actor){
+    validateSceneActor(actor);
+    ensureName(handle,'Actor scene name');
+    deps.push('ai_encounter:'+actor.encounter,'animation_graph:'+actor.graph);
+    lines.push('(global unit '+handle+' none)','(global boolean '+started+' false)');
+  }
   lines.push('(script static void '+scriptName,'  (cinematic_start)','  (camera_control true)','  (cinematic_show_letterbox true)');
   if(options.prepared)lines.push('  (player_enable_input false)');
+  if(actor){
+    const units='(ai_actors '+actor.encounter+')';
+    // Startup encounters may materialize after the mission wakes. Never hang a
+    // scene when its actor has died or the encounter is no longer active.
+    lines.push('  (set '+started+' false)','  (set '+handle+' none)',
+      '  (sleep_until (> (list_count '+units+') 0) 1 30)',
+      '  (if (= (list_count '+units+') 1) (begin',
+      '    (set '+handle+' (unit (list_get '+units+' 0)))',
+      '    (set '+started+' (custom_animation '+handle+' "'+actor.graph.replaceAll('/','\\')+'" "'+actor.clip+'" true))',
+      '  ))','  (if '+started+' (print "Spark scene animation started") (print "Spark scene actor unavailable"))');
+  }
   const effects=options.effects??[];
   if(effects.length)missionCinematicShots(studio,{cinematicCue:{
     firstShotId:studio.shots[0].id,lastShotId:studio.shots.at(-1)!.id,phase:'start',effects}});
@@ -1202,6 +1233,8 @@ export function exportHaloCeCinematic(studio:CreatorStudioDocument,options:{prep
     lines.push(`  (sleep ${length-elapsed})`);
     shotStart+=shot.durationMs;
   });
+  if(actor)lines.push('  (if (and '+started+' (!= '+handle+' none)) (unit_stop_custom_animation '+handle+'))',
+    '  (set '+handle+' none)','  (set '+started+' false)');
   if(effects.length)lines.push('  (fade_in 0 0 0 0)');
   lines.push('  (cinematic_show_letterbox false)','  (camera_control false)','  (cinematic_stop)');
   if(options.prepared)lines.push('  (player_enable_input true)');
