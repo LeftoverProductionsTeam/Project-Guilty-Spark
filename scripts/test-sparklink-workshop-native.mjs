@@ -656,7 +656,10 @@ async function sharedDoorway(a,b,c) {
   const restored=await check(.51);
   expect(restored.document.workshop).toEqual(moved.document.workshop);
   for(const actor of actors)await save(actor,restored.document);
-  await mark('sharedDoorwayReturn',{revisions:[base,moved,undone,restored].map(v=>v.revision),portal:restored.document.workshop.portals[0]});
+  // A silent retry or duplicate history entry would also produce matching geometry.
+  const revisions=[base,moved,undone,restored].map(v=>v.revision);
+  expect(revisions).toEqual([0,2,3,4]);
+  await mark('sharedDoorwayReturn',{revisions,portal:restored.document.workshop.portals[0]});
 }
 try {
   receipt.begin = performance.now();
