@@ -54,7 +54,7 @@ import {
   dot,
 } from '../bspWorkshop';
 import type { BspBrush, BspTool, BspView, WorkshopSelection, WorkshopPrimitive } from '../bspWorkshop';
-import { assignForgeSky, setForgeQuality, blocksWorkshopEdit, lineUpCampaignStarts, roomPlayerStarts, workshopStartCount } from '../forge';
+import { assignForgeSky, setForgeQuality, blocksWorkshopEdit, strandedCampaignStarts, lineUpCampaignStarts, roomPlayerStarts, workshopStartCount } from '../forge';
 import type { ForgeMesh, GeometryReport, QuickForgeDocument } from '../forge';
 import type { Vec3, OpenProject } from '../types';
 import '../bspWorkshop.css';
@@ -750,6 +750,7 @@ export default function BspWorkshop(props: Props) {
   const [clearWidth,setClearWidth]=useState(4);
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
   const [seedStarts,setSeedStarts]=useState(true);
+  const stranded=useMemo(()=>strandedCampaignStarts(doc),[doc]);
   const [rowCount,setRowCount]=useState(2);
   const [rowFacing,setRowFacing]=useState(0);
   const [rowSpacing,setRowSpacing]=useState(2);
@@ -2036,6 +2037,14 @@ export default function BspWorkshop(props: Props) {
                         void apply({...doc,spawns},'Line up co-op starts');
                       }catch(problem){setError(String(problem));}
                     }}>Line up co-op starts</button>
+                    {stranded.length>0&&<><small>Outside playable space: {stranded.map(start=>start.name).join(', ')}</small>
+                      {stranded.length<=4?<button type="button" disabled={disabled} onClick={()=>{
+                        try{
+                          const spawns=lineUpCampaignStarts(doc,brush,stranded.length,rowFacing,rowSpacing,true);
+                          void apply({...doc,spawns},'Move stranded starts into '+brush.name);
+                        }catch(problem){setError(String(problem));}
+                      }}>Move {stranded.length===1?'stranded start':'stranded starts'} here</button>:<small>Move extra starts in the Level Editor first. A row fits up to four players.</small>}
+                    </>}
                   </fieldset>:<small>Select a room to line up co-op starts.</small>
                 )}
                 {!doc.native&&!doc.spawns.length&&(brush?.role==='space'?

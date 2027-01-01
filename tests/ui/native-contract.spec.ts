@@ -8233,13 +8233,18 @@ test('a later submenu input keeps focus after navigating a long menu',async({pag
  await expect(input).toBeFocused();await expect(input).toHaveValue('x');
 });
 
-async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false, blockedPassage=false){
+async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false, blockedPassage=false, stranded=false){
  const source=workshopExample({schemaVersion:1,name:'Synthetic Workshop controls',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[.5,.5,.5],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[]});
  source.workshop!.brushes.find(brush=>brush.id==='ramp')!.position=blockedPassage?[14,0,0]:[0,0,3];
  if(blockedPassage){
    source.workshop!.brushes=source.workshop!.brushes.filter(b=>b.id!=='corridor');
    source.gameMode='campaign';
    source.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',position:[28,0,0],startActive:true}];
+ }
+ if(stranded){
+   source.gameMode='campaign';
+   source.workshop!.brushes.find(b=>b.id==='ramp')!.position=[0,0,0];
+   source.spawns.forEach((start,i)=>{start.position=[i,-11,.1];start.gameModes=['campaign'];start.team=0;});
  }
  if(surfaceMaterials)source.materials.push({id:'stone',name:'Stone',color:[.6,.4,.3],shaderPath:'levels/test/stone'});
  await page.addInitScript(source=>localStorage.setItem('spark-test-forge',JSON.stringify(source)),source);
@@ -8267,6 +8272,20 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, pre
  await expect(workshop.locator('canvas')).toBeVisible();
  return workshop;
 }
+test('Workshop recovers stranded campaign starts around a ramp in one edit',async({page})=>{
+ const workshop=await openWorkshopControlFixture(page,false,false,false,true);
+ await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A/}).first().click();
+ const sources=workshop.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+ if(await sources.getAttribute('open')===null)await sources.locator(':scope > summary').click();
+ const recover=sources.getByRole('button',{name:'Move stranded starts here',exact:true});
+ await recover.click();await expect(recover).toHaveCount(0);
+ await page.keyboard.press('Control+z');await expect(recover).toBeVisible();
+ await page.keyboard.press('Control+y');await expect(recover).toHaveCount(0);
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.spawns.map((s:any)=>s.position))).toEqual(
+   [-3,-1,1,3].map(y=>[4,y,.1]));
+});
+
 test('Workshop returns to the same passage after moving a blocker',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  const workshop=await openWorkshopControlFixture(page,false,false,true);

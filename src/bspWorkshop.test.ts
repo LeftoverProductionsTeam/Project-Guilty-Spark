@@ -77,6 +77,18 @@ describe('Campaign start rows',()=>{
     expect(turned.map(s=>s.position[0])).toEqual([1.5,-1.5]);
     expect(turned.every(s=>s.facing===Math.PI/2)).toBe(true);
   });
+  it('recovers stranded starts without adding players or moving valid starts',()=>{
+    const {room,doc}=fixture();
+    doc.spawns[0].position=[0,-11,.1];
+    const fixed=doc.spawns.slice(1),saved=structuredClone(doc);
+    const row=lineUpCampaignStarts(doc,room,1,0,2,true);
+    expect(row[0]).toEqual({...doc.spawns[0],position:[0,0,.1],facing:0});
+    expect(row.slice(1)).toEqual(fixed);
+    expect(doc).toEqual(saved);
+    doc.spawns[0].locked=true;
+    expect(()=>lineUpCampaignStarts(doc,room,1,0,2,true)).toThrow(/unlock/);
+    expect(()=>lineUpCampaignStarts(doc,room,2,0,2,true)).toThrow(/changed/);
+  });
   it('refuses losing starts or walking through a blocked exit lane',()=>{
     const {room,doc}=fixture();
     const row=lineUpCampaignStarts(doc,room,4,0,2);
