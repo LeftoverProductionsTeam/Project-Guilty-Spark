@@ -1790,7 +1790,7 @@ async fn edition_map_play(app:tauri::AppHandle,source:core::edition_maps::Source
             for (key,_) in std::env::vars_os(){
                 if key.to_string_lossy().to_ascii_uppercase().starts_with("HALO_"){cmd.env_remove(key);}
             }
-            for key in ["UPDATE_AUTO","NET_ONLINE","NET_LIST_GAMES","NET_PUBLIC_LOBBY","NET_REPORT_HOSTED","NET_REPORT_GAMES","NET_ALLOW_UPNP","MAP_TORRENTS","WORKSHOP_MAPS","USAGE_STATS","NET_MAP_SHARE","NET_MAP_SEED","NET_MAP_DOWNLOAD"]{
+            for key in ["UPDATE_AUTO","NET_ONLINE","NET_LIST_GAMES","NET_PUBLIC_LOBBY","NET_REPORT_HOSTED","NET_REPORT_GAMES","NET_REPORT_EVENTS","NET_ALLOW_UPNP","MAP_TORRENTS","WORKSHOP_MAPS","USAGE_STATS","NET_MAP_SHARE","NET_MAP_SEED","NET_MAP_DOWNLOAD"]{
                 cmd.env(format!("HALO_{key}"),"false");
             }
             if title=="halo3"{cmd.env("HALO_H3_MENUS","mcc");}

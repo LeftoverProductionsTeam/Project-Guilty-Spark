@@ -20,6 +20,9 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
   const originalPath = await source.getAttribute('title');
   const basename = file.split(/[\\/]/).pop()!.replace(/\.map$/i, '');
   expect(originalPath?.split(/[\\/]/).pop()?.toLowerCase()).toBe(basename.toLowerCase() + '.map');
+  const campaign = ['010_jungle','sc100','c100'].includes(basename);
+  if (campaign) await expect(button('Play campaign')).toBeEnabled();
+  if (game === 'haloreach' || basename === 'salvation') await expect(button('Play campaign')).toHaveCount(0);
   const oldX = Number.parseFloat(await x.inputValue());
   expect(Number.isFinite(oldX)).toBe(true);
   const newX = Number((oldX + 0.25).toFixed(6));
@@ -28,6 +31,7 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
   await x.fill(String(newX));
   await x.blur();
   await expect(save).toBeEnabled();
+  if (campaign) await expect(button('Save a copy & play')).toBeEnabled();
   await expect(x).toHaveValue(displayedX);
   await button('Undo').click();
   await expect(x).toHaveValue(String(oldX));
@@ -62,6 +66,7 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
   expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
   expect(savedPath).not.toBe(originalPath);
   await expect(source).toHaveAttribute('title', savedPath);
+  if (campaign) await expect(button('Play campaign')).toBeEnabled();
   await expect(button('Save a copy')).toBeDisabled();
   // Allow float32 rounding and the inspector's six decimal places on the first read.
   const persisted = await x.inputValue();
