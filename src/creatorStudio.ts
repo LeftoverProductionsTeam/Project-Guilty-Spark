@@ -427,6 +427,19 @@ function requireNativeBlackEcho(project:Project,source?:NativeTagContext|null,ro
   if(source.protectedSquadEncounters?.some(row=>row.toLowerCase()===name))throw Error('Black Echo encounter is recipe-owned: '+name+'. Keep its existing controller.');
  }
 }
+/** Stable across moves and reordering. A replacement placement requires review. */
+export function missionPickupSpawn(doc:NonNullable<Project['quickForge']>,path:string){
+  const matches=doc.placements.filter(p=>p.tagClass==='weap'&&p.tagPath.replaceAll('\\','/').toLowerCase()===path.toLowerCase());
+  if(matches.length!==1)return {issue:'Place exactly one copy of this weapon so it cannot be collected before the objective.'};
+  if(!missionPickupChoices(doc).includes(path))return {issue:'Choose a placed weapon outside the starting loadout.'};
+  const item=matches[0];
+  if(doc.logic?.rules.some(rule=>rule.enabled&&rule.actions.some(action=>action.kind==='releaseSupplies'&&action.targetId===item.id)))
+    return {issue:'Remove this weapon from Release supplies before scheduling it here.'};
+  const suffix=item.id?.replace(/[^a-zA-Z0-9]/g,'').toLowerCase().slice(0,23);
+  if(!suffix)return {issue:'Place the weapon again to give it a usable identity.'};
+  return {name:'gs_pick_'+suffix};
+}
+
 export function missionPickupChoices(doc:Project['quickForge']){
   if(!doc)return [];
   const starting=new Set([doc.startingProfile?.primaryWeapon,doc.startingProfile?.secondaryWeapon]

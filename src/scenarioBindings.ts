@@ -3,7 +3,7 @@
  * Imported camera/trigger indexes are separate from an explicitly read native-source inventory.
  */
 import { competingMissionSpawn } from './nativeLogic.ts';
-import { cameraPointIssue, insertMissionObjective } from './creatorStudio.ts';
+import { missionPickupSpawn, cameraPointIssue, insertMissionObjective } from './creatorStudio.ts';
 import type { NativeCameraPoint, NativeEscortRoute, NativeTagContext } from './nativeOperations';
 import type { MissionBeat } from './creatorStudio';
 import { nativeGroupIssue } from './firefight.ts';
@@ -401,9 +401,16 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       }
       return {dependency,label,...review('Check the working scenario or open the compiled solo map to compare this loadout.')};
     }
+    if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('weapon_object:')){
+      const [,name,path]=dependency.split(':');
+      const spawn=missionPickupSpawn(source,path);
+      const valid=spawn.name===name;
+      return {dependency,status:valid?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
+        detail:valid?'This placement appears when the collection objective starts.':spawn.issue??'The weapon placement changed. Select its appearance time again.'};
+    }
     if(dependency.startsWith('weapon_object:')){
       const [,name,path]=dependency.split(':'),matches=(nativeWeapons??[]).filter(row=>row.tagPath===path&&!row.startingEquipment).flatMap(row=>(row.objects??[]).filter(object=>object.name===name&&object.notPlacedAutomatically&&!object.createIssue));
-      return {dependency,status:matches.length===1?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:matches.length===1?'Unique named source weapon with automatic placement disabled. Native compilation/readback and actual creation/pickup remain separate checks.':'Read current recovered mission source and choose one unique named weapon with automatic placement disabled and no starting-profile grant. Blank-map source currently uses automatic weapon placement.'};
+      return {dependency,status:matches.length===1?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:matches.length===1?'Unique named source weapon with automatic placement disabled. Native compilation/readback and actual creation/pickup remain separate checks.':'Read current recovered mission source and choose one unique named weapon with automatic placement disabled and no starting-profile grant.'};
     }
     if(nativeDevices&&dependency.startsWith('device_control:')&&!(source?.gameMode==='campaign'&&!source.native)){
       const name=dependency.slice('device_control:'.length),matches=nativeDevices.filter(row=>referenceMatches(row.name,name));

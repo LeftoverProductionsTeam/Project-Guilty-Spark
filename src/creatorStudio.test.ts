@@ -753,6 +753,30 @@ it('keeps campaign loadout revisions across Undo, Redo, serialization and missio
  expect(panel).toContain('Secondary rounds loaded');
 });
 
+it('creates a placed pickup on its objective and rebinds it to the receiving map',async()=>{
+ const {missionPickupSpawn}=await import('./creatorStudio');
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign}=await import('./hceekSourcePack');
+ const sender=campaignDraft(),recipient=campaignDraft();
+ const add=(project:Project,id:string)=>project.quickForge!.placements.push({id,tagClass:'weap',tagPath:'weapons/technology'} as NonNullable<Project['quickForge']>['placements'][number]);
+ sender.quickForge!.name='Depot';
+ add(sender,'Tech-01');add(recipient,'west_02');
+ const path='weapons/technology';
+ const spawn=missionPickupSpawn(sender.quickForge!,path);
+ expect(spawn.name).toBe('gs_pick_tech01');
+ sender.studio!.missions=[{id:'get',title:'Collect',objective:'Collect the item',trigger:'weaponOwned',weaponPath:path,createWeaponObject:spawn.name,encounterName:''}];
+ const prepared=await attachNativeCampaignMission(sender,'startup');
+ const saved=JSON.parse(JSON.stringify(prepared));
+ expect((await reviewNativeCampaignMission(saved)).module.content).toContain('(object_create gs_pick_tech01)');
+ const source=await editableCampaignSource(sender,'none',false);
+ const zip=assembleHceekSourcePack(sender,'none',false,undefined,[],source);
+ const review=await reviewEditableCampaign(recipient,zip.bytes);
+ const next=await prepareEditableCampaign(recipient,review);
+ expect(next.studio!.missions[0].createWeaponObject).toBe('gs_pick_west02');
+ expect((await reviewNativeCampaignMission(next)).module.content).toContain('(object_create gs_pick_west02)');
+ add(sender,'other');
+ await expect(attachNativeCampaignMission(sender,'startup')).rejects.toThrow(/exactly one/);
+});
+
 function campaignDraft():Project {
  return {id:'owned_campaign',title:'Owned campaign',studio:emptyCreatorStudio(),quickForge:{schemaVersion:1,gameMode:'campaign',runtimeId:'haloCustomEdition',native:null,
    startingProfile:defaultNativePlayerProfile(),spawns:[{position:[2,3,.1]}],geometry:{preserve:'authored geometry'},placements:[],campaignEncounters:[],

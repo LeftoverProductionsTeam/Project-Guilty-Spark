@@ -4,9 +4,9 @@
 
 ### ALL THE TOOLS, AND THEN SOME.
 
-**A Windows map editor and modding toolkit for Halo 1**
+**Build Halo 1 maps, edit tags and playtest your changes on Windows.**
 
-Your maps. Your tools. Your favorite flavor of Halo. One place to make some shit.
+Start with a blank room or open a map you already own. Shape the level, place objects, set up a mission and build a playable copy. Spark keeps your editable project separate from the original map.
 
 **[GET THE COMMUNITY ALPHA](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark/releases/tag/v0.4.1-preview.5) | [GET STARTED](docs/GETTING_STARTED.md) | [TELL ME WHAT BROKE](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark/issues/new/choose)**
 
@@ -14,9 +14,12 @@ Your maps. Your tools. Your favorite flavor of Halo. One place to make some shit
 
 ![Guilty Spark editing a real Halo map on Windows](docs/screenshots/c60/native-mcc-map.png)
 
-## Make your first edit in the current build
+## Which build should I use?
 
-**[Community Alpha for Windows 10 or 11 x64](#get-the-community-alpha)** · Preview 5 predates some controls shown below.
+- **[Community Alpha · Preview 5](#get-the-community-alpha)** is the Windows 10/11 x64 download. Start here to try Spark.
+- **The development build** includes newer controls and [Project Contamination](#project-contamination), an experiment with selected assets from later Halo games. The examples below describe development progress. Downloading Preview 5 won't give you every feature shown here.
+
+## Make your first edit
 
 Bring your own Halo map. You can explore it before connecting a game or installing an editing kit.
 
@@ -30,9 +33,11 @@ Bring your own Halo map. You can explore it before connecting a game or installi
 | I want to… | Start here |
 | --- | --- |
 | Build a room or connect terrain | **Level Editor → BSP Workshop** |
+| Change one placed object | **Level Editor → Inspector → Details** |
 | Change an object across the map | **Inspector → Shared tag** |
 | Find a model, sound or texture | **Asset Library** |
-| Write a mission or set up a cutscene | **Creator Studio** |
+| Set up objectives and AI encounters | **Creator Studio → Mission director** |
+| Sequence a cutscene | **Creator Studio → Cinematic timeline** |
 | Edit with another creator | **Online → Collaborate** · [Setup and recovery](docs/SPARKLINK_SETUP.md) |
 | Connect an editing kit or compiler | **Games & tools** · [Supported tools](docs/COMPATIBLE_TOOLS.md) |
 
@@ -122,7 +127,11 @@ There's a **Learning Center** with searchable workflow guides and an in-app glos
 
 ## Project Contamination
 
-Can a Halo 2 sign wear a Halo 3 texture in Halo 1? **Yes, for the combination tested in development.** Spark brought a Zanzibar sign into a Custom Edition build of Blood Gulch and applied Guardian shield artwork. The compiled material kept nine mip levels for both images and repeated the detail layer six times. In Windows development build `62c5529b`, Spark reopened the revised material, copied its detail layer and restored the assignment with Undo. In matched Forerunner views, 2,561 pixels changed around the sign and none changed in the control area. The sign still blocked the player, and both routes around it remained open.
+**Can you put Halo 3 artwork on a Halo 2 sign and walk around it in Halo 1?** Yes. Here's what worked in Windows development build `db3d4d4f`.
+
+1. **Mix assets.** A sign from Halo 2's Zanzibar used shield artwork from Halo 3's Guardian in a Custom Edition build of Blood Gulch.
+2. **Reuse the result.** Exporting the sign from Workshop and importing it again preserved both texture layers, the detail pattern's six repeats, the metal surface type, collision bounds and placement.
+3. **Check it in Forerunner.** Matched views showed the change around the sign. The comparison area stayed identical. The sign blocked a direct walk through it, and players could still pass on either side.
 
 That result covers a specific scenery and material workflow. It doesn't establish whole-map conversion, identical shader blending across games or support for every asset in Halo 2, Halo 3 and ODST. [See what has been tested](docs/CONTAMINATION.md).
 
@@ -168,7 +177,7 @@ If Spark touches a file it shouldn't, loses an edit, or does some truly stupid s
 
 **Important:** Preview 5 is the actual November 10 release build. Newer changes on GitHub are **not automatically in that download**. No Halo games, maps, proprietary editing kits or external runtime binaries are bundled. Bring legally obtained content. Windows requires Microsoft WebView2. Development-host installation and uninstall passed; clean-machine and upgrade acceptance remain open.
 
-[Getting started](docs/GETTING_STARTED.md) | [Known limits](docs/HUMAN_TEST_PLAN.md) | [Source/asset policy](docs/ASSET_AND_COPYRIGHT_POLICY.md) | [Research and acknowledgments](docs/COMMUNITY_RESEARCH_AND_CREDITS.md)
+[Getting started](docs/GETTING_STARTED.md) | [Known limits](docs/HUMAN_TEST_PLAN.md) | [Source/asset policy](docs/ASSET_AND_COPYRIGHT_POLICY.md) | [Community credits](COMMUNITY_CREDITS.md) | [Research and acknowledgments](docs/COMMUNITY_RESEARCH_AND_CREDITS.md) | [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Now do something we couldn't do in 2010
 

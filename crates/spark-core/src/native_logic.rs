@@ -199,6 +199,41 @@ pub fn supply_ids(logic: &Document) -> impl Iterator<Item = &str> {
     })
 }
 
+// Prepared collection steps use the same dormant placement, ammunition and
+// compiled readback as event supplies. The mission owns the creation call.
+pub(crate) fn scheduled_supplies<'a>(doc:&'a QuickForgeDocument,logic:&'a Document)->Result<Vec<(&'a str,String)>> {
+    let mut rows:Vec<_>=supply_ids(logic).map(|id|(id,native_name("supply",id))).collect();
+    if doc.game_mode!="campaign" || doc.native.is_some(){return Ok(rows);}
+    for source in &logic.handwritten_sources {
+        let Some(header)=source.content.lines().next().and_then(|s|s.strip_prefix(crate::creative::NATIVE_MISSION_BINDING)) else {continue};
+        let binding:crate::creative::NativeMissionBinding=serde_json::from_str(header)?;
+        for beat in binding.missions {
+            let Some(name)=beat.create_weapon_object else {continue};
+            let path=beat.weapon_path.as_deref().unwrap_or("");
+            let mut matches=doc.placements.iter().filter(|p|p.tag_class=="weap"&&p.tag_path.replace('\\',"/").eq_ignore_ascii_case(path));
+            let Some(item)=matches.next() else {return invalid("Place the objective weapon before preparing this mission");};
+            let suffix=item.id.bytes().filter(u8::is_ascii_alphanumeric).take(23).map(|b|b.to_ascii_lowercase() as char).collect::<String>();
+            if beat.trigger!="weaponOwned"||matches.next().is_some()||suffix.is_empty()||name!=format!("gs_pick_{suffix}") {
+                return invalid("Choose a unique placed weapon and review its appearance time in Mission Director");
+            }
+            if rows.iter().any(|(id,other)|*id==item.id||*other==name) {
+                return invalid("Only one objective or supply event can create each weapon");
+            }
+            rows.push((item.id.as_str(),name));
+        }
+    }
+    validate_name_count(doc, logic, rows.len())?;
+    Ok(rows)
+}
+
+fn validate_name_count(doc: &QuickForgeDocument, logic: &Document, supplies: usize) -> Result<()> {
+    let named = doc.placements.iter().filter(|p| p.native_name.is_some()).count();
+    if logic.devices.len() + named + supplies > 512 {
+        return invalid("Halo supports up to 512 named objects. Reduce named placements, devices or scheduled pickups before building.");
+    }
+    Ok(())
+}
+
 fn device_name(logic: &Document, id: &str) -> String {
     logic.devices.iter().find(|d| d.placement_id == id).and_then(|d| d.native_name.clone())
         .unwrap_or_else(|| native_name("obj", id))
@@ -552,9 +587,8 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         !matches!(p.native_name.as_deref(),Some("extraction_pelican"|"extraction_spirit"))||logic.manual_source.is_some())) {
         return invalid("Transport signals need a uniquely named Pelican or Spirit in generated editable solo source; handwritten modules are preserved");
     }
-    if logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+supply_ids(logic).count()>512 {
-        return invalid("Native scenario object name limit512 reached; no bindings were dropped");
-    }
+    // Drafts may still contain a prepared mission from before a placement edit.
+    validate_name_count(doc, logic, supply_ids(logic).count())?;
     if logic.schema_version != 1
         || logic.triggers.len() > 64
         || logic.devices.len() > 64
@@ -1271,7 +1305,7 @@ fn trigger_geometry(trigger:&Trigger)->Result<TriggerGeometry>{
 pub fn verify_marker_readback(doc:&QuickForgeDocument,read:&crate::maps::ScenarioLogicReadback)->Result<()> {
     validate(doc)?;
     let Some(logic)=effective_logic(doc) else{return Ok(());};
-    if read.names.len()!=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+supply_ids(&logic).count()||read.volumes.len()!=logic.triggers.len(){return invalid("Compiled Logic marker inventory differs from authored source");}
+    if read.names.len()!=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+scheduled_supplies(doc,&logic)?.len()||read.volumes.len()!=logic.triggers.len(){return invalid("Compiled Logic marker inventory differs from authored source");}
     let signals = signal_groups(doc)?;
     let controls = position_groups(doc, &logic);
     let groups = signals.iter().map(|(name, value)| (name.clone(), *value, false))
@@ -1474,7 +1508,7 @@ pub(crate) fn prepare_supply_ammunition(
     runner: &crate::build::Runner<'_>,
 ) -> Result<()> {
     let Some(logic) = effective_logic(doc) else { return Ok(()); };
-    let supplies: BTreeSet<_> = supply_ids(&logic).collect();
+    let supplies: BTreeSet<_> = scheduled_supplies(doc,&logic)?.into_iter().map(|(id,_)|id).collect();
     let read = |field: &str, tag: &str, option: &str| {
         let args = vec!["-t".into(), stage.to_string_lossy().into_owned(), option.into(), field.into(), tag.into()];
         let value = runner.run(editor, &args, workspace, "logic-supply-ammo-read", 70)?;
@@ -1591,13 +1625,13 @@ pub fn scenario_commands(doc: &QuickForgeDocument, scenario: &str) -> Result<Vec
         let mut names=command(args);names.phase="logic-names".into();commands.push(names);
     }
     let supply_start=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count();
-    for (offset,id) in supply_ids(logic).enumerate() {
+    for (offset,(id,name)) in scheduled_supplies(doc,logic)?.into_iter().enumerate() {
         let index=supply_start+offset;
         let pickup=doc.placements.iter().find(|p|p.id==id).unwrap();
         let array=if pickup.tag_class=="weap" {"weapons"} else {"equipment"};
         let row=doc.placements.iter().filter(|p|p.tag_class==pickup.tag_class).position(|p|p.id==id).unwrap();
         let mut args=vec!["-n".into(),"-I".into(),"object_names".into(),"1".into(),"end".into()];
-        set(&mut args,format!("object_names[{index}].name"),native_name("supply",id));
+        set(&mut args,format!("object_names[{index}].name"),name);
         set(&mut args,format!("{array}[{row}].name"),index.to_string());
         set(&mut args,format!("{array}[{row}].not_placed.automatically"),"1");
         args.push(tag.clone());
@@ -1977,16 +2011,16 @@ pub fn verify_compiled(doc: &QuickForgeDocument, map: &crate::maps::MapInspectio
     let Some(source) = generate(doc)? else {
         return Ok(None);
     };
-    let read=if !conquest_features(doc)?.is_empty() || effective_logic(doc).is_some_and(|logic|!logic.devices.is_empty()||!logic.triggers.is_empty()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())||supply_ids(&logic).next().is_some()) {
+    let pickups=match &doc.logic{Some(logic)=>scheduled_supplies(doc,logic)?,None=>vec![]};
+    let read=if !pickups.is_empty() || !conquest_features(doc)?.is_empty() || effective_logic(doc).is_some_and(|logic|!logic.devices.is_empty()||!logic.triggers.is_empty()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())) {
         let read=crate::maps::scenario_logic_readback(output,map)?;
         verify_marker_readback(doc,&read)?;Some(read)
     }else{None};
-    if let Some(logic)=doc.logic.as_ref().filter(|logic| supply_ids(logic).next().is_some()) {
+    if !pickups.is_empty() {
         let placements=crate::maps::scenario_named_object_readback(output,map)?;
         let flags=crate::maps::scenario_pickup_flags(output,map)?;
-        for id in supply_ids(logic) {
+        for (id,name) in pickups {
             let pickup=doc.placements.iter().find(|p|p.id==id).unwrap();
-            let name=native_name("supply",id);
             let compiled=placements.iter().find(|object|object.name==name&&object.class==pickup.tag_class)
                 .ok_or_else(||crate::SparkError::Invalid(format!("Compiled supply placement '{}' is missing",pickup.name)))?;
             let expected_tag=pickup.tag_path.replace('\\',"/");

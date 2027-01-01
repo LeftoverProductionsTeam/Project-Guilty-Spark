@@ -1029,7 +1029,11 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
   const sources=logic.handwrittenSources??[];
   if(sources.some(source=>source.filename.toLowerCase()==='gs_firefight.hsc'))
     throw Error('This campaign still has a survival controller. Review it in Logic / Events before explicitly removing it from this build.');
-  if(missions.some(beat=>beat.createWeaponObject!=null))throw Error('Scheduled named weapon creation currently requires recovered native scenario source. Editable blank-map weapons use automatic placement; no source was replaced.');
+  const scheduled=new Set<string>();
+  for(const beat of missions)if(beat.createWeaponObject){
+    if(scheduled.has(beat.createWeaponObject))throw Error('Choose only one objective to create each weapon.');
+    scheduled.add(beat.createWeaponObject);
+  }
   const matching=sources.filter(source=>source.filename.toLowerCase()==='gs_mission.hsc');
   if(matching.length>1)throw Error('Multiple files are named gs_mission.hsc. In Logic / Events, rename or remove the duplicate before playing. No scripts were changed.');
   const existing=matching[0];

@@ -7,7 +7,7 @@ import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource,logicDocument,sequenceStepLimit,type LogicAction} from './nativeLogic.ts';
 import { haloSourceDeclarations, objectiveEventSource, connectObjectiveEvent,objectiveEvent,reviewNativeCampaignMission, attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
-import { missionPickupChoices, missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
+import { missionPickupSpawn, missionPickupChoices, missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { readSourceTree, sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
@@ -388,9 +388,14 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
       next.soundCue=missionSoundCueForImport(candidates[0],beat.soundCue);
     }
     if(beat.trigger==='weaponOwned'&&beat.weaponPath){
-      const weapon=binding('Weapon'+beat.weaponPath);
+      const weapon=binding('Weapon'+beat.weaponPath)??(beat.createWeaponObject?.startsWith('gs_pick_')?beat.weaponPath:undefined);
       if(weapon){
-        if(beat.createWeaponObject)throw Error('This objective creates a named weapon. Choose an automatically placed pickup in Mission Director before transferring it.');
+        if(beat.createWeaponObject){
+          if(!beat.createWeaponObject.startsWith('gs_pick_'))throw Error('Review the named native weapon in Mission Director before transferring it.');
+          const spawn=missionPickupSpawn(doc,weapon);
+          if(!spawn.name)throw Error(spawn.issue);
+          next.createWeaponObject=spawn.name;
+        }
         next.weaponPath=weapon;
       }
     }

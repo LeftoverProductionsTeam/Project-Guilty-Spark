@@ -481,13 +481,13 @@ pub fn native_mission_binding(project:&crate::project::Project,doc:&crate::quick
     if !crate::studio_native::digest(body.as_bytes()).eq_ignore_ascii_case(&binding.source_sha256) {
         return invalid("Prepared mission HaloScript was edited. Preserve/export the handwritten module in Logic / Events before explicit regeneration; no source was replaced");
     }
+    if let Some(logic)=&doc.logic {crate::native_logic::scheduled_supplies(doc,logic)?;}
     for (beat_index,beat) in binding.missions.iter().enumerate() {
         if let Some(name)=&beat.condition_volume {
             if !script_ident(name)||!doc.logic.as_ref().is_some_and(|logic|logic.triggers.iter().any(|trigger|crate::native_logic::trigger_name(trigger)==*name)) {
                 return invalid(format!("Mission '{}' references missing optional-condition volume '{}'",beat.title,name));
             }
         }
-        if beat.create_weapon_object.is_some(){return invalid("Scheduled named weapon creation requires recovered native source; blank-map weapons currently use automatic placement");}
         match beat.trigger.as_str() {
             "triggerVolume"=>{
                 let name=beat.trigger_ref.as_deref().unwrap_or("");
@@ -1555,6 +1555,22 @@ mod tests {
         let body="; Typed binding fixture only, not native script/gameplay evidence\n";let binding=NativeMissionBinding{schema_version:1,missions:project.studio.as_ref().unwrap().missions.clone(),activation:"startup".into(),source_sha256:crate::studio_native::digest(body.as_bytes()),cinematic:None,cinematic_intro:None};
         doc.logic.as_mut().unwrap().handwritten_sources=serde_json::from_value(serde_json::json!([{"filename":"gs_mission.hsc","content":format!("{}{}\n{}",NATIVE_MISSION_BINDING,serde_json::to_string(&binding).unwrap(),body)}])).unwrap();
         native_mission_binding(&project,&doc).unwrap();
+        let mut timed=doc.clone();
+        let mut scheduled=binding.clone();
+        scheduled.missions[0].create_weapon_object=Some("gs_pick_technology".into());
+        let mut timed_project=project.clone();
+        timed_project.studio.as_mut().unwrap().missions=scheduled.missions.clone();
+        timed.logic.as_mut().unwrap().handwritten_sources[0].content=format!("{}{}\n{}",NATIVE_MISSION_BINDING,serde_json::to_string(&scheduled).unwrap(),body);
+        native_mission_binding(&timed_project,&timed).unwrap();
+        let commands=crate::native_logic::scenario_commands(&timed,"test").unwrap();
+        let args=&commands.iter().find(|c|c.args.iter().any(|a|a=="gs_pick_technology")).unwrap().args;
+        for (key,value) in [("weapons[0].name","2"),("weapons[0].not_placed.automatically","1")] {
+            assert!(args.windows(2).any(|pair|pair[0]==key&&pair[1]==value));
+        }
+        timed.placements[0].id="replacement".into();
+        crate::native_logic::validate(&timed).unwrap();
+        assert!(crate::native_logic::scenario_commands(&timed,"test").is_err());
+        assert!(native_mission_binding(&timed_project,&timed).is_err());
         let mut bad=doc.clone();bad.logic.as_mut().unwrap().devices[1].powered=true;assert!(native_mission_binding(&project,&bad).is_err());
         let mut bad=doc.clone();bad.spawns[0].position=[20.,0.,0.];bad.spawns[0].visible=false;assert!(native_mission_binding(&project,&bad).unwrap_err().to_string().contains("Every selectable"));
         let mut bad=doc.clone();bad.placements.remove(0);assert!(native_mission_binding(&project,&bad).unwrap_err().to_string().contains("technology weapon"));
