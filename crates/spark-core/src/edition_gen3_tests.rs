@@ -119,9 +119,15 @@ fn installed_mcc_placement_copies() {
         };
         let layout = edit_layout(source.clone()).unwrap();
         assert_eq!(layout.game, format!("{game} · MCC"));
-        assert_eq!(layout.objects.len(), scenery + crates);
+        assert_eq!(layout.objects.iter().filter(|o| o.kind == "Scenery").count(), scenery);
+        assert_eq!(layout.objects.iter().filter(|o| o.kind == "Crates").count(), crates);
         for (i, object) in layout.objects.iter().enumerate() {
-            assert_eq!(object.kind, if i < scenery { "Scenery" } else { "Crates" });
+            if i < scenery + crates {
+                assert_eq!(object.kind, if i < scenery { "Scenery" } else { "Crates" });
+            } else {
+                assert_ne!(game, "Halo: Reach");
+                assert!(matches!(object.kind.as_str(), "Weapons" | "Equipment" | "Vehicles"));
+            }
             assert_eq!(object.pose.len(), 8);
             assert!(layout.palettes[&object.kind].iter().any(|(id,name)|
                 *id as f32==object.pose[6]&&object.label.starts_with(name)));
@@ -138,7 +144,12 @@ fn installed_mcc_placement_copies() {
                 pose,
             }
         };
-        let mut changes = [moved(0), moved(layout.objects.len() - 1)];
+        let mut changes = vec![moved(0), moved(scenery + crates - 1)];
+        for kind in ["Vehicles", "Equipment", "Weapons"] {
+            if let Some(index) = layout.objects.iter().position(|o| o.kind == kind) {
+                changes.push(moved(index));
+            }
+        }
         for change in &mut changes {
             let obj=&layout.objects[change.index];
             let options=&layout.palettes[&obj.kind];
@@ -150,7 +161,7 @@ fn installed_mcc_placement_copies() {
             }
         }
         if game=="Halo 3" {
-            assert!(changes.iter().all(|c|c.pose[6]!=layout.objects[c.index].pose[6]));
+            assert!(changes[..2].iter().all(|c|c.pose[6]!=layout.objects[c.index].pose[6]));
         }
         // All three use the same save guards. Limit extra full-file hashes to one map.
         if game == "Halo 3" {

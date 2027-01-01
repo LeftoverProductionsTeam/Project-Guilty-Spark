@@ -1,4 +1,4 @@
-//! MCC tag directories and fixed-position scenery and crate editing. Layout references: Reclaimer 36224d7a,
+//! MCC tag directories and fixed-position object editing. Layout references: Reclaimer 36224d7a,
 //! Blam/MccHalo3/CacheFileU6 and Blam/MccHaloReach/CacheFileU8.
 //! No Halo 1 definitions or virtual addresses are shared with these caches.
 use crate::{
@@ -341,9 +341,22 @@ impl Placements<'_> {
         self.claim(base, header)?;
         let scenario = section(base, header)?;
         let mut objects = Vec::new();
+        // H3/ODST scenario layout per ChupathingyCE 245c9bff3cee5126653f16de5f2b6330d070bbf7
+        // h3_level.c H3_SCNR and placement blocks. Keep previous indices stable.
+        let extra = match self.game {
+            "Halo 3" => Some(0),
+            "Halo 3: ODST" => Some(28),
+            _ => None,
+        };
+        let gameplay = extra.into_iter().flat_map(|delta| [
+            ((228 + delta, 168), ("Vehicles", "vehi")),
+            ((252 + delta, 140), ("Equipment", "eqip")),
+            ((276 + delta, 168), ("Weapons", "weap")),
+        ]);
         for ((offset, stride), (kind, class)) in fields
             .into_iter()
             .zip([("Scenery", "scen"), ("Crates", "bloc")])
+            .chain(gameplay)
         {
             let count = word(&scenario, offset) as usize;
             if count == 0 {
@@ -664,7 +677,7 @@ pub fn edit_layout(source: Source) -> Result<Layout> {
     }
     let (catalog, layout) = parse(&source.path, true, None)?.ok_or_else(bad)?;
     if layout.is_empty() {
-        return invalid("This level has no scenery or crate placements with local definitions.");
+        return invalid("This level has no supported placements with local definitions.");
     }
     let mut result=Layout::fixed(
         source,

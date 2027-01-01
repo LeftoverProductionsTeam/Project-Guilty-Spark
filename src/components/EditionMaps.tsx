@@ -784,7 +784,7 @@ export default function EditionMaps() {
       const result = await call<OpenResult | null>('edition_map_open', editPlacements ? { source, editPlacements: true } : { source });
       if (!result) return;
       if (editPlacements && 'map' in result && !result.map.objects.length) {
-        setNotice('No editable scenery or crates in this map. You can still browse its tags.');
+        setNotice('No editable placements in this map. You can still browse its tags.');
         return;
       }
       if ('catalog' in result) { replace(); setDirectory(result); }
@@ -1044,7 +1044,7 @@ export default function EditionMaps() {
             <section>
               <h2>Open an existing map</h2>
               <p>
-                Browse tags in MCC Halo 3, ODST and Reach maps. Move, rotate, resize or replace scenery and crates in a new copy.
+                Browse tags in MCC Halo 3, ODST and Reach maps. Edit scenery and crates in a copy. Halo 3 and ODST also support vehicles, weapons and equipment.
                 Game loading for these copies is unverified.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
@@ -1450,6 +1450,9 @@ export default function EditionMaps() {
                                 }}/>
                             </label>
                           )}
+                          {gen3 && map.game !== 'Halo: Reach · MCC' && pose.length === 8 && pose[7] !== 0 &&
+                            (pose[7] <= Math.fround(0.01) || pose[7] >= 100) &&
+                            <small role="status">Ark uses normal size here. Choose a size above 0.01 and below 100 for preview.</small>}
                           {pose.length >= 7 && item && !item.ai && (
                             <label>
                               Asset
@@ -1520,7 +1523,7 @@ export default function EditionMaps() {
               </div>
               <small>
                 {gen3
-                  ? 'Move, rotate or replace scenery and crates using assets from this map. Save a copy and playtest to check collisions.'
+                  ? 'Move, resize or replace objects from this map. Playtest to check collisions and scripted spawns.'
                   : 'Existing placements and supported local tags only. Save validates the copy’s data. Game loading and collision are unverified.'}
               </small>
             </>
