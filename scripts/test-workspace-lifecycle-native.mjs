@@ -8142,7 +8142,18 @@ try{
             await expect(choice).toHaveValue(item.shader);
             await expect(details.getByRole('button',{name:'Using saved texture',exact:true})).toBeDisabled();
             const viewport=main.locator('.world-layout:visible');
-            if(splitGuardian)await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});
+            if(splitGuardian){
+              const display=main.getByLabel('Viewport display mode',{exact:true});
+              if(await display.inputValue()!=='render')await display.selectOption('render');
+              try{await expect(viewport).toHaveAttribute('data-saved-detail-count','1',{timeout:30000});}
+              catch(error){
+                console.error('Error loading detail',JSON.stringify(await viewport.evaluate(el=>({
+                  count:el.getAttribute('data-saved-detail-count'),plan:el.getAttribute('data-saved-plan'),
+                  status:[...document.querySelectorAll('[role=alert],[role=status]')].map(n=>n.textContent?.slice(0,160)).slice(-5)
+                }))));
+                throw error;
+              }
+            }
             const originalShader='scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
             await choice.selectOption(originalShader);
             await expect(choice).toHaveValue(originalShader);

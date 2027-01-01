@@ -212,6 +212,9 @@ async function runDesktop(context, request, playtest) {
   const verification = request[1];
   if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-only', '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
     throw Error('Use desktop playtest [--verify-only | --verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
+  // Keep the post-build check as well, in case files change during compilation.
+  if (playtest && execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8',windowsHide:true}).trim())
+    throw Error('Commit the candidate source before validating it');
   const { args, exportTo } = prepareDesktopArguments(playtest
     ? context.env.SPARK_PRIVATE_NSIS_EXPORT ? ['build', '--bundles', 'nsis', '--', '--locked'] : ['build', '--no-bundle']
     : request, config, {

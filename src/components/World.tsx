@@ -3238,6 +3238,7 @@ export default function World({
       data-source-shader-ids={Object.keys(shaderTextures).join(',')}
       data-source-lightmaps={Object.keys(lightmapTextures).length}
       data-source-details={Object.keys(extraTextures).length}
+      data-saved-plan={[viewMode,savedSlots.size,savedPlan.length,savedImages.size].join(':')}
       data-saved-detail-count={savedPlan.filter(({detail,id})=>detail&&renderedShaderTextures[id]&&extraTextures[extraTextureKey(id,'primaryDetail')]).length}
       data-source-bump-maps={Object.keys(extraTextures).filter(key=>key.endsWith(':normalMap')).length}
       data-source-reflections={Object.keys(reflectionPreview.textures).length}
