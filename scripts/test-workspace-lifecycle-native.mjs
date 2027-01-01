@@ -2116,7 +2116,10 @@ async function checkViewBytes(source,copy,changes){
     assertion(start===0||start===3).toBe(true);
     assertion(offsets.slice(start,start+3)).toEqual(change.after.map((after,i)=>({at:offsets[start].at+4*i,before:change.before[i],after})));
   }
-  return offsets.map(o=>o.at);
+  return changes.flatMap(change=>{
+    const index=offsets.findIndex(r=>r.after===change.after[0]&&r.before===change.before[0]);
+    return offsets.slice(index,index+3).map(o=>o.at);
+  });
 }
 
 // Independent reader of Milenko's item telemetry in ChupathingyCE
@@ -2237,11 +2240,31 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(edit.view).toBe(view.side);
     if(view.intermediate)assertion(edit.intermediate).toBe(view.intermediate);
     assertion(edit.changes.map(change=>change.after)).toEqual([view.Scenery,view.Crates]);
-    assertion(await checkViewBytes(source,copy,edit.changes)).toEqual(edit.offsets);
+    if(process.env.SPARK_QA_PROP_SWAP==='1'){
+      const swap=edit.swap;
+      assertion(swap.from).not.toBe(swap.to);
+      assertion(swap.at).toBe(edit.offsets[3]-8);
+      assertion(swap.baseline).toBe(view.sha);
+      // Undo only the palette word in memory. The remaining bytes must match
+      // the independently pinned, already played XYZ-only campaign exactly.
+      const restoredHash=crypto.createHash('sha256');
+      let cursor=0,replaced=false;
+      for await(const bytes of createReadStream(copy,{highWaterMark:256*1024})){
+        if(swap.at>=cursor&&swap.at<cursor+bytes.length){
+          assertion(bytes.readUInt16LE(swap.at-cursor)).toBe(swap.to);
+          bytes.writeUInt16LE(swap.from,swap.at-cursor);replaced=true;
+        }
+        restoredHash.update(bytes);cursor+=bytes.length;
+      }
+      assertion(replaced).toBe(true);
+      assertion(restoredHash.digest('hex')).toBe(view.sha);
+    }else assertion(await checkViewBytes(source,copy,edit.changes)).toEqual(edit.offsets);
   }
   assertion(edit.sha).not.toBe(edit.original);
   const lockout=h2&&mission==='lockout';
-  assertion(edit).toMatchObject(lockout?{file:'lockout',game:'halo2',objects:198,links:9,
+  const baseline=edit.swap?{...edit,sha:edit.swap.baseline}:edit;
+  if(edit.swap)assertion(Boolean(view&&process.env.SPARK_QA_PROP_SWAP==='1')).toBe(true);
+  assertion(baseline).toMatchObject(lockout?{file:'lockout',game:'halo2',objects:198,links:9,
     original:'97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e',
     sha:'e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b',
     changed:{revision:'d0353e1e8ee8e69505ef4a18f268aa3cef94fb348f09681d408adbbc50c4c575'}}:h2?{file:mission,game:title,objects:1570,
@@ -2262,10 +2285,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   // A private companion can exercise this specific two-client acceptance
   // before promotion. Require the same pinned payload and notice as installed.
   const preview=lockout&&process.env.SPARK_QA_LOCKOUT_PREVIEW;
-  const companion=preview?path.resolve(preview):path.join(ark,'forerunner-odst.exe');
+  const restored=!preview&&await fs.stat(path.join(ark,'chupathingy.exe')).then(s=>s.isFile(),e=>{if(e.code!=='ENOENT')throw e;return false;});
+  const companion=preview?path.resolve(preview):path.join(ark,restored?'chupathingy.exe':'forerunner-odst.exe');
   if(preview&&!process.env.SPARK_QA_LOCKOUT_NOTICES)throw Error('Include the matching private companion notices.');
-  const notices=preview?path.resolve(process.env.SPARK_QA_LOCKOUT_NOTICES):path.join(ark,'odst','THIRD-PARTY-NOTICES.txt');
+  const notices=preview?path.resolve(process.env.SPARK_QA_LOCKOUT_NOTICES):path.join(ark,restored?'':'odst','THIRD-PARTY-NOTICES.txt');
   const pins=[
+    // ChupathingyCE/chupathingyce 245c9bff3c official nightly, supplied with its own notices.
+    {level:'245c9bff3c',exe:'08797a0e33c3978993d28b1aa401026998ca6c014c05eb082882473497657b0e',
+      notices:'fbf98ef567a7e1aa791dd15db7631f5b69b90ff3424352cdcb0750797f0d6a0c'},
     // Forerunner 13ab96f18f05067c13be7599e3e664bb92bf0445 adds single-weapon lookup.
     {level:65,exe:'dc6ccbcbdcf1e13e419d1541d306ed132c708cae0c0cca32799bbdc601373b89',
       notices:'39308a168b09fbdedf8851954b3512831a9f6143312ed871d10800a8579eae86'},
@@ -7556,8 +7583,32 @@ try{
       expect(after.scenario).toBe(before.scenario);expect(after.game).toBe(before.game);
       expect(after.objects).toEqual(before.objects);expect(after.palettes).toEqual(before.palettes);
       const offsets=await checkViewBytes(map,savedPath,changes);
-      await stageCampaign(savedPath,game,file);
       const evidence={game,file,view:view.side,changes,offsets,original,intermediate:intermediate?.sha,sha,objects:after.objects.length};
+      let finalPath=savedPath;
+      if(process.env.SPARK_QA_PROP_SWAP==='1'){
+        await select('Crates');
+        const crate=after.objects.find(o=>o.kind==='Crates');
+        const picker=dialog.getByRole('combobox',{name:'Asset from this map',exact:true});
+        const from=crate.pose[6];
+        await expect(picker).toHaveValue(String(from));
+        const options=after.palettes.Crates.filter(([slot,name])=>slot!==from&&!crate.label.startsWith(name));
+        const [to,name]=options.find(([,name])=>/barrel|crate_small|supply_case|fuel_can|roadblock|barricade/i.test(name))??options[0];
+        await picker.selectOption(String(to));
+        await button('Undo').click();await expect(picker).toHaveValue(String(from));
+        await button('Redo').click();await expect(picker).toHaveValue(String(to));
+        finalPath=await save(1);
+        const changed=await inspect(finalPath);
+        crate.pose[6]=to;
+        crate.label=name+' · '+crate.label.split(' · ').at(-1);
+        expect(changed.objects).toEqual(after.objects);
+        expect(changed.palettes).toEqual(after.palettes);
+        expect(await digest(savedPath)).toBe(sha);
+        expect(await digest(map)).toBe(original);
+        evidence.swap={baseline:sha,from,to,name,at:offsets[3]-8};
+        evidence.sha=changed.sha;
+        console.log('Campaign replacement',JSON.stringify(evidence.swap),changed.sha);
+      }
+      await stageCampaign(finalPath,game,file);
       report.placements.push(evidence);
       step('Placed opening props through Spark and verified the complete saved map',evidence);
     }
