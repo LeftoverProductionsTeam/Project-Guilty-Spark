@@ -2318,6 +2318,13 @@ export async function promoteValidatedPlaytest(candidate, { verifyOnly = false }
   try {
     await held.writeFile(JSON.stringify({ pid: process.pid, candidate: identity.sha256 }));
     try {
+      // Only the transaction-local retired directory may hold displaced files.
+      // Never adopt or erase an unexpected legacy installation during an update.
+      const legacy = await fs.lstat(path.join(projectRoot, 'Previous')).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (legacy) throw Error('Previous exists. Check for unique settings, saves, maps and dependencies before retiring it. Latest is unchanged.');
       await noLinks(latest);
       const latestBefore = await present(latest)
         ? await validatedPlaytest(latest, { allowLauncher: true }) : null;

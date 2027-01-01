@@ -9,7 +9,7 @@ Standing user instructions received November 4, 2026. Apply this contract to eve
 ## Preserve the current project
 
 - Continue from actual HEAD and inspect uncommitted work before modifying code.
-- Preserve original maps, tags, scripts, research, previous-good builds, saved editing sessions and the accepted C49 release.
+- Preserve original maps, tags, scripts, research, saved editing sessions, Git recovery and accepted C49 evidence. Keep Latest only. Never rotate Previous or retain archived builds or permanent staging.
 - Preserve the full existing feature and requirements ledger, including unfinished research goals.
 - Never replace working implementations simply to satisfy a newly worded prompt.
 - Avoid redundant editors, controllers, runtime discovery systems and tool launchers.

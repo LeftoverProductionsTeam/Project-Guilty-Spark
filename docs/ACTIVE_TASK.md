@@ -52,7 +52,7 @@ Installed survival-timeout a70c6e23 passed a one-way timeout door crossing with 
 
 ## Operations and safe checkpoint
 
-Historical details, outstanding checks and local storage records remain in 09c4fb33:docs/ACTIVE_TASK.md. Keep the existing master ledger, compatibility matrix and creator guide authoritative. Use the owned disposable QA workspace and existing shared guard. No changes to Previous, original content, projects, saves or settings. No pushes.
+Historical details, outstanding checks and local storage records remain in 09c4fb33:docs/ACTIVE_TASK.md. Keep the existing master ledger, compatibility matrix and creator guide authoritative. Use the owned disposable QA workspace and existing shared guard. Latest only. Protect original content, projects, saves or settings. No pushes.
 
 ## Grouped Windows check
 
