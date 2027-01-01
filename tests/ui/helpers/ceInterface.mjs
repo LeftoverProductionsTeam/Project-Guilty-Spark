@@ -144,9 +144,10 @@ async function paletteReadability(choice){
   },Array.from(png));
 }
 
-async function verifyLinkedInspector(page){
-  const file=path.resolve('D:/Project Forerunner/Latest/maps/a10.map');
-  const sha='f7461e5b6eaf0314c4f03a1c6e43752b06ae3e4782b70b240a8c15e5f634b3ce';
+async function verifySoundInspector(page,external=false){
+  const file=path.resolve(external?'Runtimes/Halo Custom Edition/maps/bloodgulch.map':'D:/Project Forerunner/Latest/maps/a10.map');
+  const target=external?'sound/dialog/multiplayer1/game_over':'sound/sinomatixx_foley/x10_foley1';
+  const sha=external?'81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c':'f7461e5b6eaf0314c4f03a1c6e43752b06ae3e4782b70b240a8c15e5f634b3ce';
   const original=async()=>{
     const hash=createHash('sha256');
     for await(const chunk of createReadStream(file))hash.update(chunk);
@@ -154,11 +155,11 @@ async function verifyLinkedInspector(page){
   };
   await original();
   // Keep the campaign inspection in the editor instead of serializing the map over CDP.
-  const {project,source,tag}=await page.evaluate(async file=>{
+  const {project,source,tag}=await page.evaluate(async ({file,target})=>{
     const [{project,inspection}]=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[file]});
     return {project:{id:project.id},source:inspection.sha256,
-      tag:inspection.tags.find(t=>t.class==='snd!'&&t.path.replaceAll('\\','/')==='sound/sinomatixx_foley/x10_foley1')};
-  },file);
+      tag:inspection.tags.find(t=>t.class==='snd!'&&t.path.replaceAll('\\','/')===target)};
+  },{file,target});
   expect(source).toBe(sha);
   expect(tag).toBeTruthy();
   await page.reload();
@@ -167,11 +168,11 @@ async function verifyLinkedInspector(page){
   await chooseTool(page,'Tag editor');
   await page.getByRole('textbox',{name:'Search tags',exact:true}).fill(tag.path);
   await page.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('snd!');
-  await page.locator('.tag-row').filter({has:page.getByText('x10_foley1',{exact:true})}).click({timeout:15000});
+  await page.locator('.tag-row').filter({has:page.getByText(target.split('/').at(-1),{exact:true})}).click({timeout:15000});
   await page.locator('#tag-context-Sound').click();
   const panel=page.locator('#tag-panel-Sound');
   const player=panel.locator('.sound-preview-strip').first().locator('.sound-audition');
-  await expect(panel.getByLabel('Sound sample',{exact:true}).locator('option')).toHaveCount(34,{timeout:20000});
+  await expect(panel.getByLabel('Sound sample',{exact:true}).locator('option')).toHaveCount(external?1:34,{timeout:20000});
   // Observe the actual Web Audio source, leaving decoding, timing and output unchanged.
   const observer=await page.evaluateHandle(()=>{
     const original=AudioBufferSourceNode.prototype.start,events=[];
@@ -200,6 +201,17 @@ async function verifyLinkedInspector(page){
       expect(Math.abs(event.duration-seconds)).toBeLessThan(.01);
       return event;
     };
+    if(external){
+      const report=await page.evaluate(({projectId,tagId})=>window.__TAURI_INTERNALS__.invoke('inspect_sound',{projectId,tagId}),{projectId:project.id,tagId:tag.id});
+      const [sample]=report.permutations;
+      expect(sample).toMatchObject({available:true,embedded:false,format:'Ogg Vorbis',sha256:'07423ffcd07473d3ab6808bced255f98ef0906decad9c81ddbfbc7494a5b0069'});
+      const event=await play('Play sample',sample.durationSeconds);
+      expect(event.middle).toBe(true);
+      await expect.poll(()=>observer.evaluate(o=>o.events.at(-1)?.ended)).toBe(true);
+      await expect(player).toHaveAttribute('data-audition-state','idle');
+      await original();
+      return {sha,sample:sample.sha256,seconds:event.duration};
+    }
     const linked=await play('Play linked sound',(7793708-44)/(44100*4));
     expect(linked.middle&&linked.tail).toBe(true);
     await panel.getByRole('button',{name:'Stop sound preview'}).click();
@@ -397,6 +409,8 @@ export async function verifyCeInterface(page,map,invoke,restart){
     recipient=true;
   }
   await checkOriginals(map);
-  const linked=process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'?await verifyLinkedInspector(await restart()):undefined;
-  return {sourceSha,palettes,readability,frames,themeTransfer,recipient,linked,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+  const linked=process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'?await verifySoundInspector(await restart()):undefined;
+  const vorbis=process.env.SPARK_CHECK_EXTERNAL_VORBIS==='1'?await verifySoundInspector(await restart(),true):undefined;
+  if(vorbis)await checkOriginals(map);
+  return {vorbis,sourceSha,palettes,readability,frames,themeTransfer,recipient,linked,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }
