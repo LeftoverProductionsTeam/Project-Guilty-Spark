@@ -25,7 +25,7 @@ function BeatView({side,beat,other,index}:{side:string;beat?:MissionBeat;other?:
     {field:'conditionOutside',label:'Area condition',value:beat.conditionVolume==null?'No area condition':beat.conditionVisitDuring?beat.conditionOutside?'Not visited':'Visited':beat.conditionOutside?'Outside':'Inside'},
     {field:'conditionResult',label:'Earlier rescue result',value:beat.conditionResult?(beat.conditionResult.failed?'Failure':'Success')+' of '+beat.conditionResult.beatId:'No rescue-result condition'},
     {field:'guidance',label:'Objective waypoint',value:beat.guidance?(beat.guidance.object!=null?'Moving object: '+beat.guidance.object:'Location flag: '+beat.guidance.flag)+' · height '+beat.guidance.height:'Off'},
-    {field:'soundCue',label:'Radio / native sound',value:beat.soundCue?[beat.soundCue.phase+' · gain '+beat.soundCue.gain+' · delay '+beat.soundCue.delayMs+' ms',beat.soundCue.soundPath,'Included asset: '+beat.soundCue.importId,'Caption: '+beat.soundCue.caption].join('\n'):'No sound cue'},
+    {field:'soundCue',label:'Radio / native sound',value:beat.soundCue?[beat.soundCue.phase+(beat.soundCue.stopWithScene?' · stop at scene end':'')+' · gain '+beat.soundCue.gain+' · delay '+beat.soundCue.delayMs+' ms',beat.soundCue.soundPath,'Included asset: '+beat.soundCue.importId,'Caption: '+beat.soundCue.caption].join('\n'):'No sound cue'},
   ]:[];
   const differences=gameplay.filter(row=>changed(row.field)).length;
   return <section>

@@ -198,7 +198,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     if(cue.caption){deps.push('hud_message:gs_mission_cue_'+(index+1));text.push('  (hud_set_help_text gs_mission_cue_'+(index+1)+')','  (show_hud_help_text true)');}
     text.push('  (sound_impulse_start "'+nativePath+'" none '+cue.gain+')',
       ...(phase==='scene'?['  (gs_scene_'+(index+1)+')']:[]),
-      ...wait('(<= (sound_impulse_time "'+nativePath+'") 0)',1,18000));
+      ...(phase==='scene'&&cue.stopWithScene?['  (sound_impulse_stop "'+nativePath+'")']:wait('(<= (sound_impulse_time "'+nativePath+'") 0)',1,18000)));
     if(cue.caption)text.push('  (show_hud_help_text false)');
     if(scope)text.push('  ))');
     return text;

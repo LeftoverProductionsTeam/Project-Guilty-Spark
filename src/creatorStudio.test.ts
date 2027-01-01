@@ -966,6 +966,14 @@ it('prepares a native radio cue with an exact included closure and preserved cap
    expect(reopened.module.content.match(/\(gs_scene_1\)/g)).toHaveLength(1);
    expect(reopened.module.content).toMatch(/sound_impulse_start [^\n]+\s+\(gs_scene_1\)\s+\(sleep_until \(<= \(sound_impulse_time/);
    expect(reopened.binding.missions[0].soundCue?.phase).toBe('scene');
+   const trimmed=structuredClone(paired);
+   trimmed.studio!.missions[0].soundCue!.stopWithScene=true;
+   const saved=await attachNativeCampaignMission(trimmed,'startup');
+   const cut=await reviewNativeCampaignMission(JSON.parse(JSON.stringify(saved)));
+   expect(cut.module.content).toMatch(/\(gs_scene_1\)\s+\(sound_impulse_stop "gs_assets_source\\sound\\radio distress"\)/);
+   expect(cut.module.content).not.toContain('sound_impulse_time');
+   trimmed.studio!.missions[0].soundCue!.phase='start';
+   expect(validateCreatorStudio(trimmed.studio!)).not.toHaveLength(0);
  }
  // Old forward-slash v1 modules remain reviewable; preparation emits native
  // typed references without interpreting arbitrary handwritten source as ours.

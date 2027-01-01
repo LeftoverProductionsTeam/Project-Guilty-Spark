@@ -75,13 +75,15 @@ export function extractionTerminalReview(devices: NonNullable<NativeTagContext['
 export interface MissionSoundCue {
   importId: string;
   soundPath: string;
+  stopWithScene?: boolean;
   phase: 'start' | 'complete' | 'scene';
   gain: number;
   delayMs: number;
   caption: string;
 }
 export function validMissionSoundCue(cue:MissionSoundCue):boolean {
-  return !!cue&&typeof cue==='object'&&Object.keys(cue).every(key=>['importId','soundPath','phase','gain','delayMs','caption'].includes(key))&&
+  return !!cue&&typeof cue==='object'&&Object.keys(cue).every(key=>['importId','soundPath','phase','gain','delayMs','caption','stopWithScene'].includes(key))&&
+    (cue.stopWithScene===undefined||(typeof cue.stopWithScene==='boolean'&&(!cue.stopWithScene||cue.phase==='scene')))&&
     typeof cue.importId==='string'&&/^[a-zA-Z0-9_-]{1,72}$/.test(cue.importId)&&
     typeof cue.soundPath==='string'&&cue.soundPath.length<=255&&/^[A-Za-z0-9_][A-Za-z0-9_ ./-]*$/.test(cue.soundPath)&&
     cue.soundPath.split('/').every(part=>part!==''&&part!=='.'&&part!=='..')&&
@@ -94,7 +96,7 @@ import type {NativeAssetImport} from './types';
 export function missionSoundCueForImport(binding:NativeAssetImport,previous?:MissionSoundCue|null,defaultGain=1):MissionSoundCue {
   if(binding.tagClass!=='snd!')throw Error('Mission radio needs a native one-shot sound import.');
   return {importId:binding.id,soundPath:binding.nativePath.replaceAll('\\','/'),
-    phase:previous?.phase??'start',gain:previous?.gain??Math.max(0,Math.min(1,defaultGain)),
+    phase:previous?.phase??'start',...(previous?.stopWithScene?{stopWithScene:true}:{}),gain:previous?.gain??Math.max(0,Math.min(1,defaultGain)),
     delayMs:previous?.delayMs??0,caption:previous?.caption??''};
 }
 

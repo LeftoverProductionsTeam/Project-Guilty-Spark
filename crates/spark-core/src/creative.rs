@@ -118,6 +118,8 @@ impl CameraTake {
 pub struct MissionSoundCue {
     pub import_id:String,
     pub sound_path:String,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub stop_with_scene:Option<bool>,
     pub phase:String,
     pub gain:f32,
     pub delay_ms:u32,
@@ -129,7 +131,7 @@ impl MissionSoundCue {
         self.sound_path.bytes().next().is_some_and(|c|c.is_ascii_alphanumeric()||c==b'_')&&
         self.sound_path.bytes().all(|c|c.is_ascii_alphanumeric()||b"_ ./-".contains(&c))&&
         self.sound_path.split('/').all(|part|!part.is_empty()&&part!="."&&part!="..")&&
-        matches!(self.phase.as_str(),"start"|"complete"|"scene")&&self.gain.is_finite()&&(0.0..=1.0).contains(&self.gain)&&
+        (self.stop_with_scene!=Some(true)||self.phase=="scene")&&matches!(self.phase.as_str(),"start"|"complete"|"scene")&&self.gain.is_finite()&&(0.0..=1.0).contains(&self.gain)&&
         self.delay_ms<=60000&&self.caption.encode_utf16().count()<=254&&!self.caption.contains('%')&&!self.caption.chars().any(char::is_control)
     }
     fn included(&self,project:&crate::project::Project)->bool {
@@ -1502,6 +1504,10 @@ mod tests {
         scene.shots.push(serde_json::from_value(serde_json::json!({"id":"cam","name":"Radio","durationMs":2000,"cameraPosition":[-4,-4,2],"lookAt":[-3,0,1],"fov":60,"subtitle":""})).unwrap());
         scene.missions[0].cinematic_cue=Some(MissionCinematicCue{first_shot_id:"cam".into(),last_shot_id:"cam".into(),phase:"complete".into(),effects:None,actor:None});
         scene.validate().unwrap();
+        scene.missions[0].sound_cue.as_mut().unwrap().stop_with_scene=Some(true);
+        scene.validate().unwrap();
+        scene.missions[0].sound_cue.as_mut().unwrap().phase="start".into();
+        assert!(scene.validate().is_err());
         let mut project=crate::project::Project::new("Radio ownership");
         let binding=crate::native_asset_imports::Binding{id:beat.sound_cue.as_ref().unwrap().import_id.clone(),source_project_id:uuid::Uuid::new_v4().to_string(),
             source_sha256:"a".repeat(64),tag_id:42,tag_class:"snd!".into(),tag_path:"sound/radio distress".into(),

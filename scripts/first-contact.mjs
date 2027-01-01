@@ -244,6 +244,7 @@ export async function verifyFirstContact(stageCopiedCampaign, mode = '--first-co
         importId: binding.id,
         soundPath: binding.nativePath.replaceAll('\\', '/'),
         phase: 'scene',
+        ...(actorTest ? { stopWithScene: true } : {}),
         gain: 0.65,
         delayMs: 500,
         caption: 'Stay together.',
