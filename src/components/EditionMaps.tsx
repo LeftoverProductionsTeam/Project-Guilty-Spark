@@ -586,6 +586,7 @@ const tagKinds: Record<string, string> = {
   bipd: 'Characters',
   vehi: 'Vehicles',
   itmc: 'Pickup collections',
+  vehc: 'Vehicle collections',
   'sky ': 'Skies',
   'fog ': 'Fog',
 };
@@ -1478,7 +1479,7 @@ export default function EditionMaps() {
                             <small role="status">Ark uses normal size here. Choose a size above 0.01 and below 100 for preview.</small>}
                           {pose.length >= 7 && item && !item.ai && (
                             <label>
-                              {item.kind==='Pickup'?'Collection at this pickup':'Asset'}
+                              {item.kind==='Pickup'?'Collection at this pickup':item.kind==='Vehicle spawn'?'Vehicle at this spawn':'Asset'}
                               <select
                                 disabled={pending}
                                 aria-label="Asset from this map"

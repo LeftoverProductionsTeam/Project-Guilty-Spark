@@ -613,14 +613,17 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         }
         spans.push((first, last));
         let mut choices = vec![];
-        // MCC H2 netgame rows reference an item collection directly at 0x58.
+        // MCC H2 multiplayer items and vehicles use a collection reference at 0x58.
+        // ChupathingyCE 245c9bff3cee5126653f16de5f2b6330d070bbf7, h2_level.c.
+        let mut vehicles = Vec::new();
         // Use only unique local datum identities. Vehicle collections are a separate class.
         if mcc && kind == "Pickup" {
             for (index, record) in records.iter().enumerate() {
-                if record.class == "itmc" && record.datum != u32::MAX &&
+                if matches!(record.class.as_str(), "itmc" | "vehc") && record.datum != u32::MAX &&
                     ids.get(&record.datum) == Some(&Some(index)) {
                     if let Some((_, name)) = identities.get(&record.datum) {
-                        choices.push((u16::try_from(index).map_err(|_| bad())?, name.clone()));
+                        let palette = if record.class == "vehc" { &mut vehicles } else { &mut choices };
+                        palette.push((u16::try_from(index).map_err(|_| bad())?, name.clone()));
                     }
                 }
             }
@@ -671,7 +674,9 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 .map(|i| r.f32(offset + i * 4))
                 .collect::<Result<Vec<_>>>()?;
             // The optional seventh control is a local palette slot, never a raw pointer.
-            let mut label = format!("{} {}", kind, j + 1);
+            let vehicle = mcc && kind == "Pickup" && r.fourcc(offset + 24).is_ok_and(|c| c == "vehc");
+            let choices = if vehicle { &vehicles } else { &choices };
+            let mut label = format!("{} {}", if vehicle { "Vehicle spawn" } else { kind }, j + 1);
             if matches!(kind, "Camera" | "Cutscene flag") || (stubbs && kind == "Trigger") {
                 if let Ok(name) = r.string(first + j * stride + 4, 32) {
                     if !name.trim().is_empty() {
@@ -683,7 +688,8 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             if !choices.is_empty() {
                 let slot = if kind == "Pickup" {
                     ids.get(&r.u32(offset + 28)?).copied().flatten()
-                        .filter(|_| r.fourcc(offset + 24).is_ok_and(|class| class == "itmc"))
+                        .filter(|_| r.fourcc(offset + 24).is_ok_and(|class| class == if vehicle { "vehc" } else { "itmc" }))
+                        .filter(|&i| records[i].class == if vehicle { "vehc" } else { "itmc" })
                         .map(|i| i as u16)
                 } else { Some(r.u16(offset - 8)?) };
                 if let Some((slot, name)) = choices.iter().find(|(i, _)| Some(*i) == slot) {
@@ -694,7 +700,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 }
             }
             objects.push(Placement {
-                kind: kind.into(),
+                kind: if vehicle { "Vehicle spawn" } else { kind }.into(),
                 label,
                 pose,
                 ai: None,
@@ -703,6 +709,9 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         }
         if !choices.is_empty() {
             palettes.insert(kind.to_string(), choices);
+        }
+        if !vehicles.is_empty() {
+            palettes.insert("Vehicle spawn".into(), vehicles);
         }
     }
     // Squad blocks are nested inside the scenario, never flat object instances.
@@ -1313,9 +1322,10 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 {
                     return invalid("Choose a compatible asset from this map.");
                 }
-                if item.kind == "Pickup" {
+                if matches!(item.kind.as_str(), "Pickup" | "Vehicle spawn") {
                     let record = doc.records.get(v as usize).ok_or_else(bad)?;
-                    if record.class != "itmc" { return Err(bad()); }
+                    let required = if item.kind == "Pickup" { "itmc" } else { "vehc" };
+                    if record.class != required { return Err(bad()); }
                     let at = item.offset + 28;
                     decoded[at..at + 4].copy_from_slice(&record.datum.to_le_bytes());
                     edits.extend(at..at + 4);
@@ -1617,6 +1627,17 @@ mod tests {
                     let link = doc.links[&i].iter().find(|l| l.role == role).unwrap();
                     doc.records[link.target.unwrap()].datum
                 };
+                let vehicles = &doc.palettes["Vehicle spawn"];
+                assert!(vehicles.len() >= 2);
+                assert!(vehicles.iter().all(|(id, _)| doc.records[*id as usize].class == "vehc"));
+                let (index, spawn) = doc.objects.iter().enumerate()
+                    .find(|(_, row)| row.kind == "Vehicle spawn" && row.pose.len() == 7).unwrap();
+                eprintln!("Zanzibar {} {:?} {:?}", spawn.label, spawn.pose, vehicles);
+                let mut pose = spawn.pose.clone();
+                pose[6] = doc.palettes["Pickup"][0].0 as f32;
+                let rejected = tmp.path().join("invalid.map");
+                assert!(save(source.clone(), &doc.sha, &[Change { index, pose, tag: false }], &rejected).is_err());
+                assert!(!rejected.exists());
                 let sign = doc.objects.iter().filter(|row| row.kind == "Scenery").nth(25).unwrap();
                 assert_eq!(sign.pose[6], 21.0);
                 assert_eq!(doc.records[doc.scenery_tags[&21]].datum, 0xe2dc00c6);
@@ -1739,7 +1760,7 @@ mod tests {
                         let area = if let Some(ai) = obj.ai.as_ref().filter(|a| i >= a.axes) {
                             let p = ai.choices[i - ai.axes].offset;
                             p..p + 2
-                        } else if i == 6 && obj.kind == "Pickup" {
+                        } else if i == 6 && matches!(obj.kind.as_str(), "Pickup" | "Vehicle spawn") {
                             obj.offset + 28..obj.offset + 32
                         } else if i == 6 {
                             obj.offset - 8..obj.offset - 6
