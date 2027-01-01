@@ -1081,6 +1081,8 @@ try {
     await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
+    const gradeWalk=copyCE&&['1','guest'].includes(process.env.SPARK_SQUAD_GRADE);
+    const gradeGuest=gradeWalk&&process.env.SPARK_SQUAD_GRADE==='guest';
     const wingWalk=copyCE&&process.env.SPARK_SQUAD_WING==='1';
     const reuse=process.env.SPARK_WORKSHOP_SET==='1';
     if(reuse){
@@ -1228,13 +1230,13 @@ try {
         await field.press('Tab');
         await expect(field).toBeEnabled();
       }
-      if(wingWalk){
+      if(wingWalk||gradeWalk){
         const players=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
         await expect(players).toHaveCount(4);
         for(let i=0;i<4;i++){
-          for(const [field,value] of [[players.nth(i).getByLabel('X',{exact:true}),.25],
-            [players.nth(i).getByLabel('Y',{exact:true}),i-2],
-            [sources.getByLabel('Player start '+(i+1)+' facing',{exact:true}),90]]){
+          for(const [field,value] of [[players.nth(i).getByLabel('X',{exact:true}),gradeGuest?0:gradeWalk?i-2:.25],
+            [players.nth(i).getByLabel('Y',{exact:true}),gradeGuest?[.5,-.5,1.5,-1.5][i]:gradeWalk?1:i-2],
+            [sources.getByLabel('Player start '+(i+1)+' facing',{exact:true}),gradeWalk?0:90]]){
             await field.fill(String(value));
             await field.press('Tab');
             await expect(field).toHaveValue(String(value));
@@ -1449,8 +1451,9 @@ try {
       await expect(contents.locator(':scope > summary')).toContainText('10 selected');
       // The base room spans -8..8. Overlap its twin by 1/8 so the native shell joins.
       // Leave a four-unit gap for the separate fitted passage test.
-      const offset=passage?20:15.875;
-      if(passage||copyCE&&commit==='7deb8d8a544a34a664e2e7fd5613dabd82622a9e'){
+      const offset=passage||gradeWalk?20:15.875;
+      if(gradeWalk)await picker.getByLabel('Lift Z',{exact:true}).fill('1');
+      if(gradeWalk||passage||copyCE&&commit==='7deb8d8a544a34a664e2e7fd5613dabd82622a9e'){
         await picker.getByLabel('Move X',{exact:true}).fill(String(offset));
       }else{
         await picker.getByRole('button',{name:'Join walls',exact:true}).click();
@@ -1481,10 +1484,34 @@ try {
         before.forEach(([x,y,z],i)=>{
           expect(after[i][0]).toBeCloseTo(x+offset,4);
           expect(after[i][1]).toBeCloseTo(y,4);
-          expect(after[i][2]).toBeCloseTo(z,4);
+          expect(after[i][2]).toBeCloseTo(z+(gradeWalk?1:0),4);
         });
       }
       const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+      if(gradeWalk){
+        const source=async()=> (await call('open_project',{id})).project.quickForge.workshop;
+        const {brushes}=await source();
+        const start=brushes.find(b=>b.name==='Room 1');
+        const end=brushes.find(b=>b.position.every((v,i)=>Math.abs(v-start.position[i]-[20,0,1][i])<.001));
+        expect(end).toBeTruthy();
+        await picker.locator(':scope > summary').click();
+        await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).click();
+        await workshop.getByLabel('BSP source face',{exact:true}).selectOption('face-3');
+        const seams=workshop.locator('.bsp-seam-tools');
+        if(!await seams.evaluate(el=>el.open))await seams.locator(':scope > summary').click();
+        await seams.getByLabel('Join target volume').selectOption(end.id);
+        await seams.getByLabel('Join target face').selectOption('face-5');
+        await seams.getByLabel('Fit passage to shared wall area').check();
+        await seams.getByLabel('Slope to the other floor').check();
+        await seams.getByRole('button',{name:'Create connecting corridor',exact:true}).click({timeout:8000});
+        for(const key of ['', 'Control+z','Control+y']){
+          if(key)await page.keyboard.press(key);
+          await expect(workshop.locator('footer')).toContainText((key==='Control+z'?2:4)+' authored portals');
+        }
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=> (await source()).portals.length).toBe(4);
+        console.log('Grade portals',JSON.stringify((await source()).portals.slice(-2).map(p=>p.points)));
+      }
       await page.reload();
       await chooseTool(page,'Map library');
       await page.locator('.map-card[data-project-id="'+id+'"]').click();
@@ -1869,6 +1896,16 @@ try {
       const alliedPatrol=passage&&process.env.SPARK_SQUAD_PATROL==='allied';
       const marinePatrol=alliedPatrol||passage&&process.env.SPARK_SQUAD_PATROL==='marines';
       const marineActor='characters/marine_armored/marine_armored assault rifle';
+      if(gradeGuest){
+        // Keep the same spawners, but isolate floor traversal from enemy fire and knockback.
+        const selector=page.locator('.forge-ai-encounters').getByLabel('Campaign encounter',{exact:true});
+        for(const squad of await read()){
+          await selector.selectOption(squad.name);
+          await panel.getByLabel('Squad faction').selectOption('human');
+        }
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=> (await read()).map(e=>e.team)).toEqual(Array(4).fill('human'));
+      }
       if(crossing){
         const ai=page.locator('.forge-ai-encounters');
         const selector=ai.getByLabel('Campaign encounter',{exact:true});
@@ -2674,7 +2711,7 @@ try {
       if(switchMap){
         expect(inspection.tags.some(t=>t.class==='ctrl'&&t.path.replaceAll('\\','/')===switchImport.nativePath)).toBe(true);
       }
-      receipt.squadCopy={wingWalk,single,crew,puzzles,switchImport,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={gradeGuest,gradeWalk,wingWalk,single,crew,puzzles,switchImport,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

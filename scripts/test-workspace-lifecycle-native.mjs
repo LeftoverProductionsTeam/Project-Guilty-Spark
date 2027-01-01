@@ -341,7 +341,10 @@ if (source==='--installed'||privateCandidate) {
         const swap=process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
         const walk=process.env.SPARK_SQUAD_WALK;
         const wingWalk=process.env.SPARK_SQUAD_WING==='1';
-        if(wingWalk&&(play||walk||crossing||combat||process.env.SPARK_SQUAD_REWARD==='1'||process.env.SPARK_SQUAD_COOP==='1'))throw Error('Run wing traversal alone.');
+        const gradeGuest=process.env.SPARK_SQUAD_GRADE==='guest';
+        const gradeWalk=gradeGuest||process.env.SPARK_SQUAD_GRADE==='1';
+        if(gradeWalk&&wingWalk)throw Error('Choose either the grade or the flat wing.');
+        if((wingWalk||gradeWalk)&&(play||walk||crossing||combat||process.env.SPARK_SQUAD_REWARD==='1'||process.env.SPARK_SQUAD_COOP==='1'))throw Error('Run wing traversal alone.');
         if(walk&&!['1','joined','guest','row','regroup','expiry'].includes(walk))throw Error('Choose 1, joined, guest, regroup, expiry or row for the entrance check.');
         if(walk&&(play||combat||crossing||retry||swap||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use walk-in alone for the private campaign entrance test.');
         const kitWeapon=process.env.SPARK_SQUAD_KIT_WEAPON==='1';
@@ -423,6 +426,8 @@ if (source==='--installed'||privateCandidate) {
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
+          assertion(!!receipt.squadCopy.gradeGuest).toBe(gradeGuest);
+          assertion(!!receipt.squadCopy.gradeWalk).toBe(gradeWalk);
           assertion(!!receipt.squadCopy.wingWalk).toBe(wingWalk);
           if(passage!==!!receipt.squadCopy.passage||reversePatrol!==!!receipt.squadCopy.reversePatrol)throw Error('Missing passage patrol evidence.');
           if(marines!==!!receipt.squadCopy.marinePatrol||allied!==!!receipt.squadCopy.alliedPatrol)throw Error('Patrol actor mismatch.');
@@ -2570,14 +2575,16 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   if(build.commandPoints)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.05',HALO_EXIT_AFTER:'28',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0'});
   if(build.crew)console.log('Crew cache',build.sha256);
   if(build.single||build.crew||build.kitWeapon)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
+  if(build.gradeWalk)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
+    ...Array(8).fill('wait'),...Array(11).fill('hold:W'),...Array(12).fill('hold:S'),'wait'].join(','),HALO_EXIT_AFTER:'36'});
   if(build.wingWalk)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(25).fill('hold:W'),'wait'].join(','),HALO_EXIT_AFTER:'36'});
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
   const combat=process.env.SPARK_SQUAD_COMBAT==='1';
   const guestWalk=!!build.walkArea&&['guest','row','regroup','expiry'].includes(process.env.SPARK_SQUAD_WALK);
-  const paired=guestWalk||combat||process.env.SPARK_SQUAD_COOP==='1';
-  if(paired&&!guestWalk&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
+  const paired=build.gradeGuest||guestWalk||combat||process.env.SPARK_SQUAD_COOP==='1';
+  if(paired&&!build.gradeGuest&&!guestWalk&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
   // Compare the authored roster. Default per-player growth creates a second
   // copy of the patrol and changes both its identity and its behavior.
   if(paired&&build.passage)env.HALO_NET_COOP_ENEMIES_MODE='none';
@@ -2595,13 +2602,15 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     env.HALO_NET_BROADCAST='127.0.0.232';
     // The armored Marine was still walking home at tick 1686. Give the
     // copied squad time to finish and sample both peers on the same ticks.
-    env.HALO_EXIT_AFTER=build.expiry?'42':guestWalk?'36':combat?'46':build.alliedPatrol?'102':'72';
+    env.HALO_EXIT_AFTER=build.gradeGuest?'49':build.expiry?'42':guestWalk?'36':combat?'46':build.alliedPatrol?'102':'72';
     if(build.alliedPatrol)env.HALO_NETWORK_TEST_ACTORS='0.034';
-    if(guestWalk)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_NET_COOP_PUBLIC:'false'});
+    if(guestWalk||build.gradeGuest)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_NET_COOP_PUBLIC:'false'});
     // A menu input script returns before Forerunner applies its ordinary trigger input.
     if(combat||build.regroup)Object.assign(env,{HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',HALO_NETWORK_TEST_ACTORS:'0.1',
       HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',HALO_NET_COOP_PUBLIC:'false'});
     peers.push({cwd:guest,env:{...env,
+      ...(build.gradeGuest?{HALO_TEST_INPUT:'menu:'+[
+        ...Array(16).fill('wait'),...Array(11).fill('hold:W'),...Array(12).fill('hold:S'),'wait'].join(',')}:{}),
       ...(guestWalk?{HALO_NETWORK_TEST_AIM_AI:'0',HALO_TEST_INPUT:'menu:'+[
         ...Array(build.regroup?20:16).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(',')}:{}),
       HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
@@ -2649,6 +2658,16 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   for(const trace of traces)if(trace.status==='rejected')throw trace.reason;
   const reports=traces.map(trace=>trace.value);
   if(paired)assertion(reports[0].local).not.toBe(reports[1].local);
+  if(build.gradeGuest){
+    const [host,guest]=reports;
+    const other=new Map(guest.route.map(p=>[p.tick,p]));
+    const common=host.route.filter(p=>other.has(p.tick));
+    const errors=common.map(p=>{const q=other.get(p.tick);return Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);});
+    console.log('Grade peer comparison',common.length,Math.max(...errors));
+    assertion(common.length).toBeGreaterThan(10);
+    assertion(Math.max(...errors)).toBeLessThan(1);
+    for(const outbound of [true,false])assertion(common.some(p=>(p.tick<host.farTick)===outbound&&p.x>8&&p.x<12)).toBe(true);
+  }
   if(build.expiry){
     const reloads=[...runs[0].value.matchAll(/co-op: reverted (\d+) ticks, clock kept at (\d+)/g)]
       .map(m=>({rewound:+m[1],tick:+m[2]})).sort((a,b)=>a.tick-b.tick);
@@ -2938,10 +2957,42 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
     }
     throw Error('No live squad weapon match '+JSON.stringify({spawned:[...spawned],controls:controls.size,items:[...items].slice(0,8),slots:log.split(/\r?\n/).filter(l=>l.includes('unit weapons')).slice(0,3)}));
   }
-  if(build.wingWalk){
-    const track=[...log.matchAll(/network test: tick (\d+)[^\r\n]*? player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\//g)]
-      .map(m=>({tick:+m[1],x:+m[2],y:+m[3],z:+m[4],health:+m[5]})).filter(p=>p.tick>0);
+  if(build.wingWalk||build.gradeWalk){
+    const lines=log.split(/\r?\n/).filter(s=>s.includes('network test: tick ')&&(!role||s.includes(' player 1: (')));
+    const local=role?Number(lines.at(-1)?.match(/\| local ([01]) camera/)?.[1]):0;
+    assertion([0,1]).toContain(local);
+    const walker=role==='host'?1-local:local;
+    const samples=lines.flatMap(line=>[...line.matchAll(/ player ([01]): \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\//g)]
+      .map(m=>({tick:Number(line.match(/network test: tick (\d+)/)?.[1]),slot:+m[1],x:+m[2],y:+m[3],z:+m[4],health:+m[5]}))).filter(p=>p.tick>0);
+    const track=samples.filter(p=>p.slot===walker);
     console.log('Wing route',JSON.stringify(track.slice(0,30)));
+    if(build.gradeWalk){
+      const far=track.findIndex(p=>p.x>=15&&Math.abs(p.z-1)<.1);
+      assertion(far).toBeGreaterThan(0);
+      assertion(track[0].x).toBeLessThan(3);
+      const back=track.findIndex((p,i)=>i>far&&p.x<6);
+      assertion(back).toBeGreaterThan(far);
+      const route=track.slice(0,back+1);
+      for(const leg of [route.slice(0,far),route.slice(far)])
+        assertion(leg.some(p=>p.x>8&&p.x<12&&p.z>0&&p.z<1)).toBe(true);
+      for(const [i,p] of route.entries()){
+        assertion(p.health).toBeGreaterThan(0);
+        assertion(Math.abs(p.y)).toBeLessThan(2);
+        assertion(Math.abs(p.z-Math.max(0,Math.min(1,(p.x-8)/4)))).toBeLessThan(.15);
+        if(!i)continue;
+        const prev=route[i-1];
+        assertion(p.tick).toBeGreaterThan(prev.tick);
+        assertion(p.tick-prev.tick).toBeLessThanOrEqual(30);
+        assertion(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)).toBeLessThan(3);
+      }
+      console.log('Grade round trip',role,route[0],route[far],route[back]);
+      if(role){
+        const idle=samples.filter(p=>p.slot!==walker&&p.tick<=route[back].tick);
+        assertion(idle.length).toBeGreaterThan(10);
+        assertion(idle.every(p=>p.x<6&&p.health>0)).toBe(true);
+        return {local,route,farTick:route[far].tick};
+      }
+    }else{
     const finish=track.findIndex(p=>p.y>=38);
     assertion(finish).toBeGreaterThan(0);
     assertion(Math.abs(track[0].y)).toBeLessThan(4);
@@ -2957,6 +3008,7 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
       assertion(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)).toBeLessThan(3);
     }
     console.log('Crossed direct join, fitted portal and far room', [6,27.875,38].map(y=>route.find(p=>p.y>=y)));
+    }
   }
   if(build.puzzles)return checkPuzzles(log,build.puzzles,garageOutput,build.furnished);
   if(build.crew)return checkCrewTrace(log,build,garageOutput);
