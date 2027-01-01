@@ -143,9 +143,9 @@ const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b875
 const privateCandidate=source==='--candidate';
 const patrol=destination==='ce-ground-patrol';
 const tagCopy=destination==='ce-tag-copy';
-if(privateCandidate&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+if(privateCandidate&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
-  throw Error('Private candidate acceptance requires the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
+  throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
@@ -7799,6 +7799,11 @@ try{
         }
         const {savedPath,...evidence}=await (loadout?checkH2Loadout:crates?checkMccCrate:checkGen3Placement)(main,file,game);
         if(crates&&!h2)evidence.poseOffset=await changedPose(map,savedPath,evidence.values);
+        if(scenario==='mcc-placements'&&file==='c100'){
+          await dialog.getByRole('button',{name:'Play campaign',exact:true}).click();
+          await expect(dialog.getByRole('alert')).toContainText(/Connect Forerunner|Review Forerunner|Connect MCC/);
+          await expect(dialog.getByRole('button',{name:'Play campaign',exact:true})).toBeEnabled();
+        }
         const sha=await digest(savedPath);
         expect(sha).not.toBe(original);
         expect(await digest(map)).toBe(original);
