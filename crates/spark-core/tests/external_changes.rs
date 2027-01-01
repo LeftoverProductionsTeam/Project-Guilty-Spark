@@ -95,6 +95,27 @@ fn unchanged_polls_only_check_metadata_after_initial_identity_check() {
 }
 
 #[test]
+fn notified_same_stamp_save_invalidates_old_candidate_and_waits_for_stability() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("working.map");
+    write(&path, &changed(0), 0);
+    let original = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut watch = monitor(&path);
+    baseline(&mut watch);
+    for (i, now) in [(1, 3000), (2, 6000)] {
+        fs::write(&path, changed(i)).unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(original).unwrap();
+        watch.observe_write();
+        assert!(watch.report().candidate.is_none());
+        assert_eq!(watch.poll(now, None).status, "saving");
+        assert_eq!(watch.scan_now(now+1999, None).status, "saving");
+        let ready = watch.scan_now(now+2000, None).candidate.unwrap();
+        assert_eq!(ready.sha256, maps::hash_file(&path).unwrap());
+    }
+    assert_eq!(watch.content_checks(), 3);
+}
+
+#[test]
 fn stable_save_is_detected_and_a_fresh_snapshot_is_pinned() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("working.map");

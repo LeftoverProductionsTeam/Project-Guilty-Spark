@@ -23,6 +23,7 @@ struct Watch {
     resources: Option<PathBuf>,
     monitor: changes::MapChangeMonitor,
     _events: Option<notify::RecommendedWatcher>,
+    written: Arc<AtomicBool>,
     touched: Instant,
 }
 
@@ -158,7 +159,9 @@ pub(super) async fn external_map_watch_start(
             .or_else(|| path.parent().map(Path::to_path_buf));
         // Watch the parent so replace-by-rename saves are observed too.
         // Notifications only wake the existing stable-save validator.
+        let written = Arc::new(AtomicBool::new(false));
         let events = path.parent().and_then(|parent| {
+            let signal = Arc::clone(&written);
             let target = path.file_name()?.to_owned();
             let id = project_id.clone();
             let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
@@ -166,7 +169,9 @@ pub(super) async fn external_map_watch_start(
                     if !event.kind.is_access() && event.paths.iter().any(|p| {
                         p.file_name().is_some_and(|name| name.eq_ignore_ascii_case(&target))
                     }) {
-                        let _ = window.emit_to(window.label(), "spark:external-map-write", &id);
+                        if !signal.swap(true, Ordering::AcqRel) {
+                            let _ = window.emit_to(window.label(), "spark:external-map-write", &id);
+                        }
                     }
                 }
             }).ok()?;
@@ -175,6 +180,7 @@ pub(super) async fn external_map_watch_start(
         });
         let watch = Watch {
             _events: events,
+            written,
             owner,
             project_id,
             resources,
@@ -210,6 +216,9 @@ pub(super) async fn external_map_watch_poll(
             return Err("External map monitor belongs to another window".into());
         }
         watch.touched = Instant::now();
+        if watch.written.swap(false, Ordering::AcqRel) {
+            watch.monitor.observe_write();
+        }
         if force_metadata.unwrap_or(false) {
             watch.monitor.scan_now(clock, watch.resources.as_deref());
         } else {

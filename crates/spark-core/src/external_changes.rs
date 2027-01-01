@@ -162,6 +162,14 @@ impl MapChangeMonitor {
     pub fn content_checks(&self) -> u64 {
         self.content_checks
     }
+    /// A native write can restore both length and timestamps. Invalidate
+    /// the metadata shortcut, but still require a stable, verified snapshot.
+    pub fn observe_write(&mut self) {
+        self.observed = None;
+        self.checked = None;
+        self.last_poll = None;
+        self.status("saving", "Checking the external save.");
+    }
     /// Explicit user metadata refresh; unchanged checked stamps still bypass
     /// hashing, and a new stamp must still satisfy the stable-save debounce.
     pub fn scan_now(&mut self, now_ms: u64, resources: Option<&Path>) -> ChangeReport {
@@ -204,6 +212,7 @@ impl MapChangeMonitor {
             }
         };
         if self.observed.as_ref() != Some(&stamp) {
+            self.checked = None;
             self.observed = Some(stamp);
             self.stable_since = now_ms;
             self.retry_at = 0;

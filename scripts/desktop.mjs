@@ -73,7 +73,8 @@ async function validateAndPromote(context, releaseDir, verification) {
     ],{...context,env:{...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',SPARK_CHECK_CE_DROP:'1'}});
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(!result.complete||result.appSha256!==exported.files[0].sha256||result.mockedIpc!==false||
-      !result.externalSave?.reopened||result.externalSave.original===result.externalSave.edited)
+      !result.externalSave?.reopened||!result.externalSave.rejectedPartial||!result.externalSave.draftUndo||
+      result.externalSave.original===result.externalSave.edited)
       throw Error('External save acceptance did not verify this executable');
     console.log('External CE revision verified',result.externalSave);
   }

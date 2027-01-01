@@ -156,7 +156,9 @@ if (source==='--installed'||privateCandidate) {
   const performanceTake=destination==='actor-performance'||cameraRange;
   const toolCopy=destination==='invader-copy';
   const handoffOnly=destination==='ce-handoff';
-  const mapDrop=handoffOnly||destination==='ce-drop';
+  const turnOnly=destination==='ce-patrol-turn';
+  const externalOnly=destination==='ce-external-save';
+  const mapDrop=externalOnly||turnOnly||handoffOnly||destination==='ce-drop';
   const ceView=destination==='ce-view';
   const ceInterface=destination==='ce-interface';
   const ceServer=destination==='ce-server';
@@ -273,7 +275,7 @@ if (source==='--installed'||privateCandidate) {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -690,6 +692,8 @@ if (source==='--installed'||privateCandidate) {
         ceServer?result.scope!==destination||result.ceServer?.sourceSha!==original||!result.ceServer?.restarted||!result.ceServer?.bundle||result.ceServer?.matches!==2:
         ceInterface?result.scope!==destination||result.ceInterface?.sourceSha!==original||!result.ceInterface?.restarted||result.ceInterface?.frames?.length!==3:
         ceView?result.scope!==destination||result.ceView?.runtime!==runtimeSha||result.ceView?.sha!==original||!result.ceView?.savedKeys||!result.ceView?.comparison?.samples:
+        externalOnly?result.scope!==destination||result.externalSave?.original!==original||!result.externalSave?.draftUndo||!result.externalSave?.reopened||!result.externalSave?.rejectedPartial:
+        turnOnly?result.scope!==destination||!result.turn?.reopened||!result.turn?.undoRedo:
         handoffOnly?result.scope!==destination||!result.memoryLifecycle?.cameras?.detached||!result.memoryLifecycle?.independentUndo||result.memoryLifecycle?.sourceSha!==original||!result.memoryLifecycle?.inheritedTagView||!result.memoryLifecycle?.explicitSaveAndDiscardReopen:
         mapDrop?result.scope!==destination||result.mapDrop?.sourceSha!==original||!result.mapDrop?.draws?.sky||!result.mapDrop?.lightmaps:
         demo?result.scope!==destination||result.demoScenery?.sourceSha!==original||!result.demoScenery?.restarted||result.demoScenery?.picks?.length!==2:
@@ -716,7 +720,7 @@ if (source==='--installed'||privateCandidate) {
       const {promoteValidatedPlaytest}=await import('./native-qa-storage.mjs');
       console.log('Verified CE detail promotion',JSON.stringify(await promoteValidatedPlaytest(buildRoot)));
     }
-    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,memoryLifecycle:result.memoryLifecycle,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,memoryLifecycle:result.memoryLifecycle,externalSave:result.externalSave,turn:result.turn,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -6220,6 +6224,53 @@ async function nativeVehiclePreview(opened,originalHash){
 }
 
 async function projectDirectories(){return fs.readdir(path.join(root,'library/projects')).catch(error=>{if(error.code==='ENOENT')return[];throw error;});}
+async function nativePatrolTurn(restart){
+  const {project}=await invoke(main,'create_quickforge_project',{title:'Turn clearance',template:'vrCampaign',target:'haloCustomEdition'});
+  const doc=project.quickForge,materialId=doc.materials.find(m=>!m.name.startsWith('+')).id;
+  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]
+    .map((vertices,i)=>({id:'face-'+i,vertices,materialId,uvScale:[1,1],uvOffset:[0,0],uvRotation:0}));
+  const room={id:'room',name:'Room',role:'space',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],faces,
+    vertices:[[-8,-6,0],[8,-6,0],[8,6,0],[-8,6,0],[-8,-6,5],[8,-6,5],[8,6,5],[-8,6,5]]};
+  const post={...room,id:'post',name:'Post',role:'solid',
+    vertices:[[.28,-.34,.4],[.32,-.34,.4],[.32,-.30,.4],[.28,-.30,.4],[.28,-.34,.6],[.32,-.34,.6],[.32,-.30,.6],[.28,-.30,.6]]};
+  doc.geometry=[];doc.workshop={schemaVersion:1,brushes:[room,post],portals:[]};
+  doc.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',position:[-5,0,.1],
+    count:1,spacing:1,startActive:true,team:'covenant',
+    patrol:{points:[[-4,0,.1],[0,0,.1],[0,4,.1]].map((position,i)=>({id:'point-'+i,position,facingRadians:0,weight:1,waitSeconds:[0,0]}))}}];
+  await invoke(main,'save_project',{project});
+  await main.reload();
+  const check=async(expected,enter=false)=>{
+    if(enter){
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+project.id+'"]').click();
+      await chooseTool(main,'Level editor');
+    }
+    await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'AI encounters',exact:true}).click();
+    const route=main.locator('.campaign-patrol'),review=route.locator('.campaign-path-check');
+    for(const el of [route,review]){
+      await expect(el).toBeVisible();
+      if(!await el.evaluate(e=>e.open))await el.locator(':scope > summary').click();
+    }
+    await review.getByRole('button',{name:'Check route',exact:true}).click();
+    await expect(review).toContainText(expected);
+    return review;
+  };
+  const blocked=await check('Blocked by Post',true);
+  await expect(blocked).toContainText('Turning clearance');
+  await blocked.getByRole('button',{name:'Show blocker in Workshop'}).click();
+  const fields=main.locator('.bsp-source-fields:visible');
+  await expect(fields.getByLabel('Volume name',{exact:true})).toHaveValue('Post');
+  const x=fields.getByRole('group',{name:'Position',exact:true}).getByLabel('X',{exact:true});
+  await x.fill('2');await x.press('Enter');
+  await expect(fields).toHaveAttribute('aria-busy','false');
+  await check('No conflicts');
+  await main.keyboard.press('Control+z');await check('Blocked by Post');
+  await main.keyboard.press('Control+y');await check('No conflicts');
+  await main.keyboard.press('Control+s');
+  await expect.poll(async()=>JSON.parse(await fs.readFile(path.join(creatorLibrary,'projects',project.id,'project.gsproject'),'utf8')).quickForge.workshop.brushes.find(b=>b.id==='post').position[0]).toBe(2);
+  await restart();await check('No conflicts',true);
+  return {turn:true,selected:'Post',undoRedo:true,reopened:true};
+}
 async function nativeExternalSave(restart){
   const file=path.resolve(nativeMap),before=await fs.readFile(file);
   const sha=data=>crypto.createHash('sha256').update(data).digest('hex');
@@ -6243,7 +6294,7 @@ async function nativeExternalSave(restart){
     await expect(radius()).toBeVisible();
   };
   await pick();await openDrawer(main,'Changes');
-  const panel=main.getByLabel('External map changes');
+  let panel=main.getByLabel('External map changes');
   const working=path.join(creatorLibrary,'working.map');
   await expect(panel.getByRole('button',{name:'Create working copy'})).toBeVisible();
   // Scope the standard Windows Save dialog to the isolated editor process.
@@ -6287,15 +6338,39 @@ public static class SparkSave {
   changed.writeFloatLE(.375,field.offset);
   const start=performance.now();
   await fs.writeFile(working,changed);
-  await expect.poll(async()=>main.locator('[data-map-tab-id]').evaluateAll(els=>els.map(e=>e.dataset.mapTabId)),{timeout:25000}).not.toContain(opened.project.id);
+  await expect(radius()).toHaveValue('0.375',{timeout:25000});
+  const elapsed=performance.now()-start;
+  await expect(main.locator('[data-map-tab-id="'+opened.project.id+'"]')).toHaveCount(0);
   const revision=(await invoke(main,'bootstrap')).entries.find(e=>e.sha256===sha(changed));
   expect(revision).toBeTruthy();
   await expect(search()).toHaveValue(pistol.path);
-  await expect(radius()).toHaveValue('0.375');
-  const elapsed=performance.now()-start;
   await restart();await open(revision.id);await pick();await expect(radius()).toHaveValue('0.375');
+  panel=main.getByLabel('External map changes');
+  await radius().fill('0.625');await radius().press('Tab');
+  await openDrawer(main,'Changes');
+  await expect(panel).toContainText('1 map monitored');
+  await fs.writeFile(working,changed.subarray(0,1024));
+  await expect(panel).toContainText('incomplete, busy, or invalid',{timeout:15000});
+  await expect(radius()).toHaveValue('0.625');
+  await expect(main.locator('[data-map-tab-id]')).toHaveCount(1);
+  const next=Buffer.from(changed);
+  next.writeFloatLE(.5,field.offset);
+  const staged=path.join(creatorLibrary,'replacement.map');
+  await fs.writeFile(staged,next,{flag:'wx'});
+  await fs.rename(staged,working);
+  const keep=panel.getByRole('button',{name:'Open changed map and keep Spark edits',exact:true});
+  await expect(keep).toBeVisible({timeout:15000});
+  await expect(radius()).toHaveValue('0.625');
+  await keep.click();
+  await expect(main.locator('[data-map-tab-id]')).toHaveCount(2);
+  await expect(radius()).toHaveValue('0.5');
+  await main.locator('[data-map-tab-id="'+revision.id+'"] [role="tab"]').click();
+  await expect(radius()).toHaveValue('0.625');
+  await main.keyboard.press('Control+z');
+  await expect(radius()).toHaveValue('0.375');
   expect(sha(await fs.readFile(file))).toBe(sha(before));
-  return {original:sha(before),edited:sha(changed),elapsed,retainedTag:true,reopened:true};
+  return {original:sha(before),edited:sha(changed),elapsed,retainedTag:true,reopened:true,
+    rejectedPartial:true,atomicRevision:sha(next),draftUndo:true};
 }
 async function nativeMemoryLifecycle(handoffOnly=false){
   const original=await fs.readFile(path.resolve(nativeMap)),hash=crypto.createHash('sha256').update(original).digest('hex');
@@ -11844,6 +11919,10 @@ try{
       report.scope='invader-copy';
       report.toolCopy=await checkOfflineInvader(main,restart,invoke,root);
       step('Cached Invader, checked the version and restored the original installation across two restarts',report.toolCopy);
+    }else if(process.env.SPARK_CHECK_CE_DROP==='1'&&process.env.SPARK_CHECK_TURN==='1'){
+      report.scope='ce-patrol-turn';
+      report.turn=await nativePatrolTurn(restart);
+      step('Patrol turn selected the post, repair survived Undo, Redo and restart',report.turn);
     }else if(process.env.SPARK_CHECK_CE_DROP==='1'&&process.env.SPARK_QA_EXTERNAL_SAVE==='1'){
       report.scope='ce-external-save';
       report.externalSave=await nativeExternalSave(restart);
