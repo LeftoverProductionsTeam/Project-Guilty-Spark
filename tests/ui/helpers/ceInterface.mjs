@@ -144,6 +144,74 @@ async function paletteReadability(choice){
   },Array.from(png));
 }
 
+async function verifyLinkedInspector(page,invoke){
+  const file=path.resolve('D:/Project Forerunner/Latest/maps/a10.map');
+  const sha='f7461e5b6eaf0314c4f03a1c6e43752b06ae3e4782b70b240a8c15e5f634b3ce';
+  const original=async()=>{
+    const hash=createHash('sha256');
+    for await(const chunk of createReadStream(file))hash.update(chunk);
+    expect(hash.digest('hex')).toBe(sha);
+  };
+  await original();
+  const [{project,inspection}]=await invoke(page,'import_paths',{paths:[file]});
+  expect(inspection.sha256).toBe(sha);
+  const tag=inspection.tags.find(t=>t.class==='snd!'&&t.path.replaceAll('\\','/')==='sound/sinomatixx_foley/x10_foley1');
+  expect(tag).toBeTruthy();
+  await page.reload();
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+project.id+'"]').click({timeout:15000});
+  await chooseTool(page,'Tag editor');
+  await page.getByRole('textbox',{name:'Search tags',exact:true}).fill(tag.path);
+  await page.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('snd!');
+  await page.locator('.tag-row').filter({has:page.getByText('x10_foley1',{exact:true})}).click({timeout:15000});
+  await page.locator('#tag-context-Sound').click();
+  const panel=page.locator('#tag-panel-Sound');
+  const player=panel.locator('.sound-preview-strip').first().locator('.sound-audition');
+  await expect(panel.getByLabel('Sound sample',{exact:true}).locator('option')).toHaveCount(34,{timeout:20000});
+  // Observe the actual Web Audio source, leaving decoding, timing and output unchanged.
+  const observer=await page.evaluateHandle(()=>{
+    const original=AudioBufferSourceNode.prototype.start,events=[];
+    AudioBufferSourceNode.prototype.start=function(...args){
+      const b=this.buffer;
+      const result=original.apply(this,args);
+      if(b){
+        const middle=b.getChannelData(0),end=b.getChannelData(1);
+        const event={duration:b.duration,channels:b.numberOfChannels,
+          middle:middle.subarray(Math.floor(b.length*.4),Math.floor(b.length*.6)).some(x=>Math.abs(x)>.0001),
+          tail:end.subarray(Math.floor(b.length*.8)).some(x=>Math.abs(x)>.0001),ended:false};
+        events.push(event);
+        this.addEventListener('ended',()=>event.ended=true,{once:true});
+      }
+      return result;
+    };
+    return {events,stop:()=>{AudioBufferSourceNode.prototype.start=original;}};
+  });
+  try{
+    const play=async(name,seconds)=>{
+      await panel.getByRole('button',{name,exact:true}).click({timeout:15000});
+      await expect.poll(async()=>player.evaluate(el=>el.querySelector('[role=alert]')?.textContent||el.dataset.auditionState),
+        {timeout:30000,intervals:[50,100,200]}).toBe('playing');
+      const event=await observer.evaluate(o=>o.events.at(-1));
+      expect(event.channels).toBe(2);
+      expect(Math.abs(event.duration-seconds)).toBeLessThan(.01);
+      return event;
+    };
+    const linked=await play('Play linked sound',(7793708-44)/(44100*4));
+    expect(linked.middle&&linked.tail).toBe(true);
+    await panel.getByRole('button',{name:'Stop sound preview'}).click();
+    await expect(player).toHaveAttribute('data-audition-state','idle');
+    await panel.getByLabel('Preview this segment only').check();
+    const segment=await play('Play sample',65520/72*64/44100);
+    await expect(player).toHaveAttribute('data-audition-state','idle',{timeout:5000});
+    await expect.poll(()=>observer.evaluate(o=>o.events.at(-1)?.ended)).toBe(true);
+    await original();
+    return {sha,segments:34,linked,segmentSeconds:segment.duration};
+  }finally{
+    await observer.evaluate(o=>o.stop());
+    await observer.dispose();
+  }
+}
+
 export async function verifyCeInterface(page,map,invoke,restart){
   const sourceSha=hashes['ui.map'],bitmapTagId=3798204656,tagId=3802661170;
   await checkOriginals(map);
@@ -325,5 +393,6 @@ export async function verifyCeInterface(page,map,invoke,restart){
     recipient=true;
   }
   await checkOriginals(map);
-  return {sourceSha,palettes,readability,frames,themeTransfer,recipient,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+  const linked=process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'?await verifyLinkedInspector(page,invoke):undefined;
+  return {sourceSha,palettes,readability,frames,themeTransfer,recipient,linked,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
 }
