@@ -130,6 +130,12 @@ try {
   if(process.env.SPARK_QA_MISSION_PICKUP==='1'){
     const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'haloCustomEdition',autoBuild:false}});
+    const donor=process.env.SPARK_QA_MISSION_SOUND;
+    if(donor){
+      const engine=path.dirname(path.dirname(path.resolve(donor)));
+      await call('register_runtime',{registration:{id:'qa-radio',runtimeId:'openCe',root:engine,
+        executable:path.join(engine,'forerunner.exe'),dataRoot:engine,version:null,networkVersion:null}});
+    }
     const {project}=await call('create_quickforge_project',{title:'Collection check',template:'vrCampaign',target:'haloCustomEdition'});
     const id=project.id,weapon='weapons/assault rifle/assault rifle';
     project.quickForge.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',
@@ -179,6 +185,31 @@ try {
     await rows.nth(2).getByLabel('Campaign destination 3').selectOption('named');
     const destination=rows.nth(2).getByLabel('Next map 3');
     await destination.fill('be_native');await destination.press('Tab');
+    const radio=rows.first().locator('details').filter({has:page.locator('summary').filter({hasText:/^Radio \/ sound cue/})});
+    const linked=radio.getByLabel('Mission sound 1',{exact:true});
+    const showRadio=async()=>{
+      const summary=radio.locator(':scope > summary');await revealPagedControl(summary);
+      if(await radio.getAttribute('open')===null)await summary.click();
+    };
+    let soundId;
+    if(donor){
+      await showRadio();
+      await radio.getByText('Choose sound from another map',{exact:true}).click();
+      await radio.getByLabel('Find map asset source').fill(path.parse(donor).name);
+      const maps=radio.getByLabel('Discovered asset source');
+      const row=maps.locator('option').filter({hasText:/be_native.*maps_ce/i});
+      await expect(row).toHaveCount(1,{timeout:30000});
+      await maps.selectOption(await row.getAttribute('value'));
+      await radio.getByText('Browse sounds',{exact:true}).click();
+      await radio.getByLabel('Find a sound').fill('bisenti/conditional/combat2/groupcomm/alertfriend',{timeout:60000});
+      const sounds=radio.getByLabel('One-shot sound',{exact:true});
+      await sounds.selectOption(await sounds.locator('option').filter({hasText:/alertfriend$/i}).getAttribute('value'));
+      await radio.getByText('Use sound for objective',{exact:true}).click();
+      await expect(linked).toHaveValue(/^[a-f0-9-]{36}$/i,{timeout:90000});
+      soundId=await linked.inputValue();
+      await tab.focus();await page.keyboard.press('Control+z');await expect(linked).not.toHaveValue(soundId);
+      await page.keyboard.press('Control+y');await expect(linked).toHaveValue(soundId);
+    }
     const prepare=page.getByRole('button',{name:'Prepare mission for native build',exact:true,includeHidden:true});
     if(!await prepare.isVisible())await page.locator('summary').filter({hasText:/^Native mission build$/}).click();
     await page.getByLabel('Native mission activation',{exact:true}).selectOption('startup');
@@ -197,6 +228,15 @@ try {
     await expect(rows.nth(1).locator(':scope > summary')).toContainText('Safe checkpoint');
     await expect(rows.nth(2).locator(':scope > summary')).toContainText('Clear guards');
     await expect(rows.nth(3).locator(':scope > summary')).toContainText('Next map');
+    if(donor){
+      await showRadio();await expect(linked).toHaveValue(soundId);
+      const saved=await read(),binding=saved.nativeAssetImports.find(item=>item.id===soundId);
+      expect(binding.sourceSha256).toBe(hash(await fs.readFile(donor)));
+      expect(saved.studio.missions[0].soundCue.importId).toBe(soundId);
+      expect(saved.quickForge.logic.handwrittenSources.find(s=>s.filename==='gs_mission.hsc').content)
+        .toContain('sound_impulse_start "'+binding.nativePath.replaceAll('/','\\')+'"');
+      receipt.checks.push('Campaign map sound selection, Undo/Redo, source hash, native script and reopened objective');
+    }
     receipt.checks.push('Campaign pickup clearance, timing, Undo/Redo, safe checkpoint, prepared combat, next map and saved project reopen');
     console.log('Campaign pickup controls passed',receipt.executableSha256);
   }
