@@ -28,7 +28,7 @@ import {
 import { beginProjectMutation, projectMutationPending } from './projectMutation';
 import { cross, sub, dot } from './bspWorkshop';
 import type { BspBrush } from './bspWorkshop';
-import {workshopSpawnerGroups,remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,lineUpCampaignStarts,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
+import {workshopSpawnerGroups,remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,workshopArrivalArea,lineUpCampaignStarts,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
 import {campaignEncounterStarts,customizeCampaignCombat} from './nativeOperations';
 function volume(b: BspBrush) {
   return b.faces.reduce(
@@ -64,6 +64,17 @@ describe('Campaign start rows',()=>{
       spawns:[forgePlayerStart('campaign',0,[1,-1,0]),forgePlayerStart('campaign',1,[3,-1,0]),forgePlayerStart('campaign',2,[18,1,0])]} as unknown as QuickForgeDocument;
     return {room,doc};
   }
+  it('adds an editable objective area away from starts without duplicating or changing source',()=>{
+    const {room,doc}=fixture();
+    const {document,id}=workshopArrivalArea(doc,room);
+    const area=document.logic!.triggers[0];
+    expect(area).toMatchObject({id,name:room.name,dimensions:[2,2,1]});
+    expect(area.position[2]).toBe(.5);
+    expect(area.position[0]).not.toBe(0);
+    expect(doc.logic).toBeUndefined();
+    expect(()=>workshopArrivalArea(document,room)).toThrow(/already occupies/);
+    expect(()=>workshopArrivalArea({...doc,gameMode:'slayer'},room)).toThrow(/campaign/);
+  });
   it('moves only this room, keeps identities and adds the missing positions without mutating history',()=>{
     const {room,doc}=fixture();
     const before=JSON.stringify(doc);

@@ -105,6 +105,7 @@ interface Props {
   document: QuickForgeDocument;
   mesh: ForgeMesh | null;
   report: GeometryReport | null;
+  onArrival?: (room:BspBrush)=>Promise<void>;
   onCommit: (d: QuickForgeDocument, label: string) => boolean | void;
   onBack: () => void;
   onOutdoor?:()=>void;
@@ -1570,6 +1571,14 @@ export default function BspWorkshop(props: Props) {
                       }}
                     />
                   </label>
+                  {props.onArrival&&brush.role==='space'&&tool==='move'&&
+                    <button type="button" disabled={disabled} title="Place a trigger on clear floor and add a Reach objective before the mission ending." onClick={async()=>{
+                      if(operation.current||disabled)return;
+                      operation.current=true;setBusy(true);props.onBusy?.(true);setError('');
+                      try{await props.onArrival!(brush);}
+                      catch(problem){if(alive.current)setError(String(problem));}
+                      finally{operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
+                    }}>{doc.startingProfile?'Add room objective':'Add room objective + starting pistol'}</button>}
                   {tool === 'vertex' && <label>
                     Corner · world position
                     <select aria-label="BSP corner" value={selection?.vertices?.[0] ?? ''}

@@ -5,7 +5,7 @@ import { workshopPlacement, duplicateWorkshopVolume, nextWorkshopName, pointInsi
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
 import type { HmvPlacementProperties } from './forgeHmv';
-import { collectDeviceLinks, attachDeviceLinks, copyWorkshopFight, removeLogicReferences } from './nativeLogic';
+import { addLogicTrigger, collectDeviceLinks, attachDeviceLinks, copyWorkshopFight, removeLogicReferences } from './nativeLogic';
 import type { LogicTrigger, NativeLogicDocument, NativeLogicSource } from './nativeLogic';
 
 export type BrushKind = 'room' | 'box' | 'wall' | 'floor' | 'ramp' | 'stairs' | 'platform' | 'terrain' | 'caveTunnel';
@@ -711,6 +711,32 @@ export function strandedCampaignStarts(doc:QuickForgeDocument){
   if(!source||doc.native||doc.gameMode!=='campaign')return [];
   return doc.spawns.filter(({position:[x,y,z]})=>
     !pointInsideWorkshop(source,[x,y,z])||!pointInsideWorkshop(source,[x,y,z+.75]));
+}
+
+/** Place an editable destination on clear floor inside the selected volume. */
+export function workshopArrivalArea(doc:QuickForgeDocument,room:BspBrush){
+  const source=doc.workshop;
+  if(doc.native||doc.gameMode!=='campaign'||!source||room.role!=='space'||!source.brushes.includes(room))
+    throw Error('Select a playable room in an editable campaign.');
+  const floor=room.faces.find(face=>worldFaceNormal(room,face)[2]<-0.99999);
+  if(!floor)throw Error('Choose a flat floor or place a trigger volume in the Level Editor.');
+  const center=workshopPivot(room,floor.vertices);
+  const selected={...source,brushes:[room]};
+  const candidates=[center,...floor.vertices.map(index=>worldVertex(room,room.vertices[index]).map((v,i)=>(v+center[i])/2) as Vec3)];
+  const position=candidates.find(([x,y,z])=>
+    !doc.spawns.some(s=>Math.abs(s.position[2]-z)<1.5&&Math.hypot(s.position[0]-x,s.position[1]-y)<2)&&
+    [-1,0,1].every(dx=>[-1,0,1].every(dy=>clearStart(doc,source,[x+dx,y+dy,z+.1])&&
+      pointInsideWorkshop(selected,[x+dx,y+dy,z+.1])&&pointInsideWorkshop(selected,[x+dx,y+dy,z+.98])&&
+      pointInsideWorkshop(source,[x+dx,y+dy,z+.98]))));
+  if(!position)throw Error('Clear a 2 × 2 space away from player starts, or place a trigger volume by hand.');
+  const [x,y,z]=position;
+  if(doc.logic?.triggers.some(t=>Math.hypot(t.position[0]-x,t.position[1]-y,t.position[2]-z-.5)<.01))
+    throw Error('A trigger already occupies this spot. Select it in the Level Editor to edit its objective.');
+  const result=addLogicTrigger(doc,[x,y,z+.5]);
+  const area=result.document.logic!.triggers.find(t=>t.id===result.id)!;
+  area.name=room.name;
+  area.dimensions=[2,2,1];
+  return result;
 }
 
 /** Lay out one campaign room without renumbering starts used by other rooms. */

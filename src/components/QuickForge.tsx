@@ -96,7 +96,7 @@ import {
   nodeRotation,
   forgePlayerStart,
   placeAsset,
-  pointInsideForgeRoom, forgeAreaFits, placeRaceLoop, editRaceCourse, teleportPlacement, placeCtfBase,
+  pointInsideForgeRoom, workshopArrivalArea, forgeAreaFits, placeRaceLoop, editRaceCourse, teleportPlacement, placeCtfBase,
   patchForgeNode,
   removeForgeNodes,
   snapPoint,
@@ -2128,14 +2128,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   ];
   const xrWriter=useRef(xrEditable);
   xrWriter.current=xrEditable;
-  async function changeCampaignMission(change:(input:Project)=>Promise<Project>,description:string,prepare=false) {
+  const workshopWriter=useRef(false);
+  workshopWriter.current=activity.active&&studioRole!=='viewer'&&bspMode&&!assetBusy&&!props.activeJob;
+  async function changeCampaignMission(change:(input:Project)=>Promise<Project>,description:string,prepare=false,workshop=false) {
+    const writer=workshop?workshopWriter:xrWriter;
     const input=latestProject.current;
-    if(!xrWriter.current||assetBusy||props.activeJob)throw Error('Finish the current edit or build first.');
+    if(!writer.current||assetBusy||props.activeJob)throw Error('Finish the current edit or build first.');
     const release=beginProjectMutation(input.id);
     let saveFailure:Error|undefined;
     try{
       const candidate=await change(input);
-      if(!assetAlive.current||!xrWriter.current||latestProject.current!==input)
+      if(!assetAlive.current||!writer.current||latestProject.current!==input)
         throw Error('The map changed. Review the mission again.');
       if(candidate!==input&&edit(candidate,description)===false)throw Error('This window can no longer edit the map.');
       if(prepare){setNextActivation('source');setMissionIntro('source');}
@@ -2951,6 +2954,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
+            onArrival={campaignMission?(room)=>changeCampaignMission(async input=>{
+              const {document,id}=workshopArrivalArea(input.quickForge!,room);
+              return addCampaignArrival({...input,quickForge:document.startingProfile?document:{...document,startingProfile:defaultNativePlayerProfile()}},id,false,missionActivation,
+                missionIntro==='source'?undefined:missionIntro==='enabled',{showObjective:true});
+            },'Add room objective',false,true):undefined}
             libraryShapes={libraryShapes} construction={construction} onPassageMaterials={setPassageMaterials} onPlacePrefab={placeSavedVolume} onPlacedSet={rememberPlacedSet}
             projectId={project.id}
             frameBrush={frameBrush}

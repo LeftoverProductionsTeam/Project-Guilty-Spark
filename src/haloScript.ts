@@ -888,7 +888,7 @@ export async function renameCampaignBinding(project:Project,id:string,name:strin
 
 /** Use the selected Logic / Events area directly. Keep any existing native
  * name and bind the objective and checked script in the same history step. */
-export async function addCampaignArrival(project:Project,triggerId:string,finish:boolean,activation:'startup'|'manual',intro?:boolean):Promise<Project>{
+export async function addCampaignArrival(project:Project,triggerId:string,finish:boolean,activation:'startup'|'manual',intro?:boolean,options?:{showObjective:boolean}):Promise<Project>{
   const doc=project.quickForge,studio=project.studio??emptyCreatorStudio();
   const area=doc?.logic?.triggers.find(item=>item.id===triggerId);
   if(!doc||doc.native||doc.gameMode!=='campaign'||!area||area.locked||!area.visible)
@@ -900,6 +900,7 @@ export async function addCampaignArrival(project:Project,triggerId:string,finish
   const title=(area.name.trim()||'Area '+(studio.missions.length+1)).slice(0,100);
   const next={...studio,missions:insertMissionObjective(studio.missions,{
     id:crypto.randomUUID(),title,objective:'Reach '+title,trigger:'triggerVolume' as const,triggerRef:name,
+    ...(options?.showObjective?{hudObjective:true,hudText:'Reach '+title.replaceAll('%',' percent')}:{}),
     encounterName:'',...(finish?{completeMission:true}:{}),
   })};
   const issues=validateCreatorStudio(next);

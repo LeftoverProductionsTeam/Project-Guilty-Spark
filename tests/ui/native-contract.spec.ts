@@ -8272,6 +8272,30 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, pre
  await expect(workshop.locator('canvas')).toBeVisible();
  return workshop;
 }
+test('Workshop room objective saves its trigger and mission together',async({page})=>{
+ const workshop=await openWorkshopControlFixture(page,false,false,true);
+ await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room B/}).first().click();
+ const add=workshop.getByRole('button',{name:/^Add room objective/});
+ await expect(add).toHaveText('Add room objective + starting pistol');
+ await add.click();
+ await expect(add).toBeEnabled();
+ const issue=await workshop.innerText();
+ if(issue.includes('Error:'))throw Error(issue.slice(issue.indexOf('Error:'),issue.indexOf('Error:')+270));
+ await page.keyboard.press('Control+s');
+ const saved=()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.saved;
+   const area=p?.quickForge?.logic?.triggers?.find((t:any)=>t.name==='Room B');
+   const beat=p?.studio?.missions?.find((b:any)=>b.title==='Room B');
+   return [!!area,!!beat,!!area&&beat?.hudText==='Reach Room B'&&p.quickForge.startingProfile?.primaryWeapon==='weapons/pistol/pistol'&&
+     area.nativeName===beat.triggerRef&&p.quickForge.logic.handwrittenSources.some((s:any)=>
+       s.content.includes('volume_test_objects '+area.nativeName)&&s.content.includes('(hud_set_objective_text gs_mission_obj_'))];
+ });
+ await expect.poll(saved).toEqual([true,true,true]);
+ await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+ await expect.poll(saved).toEqual([false,false,false]);
+ await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
+ await expect.poll(saved).toEqual([true,true,true]);
+});
 test('Workshop recovers stranded campaign starts around a ramp in one edit',async({page})=>{
  const workshop=await openWorkshopControlFixture(page,false,false,false,true);
  await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A/}).first().click();
