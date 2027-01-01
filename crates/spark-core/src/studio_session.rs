@@ -1452,6 +1452,23 @@ mod studio_tests {
             peer.propose_with_id(&operation, 0, next).unwrap().revision,
             1
         );
+        for (redo, revision, kind) in [(false, 2, "undo"), (true, 3, "redo")] {
+            let request = uuid::Uuid::new_v4().to_string();
+            let original = peer.reverse(&request, redo).unwrap();
+            assert_eq!(original.revision, revision);
+            host.room.lock().unwrap().online.insert(
+                first.author_id.clone(),
+                Instant::now() - Duration::from_secs(11),
+            );
+            let status = peer.poll().unwrap();
+            assert_eq!(status.author_id, first.author_id);
+            assert!(status.history.iter().any(|row| row.id == request
+                && row.author == first.author_id && row.kind == kind && row.revision == revision));
+            let retry = peer.reverse(&request, redo).unwrap();
+            assert_eq!(retry.acknowledged_operation_id.as_deref(), Some(request.as_str()));
+            assert_eq!(retry.revision, revision);
+            assert_eq!(retry.document, original.document);
+        }
         assert_eq!(host.room.lock().unwrap().journal.members.len(), 1);
         host.role(&first.author_id, Role::Editor, true).unwrap();
         assert!(peer.poll().is_err());

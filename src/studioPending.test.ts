@@ -1,9 +1,21 @@
 import { it, expect } from 'vitest';
 import { workshopExample } from './bspWorkshop';
-import { retainedStudioProposal, studioJoinDraft } from './studioPending';
+import { historyReceiptState, retainedStudioProposal, studioJoinDraft } from './studioPending';
 import { mergeForge } from './forgeSession';
 import { studioDifferences, type PendingStudioEdit } from './studioClient';
 import type { QuickForgeDocument } from './forge';
+it('only retries unchanged history for the original session and author',()=>{
+  const request={operationId:'op',authorId:'b',sessionId:'s',revision:3,redo:false};
+  const view={sessionId:'s',authorId:'b',revision:3,document:base,peers:2,lastAuthor:'b',detail:''};
+  expect(historyReceiptState(request,view)).toBe('retry');
+  expect(historyReceiptState(request,{...view,authorId:'c'})).toBe('different');
+  expect(historyReceiptState(request,{...view,sessionId:'other'})).toBe('different');
+  expect(historyReceiptState(request,{...view,revision:19})).toBe('unknown');
+  const confirmed={...view,revision:5,history:[{id:'op',author:'b',kind:'undo',revision:4}]};
+  expect(historyReceiptState(request,confirmed)).toBe('confirmed');
+  expect(historyReceiptState({...request,redo:true},confirmed)).toBe('unknown');
+});
+
 it('recovers Workshop origins for both overlapping and independent fields without inventing legacy history',()=>{
   const original=workshopExample({...base,materials:[{id:'metal',name:'Metal',shaderPath:null,color:[1,1,1]}]});
   original.workshop!.portals.push({id:'door',materialId:'metal',points:[[0,0,0],[1,0,0],[1,1,0]]});

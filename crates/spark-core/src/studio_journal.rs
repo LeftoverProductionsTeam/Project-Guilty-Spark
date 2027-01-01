@@ -582,6 +582,35 @@ mod tests {
         assert_eq!(newer.revision, 2);
     }
     #[test]
+    fn lost_history_reply_does_not_repeat_an_inverse_after_restart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("session");
+        let base = Journal::new(quickforge::create_arena("history", "emptyArena").unwrap()).unwrap();
+        let mut storage = Storage::create(&root, &base).unwrap();
+        let author = id();
+        let mut current = base;
+        for name in ["first", "second"] {
+            let mut document = current.document.clone();
+            document.name = name.into();
+            current = current.propose(&id(), &author, current.revision, document).unwrap();
+            storage.store(&current).unwrap();
+        }
+        for (redo, expected) in [(false, "first"), (true, "second")] {
+            let request = id();
+            let accepted = current.reverse(&request, &author, redo).unwrap();
+            storage.store(&accepted).unwrap();
+            drop(storage);
+            let (reopened, recovered) = Storage::open(&root).unwrap();
+            storage = reopened;
+            current = recovered.reverse(&request, &author, redo).unwrap();
+            assert_eq!(current.revision, accepted.revision);
+            assert_eq!(current.document.name, expected);
+            assert!(current.reverse(&request, &author, !redo).is_err());
+            assert!(current.reverse(&request, &id(), redo).is_err());
+        }
+    }
+
+    #[test]
     fn durable_acknowledgment_reopens_and_blocks_a_second_host() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("session");

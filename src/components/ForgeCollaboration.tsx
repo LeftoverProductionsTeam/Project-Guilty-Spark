@@ -23,7 +23,7 @@ import { Notice } from './ui';
 import SteamSessionTools from './SteamSessionTools';
 import StudioNativeContent from './StudioNativeContent';
 import { studioRetryDelay } from '../studioRetry';
-import { retainedStudioProposal, studioJoinDraft } from '../studioPending';
+import { historyReceiptState, readHistoryReceipt, type HistoryReceipt, retainedStudioProposal, studioJoinDraft } from '../studioPending';
 import { semanticJson } from '../semanticJson';
 import { WorkspacePanel, useRevealWorkspacePanel } from './WorkspacePanels';
 import '../hosting.css';
@@ -85,6 +85,12 @@ export default function ForgeCollaboration({
     [message, setMessage] = useState(''),
     [paused, setPaused] = useState(false),
     [showKey, setShowKey] = useState(false);
+  const receiptKey = 'spark.studio.history.' + projectId;
+  const [receipt,setReceipt] = useState<HistoryReceipt | 'unreadable' | null>(null);
+  useEffect(()=>{
+    try { setReceipt(readHistoryReceipt(receiptKey)); }
+    catch { setReceipt('unreadable'); }
+  },[receiptKey]);
   const [history, setHistory] = useState<StudioRecord[]>([]),
     [retained, setRetained] = useState<Pending | null>(null),
     [remoteConflict, setRemoteConflict] = useState<View | null>(null),
@@ -443,6 +449,54 @@ export default function ForgeCollaboration({
       if (active.current) queueMicrotask(() => drainReverse.current());
     }
   }
+  function clearHistoryReceipt(expected: HistoryReceipt) {
+    if (readHistoryReceipt(receiptKey)?.operationId !== expected.operationId)
+      throw Error('The saved history request changed. Reopen SparkLink to check it.');
+    localStorage.removeItem(receiptKey);
+    setReceipt(null);
+  }
+  async function sendHistory(request:HistoryReceipt, before:View) {
+    const next = await call<View>('forge_session_reverse', {
+      projectId, sessionId:request.sessionId, operationId:request.operationId, redo:request.redo,
+    });
+    if (next.sessionId !== request.sessionId || next.acknowledgedOperationId !== request.operationId)
+      throw Error('The host did not confirm this history request. Check shared history before trying again.');
+    if (!active.current) return;
+    const merged = mergeForge(before.document,portableForge(latest.current.doc),next.document);
+    clearHistoryReceipt(request);
+    accept(next,merged);
+  }
+  async function checkHistory(request:HistoryReceipt) {
+    if (session?.sessionId !== request.sessionId) throw Error('Rejoin the original session to check this request.');
+    const current=await call<View>('forge_session_poll',{projectId,sessionId:request.sessionId});
+    if (!active.current) return;
+    const state=historyReceiptState(request,current);
+    if (state==='confirmed') {
+      clearHistoryReceipt(request);
+      setMessage('The host already applied this request. No second edit was sent.');
+    } else if (state==='retry' && !pending.current && json(current.document)===json(latest.current.doc)) {
+      await sendHistory(request,current);
+      setMessage('The host confirmed this history request.');
+      setPaused(false);
+      blocked.current=false;
+      setRemoteConflict(null);
+      return;
+    } else if (state==='different') {
+      throw Error('Rejoin as the original creator to check this request.');
+    } else {
+      throw Error('The shared history or local draft changed. Review both before dismissing the request. Nothing was sent.');
+    }
+    if (json(current.document)===json(latest.current.doc)) {
+      accept(current);
+      blocked.current=false;
+      setPaused(false);
+      setRemoteConflict(null);
+    } else {
+      blocked.current=true;
+      setPaused(true);
+      setRemoteConflict(current);
+    }
+  }
   function reverse(redo = false) {
     if (!session || paused) return;
     if (queuedReverse.current.length >= 16) {
@@ -470,13 +524,13 @@ export default function ForgeCollaboration({
     queuedReverse.current.shift();
     void perform(async () => {
       try {
-        const next = await call<View>('forge_session_reverse', {
-          projectId,
-          sessionId: request.sessionId,
-          operationId: crypto.randomUUID(),
-          redo: request.redo,
-        });
-        if (active.current) accept(next);
+        const before=shared.current;
+        if (!before || before.sessionId!==request.sessionId) throw Error('Rejoin the shared session first.');
+        if (readHistoryReceipt(receiptKey)) throw Error('Check your previous Undo or Redo request first.');
+        const saved={...request,operationId:crypto.randomUUID(),revision:before.revision,authorId:before.authorId ?? ''};
+        localStorage.setItem(receiptKey,JSON.stringify(saved));
+        setReceipt(saved);
+        await sendHistory(saved,before);
       } catch (error) {
         blocked.current = true;
         queuedReverse.current = [];
@@ -670,6 +724,16 @@ export default function ForgeCollaboration({
         <summary>SparkLink · Shared source{session ? ' · active' : ''}</summary>
         {error && <Notice tone="error">{error}</Notice>}
         {actionError && <Notice tone="error">{actionError}</Notice>}
+        {receipt && !working && <div>
+          <strong>{receipt==='unreadable'?'Unreadable history request':(receipt.redo?'Redo':'Undo')+' awaiting confirmation'}</strong>
+          <p>Check the shared history before editing again. Dismissing this request leaves the map unchanged.</p>
+          {receipt!=='unreadable' && session?.sessionId===receipt.sessionId &&
+            <button disabled={busy} onClick={()=>void perform(()=>checkHistory(receipt))}>Check and retry if unchanged</button>}
+          <button disabled={busy} onClick={()=>void perform(async()=>{
+            if(receipt==='unreadable'){localStorage.removeItem(receiptKey);setReceipt(null);}
+            else clearHistoryReceipt(receipt);
+          })}>Dismiss request</button>
+        </div>}
         {message && <p role="status">{message}</p>}
         {draftPath && <p role="status">Draft saved to <code style={{overflowWrap:'anywhere'}}>{draftPath}</code>
           <button onClick={()=>void perform(async()=>{await call('storage_open_mod_location');})}>Open export folder</button>
@@ -1112,10 +1176,10 @@ export default function ForgeCollaboration({
               </div>
             )}
             <div className="analysis-actions">
-              <button disabled={busy || paused || !view?.canUndo} onClick={() => void reverse()}>
+              <button disabled={busy || paused || !!receipt || !view?.canUndo} onClick={() => void reverse()}>
                 Undo my shared edit
               </button>
-              <button disabled={busy || paused || !view?.canRedo} onClick={() => void reverse(true)}>
+              <button disabled={busy || paused || !!receipt || !view?.canRedo} onClick={() => void reverse(true)}>
                 Redo my shared edit
               </button>
               <button onClick={() => exportDraft()}>Export local draft</button>

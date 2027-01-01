@@ -4570,6 +4570,66 @@ test('shared keyboard history waits for a poll and unfinished undo without losin
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.session.view.document.name)).toBe('Redone shared source');
 });
 
+test('shared history checks a lost Undo reply after reload and retries an unsent Redo exactly once',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'History test',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[]})));
+  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='forge_session_host'){
+        await invoke(command,args);
+        Object.assign(w.__sparkMock.session.view,{canUndo:true,authorId:'host',role:'owner'});
+        return structuredClone(w.__sparkMock.session);
+      }
+      if(command==='forge_session_reverse'){
+        const session=w.__sparkMock.session;
+        Object.assign(session.view,{revision:1,canUndo:false,canRedo:true,history:[{id:args.operationId,author:'host',kind:'undo',revision:1}]});
+        localStorage.setItem('spark-test-restored-session',JSON.stringify(session));
+        throw Error('Lost Undo reply');
+      }
+      return invoke(command,args);
+    };
+  });
+  const openHistory=async()=>{
+    await openDrawer(page,'SparkLink');
+    const panel=page.locator('details.studio-panel');
+    if(await panel.getAttribute('open')===null)await panel.locator(':scope > summary').click();
+  };
+  await openHistory();
+  await (await pagedControl(page,'button','Host editing session')).click();
+  await (await pagedControl(page,'button','Undo my shared edit')).click();
+  await expect(page.getByText('Undo awaiting confirmation',{exact:true})).toBeAttached();
+  await page.reload();await chooseTool(page,'Map library');
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.requests=[];
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='forge_session_reverse'){
+        w.requests.push(args);
+        if(w.requests.length===1)throw Error('Redo did not reach host');
+        const session=JSON.parse(localStorage.getItem('spark-test-restored-session')!);
+        Object.assign(session.view,{revision:2,canUndo:true,canRedo:false,acknowledgedOperationId:args.operationId});
+        localStorage.setItem('spark-test-restored-session',JSON.stringify(session));
+        return session.view;
+      }
+      return invoke(command,args);
+    };
+  });
+  await page.locator('.map-card[data-project-id="a"]').click();
+  await chooseTool(page,'Level editor');await openHistory();
+  const check=async()=> (await pagedControl(page,'button','Check and retry if unchanged')).click();
+  await check();
+  await expect(page.getByText('The host already applied this request.',{exact:false})).toBeAttached();
+  expect(await page.evaluate(()=>(window as any).requests)).toEqual([]);
+  await (await pagedControl(page,'button','Redo my shared edit')).click();
+  await check();
+  await expect(page.getByText('The host confirmed this history request.')).toBeAttached();
+  const requests=await page.evaluate(()=>(window as any).requests);
+  expect(requests).toHaveLength(2);
+  expect(requests[0].redo).toBe(true);
+  expect(requests[1]).toEqual(requests[0]);
+});
+
 test('live Ctrl+Z waits for an in-flight game receipt and then supports redo',async({page})=>{
   await mockDesktop(page);
   await page.evaluate(()=>{
