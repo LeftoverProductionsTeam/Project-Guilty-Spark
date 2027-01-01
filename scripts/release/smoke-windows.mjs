@@ -1081,6 +1081,7 @@ try {
     await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
+    const wingWalk=copyCE&&process.env.SPARK_SQUAD_WING==='1';
     const reuse=process.env.SPARK_WORKSHOP_SET==='1';
     if(reuse){
       await createMultiplayerMap(page,'Passage source',copyCE?'haloCustomEdition':'mccSteam');
@@ -1226,6 +1227,19 @@ try {
         await field.fill(value);
         await field.press('Tab');
         await expect(field).toBeEnabled();
+      }
+      if(wingWalk){
+        const players=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
+        await expect(players).toHaveCount(4);
+        for(let i=0;i<4;i++){
+          for(const [field,value] of [[players.nth(i).getByLabel('X',{exact:true}),.25],
+            [players.nth(i).getByLabel('Y',{exact:true}),i-2],
+            [sources.getByLabel('Player start '+(i+1)+' facing',{exact:true}),90]]){
+            await field.fill(String(value));
+            await field.press('Tab');
+            await expect(field).toHaveValue(String(value));
+          }
+        }
       }
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>{
@@ -2660,7 +2674,7 @@ try {
       if(switchMap){
         expect(inspection.tags.some(t=>t.class==='ctrl'&&t.path.replaceAll('\\','/')===switchImport.nativePath)).toBe(true);
       }
-      receipt.squadCopy={single,crew,puzzles,switchImport,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={wingWalk,single,crew,puzzles,switchImport,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

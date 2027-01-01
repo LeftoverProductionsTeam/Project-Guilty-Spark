@@ -340,6 +340,8 @@ if (source==='--installed'||privateCandidate) {
         if(retry&&(!play||combat||crossing||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Choose only squad Play and Retry for the timed objective.');
         const swap=process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
         const walk=process.env.SPARK_SQUAD_WALK;
+        const wingWalk=process.env.SPARK_SQUAD_WING==='1';
+        if(wingWalk&&(play||walk||crossing||combat||process.env.SPARK_SQUAD_REWARD==='1'||process.env.SPARK_SQUAD_COOP==='1'))throw Error('Run wing traversal alone.');
         if(walk&&!['1','joined','guest','row','regroup','expiry'].includes(walk))throw Error('Choose 1, joined, guest, regroup, expiry or row for the entrance check.');
         if(walk&&(play||combat||crossing||retry||swap||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use walk-in alone for the private campaign entrance test.');
         const kitWeapon=process.env.SPARK_SQUAD_KIT_WEAPON==='1';
@@ -421,6 +423,7 @@ if (source==='--installed'||privateCandidate) {
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
+          assertion(!!receipt.squadCopy.wingWalk).toBe(wingWalk);
           if(passage!==!!receipt.squadCopy.passage||reversePatrol!==!!receipt.squadCopy.reversePatrol)throw Error('Missing passage patrol evidence.');
           if(marines!==!!receipt.squadCopy.marinePatrol||allied!==!!receipt.squadCopy.alliedPatrol)throw Error('Patrol actor mismatch.');
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
@@ -2567,6 +2570,8 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   if(build.commandPoints)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.05',HALO_EXIT_AFTER:'28',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0'});
   if(build.crew)console.log('Crew cache',build.sha256);
   if(build.single||build.crew||build.kitWeapon)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
+  if(build.wingWalk)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
+    ...Array(8).fill('wait'),...Array(25).fill('hold:W'),'wait'].join(','),HALO_EXIT_AFTER:'36'});
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
   const combat=process.env.SPARK_SQUAD_COMBAT==='1';
@@ -2932,6 +2937,26 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
       }
     }
     throw Error('No live squad weapon match '+JSON.stringify({spawned:[...spawned],controls:controls.size,items:[...items].slice(0,8),slots:log.split(/\r?\n/).filter(l=>l.includes('unit weapons')).slice(0,3)}));
+  }
+  if(build.wingWalk){
+    const track=[...log.matchAll(/network test: tick (\d+)[^\r\n]*? player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\//g)]
+      .map(m=>({tick:+m[1],x:+m[2],y:+m[3],z:+m[4],health:+m[5]})).filter(p=>p.tick>0);
+    console.log('Wing route',JSON.stringify(track.slice(0,30)));
+    const finish=track.findIndex(p=>p.y>=38);
+    assertion(finish).toBeGreaterThan(0);
+    assertion(Math.abs(track[0].y)).toBeLessThan(4);
+    const route=track.slice(0,finish+1);
+    for(const [i,p] of route.entries()){
+      assertion(p.health).toBeGreaterThan(0);
+      assertion(Math.abs(p.x)).toBeLessThan(2);
+      assertion(Math.abs(p.z)).toBeLessThan(1);
+      if(!i)continue;
+      const prev=route[i-1];
+      assertion(p.tick).toBeGreaterThan(prev.tick);
+      assertion(p.tick-prev.tick).toBeLessThanOrEqual(30);
+      assertion(Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)).toBeLessThan(3);
+    }
+    console.log('Crossed direct join, fitted portal and far room', [6,27.875,38].map(y=>route.find(p=>p.y>=y)));
   }
   if(build.puzzles)return checkPuzzles(log,build.puzzles,garageOutput,build.furnished);
   if(build.crew)return checkCrewTrace(log,build,garageOutput);
