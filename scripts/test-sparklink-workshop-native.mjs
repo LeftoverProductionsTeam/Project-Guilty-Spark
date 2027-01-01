@@ -597,6 +597,107 @@ async function crash(a) {
   a.browser = null;
   a.child = null;
 }
+async function independentRecordings(owner,b,c,revision) {
+  const pair=[b,c];
+  for(const [i,actor] of pair.entries()){
+    await chooseTool(actor.page,'Machinima');
+    await openDrawer(actor.page,'Lens & composition');
+    const ratio=actor.page.getByLabel('Capture aspect ratio',{exact:true});
+    await ratio.selectOption(i?'16:9':'1:1');
+    const canvas=actor.page.locator('.director-stage canvas[data-gs-camera-pose]').first();
+    await expect(canvas).toBeVisible();
+    if(i){
+      const box=await canvas.boundingBox();
+      await canvas.hover({position:{x:box.width*.4,y:process.env.SPARK_DOORWAY_CANDIDATE ? box.height*.5 : Math.min(36,box.height*.25)},timeout:4000});
+      const before=await canvas.getAttribute('data-gs-camera-pose');
+      await actor.page.mouse.down({button:'right'});
+      try{
+        await actor.page.keyboard.down('w');
+        await expect.poll(()=>canvas.getAttribute('data-gs-camera-pose'),{timeout:3500}).not.toBe(before);
+        await sleep(320);
+      }finally{
+        await actor.page.keyboard.up('w');
+        await actor.page.mouse.up({button:'right'});
+      }
+    }
+    // Inspect the real recorded Blob before browser handoff. No Downloads writes.
+    await actor.page.evaluate(()=>{
+      const create=URL.createObjectURL;
+      const blobs=new Map();
+      URL.createObjectURL=function(blob){
+        const url=create.call(URL,blob);
+        if(blob instanceof Blob && blob.type.startsWith('video/'))blobs.set(url,blob);
+        return url;
+      };
+      const click=HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click=function(){
+        if(!this.download.endsWith('.webm'))return click.call(this);
+        HTMLAnchorElement.prototype.click=click;
+        URL.createObjectURL=create;
+        window.qaClip={blob:blobs.get(this.href),name:this.download};
+      };
+    });
+  }
+  const control=(actor,name)=>actor.page.getByRole('button',{name,exact:true});
+  const stop='Stop & save video';
+  for(const actor of pair)await control(actor,'Record silent WebM').click();
+  for(const actor of pair)await expect(control(actor,stop)).toBeVisible();
+  const poses=await Promise.all(pair.map(actor=>actor.page.locator('.director-stage canvas[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose')));
+  expect(poses[0]).not.toBe(poses[1]);
+  await sleep(1400);
+  await control(b,stop).click();
+  await expect(control(c,stop)).toBeVisible();
+  await control(c,stop).click();
+  const clips=[];
+  for(const [i,actor] of pair.entries()){
+    await actor.page.waitForFunction(()=>!!window.qaClip,null,{timeout:12000});
+    const clip=await actor.page.evaluate(async()=>{
+      const {blob,name}=window.qaClip;
+      delete window.qaClip;
+      const url=URL.createObjectURL(blob);
+      const video=document.createElement('video');
+      video.muted=true;
+      video.src=url;
+      try{
+        await video.play();
+        const canvas=document.createElement('canvas');
+        canvas.width=96;canvas.height=54;
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(video,0,0,96,54);
+        const colors=new Set(new Uint32Array(ctx.getImageData(0,0,96,54).data.buffer)).size;
+        return {name,bytes:blob.size,width:video.videoWidth,height:video.videoHeight,colors,
+          digest:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('')};
+      } finally {video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
+    });
+    console.log('Recorded view',actor.slug,clip);
+    expect(clip.name).toMatch(/^spark-viewport-.*\.webm$/);
+    expect(clip.width/clip.height).toBeCloseTo(i?16/9:1,1);
+    expect(clip.colors).toBeGreaterThan(32);
+    clips.push(clip);
+  }
+  expect(clips[0].digest).not.toBe(clips[1].digest);
+  const state=await view(owner);
+  expect(state.revision).toBe(revision);
+  expect(state.participants.filter(p=>p.online)).toHaveLength(3);
+  await mark('independentRecordings',{clips,revision});
+}
+
+async function ownerGuidePixels(canvas){
+  const image=await canvas.screenshot({timeout:10000});
+  return canvas.evaluate(async (_,png)=>{
+    const bitmap=new Image();
+    bitmap.src='data:image/png;base64,'+png;
+    await bitmap.decode();
+    const probe=document.createElement('canvas');
+    probe.width=bitmap.width;probe.height=bitmap.height;
+    const ctx=probe.getContext('2d');
+    ctx.drawImage(bitmap,0,0);
+    const {data}=ctx.getImageData(0,0,probe.width,probe.height);
+    let green=0;
+    for(let i=0;i<data.length;i+=4)if(data[i+1]>data[i]+45 && data[i+1]>data[i+2]+45)green++;
+    return green;
+  },image.toString('base64'));
+}
 async function sharedDoorway(a,b,c) {
   const workshop = actor => actor.page.getByLabel('Native BSP Workshop',{exact:true});
   const corridor = actor => workshop(actor).locator('.bsp-source-list').getByRole('button',{name:/Corridor$/}).click();
@@ -643,6 +744,12 @@ async function sharedDoorway(a,b,c) {
   const cameraMarkers=workshop(b).locator('[data-peer-camera="owner"]');
   await expect(cameraMarkers).toHaveCount(0);
   const pose=()=>workshop(b).locator('canvas[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose');
+  const preview=workshop(b).locator('canvas[data-gs-camera-pose]').first();
+  const initial=await pose();
+  await preview.hover();
+  await b.page.mouse.wheel(0,350);
+  await expect.poll(pose,{timeout:5000}).not.toBe(initial);
+  const blank=await ownerGuidePixels(preview);
   const beforePose=await pose();
   expect(beforePose).toBeTruthy();
   await share.check();
@@ -652,12 +759,16 @@ async function sharedDoorway(a,b,c) {
   await expect(workshop(a).locator('[data-peer-camera]')).toHaveCount(0);
   const shared=await view(b);
   expect(shared.participants.find(p=>p.id==='host')?.camera?.rays).toHaveLength(4);
+  const visible=await ownerGuidePixels(preview);
   await share.uncheck();
   await expect(cameraMarkers).toHaveCount(0,{timeout:12000});
   await expect(workshop(c).locator('[data-peer-camera]')).toHaveCount(0);
+  const cleared=await ownerGuidePixels(preview);
+  console.log('Perspective guide pixels',{blank,visible,cleared});
+  expect(visible).toBeGreaterThan(Math.max(blank,cleared)+10);
   expect(await pose()).toBe(beforePose);
   expect((await view(a)).revision).toBe(base.revision);
-  await mark('sharedDoorwaySelection',{distinct:true,spatial:true,camera:true,revision:base.revision});
+  await mark('sharedDoorwaySelection',{distinct:true,spatial:true,camera:true,pixels:{blank,visible,cleared},revision:base.revision});
   await a.page.getByRole('button',{name:'Close SparkLink',exact:true}).click();
   await workshop(b).getByRole('button',{name:'Edit fitted portals · 1',exact:true}).click();
   await workshop(b).getByRole('button',{name:'Move portal 1',exact:true}).click();
@@ -700,6 +811,7 @@ async function sharedDoorway(a,b,c) {
   const revisions=[base,moved,undone,restored].map(v=>v.revision);
   expect(revisions).toEqual([0,2,3,4]);
   await mark('sharedDoorwayReturn',{revisions,portal:restored.document.workshop.portals[0]});
+  await independentRecordings(a,b,c,restored.revision);
   // Stop all participants before opening any library so a live peer cannot
   // repair a missing save. Then revise just one disconnected copy.
   for(const actor of [b,c,a]){

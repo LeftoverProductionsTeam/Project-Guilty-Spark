@@ -159,6 +159,9 @@
 }
 .director-stage .forge-director-controls {
   position: absolute;
+  top: auto;
+  max-height: 35%;
+  overflow: auto;
   bottom: 5px;
   left: 8px;
   right: 8px;
