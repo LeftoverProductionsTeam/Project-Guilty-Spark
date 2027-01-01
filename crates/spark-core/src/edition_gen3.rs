@@ -18,6 +18,8 @@ pub struct Catalog {
     sha: String,
     #[serde(skip)]
     slots: Vec<MaterialSlot>,
+    #[serde(skip)]
+    palettes: std::collections::BTreeMap<String, Vec<(u16,String)>>,
     game: &'static str,
     build: String,
     scenario: String,
@@ -153,6 +155,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
     if !tags.iter().any(|t| t.1 == "scnr") {
         return Err(bad());
     }
+    let mut palettes=std::collections::BTreeMap::new();
     let mut slots=Vec::new();
     let (sha, objects) = if editing || material.is_some() {
         let protected = [
@@ -233,7 +236,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
             material_names(&mut file,size,&h,&mut slots)?;
             (String::new(),Vec::new())
         } else {
-            let objects = view.objects(&mut section)?;
+            let objects = view.objects(&mut section,&mut palettes)?;
             (crate::maps::hash_file(path)?, objects)
         }
     } else {
@@ -244,6 +247,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
     }
     Ok(Some((
         Catalog {
+            palettes,
             slots,
             sha,
             game,
@@ -309,6 +313,7 @@ impl Placements<'_> {
     fn objects(
         mut self,
         section: &mut impl FnMut(u64, usize) -> Result<Vec<u8>>,
+        palettes:&mut std::collections::BTreeMap<String, Vec<(u16,String)>>,
     ) -> Result<Vec<Placement>> {
         let count = word(self.index, 32) as usize;
         if !(1..=512).contains(&count) {
@@ -358,6 +363,18 @@ impl Placements<'_> {
                 self.claim(p, slots * 16)?;
                 section(p, slots * 16)?
             };
+            // Offer only local references of the expected class with a matching datum salt.
+            // An unused stale slot must not prevent editing the other placements.
+            let mut choices=Vec::new();
+            for (slot,entry) in palette.chunks_exact(16).enumerate() {
+                let datum=word(entry,12);
+                if datum!=u32::MAX && word(entry,0).to_be_bytes()==class.as_bytes() {
+                    if let Ok(name)=self.tag(datum,class) {
+                        choices.push((slot as u16,name.to_owned()));
+                    }
+                }
+            }
+            palettes.insert(kind.to_owned(),choices);
             let start = self.file_start + (rows - self.section_base);
             for (i, row) in bytes.chunks_exact(stride).enumerate() {
                 let slot = (word(row, 0) & 0xffff) as usize;
@@ -375,12 +392,13 @@ impl Placements<'_> {
                     return Err(bad());
                 }
                 let label = self.tag(datum, class)?;
-                let pose = (0..6)
+                let mut pose = (0..6)
                     .map(|axis| f32::from_bits(word(row, 8 + axis * 4)))
                     .collect::<Vec<_>>();
                 if !valid_pose(&pose) {
                     return Err(bad());
                 }
+                pose.push(slot as f32);
                 objects.push(Placement::fixed(
                     kind,
                     format!("{label} · {}", i + 1),
@@ -641,13 +659,15 @@ pub fn edit_layout(source: Source) -> Result<Layout> {
     if layout.is_empty() {
         return invalid("This level has no scenery or crate placements with local definitions.");
     }
-    Ok(Layout::fixed(
+    let mut result=Layout::fixed(
         source,
         format!("{} · MCC", catalog.game),
         catalog.scenario,
         catalog.sha,
         layout,
-    ))
+    );
+    result.palettes=catalog.palettes;
+    Ok(result)
 }
 
 /// Copy in blocks so editing a campaign cache does not need a second copy in RAM.
@@ -680,12 +700,26 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut fields = std::collections::BTreeMap::new();
+    let mut swaps = std::collections::BTreeMap::new();
     for change in changes {
         let obj = layout.objects.get(change.index).ok_or_else(bad)?;
-        if change.tag || !seen.insert(change.index) || !valid_pose(&change.pose) {
+        if change.tag || !seen.insert(change.index) || !matches!(change.pose.len(),6|7) || !valid_pose(&change.pose[..6]) {
             return invalid("Choose each placement once. Use finite coordinates and angles within two rotations.");
         }
-        for (axis, (&from, &to)) in obj.pose.iter().zip(&change.pose).enumerate() {
+        if let Some(&slot)=change.pose.get(6) {
+            if !slot.is_finite() || slot.fract()!=0.0 || slot<0.0 || slot>32767.0 ||
+                !layout.palettes.get(&obj.kind).is_some_and(|p|p.binary_search_by_key(&(slot as u16),|v|v.0).is_ok()) {
+                return invalid("Choose a compatible asset from this map's list for this placement.");
+            }
+            if slot!=obj.pose[6] {
+                // The signed 16-bit palette index precedes a separate object name index.
+                let at=obj.axis_offset(0).checked_sub(8).ok_or_else(bad)?;
+                if at%4!=0 || at as u64+2>size || swaps.insert(at,(slot as u16).to_le_bytes()).is_some(){
+                    return Err(bad());
+                }
+            }
+        }
+        for (axis, (&from, &to)) in obj.pose.iter().zip(&change.pose).take(6).enumerate() {
             if from == to {
                 continue;
             }
@@ -696,8 +730,8 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             }
         }
     }
-    if fields.is_empty() {
-        return invalid("Move or rotate a placement before saving a copy.");
+    if fields.is_empty() && swaps.is_empty() {
+        return invalid("Move, rotate or replace an object before saving a copy.");
     }
     let mut file = File::open(&layout.source.path)?;
     let mut output = tempfile::Builder::new()
@@ -716,6 +750,9 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         for (&at, value) in fields.range(start..start + n) {
             block[at - start..at - start + 4].copy_from_slice(value);
         }
+        for (&at,value) in swaps.range(start..start+n) {
+            block[at-start..at-start+2].copy_from_slice(value);
+        }
         after.update(&*block);
         output.write_all(block)?;
         start += n;
@@ -733,9 +770,11 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         || result.game != layout.game
         || result.scenario != layout.scenario
         || result.objects.len() != layout.objects.len()
-        || changes
-            .iter()
-            .any(|change| result.objects[change.index].pose != change.pose)
+        || result.palettes!=layout.palettes
+        || changes.iter().any(|change|{
+            let actual=&result.objects[change.index].pose;
+            actual[..6]!=change.pose[..6] || actual[6]!=change.pose.get(6).copied().unwrap_or(layout.objects[change.index].pose[6])
+        })
     {
         return invalid("The edited placements failed readback. No copy was published.");
     }

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /** Caller opens the installed map's tag directory in a disposable Spark library. */
-export async function checkGen3Placement(main: Page, file: string, game: string) {
+export async function checkGen3Placement(main: Page, file: string, game: string, swap=false) {
   const dialog = main.getByRole('dialog', { name: 'Other game maps', exact: true });
   const button = (name: string) => dialog.getByRole('button', { name, exact: true });
   const source = dialog.locator('p[title]');
@@ -35,6 +35,22 @@ export async function checkGen3Placement(main: Page, file: string, game: string)
   await button('Redo').click();
   await expect(x).toHaveValue(displayedX);
 
+  const asset=dialog.getByRole('combobox',{name:'Asset from this map',exact:true});
+  let replacement:{from:string;to:string;name:string}|undefined;
+  if(swap){
+    const from=await asset.inputValue();
+    const options=await asset.locator('option').evaluateAll(nodes=>nodes.map(o=>({id:o.value,name:o.text})));
+    const original=options.find(o=>o.id===from);
+    const other=options.find(o=>o.name!==original?.name);
+    if(!other||!original)throw Error('Expected two distinct local scenery references');
+    replacement={from,to:other.id,name:other.name};
+    await asset.selectOption(other.id);
+    await button('Undo').click();
+    await expect(asset).toHaveValue(from);
+    await expect(x).toHaveValue(displayedX);
+    await button('Redo').click();
+    await expect(asset).toHaveValue(other.id);
+  }
   const destination = dialog.getByLabel('Save destination', { exact: true });
   await destination.selectOption('exports');
   await expect(destination).toHaveValue('exports');
@@ -58,7 +74,11 @@ export async function checkGen3Placement(main: Page, file: string, game: string)
   // exact committed coordinate at the editor's six-decimal precision.
   await expect(x).toHaveValue(displayedX);
   expect(String(Number(Math.fround(Number(persisted)).toFixed(6)))).toBe(displayedX);
-  return { game, file, oldX, newX, persisted, savedPath };
+  if(replacement){
+    await expect(asset).toHaveValue(replacement.to);
+    await expect(asset.locator('option:checked')).toHaveText(replacement.name);
+  }
+  return { game, file, oldX, newX, persisted, savedPath, replacement };
 }
 
 /** Exercise the crate category independently of the previously verified scenery X edit. */

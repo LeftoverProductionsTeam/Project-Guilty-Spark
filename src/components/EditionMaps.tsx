@@ -640,6 +640,7 @@ export default function EditionMaps() {
         const slot = edits.get(i)?.[6];
         if (slot === undefined || slot === obj.pose[6]) return obj.label;
         const name = map.palettes[obj.kind]?.find(([id]) => id === slot)?.[1];
+        if(name&&gen3Games.has(map.game))return name+' · '+obj.label.split(' · ').at(-1);
         return name ? obj.label.split(' · ')[0] + ' · ' + name.split(/[\\/]/).pop() : obj.label;
       }) ?? [],
     [map, edits],
@@ -956,7 +957,7 @@ export default function EditionMaps() {
             <section>
               <h2>Open an existing map</h2>
               <p>
-                Browse tags in MCC Halo 3, ODST and Reach maps, or move existing scenery and crates in a new copy.
+                Browse tags in MCC Halo 3, ODST and Reach maps. Move, rotate or replace scenery and crates in a new copy.
                 Game loading for these copies is unverified.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
@@ -1330,7 +1331,7 @@ export default function EditionMaps() {
                             );
                           })}
                           {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
-                          {!gen3 && pose.length === 7 && item && !item.ai && (
+                          {pose.length === 7 && item && !item.ai && (
                             <label>
                               Asset
                               <select
@@ -1397,7 +1398,7 @@ export default function EditionMaps() {
               </div>
               <small>
                 {gen3
-                  ? 'Move or rotate existing scenery and crates only. Saving creates a new copy. Game loading and collision are unverified.'
+                  ? 'Move, rotate or replace scenery and crates using assets from this map. Save a copy and playtest to check collisions.'
                   : 'Existing placements and supported local tags only. Save validates the copy’s data. Game loading and collision are unverified.'}
               </small>
             </>

@@ -286,7 +286,7 @@ if (source==='--installed'||privateCandidate) {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_CHECK_MCC_RECIPIENT:privateCandidate?'1':'0',SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1',SPARK_CHECK_EXTERNAL_VORBIS:process.env.SPARK_CHECK_EXTERNAL_VORBIS??'0',SPARK_CHECK_LINKED_INSPECTOR:process.env.SPARK_CHECK_LINKED_INSPECTOR??'0'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1',SPARK_CHECK_GEN3_SWAPS:process.env.SPARK_CHECK_GEN3_SWAPS??'0',SPARK_CHECK_EXTERNAL_VORBIS:process.env.SPARK_CHECK_EXTERNAL_VORBIS??'0',SPARK_CHECK_LINKED_INSPECTOR:process.env.SPARK_CHECK_LINKED_INSPECTOR??'0'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1',SPARK_QA_EXTERNAL_SAVE:externalOnly?'1':'0',SPARK_CHECK_TURN:turnOnly?'1':'0',SPARK_CHECK_HANDOFF:handoffOnly?'1':'0'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -725,6 +725,9 @@ if (source==='--installed'||privateCandidate) {
     if(privateCandidate&&((ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
+      if(ceInterface&&process.env.SPARK_CHECK_GEN3_SWAPS==='1'&&
+        (result.ceInterface?.swaps?.length!==3||!result.ceInterface.swaps.every(r=>r.replacement&&r.sha!==r.original)))
+        throw Error('Missing native MCC asset replacements');
       if(ceInterface&&process.env.SPARK_CHECK_LINKED_INSPECTOR==='1'&&result.ceInterface?.linked?.segments!==34)
         throw Error('Missing linked Inspector playback');
       if(ceInterface&&(!result.ceInterface?.recipient||!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
@@ -12007,6 +12010,32 @@ try{
       const {verifyCeInterface}=await import('../tests/ui/helpers/ceInterface.mjs');
       report.scope='ce-interface';
       report.ceInterface=await verifyCeInterface(main,nativeMap,invoke,restart);
+      if(process.env.SPARK_CHECK_GEN3_SWAPS==='1'){
+        const {checkGen3Placement}=await import('../tests/ui/helpers/gen3Placement.ts');
+        const swaps=report.ceInterface.swaps=[];
+        const base=process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection';
+        await chooseTool(main,'Map library');
+        for(const [game,file] of [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
+          const map=path.join(base,game,'maps',file+'.map');
+          const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
+          const before=await inspect(map);
+          await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+          const dialog=main.getByRole('dialog',{name:'Other game maps'});
+          await dialog.getByLabel('Map or Xbox ISO path').fill(map);
+          await dialog.getByRole('button',{name:'Open file',exact:true}).click();
+          const {savedPath,replacement,...edit}=await checkGen3Placement(main,file,game,true);
+          const copy=await inspect(savedPath);
+          expect(copy.sha).not.toBe(before.sha);
+          expect(copy.palettes).toEqual(before.palettes);
+          expect(copy.objects.length).toBe(before.objects.length);
+          expect(copy.objects[0].pose[6]).toBe(Number(replacement.to));
+          expect(copy.objects[0].label).toContain(replacement.name);
+          expect(copy.objects.slice(1)).toEqual(before.objects.slice(1));
+          expect((await inspect(map)).sha).toBe(before.sha);
+          await dialog.getByLabel('Close map editor').click();
+          swaps.push({...edit,original:before.sha,sha:copy.sha,replacement});
+        }
+      }
       step('Applied three local CE sprite frames and replayed a mapped cue after restart',report.ceInterface);
     }else if(process.env.SPARK_CHECK_CE_VIEW==='1'){
       report.scope='ce-view';

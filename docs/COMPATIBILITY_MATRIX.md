@@ -293,6 +293,10 @@ Installed Windows f8367908 used **Map library → Other Halo games & Stubbs → 
 - **mcc-h2-crate** compared 438 decoded placements and the palettes in compressed Zanzibar. Only the selected dumpster's six pose values changed among those fields. QA took 8.786 s, peak job commit 2,078 MiB, desktop VRAM drop 134 MiB and temporary peak 77,908,092 logical bytes.
 - **mcc-crates** compared the complete H3 and ODST files in 256 KiB blocks. Only six adjacent 32-bit values differed per file, starting at offsets 64,190,624 and 189,097,788 respectively. QA took 14.316 s, peak job commit 2,541 MiB, desktop VRAM drop 171 MiB and temporary peak 209,805,646 logical bytes.
 
+**Replacing existing scenery and crates.** In Other Halo games & Stubbs, open an MCC map, choose Edit placements, select an object and choose Asset from this map. Only matching local definitions from the same scenario palette are offered. Save a copy preserves the original. Check object-specific scripts, variants and collision in game after a replacement.
+
+The [native copy test](../crates/spark-core/src/edition_gen3_tests.rs) changed two placements per map and compared every byte, including the name index beside each edited asset. Salvation b986213a → 8419ab37, ODST C100 e2becff1 → 9a3cff2d and Reach Sword Base 94447df7 → d4e3fbbc passed. This edits compiled maps. It does not rebuild source tags or certify gameplay.
+
 Both [installed checks](../scripts/test-workspace-lifecycle-native.mjs) used the [same controls](../tests/ui/helpers/gen3Placement.ts) in an isolated library. Temporary output was disposed. The [C100 scenery check](#game-and-runtime-acceptance) remains separate because C100 has no local crates.
 
 ## Reusable upstream evidence and build measurements

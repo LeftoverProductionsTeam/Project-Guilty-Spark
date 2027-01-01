@@ -77,7 +77,15 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
         hash.update(&expected[..n]);
         for change in changes {
             let placement = &layout.objects[change.index];
-            for (axis, value) in change.pose.iter().enumerate() {
+            if let Some(&id)=change.pose.get(6){
+                let at=placement.axis_offset(0)-8;
+                if (start..start+n).contains(&at){
+                    let slot=&mut expected[at-start..at-start+2];
+                    assert_eq!(&*slot,&(placement.pose[6] as u16).to_le_bytes());
+                    slot.copy_from_slice(&(id as u16).to_le_bytes());
+                }
+            }
+            for (axis, value) in change.pose.iter().take(6).enumerate() {
                 let at = placement.axis_offset(0) + 4 * axis;
                 if (start..start + n).contains(&at) {
                     let slot = &mut expected[at - start..at - start + 4];
@@ -114,11 +122,13 @@ fn installed_mcc_placement_copies() {
         assert_eq!(layout.objects.len(), scenery + crates);
         for (i, object) in layout.objects.iter().enumerate() {
             assert_eq!(object.kind, if i < scenery { "Scenery" } else { "Crates" });
-            assert_eq!(object.pose.len(), 6);
+            assert_eq!(object.pose.len(), 7);
+            assert!(layout.palettes[&object.kind].iter().any(|(id,name)|
+                *id as f32==object.pose[6]&&object.label.starts_with(name)));
         }
         let moved = |index: usize| {
             let mut pose = layout.objects[index].pose.clone();
-            for v in &mut pose {
+            for v in &mut pose[..6] {
                 *v += if *v > 0.0 { -0.125 } else { 0.125 };
             }
             Change {
@@ -127,7 +137,20 @@ fn installed_mcc_placement_copies() {
                 pose,
             }
         };
-        let changes = [moved(0), moved(layout.objects.len() - 1)];
+        let mut changes = [moved(0), moved(layout.objects.len() - 1)];
+        for change in &mut changes {
+            let obj=&layout.objects[change.index];
+            let options=&layout.palettes[&obj.kind];
+            if let Some((slot,name))=options.iter().find(|(id,name)|*id as f32!=obj.pose[6]&&!obj.label.starts_with(name)) {
+                change.pose[6]=*slot as f32;
+                eprintln!("{game} {} {} -> {name}",obj.kind,obj.label);
+            }else{
+                eprintln!("{game} {} has no different asset at this placement",obj.kind);
+            }
+        }
+        if game=="Halo 3" {
+            assert!(changes.iter().all(|c|c.pose[6]!=layout.objects[c.index].pose[6]));
+        }
         // All three use the same save guards. Limit extra full-file hashes to one map.
         if game == "Halo 3" {
             let reject = |sha: &str, edits: &[Change]| {
@@ -150,6 +173,11 @@ fn installed_mcc_placement_copies() {
                 }],
             );
             reject(&layout.sha, &[moved(0), moved(0)]);
+            for invalid in [-1.,0.5,32768.,f32::NAN] {
+                let mut edit=moved(0);
+                edit.pose[6]=invalid;
+                reject(&layout.sha,&[edit]);
+            }
         }
         let saved = save(source.clone(), &layout.sha, &changes, &dest).unwrap();
         assert_eq!(saved.source.path, dest);
@@ -157,6 +185,7 @@ fn installed_mcc_placement_copies() {
         assert!(save(source, &layout.sha, &[moved(1)], &dest).is_err());
         let reopened = edit_layout(saved.source).unwrap();
         assert_eq!(reopened.sha, saved.sha);
+        eprintln!("{game} source {} saved {}",layout.sha,reopened.sha);
         assert_eq!(reopened.game, layout.game);
         assert_eq!(reopened.scenario, layout.scenario);
         assert_eq!(reopened.objects.len(), layout.objects.len());

@@ -279,6 +279,29 @@ export async function verifyCeInterface(page,map,invoke,restart){
     expect(await image(page,'main.main-content')).toBe(header);
     frames.push({frame,visible});
   }
+  const checkBorder=async page=>{
+    const art=page.getByAltText('Cropped border',{exact:true});
+    const layer=page.getByRole('group',{name:'Border layer',exact:true});
+    const crop=layer.getByText('Crop border image',{exact:true});
+    if(!await layer.locator('details').evaluate(el=>el.open))await crop.click();
+    await expect(art).toBeVisible({timeout:15000});
+    await expect.poll(()=>art.evaluate(img=>[img.naturalWidth,img.naturalHeight])).toEqual([9,12]);
+    await expect.poll(()=>page.locator('#gs-window-header').evaluate(el=>{
+      const style=getComputedStyle(el,'::before');
+      return [style.borderImageSource.includes('blob:'),style.borderImageSlice,style.borderImageWidth,style.opacity];
+    })).toEqual([true,'26%','8px','0.7']);
+    await crop.click();
+  };
+  await page.getByLabel('Sprite frame',{exact:true}).selectOption('1');
+  await page.getByRole('button',{name:'Use as border',exact:true}).click();
+  const border=page.getByRole('group',{name:'Border layer',exact:true});
+  await border.getByText('Crop border image',{exact:true}).click();
+  const left=border.getByLabel('Crop left',{exact:true});
+  for(let n=0;n<5;n++)await left.press('PageUp');
+  await expect(left).toHaveValue('50');
+  await border.getByLabel('Corner slice',{exact:true}).press('ArrowRight');
+  await checkBorder(page);
+  await page.getByLabel('Sprite frame',{exact:true}).selectOption('7');
   const layout=page.getByRole('group',{name:'Artwork layout',exact:true});
   const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
   const original=await invoke(page,'plugin:window|inner_size',{label});
@@ -434,6 +457,7 @@ export async function verifyCeInterface(page,map,invoke,restart){
   await tab(page,'Header art');
   await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
   await checkPlacement(page);
+  await checkBorder(page);
   await expect(page.getByLabel('Sprite frame',{exact:true})).toHaveValue('7');
   await expect(page.locator('html')).toHaveAttribute('data-gs-theme','forerunner');
   await tab(page,'Menu sounds');
@@ -466,6 +490,7 @@ export async function verifyCeInterface(page,map,invoke,restart){
     await tab(page,'Header art');
     await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
     await checkPlacement(page);
+    await checkBorder(page);
     await tab(page,'Menu sounds');
     await page.getByRole('checkbox',{name:'Enable optional menu sounds'}).check();
     await preview(page);
