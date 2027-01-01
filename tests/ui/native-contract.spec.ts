@@ -8832,6 +8832,33 @@ test('Machinima can clear an unavailable actor source without losing geometry or
 });
 
 
+test('pickup warning moves only the trapped weapon and clears after correction',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const w=window as any,p=w.__sparkMock.projects.a.project,invoke=w.__TAURI_INTERNALS__.invoke;
+  p.quickForge={schemaVersion:1,name:'Clearance',template:'emptyArena',runtimeId:'haloCustomEdition',gameMode:'slayer',
+   geometry:[{id:'ramp',kind:'ramp',name:'Ramp',position:[0,2,1.02],dimensions:[3,6,2],rotation:[0,0,0],visible:true,locked:false}],
+   materials:[],spawns:[],objectives:[],placements:[{id:'rifle',name:'Rifle',tagClass:'weap',tagPath:'weapons/assault rifle/assault rifle',
+   position:[0,0,0.25],rotation:[0,0,0],visible:true,locked:false,team:-1,respawnSeconds:0}]};
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command!=='quickforge_validate')return invoke(command,args);
+   return {...await invoke(command,args),issues:args.document.placements[0].position[0]===0?
+    [{severity:'warning',code:'PICKUP_INSIDE_SOLID',message:'Rifle is inside Ramp.',brushIds:['rifle','ramp'],triangleIndices:[]}]:[]};
+  };
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ const summary=page.locator('.forge-build-summary');
+ const locate=page.getByRole('button',{name:'Locate buried pickup',exact:true});
+ await expect(locate).toHaveAttribute('title','Rifle is inside Ramp.');
+ await locate.click({timeout:4000});
+ const x=page.locator('.forge-inspector').getByRole('spinbutton',{name:'Position X',exact:true});
+ await x.fill('-3',{timeout:4000});await x.press('Tab');await expect(locate).toHaveCount(0,{timeout:4000});
+ await expect(summary).toContainText('vertices',{timeout:4000});
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge),{timeout:4000}).toMatchObject({
+  geometry:[{position:[0,2,1.02]}],placements:[{position:[-3,0,0.25]}]});
+});
+
 test('campaign pickup timing survives undo, preparation and reopening',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(profile=>{

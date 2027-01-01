@@ -2363,6 +2363,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const lightingId=native&&!props.activeJob&&!props.dirty&&!staleReceipt&&!project.source&&studioRole!=='viewer'&&
     receipt?.status==='validated'?playableId:undefined;
   const showLighting=!!lightingId&&gpuBuild===lightingId&&expandedBuild;
+  const pickupWarning = report?.issues.find(issue=>issue.code==='PICKUP_INSIDE_SOLID');
+  function focusBlockedPickup(id?:string){
+    if(!id||!doc.placements.some(p=>p.id===id))return;
+    select(id,false,false);
+    setBspMode(false);setCameraMode('orbit');setWrlFocus(false);
+    setMode('translate');setFrame(value=>value+1);
+    inspector.show('details');setExpandedBuild(false);
+  }
   const showBuildContent = expandedBuild || !!geometryError || !!buildError || !!receiptError;
   const showStructureErrors = receipt?.structureWrl && (
     <button type="button" className="small-button" disabled={!structureMatches}
@@ -4518,6 +4526,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </button>
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
+            {pickupWarning&&<button type="button" title={pickupWarning.message}
+              onClick={()=>focusBlockedPickup(pickupWarning.brushIds[0])}>Locate buried pickup</button>}
             {!showBuildContent && attemptProblem?.status === 'failed' && structureMatches && showStructureErrors}
             {floorRepair&&<button type="button" disabled={assetBusy||studioRole==='viewer'||props.immersiveWritable===false||previewBusy||bspBusy}
               title="Lift unlocked hill and teleporter markers just above the floor. Undo restores their positions."
@@ -5082,6 +5092,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   className={`forge-issue ${issue.severity}`}
                   key={`${issue.code}-${i}`}
                   onClick={() => {
+                    if(issue.code==='PICKUP_INSIDE_SOLID'){
+                      focusBlockedPickup(issue.brushIds[0]);
+                      return;
+                    }
                     const volume=doc.workshop?.brushes.find(b=>issue.brushIds.includes(b.id));
                     if(volume) {
                       focusWorkshopBrush(volume.id);
