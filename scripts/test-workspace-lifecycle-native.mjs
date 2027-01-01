@@ -291,6 +291,8 @@ if (source==='--installed'||privateCandidate) {
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_SIGN=destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'
         ?path.join(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo2','h2_maps_win64_dx11','zanzibar.map'):'';
+      if(env.SPARK_LIFECYCLE_SIGN&&process.env.SPARK_QA_GUARDIAN_TRANSFER==='1')
+        env.SPARK_LIFECYCLE_GUARDIAN=path.join(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo3/maps/guardian.map');
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE_VIEW=surfaceView||splitPad?'1':'0';
@@ -602,10 +604,10 @@ if (source==='--installed'||privateCandidate) {
       });
       if(versions[0].cache===versions[1].cache || signs[0].sourceSha256===signs[1].sourceSha256 ||
           signs.some((s,i)=>!(/^[a-f0-9]{64}$/.test(s.sourceSha256)) ||
-            s.savedArtwork.image.payloadSha256!==['ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312','b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb'][i] ||
+            s.savedArtwork.image.payloadSha256!==['ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312',process.env.SPARK_QA_GUARDIAN_TRANSFER==='1'?'dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc':'b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb'][i] ||
             s.placement.position?.length!==3 || s.placement.position.some((x,j)=>
               !Number.isFinite(x)||Math.abs(x-signs[0].placement.position[j])>.001)))
-        throw Error('Expected two distinct CE builds with the same sign placement and Zanzibar images 2 then 1');
+        throw Error('Expected two distinct CE builds with the same sign placement and the specified source and replacement textures');
     }
     if(scenery&&!transfer&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
@@ -7802,15 +7804,27 @@ try{
           for await(const bytes of createReadStream(source))digest.update(bytes);
           expect(digest.digest('hex')).toBe(pinned);
         };
+        const guardian=process.env.SPARK_LIFECYCLE_GUARDIAN;
         const copySign=async textureOnly=>{
+          const replacement=textureOnly&&guardian;
           await chooseTool(main,'Map library');
           await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
           const dialog=main.getByRole('dialog',{name:'Other game maps'});
-          await dialog.getByLabel('Map or Xbox ISO path').fill(source);
+          await dialog.getByLabel('Map or Xbox ISO path').fill(replacement||source);
           await dialog.getByRole('button',{name:'Open file',exact:true}).click();
           let zip;
           try {
-            zip=await checkZanzibarSign(main,dialog,true,textureOnly);
+            if(replacement){
+              await dialog.getByLabel('Map tag class').selectOption('rmsh',{timeout:12000});
+              await dialog.getByLabel('Search map tags').fill('sky_guardian_treebark_a');
+              const row=dialog.locator('tbody tr').filter({hasText:'sky_guardian_treebark_a'});
+              await row.getByRole('button',{name:'Show textures'}).click();
+              await row.getByRole('button',{name:'Copy texture for CE'}).click();
+              await expect(row.getByRole('status')).toContainText('Copied 11 levels',{timeout:30000});
+              const digest=crypto.createHash('sha256');
+              for await(const bytes of createReadStream(guardian))digest.update(bytes);
+              expect(digest.digest('hex')).toBe('edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504');
+            }else zip=await checkZanzibarSign(main,dialog,true,textureOnly);
           } finally {
             if(await dialog.isVisible())await dialog.getByLabel('Close map editor').click({timeout:6000});
           }
@@ -7844,7 +7858,7 @@ try{
           await tree.getByRole('button',{name:'Selected properties',exact:true}).click();
           const group=main.getByRole('group',{name:'CE scenery materials',exact:true});
           const choice=group.getByRole('combobox',{name:'Halo shader for '+sign.material,exact:true});
-          const payloadSha256='b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb';
+          const payloadSha256=guardian?'dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc':'b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb';
           const shader='scenery/spark_art/gs_'+payloadSha256.slice(0,32)+'_art_6';
           await expect(choice).toHaveValue(sign.shader);
           await group.getByRole('button',{name:'Use copied texture on this placement',exact:true}).click();
@@ -7877,7 +7891,7 @@ try{
           const revisedBody=await body(assetId,payloadSha256);
           expect(revisedBody).toBe(firstBody.replace(origin+'# CE impact metal_thin\n',
             origin+'# CE texture metal_thin '+sign.material+'\n'));
-          Object.assign(linked,{assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
+          Object.assign(linked,{guardian:!!guardian,assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
         };
       }
       if(ceReduced){
@@ -7950,7 +7964,7 @@ try{
             expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);
             expect(native.cacheSha256).toBe(build.sha256);
             const art=native.savedArtwork;
-            expect(art).toMatchObject({path:model.shader,verifiedShaderImpact:'metal_thin',image:{width:128,height:256,format:'DXT1',levels:7,
+            expect(art).toMatchObject({path:model.shader,verifiedShaderImpact:'metal_thin',image:{width:model.guardian?512:128,height:model.guardian?1024:256,format:'DXT1',levels:model.guardian?11:7,
               payloadSha256:model.payloadSha256}});
             const shaderTag=inspection.tags.find(t=>t.id===art.shaderId && t.class==='soso' && !t.external);
             expect(shaderTag?.fields.find(f=>f.key==='shader-base-bitmap')?.value).toBe(art.bitmapId);
