@@ -863,8 +863,29 @@ function SourceFields({view,busy,read,back,edit,settings,extract}:{extract?:(pat
 
 type SourceIdentity={group:string;name:string};
 type LooseRead={session:string;failure?:string;slots?:SourceLink[];slotError?:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
-type TagReview={baseline:string|null;rows:({path:string}&(
-  {kind:'enum'|'real'|'flag';detail:string}|{kind:'changed';a:string;b:string}|
+export function layoutChanges(report:string){
+  const lines=report.split(/\r?\n/).filter(line=>line.trim());
+  if(!lines.shift()?.startsWith('Layout diff: ')||!lines.length)throw new Error('The editing kit returned an incomplete layout comparison.');
+  if(lines.length===1&&lines[0].trim()==='(same layout)')return [];
+  const rows:{path:string;kind:'layout';detail:string}[]=[];
+  const labels:Record<string,string>={'+':'Added','-':'Removed','~':'Type changed','>':'Moved','#':'Limit changed'};
+  let path='Tag';
+  for(const line of lines){
+    const text=line.trim();
+    if(line.startsWith('  struct ')&&text.endsWith(':')){
+      path=text.slice(7,-1);
+      rows.push({path,kind:'layout',detail:'Structure changed'});
+      continue;
+    }
+    const label=labels[text[0]];
+    const detail=label&&text[1]===' '?label+' · '+text.slice(2):text;
+    rows.push({path,kind:'layout',detail});
+  }
+  return rows;
+}
+
+type TagReview={layout?:boolean;baseline:string|null;rows:({path:string}&(
+  {kind:'enum'|'real'|'flag'|'layout';detail:string}|{kind:'changed';a:string;b:string}|
   {kind:'only_in_a';a:string}|{kind:'only_in_b';b:string}
 ))[]};
 type GraphCatalog={
@@ -1098,14 +1119,17 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     }catch(problem){report(String(problem));}
     finally{setBusy(false);}
   }
-  async function inspectTag(compare:boolean,original?:[string,string]){
+  async function inspectTag(compare:boolean,original?:[string,string],layout=false){
     if(!active||disabled||!session)return;
     setBusy(true);report('');display(undefined);move(0);
     try{
-      const result=await call<TagReview|null>('edition_source_review',{
-        session,group:active.group,name:active.name,sha:active.sha,compare,original,
+      const result=await call<TagReview|{layout:string;baseline:string}|null>('edition_source_review',{
+        session,group:active.group,name:active.name,sha:active.sha,compare,original,layout,
       });
-      if(result)display(result);
+      if(result){
+        if(typeof result.layout==='string')display({layout:true,baseline:result.baseline,rows:layoutChanges(result.layout)});
+        else if('rows' in result)display(result);
+      }
     }catch(problem){report(String(problem));}
     finally{setBusy(false);}
   }
@@ -1260,10 +1284,13 @@ function LooseKitBrowser({pending}:{pending:boolean}){
       <button type="button" disabled={disabled} onClick={()=>void inspectTag(false)}>Check tag</button>
       {saved===active.name&&origin&&<button type="button" disabled={disabled} onClick={()=>void inspectTag(true,origin)}>Compare with original</button>}
       <button type="button" disabled={disabled} onClick={()=>void inspectTag(true)}>Compare with another tag</button>
+      {(game==='Halo 3'||game==='Halo 3: ODST')&&<button type="button" disabled={disabled}
+        onClick={()=>void inspectTag(true,undefined,true)}>Compare Halo 3 / ODST tag layouts</button>}
       {review&&<section>
+        {review.layout?<p role="status">{review.baseline} → {active.name} · {review.rows.length?'Layout differences below':'Same embedded layout'}. Values and runtime compatibility are unchecked.</p>:
         <p role="status">{review.baseline!==null?
           review.rows.length+' field differences from '+review.baseline:
-          review.rows.length+' issues in choices, flags and numbers. Check dependencies separately. Block references are not checked.'}</p>
+          review.rows.length+' issues in choices, flags and numbers. Check dependencies separately. Block references are not checked.'}</p>}
         {review.rows.length>40&&<>
           <button type="button" disabled={!offset} onClick={()=>move(offset-40)}>Previous results</button>
           <button type="button" disabled={offset+40>=review.rows.length} onClick={()=>move(offset+40)}>Next results</button>

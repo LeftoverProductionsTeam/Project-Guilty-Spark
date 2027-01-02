@@ -641,13 +641,17 @@ pub(super) async fn edition_export_source_bitmap(
 #[tauri::command]
 pub(super) async fn edition_source_review(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,
-    sha:String,compare:bool,original:Option<(String,String)>,
+    sha:String,compare:bool,original:Option<(String,String)>,layout:Option<bool>,
 )->Reply<Option<serde_json::Value>> {
     let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
         .filter(|s|s.token==session&&s.owner==window.label()).cloned()
         .ok_or("Reopen the tag in the selected editing kit.")?;
+    let layout=layout.unwrap_or(false);
+    if layout&&(!compare||original.is_some()||!matches!(picked.game.as_str(),"Halo 3"|"Halo 3: ODST")){
+        return Err("Open a Halo 3 or ODST tag to compare embedded layouts.".into());
+    }
     let file=if compare&&original.is_none(){
-        let Some(tag)=rfd::AsyncFileDialog::new().set_title("Choose an earlier tag of the same type")
+        let Some(tag)=rfd::AsyncFileDialog::new().set_title(if layout{"Choose a Halo 3 or ODST tag of the same type"}else{"Choose an earlier tag of the same type"})
             .pick_file().await else{return Ok(None)};
         Some(tag.path().to_owned())
     }else{None};
@@ -661,7 +665,9 @@ pub(super) async fn edition_source_review(
         }else if let Some((path,_))=&original{
             Some(prepare(path)?)
         }else{None};
-        let args=reader.review_arguments(earlier.as_ref()).map_err(error)?;
+        let args=if layout{
+            reader.layout_arguments(earlier.as_ref().ok_or("Choose another tag.")?)
+        }else{reader.review_arguments(earlier.as_ref())}.map_err(error)?;
         let digest=||earlier.as_ref().map(|tag|core::maps::hash_file(tag.input()).map_err(error)).transpose();
         let before=digest()?;
         if original.as_ref().is_some_and(|(_,expected)|Some(expected)!=before.as_ref()){
@@ -677,6 +683,10 @@ pub(super) async fn edition_source_review(
         let(ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
         if !ok{return Err(format!("Blam Tag Shell could not review this tag. {}",stderr.chars().take(500).collect::<String>()));}
         verify()?;
+        if layout{
+            let tag=earlier.as_ref().ok_or("Choose another tag.")?;
+            return Ok(Some(serde_json::json!({"layout":stdout,"baseline":tag.input().file_name().and_then(|s|s.to_str())})));
+        }
         let rows=baboon::review_rows(&stdout,compare).map_err(error)?;
         let baseline=earlier.as_ref().and_then(|tag|tag.input().file_name()).map(|n|n.to_string_lossy());
         Ok(Some(serde_json::json!({"rows":rows,"baseline":baseline})))

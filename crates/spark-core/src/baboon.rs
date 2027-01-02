@@ -998,6 +998,15 @@ impl SourceReader {
             self.arguments[3].clone(),"--output".into(),output.into()])
     }
 
+    pub fn layout_arguments(&self,other:&Self)->Result<Vec<String>>{
+        if ![self,other].iter().all(|r|matches!(r.groups.game.as_str(),"halo3_mcc"|"halo3odst_mcc"))
+            ||self.input()==other.input()||self.input().extension()!=other.input().extension(){
+            return invalid("Choose another Halo 3 or ODST source tag of the same type.");
+        }
+        // Embedded layouts are self-describing. Never force one kit's schema on the other.
+        Ok(vec!["layout-diff".into(),other.arguments[3].clone(),self.arguments[3].clone()])
+    }
+
     pub fn review_arguments(&self,original:Option<&Self>)->Result<Vec<String>> {
         let mut args=vec!["--game".to_owned(),self.groups.game.clone()];
         if let Some(before)=original {
@@ -1367,6 +1376,21 @@ mod tests {
         assert_eq!(Path::new(&args[3]),copy);
         assert_eq!(args[4..],["attachments","duplicate","0"]);
         assert_eq!(reader.block_arguments(&copy,"attachments",2,None).unwrap()[5..],["count","--json"]);
+    }
+
+    #[test]
+    fn embedded_layout_comparison_accepts_gen3_peers_without_relaxing_value_checks(){
+        let source=|game:&str,path:&str|SourceReader{
+            groups:GroupIndex{game:game.into(),tag_index:BTreeMap::new()},root:PathBuf::new(),
+            arguments:vec!["--game".into(),game.into(),"deps".into(),path.into(),"--json".into()]
+        };
+        let current=source("halo3odst_mcc","current.weapon");
+        let old=source("halo3_mcc","other.weapon");
+        assert_eq!(current.layout_arguments(&old).unwrap(),["layout-diff","other.weapon","current.weapon"]);
+        assert!(current.review_arguments(Some(&old)).is_err());
+        assert!(current.layout_arguments(&current).is_err());
+        assert!(current.layout_arguments(&source("halo2_mcc","other.weapon")).is_err());
+        assert!(current.layout_arguments(&source("halo3_mcc","other.vehicle")).is_err());
     }
 
     #[test]

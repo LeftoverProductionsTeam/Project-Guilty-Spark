@@ -57,6 +57,16 @@ describe('Existing map placements',()=>{
     ]);
     expect(rows[6].field.value).toBe(0);
   });
+  it('distinguishes matching embedded layouts from incomplete shell output',async()=>{
+    const {layoutChanges}=await import('./components/EditionMaps');
+    const header='Layout diff: a.weapon vs b.weapon\r\n\r\n';
+    expect(layoutChanges(header+'  (same layout)\r\n')).toEqual([]);
+    expect(()=>layoutChanges(header)).toThrow();
+    const rows=layoutChanges(header+'  group_version: 1 -> 2\n  struct weapon at (root):\n    + offset : real @ 12\n    # parts : block max_count 3 -> 4');
+    expect(rows[2].path).toBe('weapon at (root)');
+    expect(rows[2].detail).toBe('Added · offset : real @ 12');
+    expect(rows[3].detail).toBe('Limit changed · parts : block max_count 3 -> 4');
+  });
   it('links loose dependencies only to an unambiguous native tag of the same class',async()=>{
     const {looseTargets}=await import('./components/EditionMaps');
     const link={field:'model',reference:'objects/rifle.model',class:'hlmt',path:'objects/rifle',status:'matched' as const};
