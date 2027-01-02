@@ -2488,6 +2488,12 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       HALO_NETWORK_TEST_ITEMS:'1',HALO_EXIT_AFTER:'62',HALO_NET_HOST_PUBLIC:'false'});
   }
   if(view)game.HALO_EXIT_AFTER='58';
+  const loadoutTrace=h2&&mission==='03a_oldmombasa'&&process.env.SPARK_QA_H2_ACTORS==='1';
+  if(loadoutTrace)Object.assign(game,{
+    HALO_STATE_TRACE:path.join(logs,'players.csv'),HALO_STATE_TRACE_EVERY:'10',
+    HALO_STATE_TRACE_ACTORS:path.join(logs,'actors.csv'),
+    HALO_STATE_TRACE_OBJECTS:path.join(logs,'objects.csv')
+  });
   // ChupathingyCE 245c9bff3c, port/linux/game/titles/h2_state_trace.c.
   const walk=h3&&!guardian&&view?.side==='left'&&process.env.SPARK_QA_CRATE_WALK==='1';
   if(walk){
@@ -2542,6 +2548,26 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(await hash(file)).toBe(sha);
       assertion(await hash(target)).toBe(sha);
     }
+  }
+  if(loadoutTrace){
+    const {createInterface}=await import('node:readline');
+    const lines=file=>createInterface({input:createReadStream(file),crlfDelay:Infinity});
+    const actors=new Map(),squads=new Set();
+    for await(const line of lines(game.HALO_STATE_TRACE_ACTORS)){
+      if(!/^\d+,/.test(line))continue;
+      const row=line.split(',');
+      squads.add(row[3]);
+      if(!/johnson/i.test(row[3])&&Math.abs(+row[5]-edit.groupX)>0.1)continue;
+      const unit=row[17];
+      if(!actors.has(unit))actors.set(unit,{first:row,weapons:new Set()});
+    }
+    for await(const line of lines(game.HALO_STATE_TRACE_OBJECTS)){
+      const [tick,id,tag,parent]=line.split(',',4);
+      if(actors.has(parent))actors.get(parent).weapons.add(tag);
+    }
+    console.log('Outskirts actor trace',JSON.stringify({paths:edit.paths,label:edit.label,
+      squads:[...squads].slice(0,15),actors:[...actors.values()].slice(0,6).map(a=>[a.first,[...a.weapons]])}));
+    assertion(actors.size).toBeGreaterThan(0);
   }
   if(walk){
     const rows=(await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)
