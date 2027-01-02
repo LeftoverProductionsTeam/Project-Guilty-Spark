@@ -3,7 +3,7 @@
 Task: Independent authoring.
 Status: active
 
-Current milestone — universal editing, Assembly reference traversal. Halo 2 MCC and Xbox source at the commit introducing this paragraph. Both pinned scnr schemas have 69 reference fields. Independent Zanzibar reads matched the first sky and scenery IDs. Queue installed_assembly_halo2_references plus Xbox Lockout disc navigation and shared-cache boundaries with the Gen3 tests below. This is read-only inspection.
+Current milestone — universal editing, Halo 2 scenario palettes. Source revision is the commit introducing H2_PALETTES in edition_maps.rs. This supersedes read-only adapter 380156c94954c65f3a724fe158a9ee89dbbff323 for acceptance. Both pinned Assembly layouts agree on 23 blocks. Independent Zanzibar read found 103 class and datum matches in 14 populated blocks. After streaming run installed_assembly_halo2_references (wrong-class rejection, scenery replacement, native reopen, original preservation), Xbox Lockout disc navigation and shared-cache boundaries. Check Tags → Scenario palette, Undo/Redo, Save a copy and changed gameplay separately. Direct map modification only. No source compilation claim.
 
 Halo 3 and ODST MCC reference source fa12304e55e8366f24b8f5b4bcf884a20e967121, shared walker updated with Halo 2. Assembly plugin XML remains external. Pinned scnr layouts each contain 93 tag reference definitions. Independent directory reads found scenario 8 → first BSP 14110 (010_jungle) and 20329 (sc100), both salts matched. Pending after streaming — run reference_blocks_reject_wrong_salts_and_invalid_offsets and installed_assembly_scenario_references, then verify plugin selection and navigation in the desktop editor. No editing or gameplay acceptance claimed.
 

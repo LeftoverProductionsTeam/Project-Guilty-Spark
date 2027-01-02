@@ -478,6 +478,35 @@ fn repack(bytes: &[u8], chunks: &[Chunk], edited: &[usize], original: &[u8]) -> 
     result.resize(result.len().next_multiple_of(128), 0);
     Ok(result)
 }
+// Assembly Halo2MCC and Halo2Xbox scnr.xml, fd14ef3c46135e9422966c6a64cd926fb0bd23fb.
+// Identical layout facts extracted from both plugins. Block offset, element size,
+// grouped reference offsets and roles. Never take a write offset from user XML.
+const H2_PALETTES: &[(usize,usize,&[(usize,&str)])] = &[
+    (0x8, 0x8, &[(0x0, "Sky")]),
+    (0x58, 0x28, &[(0x0, "Scenery")]),
+    (0x68, 0x28, &[(0x0, "Biped")]),
+    (0x78, 0x28, &[(0x0, "Vehicle")]),
+    (0x88, 0x28, &[(0x0, "Equipment")]),
+    (0x98, 0x28, &[(0x0, "Weapon")]),
+    (0xb0, 0x28, &[(0x0, "Machine")]),
+    (0xc0, 0x28, &[(0x0, "Control")]),
+    (0xd0, 0x28, &[(0x0, "Light Fixture")]),
+    (0xe0, 0x28, &[(0x0, "Sound Scenery")]),
+    (0xf0, 0x28, &[(0x0, "Light Volume")]),
+    (0x140, 0x8, &[(0x0, "Decal")]),
+    (0x148, 0x28, &[(0x0, "Detail Object Collection")]),
+    (0x150, 0x8, &[(0x0, "Style")]),
+    (0x178, 0x8, &[(0x0, "Character")]),
+    (0x250, 0x64, &[(0x20, "Background Sound"), (0x28, "Inside Cluster Sound")]),
+    (0x258, 0x48, &[(0x20, "Sound Environment")]),
+    (0x260, 0x88, &[(0x20, "Weather System"), (0x4c, "Wind")]),
+    (0x330, 0x28, &[(0x0, "Crate")]),
+    (0x340, 0xf4, &[(0xd0, "Patchy Fog")]),
+    (0x348, 0x10, &[(0x4, "Planar Fog")]),
+    (0x370, 0x28, &[(0x0, "Creature")]),
+    (0x378, 0x8, &[(0x0, "Decorator Set")]),
+];
+
 fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
     let r = Reader(bytes);
     let u = |o| r.u32(o).map(|x| x as usize);
@@ -650,7 +679,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         ]
     };
     let mut ids = std::collections::HashMap::new();
-    if mcc {
+    if !stubbs {
         for (i, t) in records.iter().enumerate() {
             ids.entry(t.datum).and_modify(|v| *v = None).or_insert(Some(i));
         }
@@ -799,6 +828,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         occupied.insert(first, last);
         Ok(first..last)
     };
+    let mut palette_ranges=std::collections::BTreeMap::new();
     for (key, field, stride, class) in if stubbs {
         vec![("AI character", 1056, 16, "actv")]
     } else {
@@ -808,8 +838,9 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         ]
     } {
         let mut options = vec![];
-        for (index, p) in block(base + field, stride, 32767)?
-            .step_by(stride)
+        let range=block(base + field, stride, 32767)?;
+        if !stubbs {palette_ranges.insert(field,range.clone());}
+        for (index, p) in range.step_by(stride)
             .enumerate()
         {
             let id = r.u32(p + if stubbs { 12 } else { 4 })?;
@@ -965,12 +996,44 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             }
         }
     }
+    if !stubbs && scenario_slot.is_some() {
+        for &(field,stride,links) in H2_PALETTES {
+            // Weapon and character ranges were already claimed by the squad reader.
+            let range=match palette_ranges.remove(&field) {
+                Some(range)=>range,
+                None=>match block(base+field,stride,32767) {
+                    Ok(range)=>range,
+                    Err(_)=>continue,
+                },
+            };
+            for (row,first) in range.step_by(stride).enumerate() {
+                for &(within,role) in links {
+                    let reference=first+within;
+                    let datum=r.u32(reference+4)?;
+                    if datum==u32::MAX {continue;}
+                    let Some(Some(slot))=ids.get(&datum) else {continue};
+                    let class=&records[*slot].class;
+                    if r.fourcc(reference)?.as_str()!=class.as_str(){continue;}
+                    profiles.push(Property{
+                        label:format!("Palette · {role} {}",row+1),value:*slot as f32,
+                        limit:65535.,reference:Some(class.clone()),minimum_rounds:None,
+                        byte_count:false,offset:reference+4,
+                    });
+                }
+            }
+        }
+    }
     for rec in &mut records {
         if rec.start < end && rec.end > base {
             rec.start = 0;
         }
     }
     let mut definitions = properties(bytes, &records, stubbs);
+    // Only the validated scenario may be read after overlap exclusion. Keep it
+    // out of generic property discovery and never restore overlapping records.
+    if !stubbs {
+        if let Some(slot)=scenario_slot {records[slot].start=base;}
+    }
     if let Some(slot) = scenario_slot.filter(|_| !profiles.is_empty()) {
         definitions.insert(slot, profiles);
     }
@@ -1412,6 +1475,13 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let doc = parse(source.clone(), sha.to_string(), &decoded)?;
     let mut edits = vec![];
     let mut seen = std::collections::BTreeSet::new();
+    let mut unique=std::collections::HashSet::new();
+    let mut duplicates=std::collections::HashSet::new();
+    if changes.iter().any(|c|c.tag && doc.records.get(c.index).is_some_and(|r|r.class=="scnr")){
+        for tag in &doc.records {
+            if !unique.insert(tag.datum){duplicates.insert(tag.datum);}
+        }
+    }
     for change in changes {
         if !seen.insert((change.tag, change.index)) {
             return Err(bad());
@@ -1424,7 +1494,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             if doc.records[change.index].class == "scnr" {
                 for (i, field) in fields.iter().enumerate() {
                     // Each weapon reference is followed by its loaded and total counts.
-                    if field.reference.is_some() && change.pose[i + 1] > change.pose[i + 2] {
+                    if field.reference.is_some() && field.label.starts_with("Profile ") && change.pose[i + 1] > change.pose[i + 2] {
                         return invalid("Total ammunition must include the rounds loaded at the start.");
                     }
                 }
@@ -1457,6 +1527,9 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                     let target = doc.records.get(v as usize).ok_or_else(bad)?;
                     if v.fract() != 0. || &target.class != class {
                         return invalid("Choose a matching item from this map.");
+                    }
+                    if field.label.starts_with("Palette · ") && (target.datum==u32::MAX || duplicates.contains(&target.datum)) {
+                        return invalid("Choose a palette tag with a unique identity in this map.");
                     }
                     target.datum.to_le_bytes()
                 } else {
@@ -1712,12 +1785,33 @@ mod tests {
                 {"offset":88,"stride":40,"children":[{"offset":4,"stride":0,"children":[]}]}
             ]
         })).unwrap();
-        let hits=references(source,&query).unwrap();
+        let hits=references(source.clone(),&query).unwrap();
         for (field,datum) in [(0,3782868993u32),(1,3782885997u32)] {
             let first=hits.iter().find(|hit|hit.path==[(field,0),(0,0)]).unwrap();
             assert_eq!(first.datum,datum);
             assert_eq!(layout.records[first.target.unwrap()].datum,datum);
         }
+        let fields=&layout.definitions[&index];
+        let slot=fields.iter().position(|f|f.label=="Palette · Scenery 1").unwrap();
+        let other=fields.iter().find(|f|f.reference.as_deref()==Some("scen") && f.value!=fields[slot].value).unwrap();
+        let mut pose:Vec<_>=fields.iter().map(|field|field.value).collect();
+        let temp=tempfile::tempdir_in(std::env::var_os("SPARK_GENERATED_ROOT").unwrap()).unwrap();
+        let dest=temp.path().join("zanzibar.map");
+        pose[slot]=index as f32;
+        assert!(save(source.clone(),&layout.sha,&[Change{tag:true,index,pose:pose.clone()}],&dest).is_err());
+        assert!(!dest.exists());
+        pose[slot]=other.value;
+        let saved=save(source.clone(),&layout.sha,&[Change{tag:true,index,pose}],&dest).unwrap();
+        let mut query=query;
+        query.build=saved.sha.clone();
+        let changed=references(saved.source,&query).unwrap();
+        let replacement=layout.records[other.value as usize].datum;
+        assert_eq!(changed.len(),hits.len());
+        for (a,b) in hits.iter().zip(&changed) {
+            assert_eq!(a.path,b.path);
+            assert_eq!(b.datum,if a.path==[(1,0),(0,0)]{replacement}else{a.datum});
+        }
+        assert_eq!(hash(&load(&source).unwrap()),layout.sha);
     }
 
     #[test]

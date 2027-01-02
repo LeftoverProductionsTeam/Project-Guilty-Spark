@@ -957,7 +957,13 @@ export default function EditionMaps() {
   const loadoutNames = [...loadouts.keys()];
   const shownProfile = loadoutNames.includes(profileChoice) ? profileChoice : loadoutNames[0];
   const profileIndex = useMemo(()=>map && (map.game==='Halo 2 · MCC'||gen3Games.has(map.game))
-    ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&!!map.definitions[i]): -1,[map]);
+    ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&
+        map.definitions[i]?.some(f=>f.label.startsWith('Profile '))): -1,[map]);
+  const paletteIndex=useMemo(()=>map?.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&
+    map.definitions[i]?.some(f=>f.label.startsWith('Palette · ')))??-1,[map]);
+  const [paletteChoice,choosePalette]=useState('');
+  const paletteRows=useMemo(()=>fields?.flatMap((field,i)=>field.label.startsWith('Palette · ')?[i]:[])??[],[fields]);
+  const activePalette=paletteRows.find(i=>fields?.[i].label===paletteChoice)??paletteRows[0];
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
   const [category, setCategory] = useState('');
   const [zoom, setZoom] = useState(1);
@@ -1501,6 +1507,7 @@ export default function EditionMaps() {
                     {tagIndex < 0 ? (
                       <>
                         <h3>Choose a tag to inspect</h3>
+                        {paletteIndex>=0&&<button type="button" onClick={()=>followTag(paletteIndex)}>Scenario palette</button>}
                         {profileIndex>=0&&<button type="button" onClick={()=>followTag(profileIndex)}>Player starting weapons</button>}
                         <p>
                           Filter by Editable tags to change a definition used throughout this map. Choose
@@ -1551,6 +1558,30 @@ export default function EditionMaps() {
                           <small>Set firing speed under Barrel 1. A single shot can use burst recovery when its initial rate is zero. Ready time is separate.</small>}
                         {fields && values ? (
                           <>
+                            {paletteRows.length>0&&<fieldset>
+                              <legend>Scenario palette</legend>
+                              <small>Replacing a slot changes every placement or encounter using that slot. Save a copy to see the updated references.</small>
+                              <label>Slot
+                                <select disabled={pending} value={fields[activePalette].label} onChange={e=>choosePalette(e.target.value)}>
+                                  {paletteRows.map(i=><option key={i} value={fields[i].label}>
+                                    {fields[i].label.slice(10)} · {map.tags[values[i]]?.slice(7)}
+                                  </option>)}
+                                </select>
+                              </label>
+                              <label>Use tag
+                                <select disabled={pending} value={values[activePalette]} onChange={e=>{
+                                  const next=values.slice();
+                                  next[activePalette]=Number(e.target.value);
+                                  apply(next);
+                                }}>
+                                  {map.tags.map((name,i)=>name.slice(0,4)===fields[activePalette].reference?
+                                    <option key={i} value={i}>{name.slice(7)}{external.has(i)?' (shared)':''}</option>:null)}
+                                </select>
+                              </label>
+                              <button type="button" disabled={pending} onClick={()=>followTag(values[activePalette])}>Inspect selected tag</button>
+                              <button type="button" disabled={pending||values[activePalette]===fields[activePalette].value}
+                                onClick={()=>apply(values.map((v,i)=>i===activePalette?fields[i].value:v))}>Restore slot</button>
+                            </fieldset>}
                             {loadoutNames.length ? <>
                               <label>Starting profile
                                 <select aria-label="Starting profile" value={shownProfile} disabled={pending} onChange={e=>setProfileChoice(e.target.value)}>
@@ -1572,6 +1603,7 @@ export default function EditionMaps() {
                               {gen3&&<small>Total rounds include loaded rounds. Use −1 for the weapon default.</small>}
                             </> : <p>Changes apply to every use of this tag in the saved copy.</p>}
                             {fields.map((field, j) => {
+                              if(field.label.startsWith('Palette · '))return null;
                               if(shownProfile && field.label.slice(0,field.label.lastIndexOf(' · '))!==shownProfile)return null;
                               const vitality=(!!shownProfile||profileIndex===tagIndex)&&/ · (Health|Shield) damage$/.test(field.label);
                               const caption=gen3&&shownProfile?field.label.slice(shownProfile.length+3):field.label;
