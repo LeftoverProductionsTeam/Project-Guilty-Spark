@@ -591,7 +591,11 @@ impl Placements<'_> {
             "Halo: Reach" => [(252, 220), (1536, 216)],
             _ => return Err(bad()),
         };
-        let header = fields[1].0 + 24;
+        let header = match self.game {
+            "Halo 3" => 0x780,
+            "Halo 3: ODST" => 0x7fc,
+            _ => fields[1].0 + 24,
+        };
         self.claim(base, header)?;
         let scenario = section(base, header)?;
         let mut objects = Vec::new();
@@ -626,16 +630,6 @@ impl Placements<'_> {
         }
         // XboxChaos/Assembly fd14ef3c46135e9422966c6a64cd926fb0bd23fb
         // Halo3MCC and ODSTMCC scnr palettes. Keep profile weapon indices stable.
-        if extra.is_some() {
-            for (slot, class, path) in self.tags {
-                if !matches!(class.as_str(), "scen"|"bloc"|"vehi"|"eqip"|"weap")
-                    || !self.local_target(*slot) { continue; }
-                let id = (word(self.entries, slot * 8) & 0xffff0000) | *slot as u32;
-                if class != "weap" || profile.weapons.is_empty() {
-                    profile.targets.push((id,class.clone(),path.clone()));
-                }
-            }
-        }
         let gameplay = extra.into_iter().flat_map(|delta| [
             ((228 + delta, 168), ("Vehicles", "vehi")),
             ((252 + delta, 140), ("Equipment", "eqip")),
@@ -759,6 +753,66 @@ impl Placements<'_> {
                     objects.push(Placement::fixed("Player starts", format!("{role} · {}", i+1),
                         pose, start as usize + i * stride));
                 }
+            }
+        }
+        if extra.is_some() {
+            // Assembly Halo3MCC / ODSTMCC scnr.xml. Only the salted datum is
+            // writable, including in rows containing several independent links.
+            let odst=self.game=="Halo 3: ODST";
+            let mut blocks=Vec::new();
+            for (h3,od,name) in [
+                (0xc0,0xdc,"Scenery"),(0xd8,0xf4,"Bipeds"),(0xf0,0x10c,"Vehicles"),
+                (0x108,0x124,"Equipment"),(0x120,0x13c,"Weapons"),(0x144,0x160,"Machines"),
+                (0x15c,0x178,"Terminals"),(0x174,0x1a8,"Controls"),(0x18c,0x1c0,"Sound scenery"),
+                (0x1a4,0x1d8,"Giants"),(0x1bc,0x1f0,"Effect scenery"),(0x1d4,0x208,"Light volumes"),
+                (0x354,0x388,"Decals"),(0x36c,0x3a0,"Styles"),(0x3a8,0x3e8,"Characters"),
+                (0x5c8,0x608,"Crates"),(0x5d4,0x614,"Flocks"),(0x608,0x648,"Creatures"),
+            ] {
+                // Active placement blocks were already claimed and resolved above.
+                if !palettes.contains_key(name) {
+                    blocks.push((if odst {od} else {h3},16,vec![(0,name)]));
+                }
+            }
+            if odst {
+                blocks.push((0x190,16,vec![(0,"Alternate reality devices")]));
+                blocks.push((0x500,88,vec![(4,"Sound environment"),(32,"Background sound"),(48,"Inside cluster sound")]));
+            } else {
+                blocks.push((0x4c0,84,vec![(4,"Sound environment"),(28,"Background sound"),(44,"Inside cluster sound")]));
+                blocks.push((0x4fc,48,vec![(4,"Camera effects")]));
+                for (i,name) in ["Variant vehicles","Variant weapons","Variant equipment","Variant scenery",
+                    "Variant teleporters","Variant goals","Variant spawners"].into_iter().enumerate() {
+                    blocks.push((0x1e0+12*i,28,vec![(0,name)]));
+                }
+            }
+            for (block,stride,links) in blocks {
+                let count=word(&scenario,block) as usize;
+                if !(1..=32768).contains(&count) { continue; }
+                let Ok(address)=self.expanded(word(&scenario,block+4)) else { continue; };
+                let len=count*stride;
+                if self.claim(address,len).is_err() { continue; }
+                let Ok(rows)=section(address,len) else { continue; };
+                let start=(self.file_start+(address-self.section_base)) as usize;
+                for (offset,kind) in links {
+                    let mut choices=Vec::new();
+                    for (slot,row) in rows.chunks_exact(stride).enumerate() {
+                        let datum=word(row,offset+12);
+                        if datum==u32::MAX { continue; }
+                        let bytes=word(row,offset).to_be_bytes();
+                        let Ok(class)=std::str::from_utf8(&bytes) else { continue; };
+                        let Ok(name)=self.tag(datum,class) else { continue; };
+                        if !self.local_target((datum & 65535) as usize) { continue; }
+                        choices.push((slot as u16,name.to_owned()));
+                        profile.slots.push((kind.to_owned(),slot as u16,start+slot*stride+offset+12,datum,class.to_owned()));
+                    }
+                    if !choices.is_empty() { palettes.insert(kind.to_owned(),choices); }
+                }
+            }
+            let classes: std::collections::BTreeSet<_>=profile.slots.iter().map(|s|s.4.as_str()).collect();
+            for (slot,class,path) in self.tags {
+                if !classes.contains(class.as_str()) || !self.local_target(*slot)
+                    || (class=="weap" && !profile.weapons.is_empty()) { continue; }
+                let id=(word(self.entries,slot*8)&0xffff0000)|*slot as u32;
+                profile.targets.push((id,class.clone(),path.clone()));
             }
         }
         Ok(objects)

@@ -306,6 +306,22 @@ fn installed_campaign_starting_weapons() {
         let replacement=layout.tags.iter().enumerate().find(|(i,s)|
             s.starts_with("scen · ") && *i!=original[slot].value as usize).unwrap().0;
         values[slot]=replacement as f32;
+        // Exercise mixed reference families in the same native copy. Both
+        // acoustic fields share a row, but must retain separate datum offsets.
+        for (kind,class) in [("Characters","char"),("Decals","decs"),
+            ("Sound environment","snde"),("Background sound","lsnd")] {
+            let prefix=format!("Palette · {kind} · ");
+            let i=original.iter().position(|p|p.label.starts_with(&prefix)).unwrap();
+            assert_eq!(original[i].reference.as_deref(),Some(class));
+            let target=layout.tags.iter().enumerate().find(|(j,s)|
+                s.starts_with(&format!("{class} · ")) && *j!=values[i] as usize).unwrap().0;
+            values[i]=target as f32;
+        }
+        if map.contains("sc100") {
+            for empty in ["Scenery · 1","Scenery · 13","Scenery · 14","Equipment · 4"] {
+                assert!(!original.iter().any(|p|p.label==format!("Palette · {empty}")));
+            }
+        }
         let mut pose = layout.objects[0].pose.clone();
         pose[0] += 0.25;
         let edits = [
