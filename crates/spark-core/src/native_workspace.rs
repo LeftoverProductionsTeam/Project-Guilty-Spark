@@ -17,7 +17,7 @@ pub(crate) fn prepare_command(
         || tool == "invader-build.exe" && matches!(phase, "compile-ce" | "compile");
     let relative = match tool.as_str() {
         "invader-refactor.exe" => matches!(phase, "asset-references" | "tag-renaming" | "xbox-model-references"),
-        "invader-convert.exe" => phase == "xbox-model-to-pc",
+        "invader-convert.exe" => matches!(phase,"xbox-model-to-pc"|"convert-tag"),
         "invader-edit.exe" => matches!(phase, "asset-native-readback" | "asset-placement" | "tag-renaming"
             | "bsp-scenery-model" | "bsp-scenery-model-check" | "model-adaptation-readback"
             | "recovery-readback" | "recovery-dependencies" | "recovery-data"),

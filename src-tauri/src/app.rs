@@ -2562,7 +2562,7 @@ async fn save_settings(
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn extract_selected_tag_tree(app: tauri::AppHandle, project_id: String, tag_id: u32) -> Reply<tag_exchange::TagExtractReceipt> {
+async fn extract_selected_tag_tree(app: tauri::AppHandle, project_id: String, tag_id: u32, target_class: Option<String>) -> Reply<tag_exchange::TagExtractReceipt> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
@@ -2576,8 +2576,8 @@ async fn extract_selected_tag_tree(app: tauri::AppHandle, project_id: String, ta
             if !jobs.is_empty() { return Err("A build or extraction is already running".into()); }
             jobs.insert(job_id.clone(),cancel.clone());
         }
-        let result = tag_exchange::extract_selected_tag(
-            &project, &inspection, &tools, &state.root, &job_id, tag_id, cancel,
+        let result = tag_exchange::extract_tag_as(
+            &project, &inspection, &tools, &state.root, &job_id, tag_id, target_class.as_deref(), cancel,
             |e| event(&app,e),
         ).map_err(error);
         if let Ok(mut jobs) = state.jobs.lock() { jobs.remove(&job_id); }

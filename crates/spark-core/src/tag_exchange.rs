@@ -275,6 +275,19 @@ pub fn extract_selected_tag(
     project:&Project,inspection:&MapInspection,tools:&Toolchain,managed_root:&Path,
     job_id:&str,tag_id:u32,cancel:Arc<AtomicBool>,on_event:impl Fn(JobEvent)+Send+Sync,
 )->Result<TagExtractReceipt>{
+    extract_tag_as(project,inspection,tools,managed_root,job_id,tag_id,None,cancel,on_event)
+}
+
+fn conversion_allowed(from:&str,to:&str)->bool {
+    const OBJECTS:&[&str]=&["weap","proj","bipd","scen","vehi","eqip","garb","mach","ctrl","lifi","plac","ssce"];
+    matches!((from,to),("mode","mod2")|("mod2","mode")|("scex","schi"))
+        || (from!=to && OBJECTS.contains(&from) && OBJECTS.contains(&to))
+}
+
+pub fn extract_tag_as(
+    project:&Project,inspection:&MapInspection,tools:&Toolchain,managed_root:&Path,
+    job_id:&str,tag_id:u32,target:Option<&str>,cancel:Arc<AtomicBool>,on_event:impl Fn(JobEvent)+Send+Sync,
+)->Result<TagExtractReceipt>{
     uuid::Uuid::parse_str(job_id).map_err(|_|SparkError::Invalid("Invalid extraction job id".into()))?;
     let mut extraction_project=std::borrow::Cow::Borrowed(project);
     if extraction_project.source.as_ref().is_some_and(|s|s.resource_sha256.contains_key("mcc-textures")) {
@@ -336,7 +349,20 @@ pub fn extract_selected_tag(
     let prepared_legacy=crate::legacy::normalized_extraction_input(source,inspection)?;
     let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if verify_recursive{7}else if scoped_mcc{6}else if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:resource_hashes,resource_directory:resources.to_owned(),audio_bank:if scoped_mcc { source.audio_resources.clone() } else { None }};
     if let Some(reader)=&dependency_reader{inputs.tools.insert("invader-dependency".into(),maps::hash_file(reader)?);}
-    if let Some(receipt)=reusable_extraction(managed_root,source,&project.id,&query,&inputs)?{return Ok(receipt);}
+    let mut requested=query.clone();
+    let conversion=if let Some(to)=target {
+        if !conversion_allowed(&tag.class,to){return invalid("Unsupported Invader tag conversion");}
+        let (dest,relative)=tag_query(&tag.path,to)?;
+        requested=dest;
+        let converter=build::tool_path(tools,"invader-convert").ok_or_else(||SparkError::Invalid("Select a complete Invader installation to convert tags".into()))?;
+        reject_links(&converter)?;
+        let reader=dependency_reader.as_ref().ok_or_else(||SparkError::Invalid("Invader dependency verification is required for conversion".into()))?;
+        // Different source classes can produce the same destination path.
+        let key=format!("invader-convert:{}:{to}",tag.class);
+        inputs.tools.insert(key.clone(),maps::hash_file(&converter)?);
+        Some((converter,key,reader,relative,extension(to)?))
+    }else{None};
+    if let Some(receipt)=reusable_extraction(managed_root,source,&project.id,&requested,&inputs)?{return Ok(receipt);}
     let out_root=managed_root.join("tag-exchanges");
     reject_links(&out_root)?;fs::create_dir_all(&out_root)?;
     let staging=out_root.join(format!(".pending-{job_id}"));
@@ -513,6 +539,26 @@ pub fn extract_selected_tag(
         if files.is_empty() || !files.iter().any(|f|f.path.eq_ignore_ascii_case(&expected.to_string_lossy().replace('\\',"/"))) {
             return invalid("Invader finished without producing the selected requested .tag file");
         }
+        let (files,total_bytes)=if let Some((converter,key,reader,relative,to))=conversion {
+            let output=tags.join(relative);
+            reject_links(&output)?;
+            if output.try_exists()? {return invalid("A dependency already uses the converted tag path. Extract the original instead.");}
+            let root=tags.to_string_lossy().into_owned();
+            let (stem,from)=query.rsplit_once('.').unwrap();
+            runner.run(&converter,&["-t".into(),root.clone(),"-o".into(),root.clone(),"-g".into(),from.into(),to.into(),stem.into()],&staging,"convert-tag",80)?;
+            reject_links(&output)?;
+            if !output.is_file(){return invalid("Invader did not create the converted tag");}
+            let listing=runner.run(reader,&["-t".into(),root,"-r".into(),requested.clone()],&staging,"asset-dependencies",85)?;
+            if maps::hash_file(&converter)?!=inputs.tools[&key] || maps::hash_file(reader)?!=inputs.tools["invader-dependency"] {
+                return invalid("Invader changed during tag conversion");
+            }
+            let verified=inventory_with_limit(&tags,MAX_FILES)?;
+            checked_asset_closure(&requested,&listing,&verified.0,MAX_FILES)?;
+            if verified.0.len()!=files.len()+1 || !verified.0.iter().filter(|f|f.path!=requested.replace('\\',"/")).eq(files.iter()) {
+                return invalid("Conversion changed the source tag or its dependencies");
+            }
+            verified
+        }else{(files,total_bytes)};
         verify_source_snapshot(source,Some(resources))?;
         if let Some((_,report))=&prepared_audio {
             if maps::hash_file(&extraction_input)?!=report.input_sha256{return invalid("Native audio extraction input changed while the external tool was reading it");}
@@ -529,9 +575,9 @@ pub fn extract_selected_tag(
             status:"extracted-unverified-import".into(),job_id:job_id.into(),
             source_sha256:source.sha256.clone(),source_project_id:project.id.clone(),
             source_engine:source.engine.clone(),source_version:inspection.header.version,
-            requested_tag:query,tag_root:final_dir.join("tags"),receipt_path:receipt_path.clone(),
+            requested_tag:requested,tag_root:final_dir.join("tags"),receipt_path:receipt_path.clone(),
             files,total_bytes,
-            notice:format!("Actual tags extracted into a new isolated folder by installed Invader. {}Dependencies require inspection before copy/import into a separate tags tree. No map rebuild, Halo run, tag merge, or rights verification has occurred.",if prepared_legacy.is_some(){"Known legacy extraction metadata was normalized only in a temporary tool input; source/input hashes and exact repairs are retained, and that temporary cache was removed. Audio, placements and gameplay were not repaired. "}else{""}),
+            notice:if target.is_some(){format!("Converted from {query} with Invader. The original export is included. Check class-specific settings before building.")}else{format!("Actual tags extracted into a new isolated folder by installed Invader. {}Dependencies require inspection before copy/import into a separate tags tree. No map rebuild, Halo run, tag merge, or rights verification has occurred.",if prepared_legacy.is_some(){"Known legacy extraction metadata was normalized only in a temporary tool input; source/input hashes and exact repairs are retained, and that temporary cache was removed. Audio, placements and gameplay were not repaired. "}else{""})},
         };
         let receipt_json = serde_json::to_vec_pretty(&receipt)?;
         if receipt_json.len() as u64 > extraction_receipt_byte_limit(receipt.source_version, &receipt.requested_tag) {
@@ -749,6 +795,11 @@ mod tests {
         let receipt = extract_selected_tag(&source, &inspection, &tools, output.path(), &new_id(),
             tag.id, Arc::new(AtomicBool::new(false)), |_| {}).unwrap();
         println!("Cold pistol extraction took {:?}",started.elapsed());
+        let converted=extract_tag_as(&source,&inspection,&tools,output.path(),&new_id(),tag.id,Some("scen"),Arc::new(AtomicBool::new(false)), |_| {}).unwrap();
+        assert_eq!(converted.requested_tag,r"weapons\pistol\pistol.scenery");
+        let copy=stage_into_project(&target,output.path(),&converted.job_id,&new_id()).unwrap();
+        assert!(copy.tag_root.join("weapons/pistol/pistol.scenery").is_file());
+        assert!(copy.tag_root.join("weapons/pistol/pistol.weapon").is_file());
         assert!(receipt.files.iter().any(|file|file.path.ends_with(".projectile")));
         let staged = stage_into_project(&target, output.path(), &receipt.job_id, &new_id()).unwrap();
         assert_eq!(receipt.inventory(&staged.tag_root).unwrap().0, receipt.files);

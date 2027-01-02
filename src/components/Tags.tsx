@@ -155,7 +155,14 @@ export default function Tags({
   const changeBitmap=useBitmapChanges({project,tags,edit,notify});
   const selectedTag = lookupTag(tags,selected);
   const hasHudEdits=project.tagEdits.some(change=>change.fieldKey.startsWith('hud:'));
-  async function extractSelectedTag() {
+  const objects: Record<string,string> = {
+    weap:'Weapon', proj:'Projectile', bipd:'Biped', scen:'Scenery', vehi:'Vehicle', eqip:'Equipment',
+    garb:'Garbage', mach:'Machine', ctrl:'Control', lifi:'Light fixture', plac:'Placeholder', ssce:'Sound scenery',
+  };
+  const fromClass = selectedTag?.class ?? '';
+  const destinations = Object.entries(objects[fromClass] ? objects : fromClass==='mode' ? {mod2:'PC model'} :
+    fromClass==='mod2' ? {mode:'Xbox model'} : fromClass==='scex' ? {schi:'Chicago shader'} : {}).filter(([id])=>id!==fromClass);
+  async function extractSelectedTag(targetClass?: string) {
     if (!selectedTag) return;
     setExchangeOpen(true);
     setExtractingTag(selectedTag.id);
@@ -164,6 +171,7 @@ export default function Tags({
       const receipt = await call<NonNullable<typeof extractionReceipt>>(
         'extract_selected_tag_tree',
         {
+          targetClass,
           projectId: project.id,
           tagId: selectedTag.id,
         },
@@ -704,6 +712,13 @@ export default function Tags({
                       ? 'Extracting…'
                       : 'Extract real .tag + dependencies (Invader)'}
                   </button>
+                  {destinations.length>0 && <details>
+                    <summary>Convert a copy with Invader</summary>
+                    <p>Keep the original tag and its dependencies. Check the converted copy before building. Settings unique to the original type may be lost.</p>
+                    {destinations.map(([id,label])=><button key={id} type="button" className="small-button"
+                      disabled={!native || !project.source || extractingTag!==null}
+                      onClick={()=>void extractSelectedTag(id)}>Export as {label}</button>)}
+                  </details>}
                   <span className="subtle">
                     Select Invader in Settings and connect the original map resources. Extraction reads the original map. Build your edits first to extract a revised version.
                   </span>
