@@ -116,6 +116,9 @@ function InvaderBlocks({context,blocked,preview,invalidate}:{
   const [query,setQuery]=useState('');
   const [block,setBlock]=useState('');
   const [changes,setChanges]=useState<Record<string,string>>({});
+  const [arrayPath,setArrayPath]=useState('');
+  const [copyRow,setCopyRow]=useState('1');
+  const array=context.schemaBlocks?.find(b=>b.path===arrayPath)??context.schemaBlocks?.[0];
   const [editing,setEditing]=useState('');
   const [lookup,setLookup]=useState('');
   const [page,setPage]=useState(0);
@@ -155,6 +158,21 @@ function InvaderBlocks({context,blocked,preview,invalidate}:{
   return <details>
     <summary>Native fields · {context.schemaFields?.length}{count?' · '+count+' changed':''}</summary>
     <p>Invader reads these settings from the working tag. Search all blocks or select one below. Other fields stay in the source.</p>
+    {array&&<details>
+      <summary>Add or duplicate a block row</summary>
+      <fieldset disabled={blocked||!!context.editIssue||!context.tagSha256||!!count}>
+        <label>Tag block<select value={array.path} onChange={e=>{setArrayPath(e.target.value);setCopyRow('1')}}>
+          {context.schemaBlocks?.map(b=><option key={b.path} value={b.path}>{label(b.path)} ({b.count})</option>)}
+        </select></label>
+        <button type="button" onClick={()=>preview({kind:'schemaEdit',sourceSha256:context.tagSha256!,changes:{},append:{path:array.path,copyFrom:null}})}>Preview new row</button>
+        {array.count>0&&<>
+          <label>Row to duplicate (1–{array.count})<input type="number" min={1} max={array.count} step={1} value={copyRow} onChange={e=>setCopyRow(e.target.value)}/></label>
+          <button type="button" disabled={!Number.isInteger(Number(copyRow))||Number(copyRow)<1||Number(copyRow)>array.count}
+            onClick={()=>preview({kind:'schemaEdit',sourceSha256:context.tagSha256!,changes:{},append:{path:array.path,copyFrom:Number(copyRow)-1}})}>Preview duplicate row</button>
+        </>}
+      </fieldset>
+      <small>{count?'Accept or discard your field edits first.':'New rows go at the end. Accept the preview to edit the new row before rebuilding.'}</small>
+    </details>}
     <input aria-label="Search native fields" type="search" placeholder="Search all blocks" value={query} onChange={e=>setQuery(e.target.value)}/>
     {current?<label>Block<select value={current} onChange={e=>setBlock(e.target.value)}>
       {[...groups].map(([name,fields])=><option key={name} value={name}>{label(name)} ({fields.length})</option>)}
@@ -907,7 +925,7 @@ export default function NativeTagOperations({
             </>:!context.squadEditIssue&&<p className="subtle">This native scenario has no existing squads. Use encounter authoring to add them.</p>}
             {!!context.scenarioSquads?.length&&<NativeSquadScaling context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           </details>}
-          {!!context.schemaFields?.length&&<InvaderBlocks key={context.buildId+context.tag+context.tagSha256} context={context} blocked={dirty||busy} preview={makePreview} invalidate={invalidateProposal}/>}
+          {(!!context.schemaFields?.length||!!context.schemaBlocks?.length)&&<InvaderBlocks key={context.buildId+context.tag+context.tagSha256} context={context} blocked={dirty||busy} preview={makePreview} invalidate={invalidateProposal}/>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particlePaths={particlePaths} particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}

@@ -281,6 +281,7 @@ pub(super) struct Context {
     model_markers:Option<recipes::ModelMarkerSource>,
     model_marker_issue:Option<String>,
     schema_fields: Vec<recipes::invader_fields::SourceField>,
+    schema_blocks: Vec<recipes::invader_fields::SourceBlock>,
     particle_groups: Vec<recipes::ParticleGroup>,
     projectile_flight: Option<recipes::ProjectileFlight>,
     projectile_flight_issue: Option<String>,
@@ -1174,6 +1175,7 @@ pub(super) async fn native_tag_context(
                 .ok().filter(|data| hash_bytes(data) == hash)
                 .and_then(|data| recipes::lightmap_page::dimensions(&data).ok())
         } else { None };
+        let (schema_fields,schema_blocks)=recipes::invader_fields::schema(&source.class,&values);
         Ok(Context {
             lightmap_pages,
             bitmap_artwork_dimensions,
@@ -1192,7 +1194,7 @@ pub(super) async fn native_tag_context(
             control_settings,control_settings_issue,control_requires_player_activation,machine_settings,machine_settings_issue,
             model_markers,
             model_marker_issue,
-            schema_fields: recipes::invader_fields::inventory(&source.class,&values),
+            schema_fields,schema_blocks,
             particle_groups,
             projectile_flight,projectile_flight_issue,projectile_impacts,
             material_emission,
@@ -1388,7 +1390,7 @@ pub(super) async fn native_operation_preview(
     let mut source_dependencies=operation_dependencies(&state,&source,&operation,&exe,actor_import.as_ref().zip(imported_source.as_ref()).map(|(binding,(_,root))|(binding,root.as_path())))?;
     {
         let roots=match &operation {
-            recipes::Operation::SchemaEdit{changes,..}=>recipes::invader_fields::reference_paths(&source.class,&source.tag,&before_fields,changes).map_err(error)?,
+            recipes::Operation::SchemaEdit{changes,append:None,..}=>recipes::invader_fields::reference_paths(&source.class,&source.tag,&before_fields,changes).map_err(error)?,
             recipes::Operation::ProjectileImpact{response,..}=>response.new_effect_paths(&before_fields).map_err(error)?,
             recipes::Operation::ParticleEdit{references,..} if !references.is_empty()=>recipes::particle_reference_paths(&source.class,&before_fields,references).map_err(error)?,
             _=>Default::default(),

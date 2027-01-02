@@ -267,7 +267,7 @@ pub fn native_vehicle_pilot_seats(fields:&str)->Result<Vec<String>>{
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
-    SchemaEdit { changes:invader_fields::Changes, #[serde(rename="sourceSha256")] source_sha256:String },
+    SchemaEdit { changes:invader_fields::Changes, #[serde(default,skip_serializing_if="Option::is_none")] append:Option<invader_fields::AppendBlock>, #[serde(rename="sourceSha256")] source_sha256:String },
     BitmapArtwork {
         #[serde(rename="sourceSha256")]
         source_sha256: String,
@@ -600,8 +600,8 @@ impl Operation {
                     return invalid("Artwork replacement needs an exact bitmap source and a power-of-two PNG up to 2048 × 2048");
                 }
             }
-            Self::SchemaEdit { changes,source_sha256 } => {
-                if changes.is_empty() || !invader_fields::available(class) || !tag.ends_with(&format!(".{}", crate::tag_exchange::extension(class)?))
+            Self::SchemaEdit { changes,append,source_sha256 } => {
+                if changes.is_empty()!=append.is_some() || !invader_fields::available(class) || !tag.ends_with(&format!(".{}", crate::tag_exchange::extension(class)?))
                     || source_sha256.len()!=64 || !source_sha256.bytes().all(|b|b.is_ascii_hexdigit()){
                     return invalid("Choose an editable native source and inspect its fields again");
                 }
@@ -961,6 +961,7 @@ impl Operation {
         if let Self::BitmapArtwork { width, height, lightmap_page: None, .. } = self {
             verify_bitmap_artwork_layout(before,*width,*height)?;
         }
+        if let Self::SchemaEdit{append:Some(edit),..}=self{return edit.arguments(tags,tag,before);}
         if let Self::SchemaEdit{changes,..}=self{return invader_fields::arguments(tags,class,tag,before,changes);}
         if let Self::ParticleEdit { structure:Some(edit), .. } = self {return edit.arguments(tags,tag,before);}
         if let Self::ParticleEdit { changes, references, .. } = self { return particles::arguments(tags,tag,class,before,changes,references); }
@@ -1480,6 +1481,7 @@ pub fn reviewed_difference(
         return Ok(vec![FieldDifference{before:format!("{width} × {height} original image"),after:"Replacement artwork and mipmaps. Original bitmap layout and format retained.".into()}]);
     }
     if let Operation::ModelMarker { marker, .. } = operation { return model_markers::reviewed(before, after, marker); }
+    if let Operation::SchemaEdit{append:Some(edit),..}=operation{return edit.review(before,after);}
     if let Operation::SchemaEdit{changes,..}=operation{return invader_fields::review(before,after,changes);}
     if let Operation::ParticleEdit { structure:Some(edit), .. } = operation {return edit.reviewed(before,after);}
     if let Operation::ParticleEdit { changes, references, .. } = operation { return particles::reviewed(before,after,changes,references); }

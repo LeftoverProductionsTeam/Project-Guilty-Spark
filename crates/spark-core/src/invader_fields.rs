@@ -64,15 +64,130 @@ fn valid_number(kind: &str, s: &str) -> bool {
         _ => false,
     }
 }
+
+#[derive(Serialize, Debug)]
+pub struct SourceBlock {
+    path: String,
+    count: usize,
+    #[serde(skip)]
+    line: usize,
+}
+#[derive(serde::Deserialize, Serialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct AppendBlock {
+    path: String,
+    copy_from: Option<usize>,
+}
+fn normalized(raw: &str) -> (usize, &str) {
+    let body = raw.trim_start_matches([' ', '│', '├', '└', '─']);
+    (raw[..raw.len() - body.len()].chars().count(), body)
+}
+impl AppendBlock {
+    fn locate(&self, text: &str) -> Result<SourceBlock> {
+        let (_, blocks) = schema("", text);
+        let mut matches = blocks.into_iter().filter(|b| b.path == self.path);
+        let Some(block) = matches.next() else {
+            return invalid("Refresh the native tag to find this block");
+        };
+        if matches.next().is_some() || self.copy_from.is_some_and(|i| i >= block.count) {
+            return invalid("Choose an existing row in a unique native block");
+        }
+        Ok(block)
+    }
+    pub(super) fn arguments(&self, tags: &Path, tag: &str, before: &str) -> Result<Vec<String>> {
+        let block = self.locate(before)?;
+        let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+        if let Some(i) = self.copy_from {
+            args.extend(["-c".into(), format!("{}[{i}]", block.path), "end".into()]);
+        } else {
+            args.extend(["-I".into(), block.path, "1".into(), "end".into()]);
+        }
+        args.push(tag.into());
+        Ok(args)
+    }
+    pub(super) fn review(&self, before: &str, after: &str) -> Result<Vec<FieldDifference>> {
+        let old = self.locate(before)?;
+        let new = self.locate(after)?;
+        if old.line != new.line || old.count.checked_add(1) != Some(new.count) {
+            return invalid("Invader did not append exactly one row to the selected block");
+        }
+        let a = before.lines().map(normalized).collect::<Vec<_>>();
+        let b = after.lines().map(normalized).collect::<Vec<_>>();
+        let depth = a[old.line].0;
+        let name = self.path.rsplit('.').next().unwrap();
+        let start = old.line + 1;
+        let end = |lines: &[(usize, &str)]| {
+            start
+                + lines[start..]
+                    .iter()
+                    .take_while(|(d, _)| *d > depth)
+                    .count()
+        };
+        let ae = end(&a);
+        let be = end(&b);
+        let is_row = |s: &str, i: usize| {
+            s.split_whitespace()
+                .eq([format!("{name}[{i}]").as_str(), "struct"])
+        };
+        if b[new.line].0 != depth
+            || be <= ae
+            || a[..old.line] != b[..old.line]
+            || a[start..ae] != b[start..ae]
+            || a[ae..] != b[be..]
+            || b[ae].0 != depth + 4
+            || !is_row(b[ae].1, old.count)
+            || b[ae + 1..be].iter().any(|(d, _)| *d <= depth + 4)
+        {
+            return invalid(
+                "Other native fields changed during the append. The original is unchanged.",
+            );
+        }
+        let entries = a[start..ae]
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.0 == depth + 4)
+            .collect::<Vec<_>>();
+        if entries.len() != old.count
+            || entries
+                .iter()
+                .enumerate()
+                .any(|(i, (_, line))| !is_row(line.1, i))
+        {
+            return invalid("Invader did not list all the existing block rows");
+        }
+        if let Some(i) = self.copy_from {
+            let first = start + entries[i].0 + 1;
+            let last = entries.get(i + 1).map_or(ae, |e| start + e.0);
+            if a[first..last] != b[ae + 1..be] {
+                return invalid("The new row does not match the selected native fields");
+            }
+        }
+        Ok(vec![FieldDifference {
+            before: format!("{}: {} rows", self.path, old.count),
+            after: format!(
+                "{}: {} rows ({})",
+                self.path,
+                new.count,
+                self.copy_from.map_or_else(
+                    || "new defaults".into(),
+                    |i| format!("copy of row {}", i + 1)
+                )
+            ),
+        }])
+    }
+}
 pub fn inventory(class: &str, text: &str) -> Vec<SourceField> {
+    schema(class, text).0
+}
+pub fn schema(class: &str, text: &str) -> (Vec<SourceField>, Vec<SourceBlock>) {
+    let mut blocks = vec![];
     if !available(class) {
-        return vec![];
+        return (vec![], blocks);
     }
     let mut rows: Vec<SourceField> = vec![];
     let mut parents: Vec<(String, &str)> = vec![];
     for (line, raw) in text.lines().enumerate() {
-        let body = raw.trim_start_matches([' ', '│', '├', '└', '─']);
-        let indent = raw[..raw.len() - body.len()].chars().count();
+        let (indent, body) = normalized(raw);
         if indent % 4 != 0 {
             parents.clear();
             continue;
@@ -110,6 +225,11 @@ pub fn inventory(class: &str, text: &str) -> Vec<SourceField> {
                 continue;
             }
             if tail == "array" && scope == "struct" {
+                blocks.push(SourceBlock {
+                    path: format!("{parent}{base}"),
+                    count: index.parse().unwrap(),
+                    line,
+                });
                 parents.push((format!("{parent}{base}"), "array"))
             } else if tail == "struct"
                 && scope == "array"
@@ -185,7 +305,7 @@ pub fn inventory(class: &str, text: &str) -> Vec<SourceField> {
         *counts.entry(row.path.clone()).or_insert(0) += 1;
     }
     rows.retain(|r| counts[&r.path] == 1 && (r.kind != "enum" || r.choices.contains(&r.value)));
-    rows
+    (rows, blocks)
 }
 pub fn reference_paths(
     class: &str,
@@ -469,9 +589,30 @@ mod tests {
         );
         let args = arguments(tags, "weap", tag, &before, &changes).unwrap();
         run(&args);
+        let mut current = run(&list);
         assert_eq!(
-            review(&before, &run(&list), &changes).unwrap().len(),
+            review(&before, &current, &changes).unwrap().len(),
             changes.len()
         );
+        for (path, copy_from) in [
+            ("magazines[0].magazine_objects", None),
+            ("magazines", Some(0)),
+            ("triggers", None),
+        ] {
+            let edit = AppendBlock {
+                path: path.into(),
+                copy_from,
+            };
+            run(&edit.arguments(tags, tag, &current).unwrap());
+            let next = run(&list);
+            edit.review(&current, &next).unwrap();
+            assert!(edit
+                .review(
+                    &current,
+                    &next.replace("rounds_total_initial (15)", "rounds_total_initial (16)")
+                )
+                .is_err());
+            current = next;
+        }
     }
 }

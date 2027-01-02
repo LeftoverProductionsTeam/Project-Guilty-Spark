@@ -741,7 +741,7 @@ if (source==='--installed'||privateCandidate) {
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
-        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:schemaCase?!result.impacts?.captures?.length||result.impacts.rows!==33||!result.impacts.schema||!result.impacts.reference?.target||result.impacts.reference.target===result.impacts.reference.original||!result.impacts.cache||result.impacts.cache===result.impacts.parent:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:schemaCase?!result.impacts?.captures?.length||result.impacts.rows!==33||!result.impacts.schema||!result.impacts.blockEdit?.restored||!result.impacts.reference?.target||result.impacts.reference.target===result.impacts.reference.original||!result.impacts.cache||result.impacts.cache===result.impacts.parent:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(splitPad&&!result.ceLocal.pan?.panned){
       console.log('Split surface receipts',JSON.stringify(result.ceLocal));
@@ -10701,12 +10701,31 @@ try{
           maximum_range:90,guided_angular_velocity:45}};
         const schema=process.env.SPARK_QA_INVADER_BLOCKS==='1';
         const effects=[before[0].effects[0],before[1].effects[0],before[2].effects[0]];
-        let reference;
+        let reference,blockEdit;
         if(schema){
           const details=panel.locator('details').filter({has:main.locator('summary').filter({hasText:/^Native fields ·/})}).last();
           const open=details.locator(':scope > summary');
           await revealPagedControl(open);await open.click();
-          const inventory=(await invoke(main,'native_tag_context',{projectId:project.id,tagId:bolt.id})).schemaFields;
+          const readNative=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:bolt.id});
+          const original=await readNative();
+          const block=original.schemaBlocks.find(b=>b.path==='functions'&&b.count<4);
+          expect(block).toBeTruthy();
+          const click=async locator=>{await revealPagedControl(locator);await locator.click()};
+          await click(details.getByText('Add or duplicate a block row',{exact:true}));
+          await details.getByRole('combobox',{name:'Tag block',exact:true}).selectOption(block.path);
+          await click(details.getByRole('button',{name:'Preview new row',exact:true}));
+          const review=panel.getByRole('region',{name:'Native edit preview',exact:true});
+          await click(review.getByRole('button',{name:'Accept as new source revision',exact:true}));
+          await expect.poll(async()=>(await readNative()).schemaBlocks.find(b=>b.path===block.path)?.count,{timeout:90000}).toBe(block.count+1);
+          const added=await readNative();
+          expect(added.schemaFields.some(f=>f.path.startsWith(block.path+'['+block.count+'].'))).toBe(true);
+          await click(review.getByRole('button',{name:'Restore before-edit tag',exact:true}));
+          await expect.poll(async()=>(await readNative()).tagSha256,{timeout:90000}).toBe(original.tagSha256);
+          blockEdit={path:block.path,count:block.count+1,restored:true};
+          console.log('Invader block insertion',JSON.stringify(blockEdit));
+          await expect(review.getByRole('button',{name:'Accept as new source revision',exact:true})).toBeEnabled();
+          if(await details.getAttribute('open')===null)await click(open);
+          const inventory=original.schemaFields;
           console.log('Invader blocks',inventory.length);
           const fields={detonation_timer_starts:expectedFlight.start,timer:'1.5,2.5',arming_time:'0.12',air_gravity_scale:'0.25',
             water_gravity_scale:'0.1',initial_velocity:'15',final_velocity:'20',minimum_velocity:'2',maximum_range:'90',guided_angular_velocity:'45'};
@@ -10860,7 +10879,7 @@ try{
         expect(await hash(path.join(tags,tagFile))).toBe(sourceHash);
         expect(await hash(map)).toBe(originalSha);
         dimensions=[];
-        report.impacts={schema,reference,flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
+        report.impacts={schema,reference,blockEdit,flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
         console.log('IMPACTS',JSON.stringify(report.impacts));
         step('Projectile edit, restore, save, reopen and independent CE response readback',report.impacts);
       }else if(donorMap){
