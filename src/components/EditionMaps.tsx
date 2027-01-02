@@ -513,6 +513,40 @@ export function assemblyReferenceLayout(xml:string,halo2=false){
   return {size:number(root,'baseSize'),fields};
 }
 
+// Assembly's Engines.xml maps each supported edition to one fallback folder.
+// Resolve names before reading any XML. Ignore sibling games and nested builds.
+export function assemblyFolders(game:string){
+  switch(game){
+    case 'Halo 2 · Xbox':return ['Halo2Xbox','Halo2'] as const;
+    case 'Halo 2 · MCC':return ['Halo2MCC','Halo2'] as const;
+    case 'Halo 3':return ['Halo3MCC','Halo3'] as const;
+    case 'Halo 3: ODST':return ['ODSTMCC','ODST'] as const;
+    default:throw Error('No Assembly folder mapping for this game.');
+  }
+}
+export function assemblyFilename(code:string){
+  return code.trimEnd().replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').toLowerCase()+'.xml';
+}
+export function assemblyFiles<T extends Pick<File,'name'|'webkitRelativePath'>>(game:string,files:T[],tree:boolean){
+  const [primary,fallback]=assemblyFolders(game);
+  const direct=new Map<string,T>(), shared=new Map<string,T>();
+  for(const file of files){
+    const key=file.name.toLowerCase();
+    if(!key.endsWith('.xml'))continue;
+    let target=direct;
+    if(tree){
+      const path=file.webkitRelativePath.replaceAll('\\','/').toLowerCase().split('/');
+      if(path.length!==3||path[2]!==key)continue;
+      if(path[1]===fallback.toLowerCase())target=shared;
+      else if(path[1]!==primary.toLowerCase())continue;
+    }
+    if(target.has(key))throw Error('Multiple copies of '+file.name+'. Select a single Assembly installation.');
+    target.set(key,file);
+  }
+  if(tree&&!direct.size)throw Error('Choose the Assembly Plugins folder containing '+primary+' and '+fallback+'.');
+  return new Map([...shared,...direct]);
+}
+
 function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<string,File>;catalog:Catalog;source:Source;selected:TagRow;select:(row:TagRow|null)=>void}){
   const [hits,setHits]=useState<ReferenceHit[]>([]);
   const [layout,setLayout]=useState<ReferenceField[]>([]);
@@ -522,22 +556,22 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   const directory=useMemo(()=>new Map(catalog.tags.map(row=>[row[0],row] as const)),[catalog]);
   const [index,code,name]=selected;
   const halo2=catalog.game==='Halo 2 · MCC'||catalog.game==='Halo 2 · Xbox';
-  const folder=halo2?(catalog.game==='Halo 2 · Xbox'?'Halo2Xbox':'Halo2MCC'):
-    catalog.game==='Halo 3'?'Halo3MCC':'ODSTMCC';
-  function loadFiles(files:File[]){
-    const batch=new Map<string,File>();
-    for(const file of files){
-      const key=file.name.toLowerCase();
-      if(batch.has(key)){describe('Select plugins from one game folder at a time.');return;}
-      batch.set(key,file);
-    }
-    const match=batch.get(code.toLowerCase()+'.xml');
-    if(!match){describe('Include '+code+'.xml from '+folder+'.');return;}
-    for(const [key,file] of batch)plugins.set(key,file);
-    void inspect(match);
+  const [folder,fallback]=assemblyFolders(catalog.game);
+  const filename=assemblyFilename(code);
+  function loadFiles(files:File[],tree=false){
+    request.current++;
+    setHits([]);page(0);
+    try{
+      const batch=assemblyFiles(catalog.game,files,tree);
+      const match=batch.get(filename);
+      if(tree)plugins.clear();
+      for(const [key,file] of batch)plugins.set(key,file);
+      if(match)void inspect(match);
+      else describe('Loaded '+batch.size+' definitions. Missing '+filename+' in '+folder+' or '+fallback+'.');
+    }catch(error){describe(String(error));}
   }
   useEffect(()=>{
-    const file=plugins.get(code.toLowerCase()+'.xml');
+    const file=plugins.get(filename);
     if(file)void inspect(file);
     return ()=>{request.current++;};
   },[index,plugins,code]);
@@ -545,8 +579,8 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     const id=++request.current;
     setHits([]);page(0);describe('Reading tag references…');
     try{
-      if(file.name.toLowerCase()!==code.toLowerCase()+'.xml'||file.size>8*1024*1024)
-        throw Error('Choose '+code+'.xml from '+folder+' (up to 8 MiB).');
+      if(file.name.toLowerCase()!==filename||file.size>8*1024*1024)
+        throw Error('Choose '+filename+' from '+folder+' or '+fallback+' (up to 8 MiB).');
       const schema=assemblyReferenceLayout(await file.text(),halo2);
       if(id!==request.current)return;
       const rows=await call<ReferenceHit[]>('edition_map_open',{source,references:{
@@ -568,8 +602,11 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   return <section aria-label="Tag references">
     <strong>{name||'Tag '+index} · {code}</strong>
     <button onClick={()=>select(null)}>Close references</button>
-    <label>Read references with Assembly · Choose {folder}/{code}.xml
-       or select several XML files from that folder
+    <label>Assembly Plugins folder · {folder} first, then {fallback}
+      <input type="file" multiple ref={node=>{node?.setAttribute('webkitdirectory','');}} onChange={e=>{
+        const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)loadFiles(files,true);
+      }}/></label>
+    <label>Or choose {filename} and related XML files
       <input type="file" multiple accept=".xml" onChange={e=>{
         const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)loadFiles(files);
       }}/></label>

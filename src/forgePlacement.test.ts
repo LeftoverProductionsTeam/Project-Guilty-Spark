@@ -4,6 +4,28 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('resolves Assembly overrides before shared definitions and ignores other builds',async()=>{
+    const {assemblyFiles,assemblyFilename}=await import('./components/EditionMaps');
+    const file=(folder:string,name:string)=>({name,webkitRelativePath:'Plugins/'+folder+'/'+name});
+    for(const [game,folder,shared] of [
+      ['Halo 2 · Xbox','Halo2Xbox','Halo2'],['Halo 2 · MCC','Halo2MCC','Halo2'],
+      ['Halo 3','Halo3MCC','Halo3'],['Halo 3: ODST','ODSTMCC','ODST']
+    ]){
+      const override=file(folder,'SCNR.xml'),base=file(shared,'scnr.xml'),graph=file(shared,'jmad.xml');
+      const files=[override,base,graph,file('Reach','jmad.xml'),file(folder+'/older','scnr.xml')];
+      for(const order of [files,[...files].reverse()]){
+        const plugins=assemblyFiles(game,order,true);
+        expect(plugins.size).toBe(2);
+        expect(plugins.get('scnr.xml')).toBe(override);
+        expect(plugins.get('jmad.xml')).toBe(graph);
+      }
+      expect(()=>assemblyFiles(game,[base],true)).toThrow();
+      expect(()=>assemblyFiles(game,[override,override],true)).toThrow();
+    }
+    expect(assemblyFilename('snd!')).toBe('snd!.xml');
+    expect(assemblyFilename('<fx>')).toBe('_fx_.xml');
+    expect(assemblyFilename('rmd ')).toBe('rmd.xml');
+  });
   it('resolves palette choices by physical tag slot, class and path together',async()=>{
     const {paletteTarget}=await import('./components/EditionMaps');
     const map={native_slots:[21,0,400],tags:['scnr · Scenario','weap · shared','vehi · shared','weap · shared']};

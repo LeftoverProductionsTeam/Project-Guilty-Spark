@@ -58,6 +58,25 @@ fn installed_assembly_scenario_references() {
 
 #[test]
 #[ignore = "Requires owned MCC Guardian"]
+fn installed_guardian_animation_references() {
+    // Assembly Halo3/jmad.xml fallback for Halo3MCC, sound reference block.
+    let path=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap()).join("halo3/maps/guardian.map");
+    let catalog=inspect(&path).unwrap().unwrap();
+    let graph=catalog.tags.iter().find(|t|t.0==1035 && t.1=="jmad").unwrap();
+    let query=ReferenceQuery{game:catalog.game.into(),build:catalog.build.clone(),index:graph.0,
+        class:graph.1.clone(),name:graph.2.clone(),size:0x104,
+        fields:vec![ReferenceField{offset:0x20,stride:0x14,children:vec![
+            ReferenceField{offset:12,stride:0,children:vec![]}
+        ]}]};
+    let hits=references(&path,&query).unwrap();
+    assert_eq!(hits.iter().map(|h|h.target).collect::<Vec<_>>(),vec![Some(1036),Some(1037)]);
+    for hit in hits {
+        assert!(catalog.tags.iter().any(|t|Some(t.0)==hit.target && t.1=="snd!"));
+    }
+}
+
+#[test]
+#[ignore = "Requires owned MCC Guardian"]
 fn guardian_material_tiling() {
     let map=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap()).join("halo3/maps/guardian.map");
     let sha=crate::maps::hash_file(&map).unwrap();
