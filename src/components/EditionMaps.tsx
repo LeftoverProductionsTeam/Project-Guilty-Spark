@@ -1262,6 +1262,8 @@ export default function EditionMaps() {
                             </button>
                           ),
                         )}
+                        {fields?.some(f=>f.label==='Barrel 1 · Initial shots per second')&&
+                          <small>Set firing speed under Barrel 1. A single shot can use burst recovery when its initial rate is zero. Ready time is separate.</small>}
                         {fields && values ? (
                           <>
                             <p>Changes apply to every use of this tag in the saved copy.</p>

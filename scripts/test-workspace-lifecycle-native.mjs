@@ -152,8 +152,10 @@ const h2Button=h2SavePlay||(profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1')
 const driveButton=destination==='mcc-h2-drive'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const lockoutButton=driveButton||(destination==='mcc-h2-pickups'&&process.env.SPARK_QA_ARK_BUTTON==='1');
 const guardianButton=destination==='mcc-h3-timer'&&process.env.SPARK_QA_ARK_BUTTON==='1';
+const rateCase=destination==='mcc-h2-play'&&process.env.SPARK_QA_H2_RATE==='1'&&
+  process.env.SPARK_QA_H2_ACTORS==='1'&&process.env.SPARK_QA_H2_SKIP_OPENING==='1';
 const campaignGroup=['mcc-h3-play','mcc-odst-play'].includes(destination)&&process.env.SPARK_QA_PROP_SIZE==='group'&&process.env.SPARK_QA_PROP_VIEW==='left';
-if(privateCandidate&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+if(privateCandidate&&!rateCase&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -753,7 +755,7 @@ if (source==='--installed'||privateCandidate) {
           await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)throw Error('Missing edited Guardian local Slayer acceptance');
     }else if(campaign){
       const play=await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
-      if(campaignGroup)result.placements[0].play=play;
+      if(campaignGroup||rateCase)result.placements[0].play=play;
     }
     if(tagCopy&&(!result.ceLocal.tagCopy?.compiledModel||result.ceLocal.tagCopy.cache!==result.ceLocal.gameSha256||
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
@@ -779,7 +781,7 @@ if (source==='--installed'||privateCandidate) {
     }
     const promoteLockout=lockoutButton&&process.env.SPARK_PROMOTE_LOCKOUT==='1';
     const promoteGuardian=guardianButton&&process.env.SPARK_PROMOTE_GUARDIAN==='1';
-    const promoteGroup=campaignGroup&&process.env.SPARK_PROMOTE_GROUP==='1';
+    const promoteGroup=(campaignGroup||rateCase)&&process.env.SPARK_PROMOTE_GROUP==='1';
     if(privateCandidate&&(promoteGroup||promoteLockout||promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
@@ -792,9 +794,13 @@ if (source==='--installed'||privateCandidate) {
         throw Error('Missing native theme transfer and playback acceptance');
       if(promoteGroup){
         const p=result.placements?.[0];
-        if(!result.complete||result.errors?.length||!p?.group||p.sha===p.group.baseline||
-            p.group.baseline!==campaignView(campaign.game,'left').sha||!p.play?.frames||!(p.play.captures>=2))
-          throw Error('Missing grouped campaign resize or rendered revision');
+        if(!result.complete||result.errors?.length||!p?.play?.frames||!(p.play.captures>=2))
+          throw Error('Missing rendered campaign revision');
+        if(rateCase){
+          if(p.changed.value!==4.5||p.changed.old===4.5||p.changed.revision===p.sha)
+            throw Error('Missing revised weapon rate');
+        }else if(!p.group||p.sha===p.group.baseline||p.group.baseline!==campaignView(campaign.game,'left').sha)
+          throw Error('Missing grouped campaign resize');
       }
       if(!promoteGroup&&!promoteLockout&&!promoteGuardian&&!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
@@ -2370,7 +2376,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     // Two AI starts translated together plus the first start's loadout (88e35d37).
     values:[0,0,1],groupX:-593.397705078125,
     sha:'cb42192d0d9b6b6883afc1db906d91db03029bcf1ba212481858dd77a4c9c0c1',
-    changed:{revision:'91e73ba2eea701eb1f85aadd71e029f39702e6154dee63abc864900409c9d06e',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',props:883,
+    changed:rateCase?{value:4.5,field:'Barrel 1 · Initial shots per second'}:{revision:'91e73ba2eea701eb1f85aadd71e029f39702e6154dee63abc864900409c9d06e',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',props:883,
     sha:view?view.sha:'bf076b068c499b44dcd787e9af0a003a49168d8ef2825a50c37d5a0bef4e3a55',
     original:'4498e75a9e75fa71c7f5d07925402344c3611d4a01fe98d3309924c74afe1c6d'}:{file:'sc100',game:'halo3odst',props:466,
     original:'284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263',
@@ -2490,6 +2496,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   if(view)game.HALO_EXIT_AFTER='58';
   const loadoutTrace=h2&&mission==='03a_oldmombasa'&&process.env.SPARK_QA_H2_ACTORS==='1';
   if(loadoutTrace)Object.assign(game,{
+    ...(rateCase?{HALO_H2_WEAPON_LOG:'1'}:{}),
     HALO_H2_INITIAL_WEAPON_LOG:'1',
     HALO_STATE_TRACE:path.join(logs,'players.csv'),HALO_STATE_TRACE_EVERY:'10',
     HALO_STATE_TRACE_ACTORS:path.join(logs,'actors.csv'),
@@ -2575,6 +2582,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const receipts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes(prefix)).map(line=>line.split(prefix)[1]))];
     console.log('Outskirts actor trace',JSON.stringify({paths:edit.paths,label:edit.label,receipts,
       actors:[...actors.values()].slice(0,6).map(a=>[a.first,[...a.weapons],a.travel])}));
+    if(rateCase){
+      const rateLines=[...new Set(log.split(/\r?\n/).filter(line=>line.includes('h2 weapon fields: '+primary+' heat:')))];
+      console.log('Ark weapon rate',rateLines.slice(0,3));
+      assertion(rateLines.some(line=>line.includes(', 4.5 rounds a second,')),'Ark applied the edited rate').toBe(true);
+    }
     assertion(actors.size).toBe(1);
     const [actor]=actors.values();
     assertion(actor.first[2].split(' ').slice(0,2)).toEqual([character,primary]);
@@ -7763,12 +7775,14 @@ try{
       const keys=after.tags.flatMap((name,i)=>normalize(name)==='weap · '+selected?[i]:[]);
       expect(keys).toHaveLength(1);
       const index=keys[0],weapon=after.tags[index];
-      const field=after.definitions[index]?.find(f=>f.label==='Ready time');
-      if(!field)throw Error('No editable Ready time for '+weapon);
-      const old=field.value,value=old===0.75?0.875:0.75;
+      const label=process.env.SPARK_QA_H2_RATE==='1'?'Barrel 1 · Initial shots per second':'Ready time';
+      const field=after.definitions[index]?.find(f=>f.label===label);
+      if(!field)throw Error('No editable '+label+' for '+weapon);
+      const old=field.value,value=label==='Ready time'?(old===0.75?0.875:0.75):4.5;
+      expect(old).not.toBe(value);
       const button=name=>dialog.getByRole('button',{name,exact:true});
       const check=button('Check with Forerunner');
-      const ready=dialog.getByRole('spinbutton',{name:'Ready time',exact:true});
+      const ready=dialog.getByRole('spinbutton',{name:label,exact:true});
       await dialog.getByRole('button',{name:/^Tags /}).click();
       await dialog.getByLabel('Tag type').selectOption('weap');
       await dialog.getByLabel('Search this map').fill(weapon.slice(7));
@@ -7802,7 +7816,7 @@ try{
       expect(copy.tags).toEqual(after.tags);
       field.value=value;
       expect(copy.definitions).toEqual(after.definitions);
-      const changed={revision,weapon,old,value,definitions:Object.keys(copy.definitions).length,tags:copy.tags.length};
+      const changed={revision,weapon,field:label,old,value,definitions:Object.keys(copy.definitions).length,tags:copy.tags.length};
       if(alternate){
         const picker=dialog.getByRole('combobox',{name:'Forerunner installation'});
         await expect(picker.locator('option')).toHaveCount(2);

@@ -268,6 +268,31 @@ fn properties(
                 number(if stubbs { 860 } else { 352 }, "Heat loss rate", 100.);
                 number(if stubbs { 1000 } else { 524 }, "Auto aim range", 32768.);
                 number(if stubbs { 1008 } else { 532 }, "Magnetism range", 32768.);
+                // H2 weap barrel layout: Assembly and Ark h2_weapons.c
+                // (245c9bff3c). Ark derives single-shot cadence from recovery
+                // when the initial rate is zero. Keep that zero intact.
+                if !stubbs && t.address != 0 && t.end - p >= 0x334 {
+                    if let (Ok(count), Ok(ptr)) = (r.u32(p + 0x2d0), r.u32(p + 0x2d4)) {
+                        let first = ptr.saturating_sub(t.address) as usize;
+                        if (1..=64).contains(&count) && first >= 0x334 && first % 4 == 0
+                            && first + count as usize * 0xec <= t.end - p
+                        {
+                            for barrel in 0..count as usize {
+                                let base = first + barrel * 0xec;
+                                for (offset, name, limit) in [
+                                    (4, "Initial shots per second", 32768.),
+                                    (8, "Maximum shots per second", 32768.),
+                                    (12, "Time to full rate (s)", 3600.),
+                                    (16, "Time to slow down (s)", 3600.),
+                                    (32, "Burst recovery (s)", 3600.),
+                                    (164, "Heat per shot", 1.),
+                                ] {
+                                    number(base + offset, &format!("Barrel {} · {name}", barrel + 1), limit);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             (false, "bipd") if r.u16(p).ok() == Some(0) => {
                 number(504, "Jump velocity", 1000.);
@@ -1396,6 +1421,25 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weapon_rates_stay_in_local_barrels() {
+        let mut data = vec![0u8; 0x600];
+        let records = [Record { class: "weap".into(), datum: 1, address: 0x4000, start: 16, end: 16 + 0x334 + 2 * 0xec }];
+        data[16] = 2;
+        data[16 + 0x2d0] = 2;
+        data[16 + 0x2d4..16 + 0x2d8].copy_from_slice(&0x4334u32.to_le_bytes());
+        let at = 16 + 0x334 + 0xec + 4;
+        data[at..at + 4].copy_from_slice(&6.5f32.to_le_bytes());
+        let fields = properties(&data, &records, false);
+        let rate = fields[&0].iter().find(|f| f.label == "Barrel 2 · Initial shots per second").unwrap();
+        assert_eq!((rate.offset, rate.value), (at, 6.5));
+        assert_eq!(fields[&0].len(), 16);
+        assert_eq!(properties(&data, &records, true)[&0].len(), 4);
+        for ptr in [0u32, 0x4330, 0x4335, 0x4338, u32::MAX] {
+            data[16 + 0x2d4..16 + 0x2d8].copy_from_slice(&ptr.to_le_bytes());
+            assert_eq!(properties(&data, &records, false)[&0].len(), 4);
+        }
+    }
     #[test]
     fn mcc_texture_raw_and_compressed_blocks_require_exact_lengths() {
         let mut block = vec![0x21; 262144];
