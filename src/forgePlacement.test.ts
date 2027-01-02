@@ -4,6 +4,22 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('keeps nested source arrays and pageable fields at their native block paths',async()=>{
+    const {sourceFieldRows}=await import('./components/EditionMaps');
+    const rows=sourceFieldRows([
+      {name:'body',type:'struct',fields:[{name:'parts',type:'block',count:3}]},
+      {name:'slots',type:'array',count:2,elements:[
+        [{name:'item',type:'ref',value:'example.weapon'}],[{name:'item',type:'ref',value:null}]
+      ]},
+      {name:'geometry',type:'resource',fields:[{name:'size',type:'long',value:0}]}
+    ],'objects[2]');
+    expect(rows.map(row=>row.path)).toEqual([
+      'objects[2]/body','objects[2]/body/parts','objects[2]/slots','objects[2]/slots[0]/item',
+      'objects[2]/slots[1]/item','objects[2]/geometry','objects[2]/geometry/size'
+    ]);
+    expect(rows[1].field.count).toBe(3);
+    expect(rows[6].field.value).toBe(0);
+  });
   it('links loose dependencies only to an unambiguous native tag of the same class',async()=>{
     const {looseTargets}=await import('./components/EditionMaps');
     const link={field:'model',reference:'objects/rifle.model',class:'hlmt',path:'objects/rifle',status:'matched' as const};

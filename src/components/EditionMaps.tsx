@@ -575,6 +575,125 @@ export function looseTargets(tags:TagRow[],links:SourceLink[]){
   return links.map(link=>({link,target:byName.get(key(link.class,link.path))}));
 }
 
+type LooseField={name:string;type:string;value?:unknown;count?:number;fields?:LooseField[];elements?:LooseField[][];resource_kind?:string;payload_bytes?:number};
+type LooseView={path:string;fields:LooseField[]};
+const kitSessions=new WeakMap<Map<string,File>,string>();
+
+export function sourceFieldRows(fields:LooseField[],base=''){
+  const rows:{field:LooseField;path:string}[]=[];
+  function visit(items:LooseField[],prefix:string){
+    for(const field of items){
+      const path=prefix?prefix+'/'+field.name:field.name;
+      rows.push({field,path});
+      if(field.fields)visit(field.fields,path);
+      field.elements?.forEach((element,i)=>visit(element,path+'['+i+']'));
+    }
+  }
+  visit(fields,base);
+  return rows;
+}
+
+function SourceFields({view,busy,read,back}:{view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void}){
+  const [filter,search]=useState('');
+  const [page,turn]=useState(0);
+  const rows=useMemo(()=>sourceFieldRows(view.fields,view.path),[view]);
+  const matches=useMemo(()=>rows.filter(({path,field})=>
+    (path+' '+field.type).toLowerCase().includes(filter.trim().toLowerCase())),[filter,rows]);
+  return <fieldset>
+    <legend>{view.path||'Source tag'} · Read only</legend>
+    {back&&<button type="button" disabled={busy} onClick={back}>Back</button>}
+    <input type="search" aria-label="Find a source field" placeholder="Field name or type" value={filter}
+      onChange={event=>{search(event.target.value);turn(0);}}/>
+    <span>{matches.length} fields</span>
+    {matches.length>40&&<>
+      <button type="button" disabled={!page} onClick={()=>turn(page-40)}>Previous fields</button>
+      <button type="button" disabled={page+40>=matches.length} onClick={()=>turn(page+40)}>Next fields</button>
+    </>}
+    <div key={page+filter} style={{maxHeight:'32dvh',overflow:'auto',overflowWrap:'anywhere'}}>
+      {matches.slice(page,page+40).map(({path,field},i)=><div key={page+i}>
+        <strong>{path}</strong> · {field.type}
+        {field.resource_kind&&<span> · {field.resource_kind} {field.payload_bytes!==undefined&&field.payload_bytes+' bytes'}</span>}
+        {field.value!==undefined&&<div>{typeof field.value==='string'?field.value:JSON.stringify(field.value)}</div>}
+        {field.count!==undefined&&<span> · {field.count} entries</span>}
+        {!!field.count&&!field.elements&&<form onSubmit={e=>{
+          e.preventDefault();
+          const entry=Number(new FormData(e.currentTarget).get('entry'));
+          if(Number.isInteger(entry)&&entry>=1&&entry<=field.count!)read(path+'['+(entry-1)+']');
+        }}>
+          <input type="number" name="entry" aria-label={'Entry in '+path} min={1} max={field.count} defaultValue={1} required/>
+          <button disabled={busy}>Open entry</button>
+        </form>}
+      </div>)}
+    </div>
+  </fieldset>;
+}
+
+type SourceIdentity={group:string;name:string};
+type LooseRead={session:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
+function LooseKitBrowser({pending}:{pending:boolean}){
+  const [game,choose]=useState('Halo 3');
+  const [session,connect]=useState<string>();
+  const [views,show]=useState<(LooseView&SourceIdentity)[]>([]);
+  const [links,setLinks]=useState<SourceLink[]>();
+  const [page,turn]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [error,report]=useState('');
+  const active=views.at(-1);
+  const disabled=busy||pending;
+  function reset(){
+    connect(undefined);show([]);setLinks(undefined);report('');
+  }
+  async function read(tag:SourceIdentity|undefined,field?:string){
+    if(disabled)return;
+    setBusy(true);report('');
+    try{
+      const result=await call<LooseRead|null>('edition_loose_dependencies',{
+        game,session,group:tag?.group??'',name:tag?.name??'',field,
+      });
+      if(!result)return;
+      connect(result.session);
+      if(result.fields&&result.group&&result.name&&field!==undefined){
+        const view={group:result.group,name:result.name,path:field,fields:result.fields};
+        const found=views.findIndex(v=>v.group===view.group&&v.name===view.name&&v.path===field);
+        show(!tag?[view]:found>=0?[...views.slice(0,found),view]:[...views,view]);
+        setLinks(undefined);
+      }else if(result.links){setLinks(result.links);turn(0);}
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
+  return <fieldset>
+    <legend>Editing kit source tags</legend>
+    <select aria-label="Source game" value={game} disabled={disabled} onChange={e=>{reset();choose(e.target.value);}}>
+      {['Halo 2 · MCC','Halo 3','Halo 3: ODST'].map(g=><option key={g}>{g}</option>)}
+    </select>
+    <button type="button" disabled={disabled} onClick={()=>void read(undefined,'')}>Open loose tag</button>
+    {session?<button type="button" disabled={disabled} onClick={reset}>Close source kit</button>:
+      <small>Choose a tag in the kit's tags folder, then Blam Tag Shell dc74b7d.</small>}
+    {busy&&<span role="status">Reading source…</span>}
+    {error&&<p role="alert">{error}</p>}
+    {active&&<>
+      <p>{active.name} · {active.group}</p>
+      <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled}
+        read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));setLinks(undefined);report('');}:undefined}/>
+      <button type="button" disabled={disabled} onClick={()=>void read(active)}>Read tag dependencies</button>
+      {links&&<>
+        <span>{links.length} links · {links.filter(l=>l.status!=='matched').length} need review</span>
+        {links.length>40&&<>
+          <button type="button" disabled={page===0} onClick={()=>turn(page-40)}>Previous links</button>
+          <button type="button" disabled={page+40>=links.length} onClick={()=>turn(page+40)}>Next links</button>
+        </>}
+        <div key={page} style={{maxHeight:'23dvh',overflow:'auto',overflowWrap:'anywhere'}}>
+          {links.slice(page,page+40).map((link,i)=><div key={i}>
+            {link.field} · {link.status==='matched'?
+              <button type="button" disabled={disabled} onClick={()=>void read({group:link.class,name:link.path},'')}>{link.reference}</button>:
+              <span>{link.reference} · {sourceResults[link.status]}</span>}
+          </div>)}
+        </div>
+      </>}
+    </>}
+  </fieldset>;
+}
+
 function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<string,File>;catalog:Catalog;source:Source;selected:TagRow;select:(row:TagRow|null)=>void}){
   const [hits,setHits]=useState<ReferenceHit[]>([]);
   const [layouts,setLayouts]=useState(new Map<string,ReferenceSchema>());
@@ -584,14 +703,21 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   const [loose,setLoose]=useState<SourceLink[]>();
   const [sourcePage,setSourcePage]=useState(0);
   const sourceRows=useMemo(()=>loose&&looseTargets(catalog.tags,loose),[catalog,loose]);
-  async function inspectSource(){
+  const [views,setViews]=useState<LooseView[]>([]);
+  const [sourceError,setSourceError]=useState('');
+  async function inspectSource(field?:string){
+    if(busy)return;
     const id=++request.current;
-    setBusy(true);
+    setBusy(true);setSourceError('');
     try{
-      const links=await call<SourceLink[]|null>('edition_loose_dependencies',{game:catalog.game,group:code,name});
-      if(id!==request.current||!links)return;
-      setLoose(links);setSourcePage(0);
-    }catch(error){if(id===request.current){setLoose(undefined);describe(String(error));}}
+      const result=await call<LooseRead|null>('edition_loose_dependencies',{
+        game:catalog.game,group:code,name,field,session:kitSessions.get(plugins)
+      });
+      if(id!==request.current||!result)return;
+      kitSessions.set(plugins,result.session);
+      if(result.links){setLoose(result.links);setSourcePage(0);}
+      if(result.fields&&field!==undefined)setViews([...(field?views:[]),{path:field,fields:result.fields}]);
+    }catch(error){if(id===request.current)setSourceError(String(error));}
     finally{if(id===request.current)setBusy(false);}
   }
   const visible=useMemo(()=>issuesOnly?hits.filter(h=>h.issue||h.target===null||
@@ -697,7 +823,15 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     {catalog.game!=='Halo 2 · Xbox'&&<button type="button" disabled={busy||!name} onClick={()=>void inspectSource()}
       title="Choose Blam Tag Shell dc74b7d and your editing kit tags folder. Read direct dependencies from the source file.">
       Read loose tag dependencies</button>}
+    {catalog.game!=='Halo 2 · Xbox'&&<button type="button" disabled={busy||!name}
+      onClick={()=>void inspectSource('')}>Inspect loose tag</button>}
+    {kitSessions.has(plugins)&&<button type="button" disabled={busy} onClick={()=>{
+      kitSessions.delete(plugins);setViews([]);setLoose(undefined);setSourceError('');setSources(new Map());
+    }}>Disconnect source kit</button>}
     <button onClick={()=>select(null)}>Close references</button>
+    {sourceError&&<p role="alert">{sourceError}</p>}
+    {views.length>0&&<SourceFields key={views.length} view={views[views.length-1]} busy={busy}
+      read={path=>void inspectSource(path)} back={views.length>1?()=>setViews(v=>v.slice(0,-1)):undefined}/>}
     {sourceRows&&<fieldset>
       <legend>Loose tag · {sourceRows.length} references · {sourceRows.filter(r=>r.link.status!=='matched').length} need review</legend>
       {sourceRows.length>40&&<>
@@ -1034,7 +1168,9 @@ export default function EditionMaps() {
   const request = useRef(0);
   const [profiles,setProfiles]=useState<RuntimeRegistration[]>([]);
   const [selectedRuntime,setSelectedRuntime]=useState('');
+  const [sourceOpen,setSourceOpen]=useState(false);
   function showMaps() {
+    setSourceOpen(true);
     dialog.current?.showModal();
     const id = ++request.current;
     setProfiles([]);
@@ -1256,7 +1392,7 @@ export default function EditionMaps() {
     returnToEditor();
   }
   function replace(next?: Layout) {
-    if(!next||!directory||directory.source.path!==next.source.path)assemblyPlugins.current.clear();
+    if(!next||!directory||directory.source.path!==next.source.path){assemblyPlugins.current.clear();kitSessions.delete(assemblyPlugins.current);}
     setInspectSlot(undefined);
     setDirectory(undefined);
     setMap(next);
@@ -1434,7 +1570,7 @@ export default function EditionMaps() {
     <>
       <button
         onClick={showMaps}
-        title="Edit map copies for Halo 2, Stubbs, MCC Halo 3, ODST and Reach"
+        title="Inspect loose MCC tags or edit map copies for Halo 2, Stubbs, Halo 3, ODST and Reach"
       >
         <Move size={15} />
         Other Halo games &amp; Stubbs{edits.size ? ' •' : ''}
@@ -1444,6 +1580,7 @@ export default function EditionMaps() {
           className="edition-map"
           ref={dialog}
           aria-label="Other game maps"
+          onClose={()=>setSourceOpen(false)}
           onCancel={(e) => {
             if(directory&&map){e.preventDefault();if(!pending)returnToEditor();return;}
             if (pending || (edits.size && !window.confirm('Close without saving these map changes?')))
@@ -1561,6 +1698,7 @@ export default function EditionMaps() {
             edit={map?returnToEditor:() => void open(directory.source, true)} />}
           {!map && !disc && !directory && (
             <section>
+              {sourceOpen&&<LooseKitBrowser pending={pending}/>}
               <h2>Open an existing map</h2>
               <p>
                 Browse tags in MCC Halo 3, ODST and Reach maps. Edit scenery and crates in a copy. Halo 3 and ODST also support vehicles, weapons and equipment.

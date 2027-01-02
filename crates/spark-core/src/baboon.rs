@@ -349,7 +349,7 @@ pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,Strin
 }
 
 // External blam-tag-shell Windows build dc74b7d4c39a427f5616104dada4b81a55af8edb.
-// Only the read-only deps verb is admitted. Never forward caller arguments.
+// Only read-only deps and inspect verbs are admitted. Never forward caller arguments.
 pub const SHELL_SHA:&str="31eaa7cf54f638096e3dc8a7b7b8405e26e6173b636fa35786a9630194029b07";
 pub struct SourceReader {
     groups:GroupIndex,
@@ -368,7 +368,42 @@ pub struct SourceLink {
     pub status:&'static str,
 }
 
+fn header_group(header:&[u8;64],halo2:bool)->Result<String> {
+    let start=if halo2 {36}else{48};
+    let mut bytes=[0u8;4];
+    bytes.copy_from_slice(&header[start..start+4]);
+    if halo2 || &header[60..]==b"MALB" {bytes.reverse();}
+    let code=std::str::from_utf8(&bytes).map_err(|_|SparkError::Invalid("Invalid source tag group.".into()))?;
+    if !header_matches(header,code,halo2) || !code.is_ascii() || code.chars().any(char::is_control) {
+        return invalid("This header does not match the selected editing kit.");
+    }
+    Ok(code.trim_end().to_owned())
+}
+
 impl SourceReader {
+    // A picked loose tag can be the starting point before any cache exists.
+    // Resolve the class from its native header, then require the definition
+    // index to map it back to the exact file selected by the creator.
+    pub fn from_file(exe:&Path,game:&str,file:&Path)->Result<(Self,PathBuf,String,String)> {
+        use std::io::Read;
+        reject_links(file)?;
+        let root=file.ancestors().skip(1).find(|p|p.file_name().and_then(|s|s.to_str())
+            .is_some_and(|s|s.eq_ignore_ascii_case("tags")))
+            .ok_or_else(||SparkError::Invalid("Choose a loose file inside the editing kit's tags folder.".into()))?;
+        if !file.is_file() || file.extension().is_none(){return invalid("Choose a source tag file.");}
+        let relative=file.strip_prefix(root).map_err(|_|SparkError::Invalid("Missing tags folder.".into()))?
+            .with_extension("");
+        let name=relative.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode tag path.".into()))?;
+        let mut header=[0;64];
+        fs::File::open(file)?.read_exact(&mut header)?;
+        let class=header_group(&header,game=="Halo 2 · MCC")?;
+        let reader=Self::prepare(exe,root,game,&class,name)?;
+        if fs::canonicalize(file)?!=fs::canonicalize(&reader.arguments[3])? {
+            return invalid("This file extension does not match its native tag group.");
+        }
+        Ok((reader,root.to_owned(),class,name.to_owned()))
+    }
+
     pub fn prepare(exe:&Path,root:&Path,game:&str,class:&str,path:&str)->Result<Self> {
         let (kit,digest)=match game {
             "Halo 2 · MCC"=>("halo2_mcc","0e5cab973ca6a175ec56aae57e2ab55acff797aeac6dead8ff523e2461a88801"),
@@ -403,6 +438,17 @@ impl SourceReader {
         ]})
     }
 
+    pub fn inspect_arguments(&self,field:&str)->Result<Vec<String>> {
+        if field.starts_with('-') || field.chars().any(char::is_control)
+            || (!field.is_empty() && field.split('/').any(|s|matches!(s,""|"."|".."))) {
+            return invalid("Select a valid source block.");
+        }
+        let mut args=self.arguments.clone();
+        args[2]="inspect".into();
+        if !field.is_empty() {args.insert(4,field.into());}
+        Ok(args)
+    }
+
     pub fn resolve(&self,json:&str)->Result<Vec<SourceLink>> {
         let links:Vec<ShellLink>=serde_json::from_str(json)?;
         let mut checked=BTreeMap::new();
@@ -432,6 +478,20 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_inspection_is_read_only_and_limits_arguments_to_one_field_path() {
+        let reader=SourceReader{
+            groups:GroupIndex{game:"halo3_mcc".into(),tag_index:BTreeMap::new()},
+            root:PathBuf::new(),arguments:["--game","halo3_mcc","deps","file.weapon","--json"].map(String::from).to_vec()
+        };
+        assert_eq!(reader.inspect_arguments("").unwrap(),["--game","halo3_mcc","inspect","file.weapon","--json"]);
+        assert_eq!(reader.inspect_arguments("unit/seats[3]").unwrap()[4],"unit/seats[3]");
+        for invalid in ["--full","../other","a//b","a\nb"] {
+            assert!(reader.inspect_arguments(invalid).is_err());
+        }
+        assert_eq!(reader.arguments[2],"deps");
+    }
 
     #[test]
     fn shell_references_preserve_fields_and_reject_escape_paths() {
@@ -465,14 +525,18 @@ mod tests {
         header[44..48].copy_from_slice(&64u32.to_le_bytes());
         header[60..64].copy_from_slice(b"!MLB");
         assert!(header_matches(&header,"weap",true));
+        assert_eq!(header_group(&header,true).unwrap(),"weap");
+        assert!(header_group(&header,false).is_err());
         assert!(!header_matches(&header,"weap",false));
         header[48..52].copy_from_slice(b"weap");
         header[60..64].copy_from_slice(b"BLAM");
         assert!(header_matches(&header,"weap",false));
         assert!(!header_matches(&header,"weap",true));
         assert!(!header_matches(&header,"hlmt",false));
+        assert_eq!(header_group(&header,false).unwrap(),"weap");
         header[48..52].copy_from_slice(b"paew");
         header[60..64].copy_from_slice(b"MALB");
+        assert_eq!(header_group(&header,false).unwrap(),"weap");
         assert!(header_matches(&header,"weap",false));
     }
 

@@ -102,24 +102,64 @@ fn save(state: &AppState, session: &Session) -> Reply<()> {
     .map(|_| ())
     .map_err(error)
 }
+// Hold one native picker selection, never arbitrary executable paths from the webview.
+#[derive(Clone)]
+struct LooseSelection {
+    owner:String,game:String,token:String,exe:PathBuf,root:PathBuf,
+}
 #[tauri::command]
 pub(super) async fn edition_loose_dependencies(
-    app:tauri::AppHandle,game:String,group:String,name:String,
-)->Reply<Option<Vec<baboon::SourceLink>>> {
-    let Some(tool)=rfd::AsyncFileDialog::new()
-        .set_title("Choose Blam Tag Shell dc74b7d (read-only dependencies)")
-        .add_filter("Blam Tag Shell",&["exe"]).pick_file().await else {return Ok(None);};
-    let Some(folder)=rfd::AsyncFileDialog::new()
-        .set_title("Choose the matching MCC editing kit tags folder").pick_folder().await else {return Ok(None);};
-    let root=folder.path().to_owned();
-    let exe=tool.path().to_owned();
+    app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,group:String,name:String,
+    session:Option<String>,field:Option<String>,
+)->Reply<Option<serde_json::Value>> {
+    static SELECTION:OnceLock<Mutex<Option<LooseSelection>>>=OnceLock::new();
+    let selection=SELECTION.get_or_init(||Mutex::new(None));
+    let owner=window.label().to_owned();
+    let file=if group.is_empty() {
+        let Some(tag)=rfd::AsyncFileDialog::new()
+            .set_title("Open a loose source file inside the editing kit tags folder").pick_file().await else {return Ok(None);};
+        Some(tag.path().to_owned())
+    }else{None};
+    let mut picked=if let Some(token)=session {
+        lock(selection)?.as_ref().filter(|s|s.owner==owner&&s.game==game&&s.token==token)
+            .cloned().ok_or("The source selection expired. Choose the editing kit again.")?
+    }else{
+        let Some(tool)=rfd::AsyncFileDialog::new()
+            .set_title("Choose Blam Tag Shell dc74b7d for read-only inspection")
+            .add_filter("Blam Tag Shell",&["exe"]).pick_file().await else {return Ok(None);};
+        let root=if file.is_some(){PathBuf::new()}else{
+            let Some(folder)=rfd::AsyncFileDialog::new()
+                .set_title("Choose the matching MCC editing kit tags folder").pick_folder().await else {return Ok(None);};
+            folder.path().to_owned()
+        };
+        LooseSelection{owner,game:game.clone(),token:uuid::Uuid::new_v4().to_string(),
+            root,exe:tool.path().to_owned()}
+    };
     tauri::async_runtime::spawn_blocking(move||{
         let _guard=native_operations_native::source_guard()?;
         native_operations_native::require_idle(&app.state::<AppState>())?;
-        let reader=baboon::SourceReader::prepare(&exe,&root,&game,&group,&name).map_err(error)?;
-        let (ok,stdout,stderr)=native_operations_native::run(&exe,&reader.arguments)?;
+        let (reader,group,name)=if let Some(input)=file {
+            let (reader,root,class,path)=baboon::SourceReader::from_file(&picked.exe,&game,&input).map_err(error)?;
+            if root!=picked.root {picked.token=uuid::Uuid::new_v4().to_string();}
+            picked.root=root;
+            (reader,class,path)
+        }else{
+            (baboon::SourceReader::prepare(&picked.exe,&picked.root,&game,&group,&name).map_err(error)?,group,name)
+        };
+        let args=match field.as_deref(){
+            Some(path)=>reader.inspect_arguments(path).map_err(error)?,
+            None=>reader.arguments.clone()
+        };
+        let (ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
         if !ok {return Err(format!("Blam Tag Shell could not read the selected source. {}",stderr.chars().take(500).collect::<String>()));}
-        reader.resolve(&stdout).map(Some).map_err(error)
+        let result=if field.is_some() {
+            let fields:Vec<serde_json::Value>=serde_json::from_str(&stdout).map_err(error)?;
+            serde_json::json!({"session":picked.token,"fields":fields,"group":group,"name":name})
+        }else{
+            serde_json::json!({"session":picked.token,"links":reader.resolve(&stdout).map_err(error)?})
+        };
+        *lock(selection)?=Some(picked);
+        Ok(Some(result))
     }).await.map_err(error)?
 }
 
