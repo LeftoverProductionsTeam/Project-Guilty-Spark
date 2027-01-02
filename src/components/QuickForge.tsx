@@ -955,7 +955,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           try{checkModelReplacement(latestProject.current,item.asset,targets);}
           catch(error){notify(String(error),'error');return false;}
         }
-        const binding = await prepareAssetImport(latestProject.current, asset, repairMelee, convert);
+        const binding = await prepareAssetImport(latestProject.current, item.asset, repairMelee, convert);
         if (!valid()) return;
         const destination=attachAssetImport(latestProject.current,binding);
         const placed=targets?replaceForgeModels(destination,item.asset,targets):

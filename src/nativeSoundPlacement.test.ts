@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createEmitter, emptySoundScene } from './spatialAudio';
 import { includePreparedSound, nativeSoundUnavailable, prepareNativeSound, prepareMissionSound,missionSoundUnavailable,missionSoundCueForImport } from './nativeSoundPlacement';
-import {prepareCampaignActor} from './nativeAssetImport';
+import {prepareAssetImport,prepareCampaignActor} from './nativeAssetImport';
 import {missionSoundImport,missionSoundProblems,emptyCreatorStudio} from './creatorStudio';
 import { editRevisionKey, changedEditInputs } from './smartEdit';
 import { historyReducer, initialHistory } from './editor';
@@ -21,6 +21,18 @@ const binding: NativeAssetImport = {
   receiptSha256: 'b'.repeat(64),
   fileCount: 3,
 };
+it('keeps scenery and active weapon imports distinct for the same source tag',async()=>{
+  const weapon={...binding,tagClass:'weap',tagPath:'weapons/pistol/pistol'};
+  const scenery={...weapon,id:'scenery',tagClass:'scen'};
+  const donor={sourceProjectId:sourceId,sourceSha256:hash,path:weapon.tagPath,tagId:4,class:'weap'};
+  const target={id:'target',nativeAssetImports:[weapon,scenery]} as Project;
+  api.call.mockResolvedValueOnce(scenery).mockResolvedValueOnce(weapon).mockResolvedValueOnce(weapon);
+  expect(await prepareAssetImport(target,donor,false,true)).toBe(scenery);
+  expect(api.call).toHaveBeenLastCalledWith('prepare_native_asset_import',expect.objectContaining({existing:scenery,asScenery:true}));
+  expect(await prepareAssetImport(target,donor)).toBe(weapon);
+  expect(api.call).toHaveBeenLastCalledWith('prepare_native_asset_import',expect.objectContaining({existing:weapon}));
+  await expect(prepareAssetImport(target,donor,false,true)).rejects.toThrow('requested type');
+});
 function fixture() {
   const emitter = {
     ...createEmitter(5, 'Wind', [0, 0, 1]),

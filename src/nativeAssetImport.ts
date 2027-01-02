@@ -56,17 +56,19 @@ export async function prepareAssetImport(
     throw Error('Recursive native tag imports require the desktop application and installed Invader tools.');
   if (!asset.sourceProjectId || !asset.sourceSha256 || asset.tagId === null)
     throw Error('The asset needs its preserved source map and tag identity.');
+  const targetClass=asScenery?'scen':asset.class;
   const existing = project.nativeAssetImports?.find(
     (binding) =>
       binding.sourceProjectId === asset.sourceProjectId &&
       binding.sourceSha256 === asset.sourceSha256 &&
       binding.tagId === asset.tagId &&
-      binding.tagClass === asset.class &&
+      binding.tagClass === targetClass &&
       binding.tagPath === asset.path,
   );
   // The backend checks current source drafts and the owned receipt on reuse.
   // A cached frontend binding cannot authorize ignoring a later source edit.
-  const prepare = () => call<NativeAssetImport>('prepare_native_asset_import', {
+  const prepare = async () => {
+    const result=await call<NativeAssetImport>('prepare_native_asset_import', {
       projectId: project.id,
       sourceProjectId: asset.sourceProjectId,
       sourceSha256: asset.sourceSha256,
@@ -75,6 +77,11 @@ export async function prepareAssetImport(
       ...(asScenery ? {asScenery:true} : {}),
       ...(repairLegacyPistolSound ? { repairLegacyPistolSound } : {}),
     });
+    if(result.tagClass!==targetClass || result.tagId!==asset.tagId || result.tagPath!==asset.path ||
+       result.sourceProjectId!==asset.sourceProjectId || result.sourceSha256!==asset.sourceSha256)
+      throw Error('Imported tag does not match the selected map object and requested type. Reopen the source map and retry.');
+    return result;
+  };
   const missingResources = /Extraction requires the source runtime resource|No complete compiler resource set was verified|This asset needs its original MCC classic ADPCM bank/;
   try { return await prepare(); }
   catch (error) {

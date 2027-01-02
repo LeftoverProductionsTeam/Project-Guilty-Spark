@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { OpenProject } from '../../../src/types';
-import { chooseTool, openDrawer } from './navigation.ts';
+import { chooseTool, openDrawer, revealPagedControl } from './navigation.ts';
 
 const title = 'Guilty Spark Test Arena';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
@@ -187,10 +187,15 @@ export async function createCeArena(main: Page, reference: OpenProject, ctf=fals
   await expect(preview).toHaveAttribute('data-kit-materials', /^[1-9]\d*$/);
   if(convert){
     await shelf.getByLabel('Asset library map',{exact:true}).selectOption(source.id);
+    await shelf.getByLabel('Asset library type',{exact:true}).selectOption('weap');
     await shelf.getByLabel('Search loaded assets').fill('pistol');
     await shelf.getByLabel('Place map objects as scenery').check();
-    const item=shelf.locator('.asset-preview-drag[title*="pistol" i]').filter({has:shelf.page().locator('button[aria-label^="Collections for pistol from " i]')}).first();
-    await item.dragTo(main.locator('.forge-viewport canvas').first(),{targetPosition:{x:320,y:270},timeout:30000});
+    const item=shelf.getByRole('button',{name:'Add pistol at view',exact:true}).locator('..').locator('.asset-preview-drag');
+    await revealPagedControl(item);
+    const canvas=main.locator('.forge-viewport canvas').first();
+    const box=await canvas.boundingBox();
+    if(!box)throw Error('Arena viewport is unavailable');
+    await item.dragTo(canvas,{targetPosition:{x:box.width*.55,y:box.height*.55},timeout:30000});
     await expect(preview).toHaveAttribute('data-placement-models','2',{timeout:90000});
     await shelf.getByLabel('Place map objects as scenery').uncheck();
   }
