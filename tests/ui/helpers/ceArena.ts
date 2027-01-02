@@ -35,7 +35,7 @@ export async function configureArenaTarget(main: Page, reference: OpenProject): 
 }
 
 /** Reuse the reviewed Blood Gulch kit through the editor. Only saved-project readback uses invoke. */
-export async function createCeArena(main: Page, reference: OpenProject, ctf=false, groups=false): Promise<OpenProject> {
+export async function createCeArena(main: Page, reference: OpenProject, ctf=false, groups=false, convert=false): Promise<OpenProject> {
   const source = reference.project;
   const profile = arenaProfile(reference);
   function dependency(kind: string, path: string) {
@@ -185,12 +185,23 @@ export async function createCeArena(main: Page, reference: OpenProject, ctf=fals
   const preview = main.locator('.forge-model-evidence').first();
   await expect(preview).toHaveAttribute('data-kit-vertices', /^[1-9]\d*$/, { timeout: 15000 });
   await expect(preview).toHaveAttribute('data-kit-materials', /^[1-9]\d*$/);
+  if(convert){
+    await shelf.getByLabel('Asset library map',{exact:true}).selectOption(source.id);
+    await shelf.getByLabel('Search loaded assets').fill('pistol');
+    await shelf.getByLabel('Place map objects as scenery').check();
+    const item=shelf.locator('.asset-preview-drag[title*="pistol" i]').filter({has:shelf.page().locator('button[aria-label^="Collections for pistol from " i]')}).first();
+    await item.dragTo(main.locator('.forge-viewport canvas').first(),{targetPosition:{x:320,y:270},timeout:30000});
+    await expect(preview).toHaveAttribute('data-placement-models','2',{timeout:90000});
+    await shelf.getByLabel('Place map objects as scenery').uncheck();
+  }
   await shelf.getByLabel('Search loaded assets').blur();
   const saved = (await save()).project.quickForge;
   expect(saved?.geometry).toEqual(original.geometry);
   expect(saved?.spawns).toEqual(original.spawns);
   expect(saved?.objectives).toEqual(original.objectives);
-  expect(saved?.placements).toMatchObject([{ tagClass: 'weap', tagPath: 'weapons/shotgun/shotgun' }]);
+  expect(saved?.placements).toMatchObject([{ tagClass: 'weap', tagPath: 'weapons/shotgun/shotgun' },
+    ...(convert?[{tagClass:'scen',sourceProjectId:source.id}]:[])]);
+  if(convert) expect(normalize(saved!.placements[1].tagPath)).toBe('weapons/pistol/pistol');
   await main.reload();
   await chooseTool(main, 'Map library');
   await main.locator('.map-card[data-project-id="' + id + '"]').click();

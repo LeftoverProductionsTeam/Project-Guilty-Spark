@@ -144,6 +144,7 @@ const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b875
 const privateCandidate=source==='--candidate';
 const schemaCase=destination==='ce-invader-blocks';
 const patrol=destination==='ce-ground-patrol';
+const convertedArena=destination==='ce-arena'&&process.env.SPARK_QA_CONVERT_ARENA==='1';
 const tagCopy=destination==='ce-tag-copy';
 const arkButtons=destination==='mcc-campaign-revisions'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const arkSave=destination==='ce-interface'&&process.env.SPARK_QA_ARK_BUTTON==='1'&&process.env.SPARK_CHECK_GEN3_SWAPS==='1';
@@ -157,7 +158,7 @@ const rateCase=destination==='mcc-h2-play'&&process.env.SPARK_QA_H2_RATE==='1'&&
   process.env.SPARK_QA_H2_ACTORS==='1'&&process.env.SPARK_QA_H2_SKIP_OPENING==='1';
 const fireCase=rateCase&&process.env.SPARK_QA_H2_FIRE==='1';
 const campaignGroup=['mcc-h3-play','mcc-odst-play'].includes(destination)&&process.env.SPARK_QA_PROP_SIZE==='group'&&process.env.SPARK_QA_PROP_VIEW==='left';
-if(privateCandidate&&!rateCase&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!schemaCase&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+if(privateCandidate&&!convertedArena&&!rateCase&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!schemaCase&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -337,6 +338,7 @@ if (source==='--installed'||privateCandidate) {
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
+      if(convertedArena)env.SPARK_QA_CONVERT_ARENA='1';
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_SIGN=destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'
         ?path.join(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo2','h2_maps_win64_dx11','zanzibar.map'):'';
@@ -787,6 +789,8 @@ if (source==='--installed'||privateCandidate) {
     const promoteLockout=lockoutButton&&process.env.SPARK_PROMOTE_LOCKOUT==='1';
     const promoteGuardian=guardianButton&&process.env.SPARK_PROMOTE_GUARDIAN==='1';
     const promoteGroup=(campaignGroup||rateCase)&&process.env.SPARK_PROMOTE_GROUP==='1';
+    if(convertedArena&&(!result.ceLocal?.arena?.converted?.files||!result.ceLocal.stopped||!result.complete||result.errors?.length))
+      throw Error('Missing converted native scenery or CE playtest');
     const promoteSchema=schemaCase&&process.env.SPARK_PROMOTE_SCHEMA==='1';
     if(privateCandidate&&(promoteSchema||promoteGroup||promoteLockout||promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
@@ -835,6 +839,7 @@ const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceTagCopy=ceLocal&&process.env.SPARK_CE_TAG_COPY==='1';
 const ceMaterials=ceLocal&&process.env.SPARK_CE_MATERIALS==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
+const ceConverted=ceArena&&process.env.SPARK_QA_CONVERT_ARENA==='1';
 const ceGroups=ceArena&&process.env.SPARK_CE_ARENA_GROUPS==='1';
 const ceFlagPair=ceArena&&process.env.SPARK_CE_ARENA_CTF==='pair';
 const ceCtf=ceFlagPair||ceArena&&process.env.SPARK_CE_ARENA_CTF==='1';
@@ -9108,7 +9113,7 @@ try{
         }
       }else if(ceArena){
         const {createCeArena,widenArenaRamp}=await import('../tests/ui/helpers/ceArena.ts');
-        const arena=await createCeArena(main,await read(),!!ceCtf,!!ceGroups);
+        const arena=await createCeArena(main,await read(),!!ceCtf,!!ceGroups,!!ceConverted);
         project=arena.project;
         expect(project.quickForge.template).toBe(ceCtf||ceGroups?'emptyArena':'guiltySparkTestArena');
         step(ceGroups?'Reopened copied hills and teleporters':ceCtf?'Reopened both CTF bases after team swap and flag omission':'Reopened the named CE arena with a native kit shotgun');
@@ -10027,6 +10032,15 @@ try{
           const spawn=evidence.spawn.match(/\((-?\d+\.\d+) (-?\d+\.\d+) /);
           expect(starts.some(row=>Math.hypot(row.position[0]-Number(spawn[1]),row.position[1]-Number(spawn[2]))<0.02)).toBe(true);
           evidence.arena={starts:starts.length,weapon:weapon.path,collisionTriangles,scenario:inspection.scenarioPath,pickup:pickups[0].position};
+          if(ceConverted){
+            const placement=project.quickForge.placements[1];
+            const binding=project.nativeAssetImports.find(b=>b.tagClass==='scen'&&b.tagId===placement.tagId&&b.sourceSha256===placement.sourceSha256);
+            const converted=inspection.tags.find(t=>t.class==='scen'&&t.path.replaceAll('\\','/')===binding.nativePath.replaceAll('\\','/'));
+            expect(converted).toBeTruthy();
+            const object=inspection.objects.find(o=>o.tagId===converted.id&&Math.hypot(...o.position.map((v,i)=>v-placement.position[i]))<.001);
+            expect(object).toBeTruthy();
+            evidence.arena.converted={path:converted.path,position:object.position,files:binding.fileCount};
+          }
           if(cePowerups)Object.assign(evidence.arena,{powerups:project.powerups.length,camouflage:evidence.camouflage});
           if(exportedArena||arenaBrushes){
             const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
