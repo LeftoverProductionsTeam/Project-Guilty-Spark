@@ -1389,6 +1389,9 @@ export default function EditionMaps() {
                               return (
                                 <label key={map.sha + '-' + tagIndex + '-' + j + '-' + step}>
                                   {label}
+                                  {shownProfile && label==='Primary weapon' && map.game==='Halo 3: ODST · MCC' &&
+                                    /(?:^|\\)sc100$/i.test(map.scenario) && /\\automag$/i.test(map.tags[values[j]]??'') &&
+                                    <small role="status">In Tayari Plaza, Ark can skip the Automag and leave you unarmed. Choose the assault rifle as your primary for a tested start.</small>}
                                   {field.reference && tagClass==='itmc' && <small>Ark can use the collection name instead of this weapon. To change one spawn, choose Placements → Pickup.</small>}
                                   {field.reference ? (
                                     <select
