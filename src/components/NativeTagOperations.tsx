@@ -1167,7 +1167,9 @@ export default function NativeTagOperations({
               {dependencies.dependencies.map((row) => (
                 <li key={row.path}>
                   <code>{row.path}</code>
-                  {(!row.present || row.reportedBroken) && ' · broken / missing'}
+                  {row.exportProvider
+                    ? <> · ZIP copy uses <code>{row.exportProvider}</code></>
+                    : (!row.present || row.reportedBroken) && ' · broken / missing'}
                 </li>
               ))}
             </ul>

@@ -575,6 +575,13 @@ mod tests {
         assert_eq!(fs::read(d.path().join("mesh.gbxmodel")).unwrap(),model);
         assert_eq!(fs::read(d.path().join("object.scenery")).unwrap(),b"publisher reference");
         assert!(collect_dependency_files(d.path(),roots,false,4,4,|_|Ok("mesh.model [BROKEN]".into())).is_err());
+        let review=||crate::tag_exchange::working_model_plan(d.path(),"object.scenery","mesh.model [BROKEN]",|path|{
+            assert_eq!(path,"mesh.gbxmodel");
+            Ok("diffuse.bitmap".into())
+        });
+        assert_eq!(review().unwrap(),(files,bindings));
+        fs::write(d.path().join("mesh.model"),b"existing model").unwrap();
+        assert!(review().is_err());
     }
     #[test]
     fn h1a_provider_does_not_hide_missing_secondary_dependencies() {

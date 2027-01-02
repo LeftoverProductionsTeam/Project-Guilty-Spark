@@ -286,7 +286,7 @@ export interface NativeDependencies {
   tool: string;
   executableSha256: string;
   complete: boolean;
-  dependencies: { path: string; reportedBroken: boolean; present: boolean }[];
+  dependencies: { path: string; reportedBroken: boolean; present: boolean; exportProvider?: string | null }[];
   output: string;
   detail: string;
 }

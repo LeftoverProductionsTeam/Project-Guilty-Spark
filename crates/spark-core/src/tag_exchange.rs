@@ -292,6 +292,30 @@ pub fn archive_working(root:&Path, project:&Project, tags:&Path, tag:&str, expec
         project.source.as_ref().is_some_and(|s|s.cache_version==13))
 }
 
+/// Use the same recursive provider checks for the editor and its ZIP writer.
+/// The first listing is already available. Only query newly discovered providers.
+pub fn working_model_plan(
+    tag_root:&Path, query:&str, listing:&str, mut read:impl FnMut(&str)->Result<String>,
+)->Result<(std::collections::BTreeSet<String>,std::collections::BTreeMap<String,String>)>{
+    let root=query.replace('\\',"/");
+    let (paths,bindings)=crate::native_staging::collect_dependency_files(
+        tag_root,[root.clone()].into(),true,MAX_MCC_SCENARIO_FILES,MAX_MCC_SCENARIO_FILES,
+        |path| {
+            if path.starts_with('-'){return invalid("Invalid model dependency path");}
+            if path==root{return Ok(listing.to_owned());}
+            read(path)
+        })?;
+    if bindings.is_empty(){return invalid("No matching native PC model was found.");}
+    for missing in bindings.keys() {
+        let original=tag_root.join(safe_relative(missing)?);
+        reject_links(&original)?;
+        if original.try_exists()? {
+            return invalid("A native model already exists at the unresolved path. Check the working model before exporting.");
+        }
+    }
+    Ok((paths,bindings))
+}
+
 fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected:Option<&str>,
     extracted:Option<&TagExtractReceipt>, tools:&Toolchain, job:&str, cancel:&AtomicBool,
     event:&(dyn Fn(JobEvent)+Send+Sync), allow_h1a:bool,
@@ -327,22 +351,9 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
     // Only working MCC revisions may use the kit's same-stem model alias.
     // Extracted trees and the final archive pass must resolve without repair.
     if allow_h1a && listing.contains("[BROKEN]") {
-        let (paths,bindings)=crate::native_staging::collect_dependency_files(
-            tag_root,[query.replace('\\',"/")].into(),true,MAX_MCC_SCENARIO_FILES,MAX_MCC_SCENARIO_FILES,
-            |path| {
-                if path.starts_with('-'){return invalid("Invalid model dependency path");}
-                if path==query.replace('\\',"/"){return Ok(listing.clone());}
-                runner.run(&reader,&["-t".into(),tags.clone(),"-r".into(),path.replace('/',"\\")],
-                    &dir,"asset-dependencies",11)
-            })?;
-        if bindings.is_empty(){return invalid("No matching native PC model was found.");}
-        for missing in bindings.keys() {
-            let original=tag_root.join(safe_relative(missing)?);
-            reject_links(&original)?;
-            if original.try_exists()? {
-                return invalid("A native model already exists at the unresolved path. Check the working model before exporting.");
-            }
-        }
+        let (paths,bindings)=working_model_plan(tag_root,query,&listing,|path|
+            runner.run(&reader,&["-t".into(),tags.clone(),"-r".into(),path.replace('/',"\\")],
+                &dir,"asset-dependencies",11))?;
         let refactor=tool("invader-refactor")?;
         reject_links(&refactor)?;
         let pin=maps::hash_file(&refactor)?;

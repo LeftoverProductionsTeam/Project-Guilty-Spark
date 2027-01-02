@@ -1293,6 +1293,7 @@ struct DependencyView {
     path: String,
     reported_broken: bool,
     present: bool,
+    export_provider: Option<String>,
 }
 #[tauri::command]
 pub(super) async fn native_dependency_check(
@@ -1301,13 +1302,62 @@ pub(super) async fn native_dependency_check(
     tag_id: Option<u32>,
 ) -> Reply<DependencyReport> {
     tauri::async_runtime::spawn_blocking(move||{
-    let state=app.state::<AppState>();let source=source(&state,&project_id,tag_id)?;let exe=executable(&state,&source.project,"invaderDependency")?;
+    let state=app.state::<AppState>();
+    let _guard=source_guard()?;
+    require_idle(&state)?;
+    let source=source(&state,&project_id,tag_id)?;
+    let exe=executable(&state,&source.project,"invaderDependency")?;
     let before=transaction::inventory(&source.tags).map_err(error)?;let args=recipes::Operation::Dependencies.arguments(&source.tags,&source.class,&source.tag).map_err(error)?;
     let (ok,stdout,stderr)=run(&exe,&args)?;let rows=recipes::dependency_lines(&stdout).map_err(error)?;
-    let mut dependencies=Vec::new();for row in rows {let file=source.tags.join(core::safe_relative(&row.path).map_err(error)?);core::reject_links(&file).map_err(error)?;dependencies.push(DependencyView{path:row.path,reported_broken:row.reported_broken,present:file.is_file()});}
+    let mut dependencies=Vec::new();for row in rows {let file=source.tags.join(core::safe_relative(&row.path).map_err(error)?);core::reject_links(&file).map_err(error)?;dependencies.push(DependencyView{path:row.path,reported_broken:row.reported_broken,present:file.is_file(),export_provider:None});}
+    let mut repair=None;
+    if ok && source.project.source.as_ref().is_some_and(|s|s.cache_version==13)
+        && dependencies.iter().any(|d|d.reported_broken && d.path.ends_with(".model")) {
+        repair=Some(core::tag_exchange::working_model_plan(&source.tags,&source.tag,&stdout,|path|{
+            let args=vec!["-t".into(),source.tags.to_string_lossy().into_owned(),"-r".into(),path.replace('/',"\\")];
+            let (success,listing,_)=run(&exe,&args).map_err(core::SparkError::Invalid)?;
+            if !success{return Err(core::SparkError::Invalid(format!("Could not check the dependencies of {path}.")));}
+            Ok(listing)
+        }));
+    }
     let stable=transaction::inventory(&source.tags).map_err(error)?==before;
     let complete=ok&&stable&&dependencies.iter().all(|d|d.present&&!d.reported_broken);
-    Ok(DependencyReport{tag:source.tag,tool:"Invader dependency 0.55.0.r4134.33518109".into(),executable_sha256:maps::hash_file(&exe).map_err(error)?,complete,dependencies,output:format!("{stdout}{stderr}"),detail:if complete{"Native dependency traversal completed; listed references are present and the source inventory is unchanged. Compilation/playtesting remain separate.".into()}else{"Dependency analysis is incomplete: the native utility failed, a reference is broken/missing, or source changed during the check. A zero process exit alone never makes a missing dependency valid.".into()}})
+    let detail=if !stable {
+        "Working files changed during the check. Refresh the tag and try again.".to_owned()
+    } else if !ok {
+        "Invader could not read this tag. Check the tool output below.".to_owned()
+    } else if let Some(result)=repair {
+        match result {
+            Err(problem)=>format!("Model links need review. {problem}"),
+            Ok((paths,bindings))=>{
+                let mut seen=std::collections::BTreeSet::from([source.tag.replace('\\',"/").to_ascii_lowercase()]);
+                for row in &mut dependencies {
+                    seen.insert(row.path.to_ascii_lowercase());
+                    row.export_provider=bindings.get(&row.path).cloned();
+                }
+                for (path,provider) in bindings {
+                    if seen.insert(path.to_ascii_lowercase()) {
+                        dependencies.push(DependencyView{path,present:false,reported_broken:true,export_provider:Some(provider)});
+                    }
+                }
+                for path in paths.difference(&seen) {
+                    dependencies.push(DependencyView{path:path.clone(),present:true,reported_broken:false,export_provider:None});
+                }
+                let missing=["invaderRefactor","invaderArchive"].into_iter().find(|id|executable(&state,&source.project,id).is_err());
+                if let Some(id)=missing {
+                    let tool=core::tool_ecosystem::tool(id).map_err(error)?;
+                    format!("Matching PC models found. Select an Invader folder containing the reviewed {} in Settings before exporting.",tool.filename.as_deref().unwrap_or(id))
+                }else{
+                    "Matching PC models found. Export working tag ZIP repairs these links in the copy. The working tags stay unchanged.".to_owned()
+                }
+            }
+        }
+    } else if complete {
+        "All listed references are present in the working tags.".to_owned()
+    } else {
+        "Restore the missing files listed below, then check again.".to_owned()
+    };
+    Ok(DependencyReport{tag:source.tag,tool:"Invader dependency 0.55.0.r4134.33518109".into(),executable_sha256:maps::hash_file(&exe).map_err(error)?,complete,dependencies,output:format!("{stdout}{stderr}"),detail})
 }).await.map_err(error)?
 }
 #[derive(Serialize)]
