@@ -111,6 +111,8 @@ pub struct Property {
     value: f32,
     limit: f32,
     reference: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    minimum_rounds: Option<u16>,
     #[serde(skip)]
     offset: usize,
 }
@@ -211,6 +213,7 @@ fn properties(
                             value,
                             limit,
                             reference: None,
+                            minimum_rounds: None,
                             offset: p + at,
                         });
                     }
@@ -338,9 +341,37 @@ fn properties(
                                         value: slot as f32,
                                         limit: 65535.,
                                         reference: Some(target.class.clone()),
+                                        minimum_rounds: None,
                                         offset,
                                     });
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Halo 2 weap magazines, Assembly and Ark h2_weapons.c 245c9bff3c.
+        // The short fields share words. Keep every write at its native width.
+        if !stubbs && t.class == "weap" && t.address != 0 && t.end - p >= 0x334
+            && r.u16(p).ok() == Some(2)
+        {
+            if let (Ok(count), Ok(ptr)) = (r.u32(p + 0x2c0), r.u32(p + 0x2c4)) {
+                let first = ptr.saturating_sub(t.address) as usize;
+                if (1..=2).contains(&count) && first >= 0x334 && first % 4 == 0
+                    && first + count as usize * 0x5c <= t.end - p
+                {
+                    for i in 0..count as usize {
+                        let base = p + first + i * 0x5c;
+                        if !matches!(r.u16(base + 10), Ok(1..=32767)) { continue; }
+                        for (off, label) in [(6, "Starting rounds"), (8, "Maximum rounds"),
+                            (10, "Magazine size"), (12, "Reserve limit"), (20, "Rounds per reload")] {
+                            if let Ok(n @ 0..=32767) = r.u16(base + off) {
+                                fields.push(Property {
+                                    label: format!("Magazine {} · {label}", i + 1),
+                                    value: n as f32, limit: 32767., reference: None,
+                                    minimum_rounds: Some(if off == 10 { 1 } else { 0 }), offset: base + off,
+                                });
                             }
                         }
                     }
@@ -1302,6 +1333,15 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                         field.label, field.limit
                     ));
                 }
+                if let Some(minimum) = field.minimum_rounds {
+                    if v.fract() != 0. || v < minimum as f32 {
+                        return invalid(format!("{} requires a whole number from {minimum} to 32767.", field.label));
+                    }
+                    let at = field.offset;
+                    decoded[at..at + 2].copy_from_slice(&(v as i16).to_le_bytes());
+                    edits.extend(at..at + 2);
+                    continue;
+                }
                 let data = if let Some(class) = &field.reference {
                     let target = doc.records.get(v as usize).ok_or_else(bad)?;
                     if v.fract() != 0. || &target.class != class {
@@ -1421,6 +1461,23 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn magazine_fields_use_short_offsets_and_skip_external_data() {
+        let mut data = vec![0u8; 0x400];
+        let records = [Record { class: "weap".into(), datum: 1, address: 0x4000, start: 16, end: 16 + 0x334 + 0x5c }];
+        data[16] = 2;
+        data[16 + 0x2c0] = 1;
+        data[16 + 0x2c4..16 + 0x2c8].copy_from_slice(&0x4334u32.to_le_bytes());
+        let base = 16 + 0x334;
+        for (at, value) in [(6, 120u16), (8, 300), (10, 60), (12, 240), (20, 60)] {
+            data[base + at..base + at + 2].copy_from_slice(&value.to_le_bytes());
+        }
+        let fields = properties(&data, &records, false);
+        let ammo: Vec<_> = fields[&0].iter().filter_map(|f| f.minimum_rounds.map(|min| (f.offset - base, f.value, min))).collect();
+        assert_eq!(ammo, [(6,120.,0),(8,300.,0),(10,60.,1),(12,240.,0),(20,60.,0)]);
+        data[16 + 0x2c0] = 2;
+        assert_eq!(properties(&data, &records, false)[&0].len(), 4);
+    }
     #[test]
     fn weapon_rates_stay_in_local_barrels() {
         let mut data = vec![0u8; 0x600];

@@ -2578,6 +2578,9 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     }
     console.log('Outskirts trigger',JSON.stringify({revision,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
     assertion(log).toMatch(/h2 weapon fields: smg heat: .*4\.5 rounds a second,/);
+    if(process.env.SPARK_QA_H2_MAGAZINE==='1'){
+      assertion(switches.find(s=>s[1]==='smg')?.[2],'SMG starts with edited magazine').toBe(40);
+    }
     checkSmgSequence(switches,shots);
   }else if(loadoutTrace){
     const {createInterface}=await import('node:readline');
@@ -7834,6 +7837,22 @@ try{
       await expect(ready).toHaveValue(String(value));
       await expect(check).toBeDisabled();
       await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+      if(shooting&&process.env.SPARK_QA_H2_MAGAZINE==='1'){
+        for(const label of ['Magazine 1 · Magazine size','Magazine 1 · Rounds per reload']){
+          const rounds=after.definitions[index].find(f=>f.label===label);
+          const input=dialog.getByRole('spinbutton',{name:label,exact:true});
+          await expect(input).toHaveAttribute('step','1');
+          await expect(input).toHaveValue(String(rounds.value));
+          await input.fill('40.5');await input.press('Enter');
+          await expect(input).toHaveValue(String(rounds.value));
+          if(rounds.value!==40){
+            await input.fill('40');await input.press('Enter');
+            await button('Undo').click();await expect(input).toHaveValue(String(rounds.value));
+            await button('Redo').click();await expect(input).toHaveValue('40');
+            rounds.value=40;
+          }
+        }
+      }
       if(shooting){
         const maximum=after.definitions[index].find(f=>f.label==='Barrel 1 · Maximum shots per second');
         const input=dialog.getByRole('spinbutton',{name:maximum.label,exact:true});

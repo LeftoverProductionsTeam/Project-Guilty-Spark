@@ -25,7 +25,7 @@ type Layout = {
   objects: Item[];
   palettes: Record<string, [number, string][]>;
   tags: string[];
-  definitions: Record<number, { label: string; value: number; limit: number; reference: string | null }[]>;
+  definitions: Record<number, { label: string; value: number; limit: number; minimum_rounds?: number; reference: string | null }[]>;
   external: number[];
   rigid_models?: number[];
   scenery_tags?: Record<number,number>;
@@ -1295,9 +1295,9 @@ export default function EditionMaps() {
                                     <input
                                       type="number"
                                       disabled={pending}
-                                      min={0}
+                                      min={field.minimum_rounds??0}
                                       max={field.limit}
-                                      step="any"
+                                      step={field.minimum_rounds!==undefined?1:'any'}
                                       defaultValue={Number(values[j].toPrecision(7))}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter') e.currentTarget.blur();
@@ -1307,7 +1307,7 @@ export default function EditionMaps() {
                                         if (!e.target.validity.valid || !Number.isFinite(n)) {
                                           e.target.value = String(values[j]);
                                           setError(
-                                            field.label + ' must be between 0 and ' + field.limit + '.',
+                                            field.label + (field.minimum_rounds!==undefined?' must be a whole number between ':' must be between ') + e.target.min + ' and ' + field.limit + '.',
                                           );
                                           return;
                                         }
