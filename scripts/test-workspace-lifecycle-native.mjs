@@ -2578,9 +2578,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     }
     console.log('Outskirts trigger',JSON.stringify({revision,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
     assertion(log).toMatch(/h2 weapon fields: smg heat: .*4\.5 rounds a second,/);
-    assertion(switches.some(s=>s[1]==='battle_rifle')).toBe(true);
-    assertion(shots.length).toBeGreaterThan(6);
-    assertion(shots.some((tick,i)=>i>=6&&shots.slice(i-5,i+1).every((t,j)=>[6,7].includes(t-shots[i-6+j]))),'Six consecutive SMG intervals').toBe(true);
+    checkSmgSequence(switches,shots);
   }else if(loadoutTrace){
     const {createInterface}=await import('node:readline');
     const lines=file=>createInterface({input:createReadStream(file),crlfDelay:Infinity});
@@ -2655,6 +2653,19 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   if(guardian)return checkGuardianReturn(log,revision);
   return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk});
+}
+function checkSmgSequence(switches,shots){
+  // Require one continuous magazine across a complete switch away and back.
+  // The edited 4.5 rounds/s yields a seven-tick interval in this Ark build.
+  for(let i=1;i+2<switches.length;i++){
+    const [start,weapon,loaded]=switches[i];
+    const [stop,other]=switches[i+1];
+    const [,returned,remaining]=switches[i+2];
+    if(switches[i-1][1]!=='battle_rifle'||weapon!=='smg'||other!=='battle_rifle'||returned!=='smg')continue;
+    const burst=shots.filter(t=>t>=start&&t<stop);
+    if(burst.length>=7&&loaded-remaining===burst.length&&burst.slice(1).every((t,j)=>t-burst[j]===7))return;
+  }
+  throw Error('No sustained seven-tick SMG burst with matching ammunition after switching back.');
 }
 function checkGuardianReturn(log,revision){
     // ChupathingyCE 245c9bff3c h3_gameplay_powerup_spawn_due retries once per second.
