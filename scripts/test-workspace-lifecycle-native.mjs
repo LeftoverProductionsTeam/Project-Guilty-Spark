@@ -2295,7 +2295,31 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     if(view.intermediate)assertion(edit.intermediate).toBe(view.intermediate);
     assertion(edit.changes.map(change=>change.after)).toEqual([view.Scenery,view.Crates]);
     const resizing=process.env.SPARK_QA_PROP_SIZE==="1";
-    if(resizing||process.env.SPARK_QA_PROP_SWAP==="1"){
+    if(process.env.SPARK_QA_PROP_SIZE==='group'){
+      assertion(edit.group.baseline).toBe(view.sha);
+      const fields=new Map();
+      for(const [i,at] of edit.offsets.slice(3).entries()){
+        fields.set(at,[view.Crates[i],Math.fround((view.Scenery[i]+view.Crates[i])/2)]);
+      }
+      for(const [i,at] of [edit.offsets[0],edit.offsets[3]].entries()){
+        const from=edit.group.sizes[i];
+        fields.set(at+24,[from,Math.fround((from||1)/2)]);
+      }
+      assertion(fields.size).toBe(5);
+      const restored=crypto.createHash('sha256');
+      let cursor=0;
+      for await(const bytes of createReadStream(copy,{highWaterMark:256*1024})){
+        for(const [at,[from,to]] of fields){
+          if(at<cursor||at>=cursor+bytes.length)continue;
+          assertion(bytes.readFloatLE(at-cursor)).toBe(to);
+          bytes.writeFloatLE(from,at-cursor);
+          fields.delete(at);
+        }
+        restored.update(bytes);cursor+=bytes.length;
+      }
+      assertion(fields.size).toBe(0);
+      assertion(restored.digest('hex')).toBe(view.sha);
+    }else if(resizing||process.env.SPARK_QA_PROP_SWAP==="1"){
       const swap=resizing?edit.resize:edit.swap;
       assertion(swap.from).not.toBe(swap.to);
       assertion(swap.at).toBe(resizing?edit.offsets[h3?3:0]+24:edit.offsets[3]-8);
@@ -2323,7 +2347,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   assertion(edit.sha).not.toBe(edit.original);
   const lockout=h2&&mission==='lockout';
-  const baseline=edit.resize&&view&&process.env.SPARK_QA_PROP_SIZE==='1'?{...edit,sha:view.sha}:edit.swap?{...edit,sha:edit.swap.baseline}:edit;
+  const sized=view&&((edit.resize&&process.env.SPARK_QA_PROP_SIZE==='1')||(edit.group&&process.env.SPARK_QA_PROP_SIZE==='group'));
+  const baseline=sized?{...edit,sha:view.sha}:edit.swap?{...edit,sha:edit.swap.baseline}:edit;
   if(edit.swap)assertion(Boolean(view&&process.env.SPARK_QA_PROP_SWAP==='1')).toBe(true);
   assertion(baseline).toMatchObject(guardian?{file:'guardian',game:'halo3',seconds:7,
     original:'edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504'}:lockout?{file:'lockout',game:'halo2',objects:198,links:9,
@@ -7793,7 +7818,34 @@ try{
       const evidence={game,file,view:view.side,changes,offsets,original,intermediate:intermediate?.sha,sha,objects:after.objects.length,
         props:after.objects.filter(o=>o.kind==='Scenery'||o.kind==='Crates').length};
       let finalPath=savedPath;
-      if(process.env.SPARK_QA_PROP_SIZE==='1'){
+      if(process.env.SPARK_QA_PROP_SIZE==='group'){
+        await select('Scenery');
+        await button('Move as group').click();
+        await dialog.getByLabel('Placement type',{exact:true}).selectOption('Crates');
+        await dialog.locator('.edition-list button').first().click();
+        const rows=['Scenery','Crates'].map(kind=>after.objects.find(o=>o.kind===kind));
+        const sizes=rows.map(row=>row.pose[7]);
+        const pivot=dialog.getByRole('spinbutton',{name:'Pivot size ×',exact:true});
+        await dialog.getByLabel('Group multiplier',{exact:true}).fill('0.5');
+        await button('Resize group').click();
+        await expect(button('Save a copy · 2')).toBeEnabled();
+        await button('Undo').click();
+        await expect(button('Save a copy')).toBeDisabled();
+        await expect(pivot).toHaveValue(String(sizes[0]||1));
+        await button('Redo').click();
+        await expect(pivot).toHaveValue(String((sizes[0]||1)/2));
+        finalPath=await save(2);
+        const changed=await inspect(finalPath);
+        for(const row of rows)row.pose[7]=Math.fround((row.pose[7]||1)/2);
+        for(let i=0;i<3;i++)rows[1].pose[i]=Math.fround((rows[0].pose[i]+rows[1].pose[i])/2);
+        expect(changed.objects).toEqual(after.objects);
+        expect(changed.palettes).toEqual(after.palettes);
+        expect(await digest(savedPath)).toBe(sha);
+        expect(await digest(map)).toBe(original);
+        evidence.group={baseline:sha,sizes};
+        evidence.sha=changed.sha;
+        console.log('Campaign group',JSON.stringify(evidence.group),changed.sha);
+      }else if(process.env.SPARK_QA_PROP_SIZE==='1'){
         if(process.env.SPARK_QA_PROP_SWAP==='1')throw Error('Test size separately from asset replacement.');
         // The cinematic PDA isn't identifiable in the Sierra 117 opening.
         const kind=game==='halo3'?'Crates':'Scenery';
