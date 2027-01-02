@@ -2324,6 +2324,12 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
         fields.set(at+24,[from,Math.fround((from||1)/2)]);
       }
       assertion(fields.size).toBe(5);
+      const weapons=new Map();
+      if(process.env.SPARK_QA_GEN3_PROFILE==='1'){
+        assertion(edit.startWeapons).toHaveLength(2);
+        const [at,a,b]=h3?[354193564,0xf2991123,0xe5e0046a]:[188829200,0xe7c2064c,0xe6a1052b];
+        weapons.set(at,[a,b]);weapons.set(at+20,[b,a]);
+      }
       const restored=crypto.createHash('sha256');
       let cursor=0;
       for await(const bytes of createReadStream(copy,{highWaterMark:256*1024})){
@@ -2333,8 +2339,15 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
           bytes.writeFloatLE(from,at-cursor);
           fields.delete(at);
         }
+        for(const [at,[from,to]] of weapons){
+          if(at<cursor||at>=cursor+bytes.length)continue;
+          assertion(bytes.readUInt32LE(at-cursor)).toBe(to);
+          bytes.writeUInt32LE(from,at-cursor);
+          weapons.delete(at);
+        }
         restored.update(bytes);cursor+=bytes.length;
       }
+      assertion(weapons.size).toBe(0);
       assertion(fields.size).toBe(0);
       assertion(restored.digest('hex')).toBe(view.sha);
     }else if(resizing||process.env.SPARK_QA_PROP_SWAP==="1"){
@@ -2671,6 +2684,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(x(30)).toBeLessThan(x(27));
       for(const distance of across)assertion(Math.abs(distance)).toBeLessThan(0.05);
     }
+  }
+  if(edit.startWeapons){
+    const starts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes("the mission's starting profile:")))];
+    console.log('Campaign group starting weapons',starts.join(' / '));
+    assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
   }
   if(guardian)return checkGuardianReturn(log,revision);
   return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk});
@@ -8070,8 +8088,21 @@ try{
         await expect(pivot).toHaveValue(String(sizes[0]||1));
         await button('Redo').click();
         await expect(pivot).toHaveValue(String((sizes[0]||1)/2));
-        finalPath=await save(2);
+        if(process.env.SPARK_QA_GEN3_PROFILE==='1'){
+          await button('Player starting weapons').click();
+          const slots=['Primary weapon','Secondary weapon'].map(name=>dialog.getByLabel(name,{exact:true}));
+          const [a,b]=after.definitions[0].map(f=>String(f.value));
+          await slots[0].selectOption(b);
+          await slots[1].selectOption(a);
+          await button('Undo').click();
+          await expect(slots[1]).toHaveValue(b);
+          await button('Redo').click();
+          await expect(slots[1]).toHaveValue(a);
+          evidence.startWeapons=[Number(b),Number(a)];
+        }
+        finalPath=await save(evidence.startWeapons?3:2);
         const changed=await inspect(finalPath);
+        if(evidence.startWeapons)expect(changed.definitions[0].map(f=>f.value)).toEqual(evidence.startWeapons);
         for(const row of rows)row.pose[7]=Math.fround((row.pose[7]||1)/2);
         for(let i=0;i<3;i++)rows[1].pose[i]=Math.fround((rows[0].pose[i]+rows[1].pose[i])/2);
         expect(changed.objects).toEqual(after.objects);
