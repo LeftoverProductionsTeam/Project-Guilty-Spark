@@ -2298,8 +2298,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     if(resizing||process.env.SPARK_QA_PROP_SWAP==="1"){
       const swap=resizing?edit.resize:edit.swap;
       assertion(swap.from).not.toBe(swap.to);
-      assertion(swap.at).toBe(resizing?edit.offsets[0]+24:edit.offsets[3]-8);
-      if(resizing)assertion(swap.to).toBe(2);
+      assertion(swap.at).toBe(resizing?edit.offsets[h3?3:0]+24:edit.offsets[3]-8);
+      if(resizing)assertion(swap.to).toBe(h3?0.5:2);
       else assertion(swap.baseline).toBe(view.sha);
       // Restore just the size or palette field and verify the entire XYZ revision.
       const restoredHash=crypto.createHash('sha256');
@@ -7795,10 +7795,12 @@ try{
       let finalPath=savedPath;
       if(process.env.SPARK_QA_PROP_SIZE==='1'){
         if(process.env.SPARK_QA_PROP_SWAP==='1')throw Error('Test size separately from asset replacement.');
-        await select('Scenery');
-        const prop=after.objects.find(o=>o.kind==='Scenery');
+        // The cinematic PDA isn't identifiable in the Sierra 117 opening.
+        const kind=game==='halo3'?'Crates':'Scenery';
+        await select(kind);
+        const prop=after.objects.find(o=>o.kind===kind);
         const size=dialog.getByRole('spinbutton',{name:'Size ×',exact:true});
-        const from=prop.pose[7],to=2;
+        const from=prop.pose[7],to=game==='halo3'?0.5:2;
         await expect(size).toHaveValue(String(from||1));
         await size.fill(String(to));await size.press('Enter');
         await button('Undo').click();await expect(size).toHaveValue(String(from||1));
