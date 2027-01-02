@@ -655,7 +655,8 @@ export function markerGroup(label:string) {
   if(/\\spawning\\respawn_point|_initial_spawn_point/.test(path))return 'Player spawns';
   if(path.includes('teleporter'))return 'Teleporters';
   if(path.includes('respawn_zone'))return 'Respawn zones';
-  return 'Multiplayer objectives';
+  return /\\multi\\(ctf|assault|oddball|koth|territories|vip|juggernaut|infection)\\/.test(path)
+    ? 'Multiplayer objectives' : '';
 }
 const axes = ['X', 'Y', 'Z', 'Yaw', 'Pitch', 'Roll'];
 
@@ -779,6 +780,14 @@ export default function EditionMaps() {
     [map, edits],
   );
   const markerGroups=useMemo(()=>map?.multiplayer?labels.map(markerGroup):[],[map,labels]);
+  const matchingStarts=useMemo(()=>{
+    if(!map || !item || tags || (item.kind!=='Player starts'&&markerGroups[index]!=='Player spawns'))return [];
+    const stem=(s:string)=>s.slice(0,s.lastIndexOf(' · '));
+    const role=stem(labels[index]);
+    const team=pose?.[9];
+    return [index,...map.objects.flatMap((o,i)=>i!==index&&o.kind===item.kind&&stem(labels[i])===role&&
+      (edits.get(i)??o.pose)[9]===team?[i]:[])];
+  },[map,item,tags,markerGroups,index,labels,pose,edits]);
   const matches = useMemo(() => {
     const names = tags ? map?.tags : labels;
     return (
@@ -1503,6 +1512,10 @@ export default function EditionMaps() {
                               onClick={()=>{setGroup(group.length?[]:[index]);setArmed(false)}}>
                               {group.length?'End group · '+group.length:'Move as group'}
                             </button>
+                            {!group.length&&matchingStarts.length>1&&<button disabled={pending}
+                              onClick={()=>{setGroup(matchingStarts);setArmed(false);setError('')}}>
+                              {item.kind==='Player starts'?'Select matching starts':'Select matching team spawns'} · {matchingStarts.length}
+                            </button>}
                             {!group.length&&squad.length>1&&<button disabled={pending}
                               onClick={()=>{setGroup(squad);setArmed(false);setError('')}}>
                               Select squad · {squad.length}

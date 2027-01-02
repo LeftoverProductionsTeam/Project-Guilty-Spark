@@ -12,6 +12,8 @@ describe('Existing map placements',()=>{
     expect(markerGroup('objects/multi/teleporter/sender')).toBe('Teleporters');
     expect(markerGroup('objects/multi/koth/koth_hill')).toBe('Multiplayer objectives');
     expect(markerGroup('objects/vehicles/warthog')).toBe('');
+    expect(markerGroup('objects/multi/wall_l/wall_l')).toBe('');
+    expect(markerGroup('levels/multi/guardian/sky/sky')).toBe('');
   });
   it('copies edited loadout fields by role and rejects incompatible slots',async()=>{
     const {loadoutRows,copyLoadout}=await import('./components/EditionMaps');

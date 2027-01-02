@@ -8523,6 +8523,16 @@ try{
           await expect(timer).toHaveValue('180');
           await timer.fill('7');await timer.press('Enter');
           if(guardianPlay){
+            await dialog.getByLabel('Placement type',{exact:true}).selectOption('Player spawns');
+            await expect(dialog.locator('.edition-list button').first()).toHaveAttribute('aria-pressed','true');
+            await dialog.getByText('Player spawns · team and rules',{exact:true}).click();
+            const team=dialog.getByRole('combobox',{name:'Team',exact:true});
+            await expect(team).toHaveValue('8');
+            await team.selectOption({label:'Blue'});
+            await button('Undo').click();
+            await expect(team).toHaveValue('8');
+            await button('Redo').click();
+            await expect(team).toHaveValue('1');
             await button('Player starting weapons').click();
             const weapon=slot=>dialog.getByLabel(slot+' weapon',{exact:true});
             const chooseWeapon=async(slot,name)=>{
@@ -8554,6 +8564,10 @@ try{
           const staged=await inspect(setup.source.path);
           expect(staged.sha).toBe(setup.sha);
           staged.objects[index].pose[8]=7;
+          if(guardianPlay){
+            expect(staged.objects[0].label).toContain('respawn_point');
+            staged.objects[0].pose[9]=1;
+          }
           expect(after.objects).toEqual(staged.objects);
           let play;
           if(guardianPlay){
@@ -8563,6 +8577,8 @@ try{
             // timer fixture after reversing just these pinned Guardian profile bytes.
             const revert=new Map([[52,[0xebbf0a49,0xf0620eec]],[60,[0x77656170,0xffffffff]],
               [72,[0xeea30d2d,0xffffffff]],[76,[8+40*65536,0]],[80,[513,2]]]);
+            // Guardian's first respawn marker: team at scenery row + 0x86.
+            revert.set(97496708+134-97519356,[1,8]);
             const restored=crypto.createHash('sha256');
             let cursor=0;
             for await(const bytes of createReadStream(output,{highWaterMark:256*1024})){
