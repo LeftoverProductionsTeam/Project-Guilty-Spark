@@ -108,6 +108,25 @@ struct LooseSelection {
     owner:String,game:String,token:String,exe:PathBuf,root:PathBuf,
 }
 static SELECTION:OnceLock<Mutex<Option<LooseSelection>>>=OnceLock::new();
+async fn choose_source_kit(owner:String,game:String,session:Option<String>,from_file:bool)->Reply<Option<LooseSelection>>{
+    let selection=SELECTION.get_or_init(||Mutex::new(None));
+    let picked=if let Some(token)=session {
+        lock(selection)?.as_ref().filter(|s|s.owner==owner&&s.game==game&&s.token==token)
+            .cloned().ok_or("The source selection expired. Choose the editing kit again.")?
+    }else{
+        let Some(tool)=rfd::AsyncFileDialog::new()
+            .set_title("Choose Blam Tag Shell dc74b7d for source tags")
+            .add_filter("Blam Tag Shell",&["exe"]).pick_file().await else {return Ok(None);};
+        let root=if from_file{PathBuf::new()}else{
+            let Some(folder)=rfd::AsyncFileDialog::new()
+                .set_title("Choose the matching MCC editing kit tags folder").pick_folder().await else {return Ok(None);};
+            folder.path().to_owned()
+        };
+        LooseSelection{owner,game:game.clone(),token:uuid::Uuid::new_v4().to_string(),
+            root,exe:tool.path().to_owned()}
+    };
+    Ok(Some(picked))
+}
 #[tauri::command]
 pub(super) async fn edition_loose_dependencies(
     app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,group:String,name:String,
@@ -120,21 +139,7 @@ pub(super) async fn edition_loose_dependencies(
             .set_title("Open a loose source file inside the editing kit tags folder").pick_file().await else {return Ok(None);};
         Some(tag.path().to_owned())
     }else{None};
-    let mut picked=if let Some(token)=session {
-        lock(selection)?.as_ref().filter(|s|s.owner==owner&&s.game==game&&s.token==token)
-            .cloned().ok_or("The source selection expired. Choose the editing kit again.")?
-    }else{
-        let Some(tool)=rfd::AsyncFileDialog::new()
-            .set_title("Choose Blam Tag Shell dc74b7d for source tags")
-            .add_filter("Blam Tag Shell",&["exe"]).pick_file().await else {return Ok(None);};
-        let root=if file.is_some(){PathBuf::new()}else{
-            let Some(folder)=rfd::AsyncFileDialog::new()
-                .set_title("Choose the matching MCC editing kit tags folder").pick_folder().await else {return Ok(None);};
-            folder.path().to_owned()
-        };
-        LooseSelection{owner,game:game.clone(),token:uuid::Uuid::new_v4().to_string(),
-            root,exe:tool.path().to_owned()}
-    };
+    let Some(mut picked)=choose_source_kit(owner,game.clone(),session,file.is_some()).await? else{return Ok(None)};
     tauri::async_runtime::spawn_blocking(move||{
         let _guard=native_operations_native::source_guard()?;
         native_operations_native::require_idle(&app.state::<AppState>())?;
@@ -160,6 +165,78 @@ pub(super) async fn edition_loose_dependencies(
             serde_json::json!({"session":picked.token,"links":reader.resolve(&stdout).map_err(error)?})
         };
         *lock(selection)?=Some(picked);
+        Ok(Some(result))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
+pub(super) async fn edition_import_jms(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,session:Option<String>,group:String,
+)->Reply<Option<serde_json::Value>>{
+    let (_,ext)=baboon::jms_kind(&group).map_err(error)?;
+    let Some(input)=rfd::AsyncFileDialog::new().set_title(format!("Choose JMS for {ext}"))
+        .add_filter("JMS geometry",&["jms"]).pick_file().await else{return Ok(None)};
+    let input=input.path().to_owned();
+    let Some(picked)=choose_source_kit(window.label().to_owned(),game,session,false).await? else{return Ok(None)};
+    let stem=input.file_stem().and_then(|v|v.to_str()).ok_or("Choose a JMS file.")?;
+    let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new tag inside the kit tags folder")
+        .set_directory(&picked.root).set_file_name(format!("{stem}.{ext}"))
+        .add_filter(ext,&[ext]).save_file().await else{return Ok(None)};
+    let mut dest=file.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        if dest.extension().is_none(){dest.set_extension(ext);}
+        core::reject_links(&dest).map_err(error)?;
+        let relative=dest.strip_prefix(&picked.root).map_err(|_|"Save inside the selected tags folder.")?;
+        core::safe_relative(relative.to_str().ok_or("Choose a Unicode path.")?).map_err(error)?;
+        let name=relative.with_extension("").to_str().ok_or("Choose a Unicode filename.")?.to_owned();
+        core::safe_relative(&name).map_err(error)?;
+        if dest.extension().and_then(|s|s.to_str())!=Some(ext)||dest.try_exists().map_err(error)?{
+            return Err(format!("Choose a new .{ext} file. Existing tags are never replaced."));
+        }
+        let parent=dest.parent().ok_or("Choose an existing folder.")?;
+        let scratch=tempfile::Builder::new().prefix("spark-jms-").tempdir_in(parent).map_err(error)?;
+        let stage=scratch.path().join(format!("candidate.{ext}"));
+        let reader=baboon::SourceReader::jms_target(&picked.exe,&picked.root,&picked.game,&group,&stage).map_err(error)?;
+        let args=reader.jms_arguments(&group,&input).map_err(error)?;
+        let original=core::maps::hash_file(&input).map_err(error)?;
+        let run=|args:&[String]|->Reply<(String,String)>{
+            let(ok,out,err)=native_operations_native::run(&picked.exe,args)?;
+            if !ok{return Err(format!("No tag saved. {}",err.chars().chain(out.chars()).take(900).collect::<String>()));}
+            Ok((out,err))
+        };
+        let (out,err)=run(&args)?;
+        let mut notes=format!("{out}\n{err}");
+        reader.verify_staged_group(&stage,&group).map_err(error)?;
+        let sha=core::maps::hash_file(&stage).map_err(error)?;
+        if group=="coll"{
+            let mut check=reader.arguments[..4].to_vec();
+            check[2]="collision-bsp-test".into();
+            let (report,warnings)=run(&check)?;
+            if !baboon::collision_report_passed(&report){
+                return Err("No usable collision surface comparison was reported. Check the JMS collision mesh.".into());
+            }
+            notes.push_str(&format!("\n{report}\n{warnings}"));
+        }
+        let (json,_)=run(&reader.inspect_arguments("").map_err(error)?)?;
+        let fields:Vec<serde_json::Value>=serde_json::from_str(&json).map_err(error)?;
+        if fields.is_empty(){return Err("No fields were found when reopening the new tag.".into());}
+        let (json,_)=run(&reader.review_arguments(None).map_err(error)?)?;
+        let issues=baboon::review_rows(&json,false).map_err(error)?;
+        if !issues.is_empty(){return Err(format!("No tag saved. Check the source geometry. First issue: {:?}",issues[0]));}
+        let mut copy=tempfile::Builder::new().prefix(".spark-").tempfile_in(parent).map_err(error)?;
+        std::io::copy(&mut std::fs::File::open(&stage).map_err(error)?,copy.as_file_mut()).map_err(error)?;
+        copy.as_file().sync_all().map_err(error)?;
+        scratch.close().map_err(error)?;
+        core::reject_links(&dest).map_err(error)?;
+        if core::maps::hash_file(&input).map_err(error)?!=original||core::maps::hash_file(copy.path()).map_err(error)?!=sha{
+            return Err("Geometry changed during import. Try again with the current file.".into());
+        }
+        let mut selection=lock(SELECTION.get_or_init(||Mutex::new(None)))?;
+        copy.persist_noclobber(&dest).map_err(|e|error(e.error))?;
+        let result=serde_json::json!({"session":picked.token,"group":group,"name":name,"sha":sha,"fields":fields,"notes":notes});
+        *selection=Some(picked);
         Ok(Some(result))
     }).await.map_err(error)?
 }

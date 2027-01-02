@@ -574,6 +574,24 @@ pub fn write_geometry(output:&mut fs::File,folder:&Path,group:&str,expected:usiz
     Ok(paths.len())
 }
 
+pub fn jms_kind(group:&str)->Result<(&'static str,&'static str)>{
+    match group{
+        "mode"=>Ok(("jms-to-render","render_model")),
+        "coll"=>Ok(("jms-to-collision","collision_model")),
+        "phmo"=>Ok(("jms-to-physics","physics_model")),
+        _=>invalid("Choose render, collision or physics geometry."),
+    }
+}
+
+pub fn collision_report_passed(report:&str)->bool{
+    report.lines().any(|line|line.trim()=="1 collision_model(s) checked, 1 clean")
+        &&report.lines().any(|line|{
+            let Some((pair,_))=line.trim().split_once(" rays agreed") else{return false};
+            let Some((hits,total))=pair.split_once('/') else{return false};
+            hits==total&&hits.parse::<u64>().is_ok_and(|n|n>0)
+        })
+}
+
 impl SourceReader {
     pub fn geometry_arguments(&self,group:&str,folder:&Path)->Result<Vec<String>>{
         reject_links(folder)?;
@@ -729,7 +747,7 @@ impl SourceReader {
         Ok((reader,root.to_owned(),class,name.to_owned()))
     }
 
-    pub fn prepare(exe:&Path,root:&Path,game:&str,class:&str,path:&str)->Result<Self> {
+    fn verified_groups(exe:&Path,root:&Path,game:&str)->Result<GroupIndex> {
         let (kit,digest)=match game {
             "Halo 2 · MCC"=>("halo2_mcc","0e5cab973ca6a175ec56aae57e2ab55acff797aeac6dead8ff523e2461a88801"),
             "Halo 3"=>("halo3_mcc","e66772cdda570b6a7c57da8ff023846371e921bc5f09424ff64072ce9c657597"),
@@ -752,6 +770,37 @@ impl SourceReader {
         }
         let groups:GroupIndex=serde_json::from_slice(&bytes)?;
         if groups.game!=kit {return invalid("Wrong shell definitions for this game.");}
+        Ok(groups)
+    }
+
+    pub fn jms_target(exe:&Path,root:&Path,game:&str,class:&str,stage:&Path)->Result<Self>{
+        let groups=Self::verified_groups(exe,root,game)?;
+        reject_links(stage)?;
+        let ext=jms_kind(class)?.1;
+        if groups.tag_index.get(class).map(String::as_str)!=Some(ext)
+            ||stage.extension().and_then(|s|s.to_str())!=Some(ext)
+            ||!stage.starts_with(root)||stage.try_exists()?{
+            return invalid("The kit does not support this output or the destination is occupied.");
+        }
+        let name=stage.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode output path.".into()))?;
+        Ok(Self{root:root.to_owned(),arguments:vec!["--game".into(),groups.game.clone(),
+            "deps".into(),name.into(),"--json".into()],groups})
+    }
+
+    pub fn jms_arguments(&self,class:&str,input:&Path)->Result<Vec<String>>{
+        let (verb,ext)=jms_kind(class)?;
+        reject_links(input)?;
+        if !input.is_file()||!input.extension().and_then(|v|v.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("jms"))
+            ||self.input().extension().and_then(|s|s.to_str())!=Some(ext){
+            return invalid("Choose a JMS file matching the selected geometry type.");
+        }
+        let input=input.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode input path.".into()))?;
+        Ok(vec!["--game".into(),self.groups.game.clone(),verb.into(),input.into(),"--output".into(),self.arguments[3].clone()])
+    }
+
+    pub fn prepare(exe:&Path,root:&Path,game:&str,class:&str,path:&str)->Result<Self> {
+        let groups=Self::verified_groups(exe,root,game)?;
+        let kit=groups.game.clone();
         let tag=check_source(root,&groups,0,class,path);
         if tag.status!="matched" {
             return invalid(format!("Cannot inspect {} ({}) in this kit. Check the source tag and game.",tag.relative,tag.status));
@@ -931,6 +980,20 @@ mod tests {
             assert!(reader.inspect_arguments(invalid).is_err());
         }
         assert_eq!(reader.arguments[2],"deps");
+    }
+
+    #[test]
+    fn jms_import_requires_known_outputs_and_real_collision_probes(){
+        assert_eq!(jms_kind("mode").unwrap(),("jms-to-render","render_model"));
+        assert_eq!(jms_kind("coll").unwrap(),("jms-to-collision","collision_model"));
+        assert_eq!(jms_kind("phmo").unwrap(),("jms-to-physics","physics_model"));
+        assert!(jms_kind("scnr").is_err());
+        let clean="1 collision_model(s) checked, 1 clean\r\n  72/72 rays agreed (100.000%)";
+        assert!(collision_report_passed(clean));
+        assert!(!collision_report_passed("0 collision_model(s) checked, 0 clean"));
+        for bad in ["0/0","71/72","x/x"]{
+            assert!(!collision_report_passed(&clean.replace("72/72",bad)));
+        }
     }
 
     #[test]

@@ -832,8 +832,23 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const [error,report]=useState('');
   const active=views.at(-1);
   const disabled=busy||pending;
+  const [kind,selectKind]=useState('mode');
+  const [importNotes,showNotes]=useState('');
+  async function importJms(){
+    if(disabled||block)return;
+    setBusy(true);report('');showNotes('');
+    try{
+      const result=await call<{session:string;group:string;name:string;sha:string;fields:LooseField[];notes:string}|null>(
+        'edition_import_jms',{game,session,group:kind});
+      if(!result)return;
+      connect(result.session);savedArtwork('');showNotes('');remember(undefined);display(undefined);setLinks(undefined);
+      setSaved(result.name);showNotes(result.notes);
+      show([{group:result.group,name:result.name,sha:result.sha,fields:result.fields,path:''}]);
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
   function reset(){
-    savedArtwork('');display(undefined);remember(undefined);connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
+    showNotes('');savedArtwork('');display(undefined);remember(undefined);connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
   }
   async function read(tag:SourceIdentity|undefined,field?:string){
     if(disabled)return;
@@ -863,7 +878,19 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     <button type="button" disabled={disabled} onClick={()=>void read(undefined,'')}>Open loose tag</button>
     {session?<button type="button" disabled={disabled} onClick={reset}>Close source kit</button>:
       <small>Choose a tag in the kit's tags folder, then Blam Tag Shell dc74b7d.</small>}
-    {busy&&<span role="status">Reading source…</span>}
+    <details>
+      <summary>Import JMS geometry</summary>
+      <label>New tag <select disabled={disabled||!!block} value={kind} onChange={e=>selectKind(e.target.value)}>
+        <option value="mode">Render model</option>
+        <option value="coll">Collision model</option>
+        <option value="phmo">Physics model</option>
+      </select></label>
+      <button type="button" disabled={disabled||!!block} onClick={()=>void importJms()}>Choose JMS and save new tag</button>
+      <small>Choose a matching JMS and save in the tags folder of the selected kit. This creates a separate model part. Check materials and link it to a model before building your map.</small>
+      {kind==='coll'&&<small>The surface test checks the collision tree. Review any dropped surfaces in the import notes.</small>}
+      {importNotes&&<div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'22dvh',overflow:'auto'}}>{importNotes}</div>}
+    </details>
+    {busy&&<span role="status">Working on source tags…</span>}
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
