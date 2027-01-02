@@ -432,6 +432,50 @@ impl BlockEdit {
     }
 }
 
+#[derive(Serialize,Deserialize,Debug,PartialEq,Clone)]
+pub struct NamedBit{bit:u32,name:String,set:bool}
+
+#[derive(Serialize,Deserialize,Debug,PartialEq,Clone)]
+#[serde(tag="kind",rename_all="lowercase")]
+pub enum KitOptions{
+    Enum{path:String,current:Option<i64>,options:Vec<String>},
+    Flags{path:String,options:Vec<NamedBit>},
+}
+
+#[derive(Deserialize,Debug)]
+pub struct ChoiceEdit{pub field:String,pub index:usize,pub enabled:Option<bool>}
+
+impl KitOptions{
+    pub fn read(text:&str,field:&str)->Result<Self>{
+        let parsed:Self=serde_json::from_str(text)?;
+        let path=match &parsed{Self::Enum{path,..}|Self::Flags{path,..}=>path};
+        if path!=field{return invalid("The kit returned choices for another field.");}
+        Ok(parsed)
+    }
+
+    // The caller provides only an option index. Resolve names from the verified shell.
+    pub fn apply(&mut self,change:&ChoiceEdit)->Result<Vec<String>>{
+        match self{
+            Self::Enum{path,current,options} if change.field==*path&&change.enabled.is_none()&&change.index<options.len()=>{
+                *current=Some(change.index as i64);
+                Ok(vec!["set".into(),path.clone(),change.index.to_string()])
+            }
+            Self::Flags{path,options} if change.field==*path&&change.enabled.is_some()=>{
+                let bit=u32::try_from(change.index).map_err(|_|SparkError::Invalid("Invalid flag.".into()))?;
+                let Some(pos)=options.iter().position(|item|item.bit==bit) else{return invalid("Unknown flag.")};
+                let name=options[pos].name.clone();
+                if name.is_empty()||name.starts_with('-')||name.chars().any(char::is_control)
+                    ||options.iter().enumerate().any(|(i,item)|i!=pos&&(item.bit==bit||item.name.eq_ignore_ascii_case(&name))){
+                    return invalid("This flag has no unique selectable name. The source is unchanged.");
+                }
+                options[pos].set=change.enabled==Some(true);
+                Ok(vec!["flag".into(),path.clone(),name,if options[pos].set{"on".into()}else{"off".into()}])
+            }
+            _=>invalid("Choose a value listed for this field in the current kit."),
+        }
+    }
+}
+
 // Blam Tag Shell check and data-diff emit separate, typed JSON arrays.
 #[derive(Deserialize,Serialize,Debug)]
 #[serde(tag="kind",rename_all="snake_case")]
@@ -909,6 +953,12 @@ impl SourceReader {
             edit.field.clone(),target.relative],path))
     }
 
+    pub fn options_arguments(&self,field:&str)->Result<Vec<String>>{
+        if field.is_empty(){return invalid("Select a field first.");}
+        self.inspect_arguments(field)?;
+        Ok(vec!["--game".into(),self.groups.game.clone(),"options".into(),self.arguments[3].clone(),field.into(),"--json".into()])
+    }
+
     pub fn block_arguments(&self,stage:&Path,field:&str,count:usize,edit:Option<&BlockEdit>)->Result<Vec<String>>{
         if stage==self.input() || !stage.is_absolute() || stage.extension()!=self.input().extension() || field.is_empty(){
             return invalid("Choose a separate working copy of the same tag type.");
@@ -1160,6 +1210,22 @@ mod tests {
         assert!(bitmap_header(dds,256,true));
         assert!(!bitmap_header(dds,128,true));
         assert!(!bitmap_header(dds,256,false));
+    }
+
+    #[test]
+    fn schema_choices_reject_invalid_indices_and_preserve_sibling_bits(){
+        let json=r#"{"path":"items[2]/flags","kind":"flags","options":[{"name":"a","bit":0,"set":true},{"name":"b","bit":5,"set":false}]}"#;
+        let field="items[2]/flags";
+        let mut flags=KitOptions::read(json,field).unwrap();
+        let change=ChoiceEdit{field:field.into(),index:5,enabled:Some(true)};
+        assert_eq!(flags.apply(&change).unwrap(),["flag",field,"b","on"]);
+        assert_eq!(flags,KitOptions::read(&json.replace("false","true"),field).unwrap());
+        assert!(flags.apply(&ChoiceEdit{index:1,..change}).is_err());
+        assert!(KitOptions::read(json,"other").is_err());
+        let mut choices=KitOptions::read(r#"{"path":"mode","kind":"enum","current":null,"options":["a","b"]}"#,"mode").unwrap();
+        let change=ChoiceEdit{field:"mode".into(),index:0,enabled:None};
+        assert_eq!(choices.apply(&change).unwrap(),["set","mode","0"]);
+        assert!(choices.apply(&ChoiceEdit{index:2,..change}).is_err());
     }
 
     #[test]

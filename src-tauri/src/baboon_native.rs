@@ -604,18 +604,46 @@ pub(super) async fn edition_pick_reference(
     }).await.map_err(error)?
 }
 
+fn read_source_choices(exe:&Path,reader:&baboon::SourceReader,field:&str,stage:Option<&Path>)->Reply<baboon::KitOptions>{
+    let mut args=reader.options_arguments(field).map_err(error)?;
+    if let Some(path)=stage{args[3]=path.to_str().ok_or("Choose a Unicode filename.")?.into();}
+    let(ok,json,err)=native_operations_native::run(exe,&args)?;
+    if !ok{return Err(format!("Cannot load choices for {field}. {}",err.chars().take(400).collect::<String>()));}
+    baboon::KitOptions::read(&json,field).map_err(error)
+}
+
+#[tauri::command]
+pub(super) async fn edition_source_options(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,sha:String,field:String
+)->Reply<baboon::KitOptions>{
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the tag in the selected editing kit.")?;
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let reader=baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,&group,&name).map_err(error)?;
+        let choices=read_source_choices(&picked.exe,&reader,&field,None)?;
+        if core::maps::hash_file(reader.input()).map_err(error)?!=sha{return Err("The source changed. Reopen it to refresh its choices.".into());}
+        Ok(choices)
+    }).await.map_err(error)?
+}
+
 #[tauri::command]
 pub(super) async fn edition_save_block(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,
     sha:String,field:Option<String>,count:Option<usize>,changes:Option<Vec<baboon::BlockEdit>>,
-    replacements:Option<Vec<baboon::SourceReplacement>>,
+    replacements:Option<Vec<baboon::SourceReplacement>>,choices:Option<Vec<baboon::ChoiceEdit>>,
 )->Reply<Option<String>> {
     let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
         .filter(|s|s.token==session&&s.owner==window.label()).cloned()
         .ok_or("Reopen the tag in the selected editing kit.")?;
     let changes=changes.unwrap_or_default();
     let replacements=replacements.unwrap_or_default();
-    if changes.is_empty()==replacements.is_empty(){return Err("Save either block changes or reference changes at a time.".into());}
+    let choices=choices.unwrap_or_default();
+    if [!changes.is_empty(),!replacements.is_empty(),!choices.is_empty()].into_iter().filter(|v|*v).count()!=1{
+        return Err("Save one group of changes at a time.".into());
+    }
     let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new source tag in this kit's tags folder")
         .set_directory(&picked.root).save_file().await else{return Ok(None);};
     let output=file.path().to_owned();
@@ -646,7 +674,30 @@ pub(super) async fn edition_save_block(
         if core::maps::hash_file(&stage).map_err(error)?!=sha {
             return Err("The source changed. Reopen it before editing.".into());
         }
-        if !replacements.is_empty(){
+        if !choices.is_empty(){
+            let mut expected=std::collections::BTreeMap::new();
+            for change in choices{
+                let field=&change.field;
+                if !expected.contains_key(field){
+                    let current=read_source_choices(&picked.exe,&reader,field,Some(&stage))?;
+                    expected.insert(field.clone(),current);
+                }
+                let operation=expected.get_mut(field).ok_or("Missing option list.")?.apply(&change).map_err(error)?;
+                let mut args=reader.options_arguments(field).map_err(error)?;
+                args.truncate(2);
+                args.push(operation[0].clone());
+                args.push(stage.to_str().ok_or("Choose a Unicode filename.")?.into());
+                args.extend_from_slice(&operation[1..]);
+                let(ok,_,err)=native_operations_native::run(&picked.exe,&args)?;
+                if !ok{return Err(format!("Could not change {field}. {}",err.chars().take(400).collect::<String>()));}
+            }
+            reader.verify_staged_group(&stage,&group).map_err(error)?;
+            for (field,wanted) in expected{
+                if read_source_choices(&picked.exe,&reader,&field,Some(&stage))?!=wanted{
+                    return Err(format!("The saved choices for {field} differed. No copy was created."));
+                }
+            }
+        }else if !replacements.is_empty(){
             let links=||->Reply<Vec<baboon::SourceLink>>{
                 let mut args=reader.arguments.clone();
                 args[3]=stage.to_str().ok_or("Choose a Unicode filename.")?.to_owned();

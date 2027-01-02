@@ -723,7 +723,89 @@ function EditSourceBlock({block,save,close}:{block:BlockSelection;save:(changes:
   </dialog>;
 }
 
-function SourceFields({view,busy,read,back,edit}:{view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void;edit?:(block:BlockSelection)=>void}){
+type KitOptions={path:string}&({kind:'enum';current:number|null;options:string[]}|{kind:'flags';options:{name:string;bit:number;set:boolean}[]});
+type ChoiceEdit={field:string;index:number;enabled?:boolean};
+export function pendingChoices(history:ChoiceEdit[],loaded:Map<string,KitOptions>){
+  const pending=new Map<string,ChoiceEdit>();
+  for(const change of history){
+    const info=loaded.get(change.field);
+    if(!info)continue;
+    const key=JSON.stringify([change.field,info.kind==='flags'?change.index:null]);
+    const unchanged=info.kind==='enum'?info.current===change.index:
+      info.options.find(b=>b.bit===change.index)?.set===change.enabled;
+    if(unchanged)pending.delete(key);
+    else pending.set(key,change);
+  }
+  return [...pending.values()];
+}
+
+function EditKitChoices({view,session,initial,close,save}:{
+  view:LooseView&SourceIdentity&{sha:string};session:string;initial:string;close:()=>void;save:(items:ChoiceEdit[])=>Promise<boolean>
+}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [field,select]=useState(initial);
+  const [loaded,cache]=useState(new Map<string,KitOptions>());
+  const [history,record]=useState<ChoiceEdit[]>([]);
+  const [step,go]=useState(0);
+  const [busy,wait]=useState(false);
+  const [error,report]=useState('');
+  const choices=loaded.get(field);
+  const pending=pendingChoices(history.slice(0,step),loaded);
+  const changed=pending.filter(row=>row.field===field);
+  const paths=useMemo(()=>sourceFieldRows(view.fields,view.path).filter(row=>isChoice(row.field)),[view]);
+  useEffect(()=>{dialog.current?.showModal();},[]);
+  useEffect(()=>{
+    if(choices)return;
+    let live=true;
+    wait(true);report('');
+    void call<KitOptions>('edition_source_options',{session,name:view.name,group:view.group,sha:view.sha,field})
+      .then(result=>{if(live){wait(false);cache(previous=>new Map(previous).set(field,result));}})
+      .catch(problem=>{if(live){wait(false);report(String(problem));}});
+    return ()=>{live=false;};
+  },[choices,field,session,view]);
+  function choose(index:number,enabled?:boolean){
+    record([...history.slice(0,step),{field,index,enabled}]);go(step+1);report('');
+  }
+  function dismiss(){if(!busy&&(!pending.length||window.confirm('Discard the unsaved choices?')))close();}
+  async function publish(){
+    wait(true);report('');
+    try{if(await save(pending))close();}catch(problem){report(String(problem));}finally{wait(false);}
+  }
+  return <dialog className="edition-map" ref={dialog} style={{width:'min(38rem,90vw)'}} aria-label="Edit tag settings"
+    onCancel={e=>{e.preventDefault();e.stopPropagation();dismiss();}} onKeyDown={e=>{
+      e.stopPropagation();
+      if(busy||!(e.ctrlKey||e.metaKey))return;
+      const key=e.key.toLowerCase();
+      if(key==='z'||key==='y'){e.preventDefault();go(Math.max(0,Math.min(history.length,step+(key==='y'||e.shiftKey?1:-1))));}
+    }}>
+    <strong>Edit tag settings</strong>
+    <select aria-label="Setting" disabled={busy} value={field} onChange={e=>{select(e.target.value);report('');}}>
+      {paths.map(({path},i)=><option key={i} value={path}>{pending.some(p=>p.field===path)?'• ':''}{path}</option>)}
+    </select>
+    {choices?.kind==='enum'&&<select disabled={busy} aria-label={field} value={changed[0]?.index??choices.current??''}
+      onChange={e=>choose(Number(e.target.value))}>
+      <option value="" disabled>Choose a value</option>
+      {choices.options.map((label,i)=><option key={i} value={i}>{label||'Option '+i}</option>)}
+    </select>}
+    {choices?.kind==='flags'&&<div style={{overflow:'auto',maxHeight:'38dvh'}}>
+      {choices.options.map(bit=><label key={bit.bit} style={{display:'block'}}>
+        <input type="checkbox" disabled={busy||!bit.name} checked={changed.find(row=>row.index===bit.bit)?.enabled??bit.set}
+          onChange={e=>choose(bit.bit,e.target.checked)}/> {bit.name||'Unnamed option'}
+      </label>)}
+    </div>}
+    {busy&&<p role="status">Checking source settings…</p>}
+    {error&&<p role="alert">{error}</p>}
+    <button type="button" disabled={busy||!step} onClick={()=>go(step-1)}>Undo</button>
+    <button type="button" disabled={busy||step===history.length} onClick={()=>go(step+1)}>Redo</button>
+    <button type="button" disabled={busy||!pending.length} onClick={()=>void publish()}>Save new copy · {pending.length} changes</button>
+    <button type="button" disabled={busy} onClick={dismiss}>Cancel</button>
+  </dialog>;
+}
+function isChoice(field:LooseField){
+  return /^(?:(?:char|short|long)?enum|(?:byte|word|long)?flags)$/i.test(field.type.replace(/[ _-]/g,''));
+}
+
+function SourceFields({view,busy,read,back,edit,settings}:{settings?:(path:string)=>void;view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void;edit?:(block:BlockSelection)=>void}){
   const [filter,search]=useState('');
   const [page,turn]=useState(0);
   const rows=useMemo(()=>sourceFieldRows(view.fields,view.path),[view]);
@@ -745,6 +827,7 @@ function SourceFields({view,busy,read,back,edit}:{view:LooseView;busy:boolean;re
         {field.resource_kind&&<span> · {field.resource_kind} {field.payload_bytes!==undefined&&field.payload_bytes+' bytes'}</span>}
         {field.value!==undefined&&<div>{typeof field.value==='string'?field.value:JSON.stringify(field.value)}</div>}
         {field.count!==undefined&&<span> · {field.count} entries</span>}
+        {settings&&isChoice(field)&&<button type="button" disabled={busy} onClick={()=>settings(path)}>Edit settings</button>}
         {edit&&field.count!==undefined&&!field.elements&&<button type="button" disabled={busy}
           onClick={()=>edit({field:path,count:field.count!})}>Edit block</button>}
         {!!field.count&&!field.elements&&<form onSubmit={e=>{
@@ -980,6 +1063,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const [saved,setSaved]=useState('');
   const [origin,remember]=useState<[string,string]>();
   const [editingLinks,editLinks]=useState(false);
+  const [choiceField,editChoices]=useState<string>();
   const [slots,setSlots]=useState<SourceLink[]>([]);
   const [review,display]=useState<TagReview>();
   const [offset,move]=useState(0);
@@ -1137,7 +1221,15 @@ function LooseKitBrowser({pending}:{pending:boolean}){
         await read({group:active.group,name:copy},'');
         return true;
       }}/>}
-      <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled} edit={editBlock}
+      {choiceField&&session&&<EditKitChoices initial={choiceField} session={session} view={active}
+        close={()=>editChoices(undefined)} save={async choices=>{
+          const copy=await call<string|null>('edition_save_block',{session,group:active.group,name:active.name,sha:active.sha,choices});
+          if(!copy)return false;
+          remember([active.name,active.sha]);setSaved(copy);editChoices(undefined);
+          await read({group:active.group,name:copy},active.path);
+          return true;
+        }}/>}
+      <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled} edit={editBlock} settings={editChoices}
         read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));savedArtwork('');display(undefined);setLinks(undefined);report('');}:undefined}/>
       <button type="button" disabled={disabled} onClick={()=>void read(active)}>Read tag dependencies</button>
       <button type="button" disabled={disabled} onClick={()=>void inspectTag(false)}>Check tag</button>
