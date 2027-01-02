@@ -3,7 +3,9 @@
 Task: Independent authoring.
 Status: active
 
-Current milestone — universal editing, Halo 3 and ODST MCC tag references. Source at the commit introducing this checkpoint. Assembly plugin XML remains external. Pinned scnr layouts each contain 93 tag reference definitions. Independent directory reads found scenario 8 → first BSP 14110 (010_jungle) and 20329 (sc100), both salts matched. Pending after streaming — run reference_blocks_reject_wrong_salts_and_invalid_offsets and installed_assembly_scenario_references, then verify plugin selection and navigation in the desktop editor. No editing or gameplay acceptance claimed.
+Current milestone — universal editing, Assembly reference traversal. Halo 2 MCC and Xbox source at the commit introducing this paragraph. Both pinned scnr schemas have 69 reference fields. Independent Zanzibar reads matched the first sky and scenery IDs. Queue installed_assembly_halo2_references plus Xbox Lockout disc navigation and shared-cache boundaries with the Gen3 tests below. This is read-only inspection.
+
+Halo 3 and ODST MCC reference source fa12304e55e8366f24b8f5b4bcf884a20e967121, shared walker updated with Halo 2. Assembly plugin XML remains external. Pinned scnr layouts each contain 93 tag reference definitions. Independent directory reads found scenario 8 → first BSP 14110 (010_jungle) and 20329 (sc100), both salts matched. Pending after streaming — run reference_blocks_reject_wrong_salts_and_invalid_offsets and installed_assembly_scenario_references, then verify plugin selection and navigation in the desktop editor. No editing or gameplay acceptance claimed.
 
 Invader acceptance queued at 6fbb2195d92c4e6c3d0997f30f0f16df9eaf6f5d — grouped guarded installed_ce_weapon_exchange and installed_h1a_working_exchange with the cyclic and large ZIP checks, frontend import/placement and viewport suite, then converted CE arena build and gameplay. No promotion before acceptance.
 6825740c/6a4c5891 MCC copy/paired edits. C-001 CE Play x2 passed 1f1069bb (CONTAMINATION.md). Frame delta passed. Latest 56d5a81b.

@@ -394,12 +394,12 @@ fn parse_with_refs(path:&Path,editing:bool,material:Option<(usize,&str,Option<u3
 // the same packed addresses and salted tag directory as the placement editor.
 #[derive(serde::Deserialize)]
 pub struct ReferenceQuery {
-    game: String,
-    build: String,
-    index: usize,
-    class: String,
-    name: String,
-    size: usize,
+    pub game: String,
+    pub build: String,
+    pub index: usize,
+    pub class: String,
+    pub name: String,
+    pub size: usize,
     fields: Vec<ReferenceField>,
 }
 
@@ -433,22 +433,40 @@ impl Placements<'_> {
         if class=="scnr" && query.size!=if self.game=="Halo 3"{0x780}else{0x7fc} {
             return invalid("Choose the scenario plugin for this MCC game.");
         }
-        fn validate(fields:&[ReferenceField],size:usize,depth:usize,left:&mut usize)->Result<()> {
+        let base=self.expanded(word(self.entries,query.index*8+4))?;
+        query.walk(base,12,|packed|self.expanded(packed),|address,bytes|{
+            let end=address.checked_add(bytes as u64).ok_or_else(bad)?;
+            if self.protected.iter().any(|r|address<r.end && end>r.start){return Err(bad());}
+            section(address,bytes)
+        },|value|{
+            let index=(value&65535) as usize;
+            self.tags.binary_search_by_key(&index,|t|t.0).ok()
+                .filter(|_|word(self.entries,index*8)>>16==value>>16).map(|_|index)
+        })
+    }
+}
+
+impl ReferenceQuery {
+    pub(crate) fn walk(&self,base:u64,header:usize,expand:impl Fn(u32)->Result<u64>,
+        mut section:impl FnMut(u64,usize)->Result<Vec<u8>>,resolve:impl Fn(u32)->Option<usize>
+    )->Result<Vec<ReferenceHit>> {
+        let query=self;
+        fn validate(fields:&[ReferenceField],size:usize,depth:usize,left:&mut usize,header:usize)->Result<()> {
             if depth>24 || fields.is_empty() || size==0 || size>16<<20 {
                 return invalid("Invalid Assembly block size or nesting.");
             }
             for f in fields {
                 *left=left.checked_sub(1).ok_or_else(bad)?;
-                let width=if f.stride==0 {4}else{12};
+                let width=if f.stride==0 {4}else{header};
                 if f.offset.checked_add(width).is_none_or(|end|end>size) || (f.stride==0)!=f.children.is_empty() {
                     return invalid("A reference lies outside its Assembly block. Check the plugin version.");
                 }
-                if f.stride!=0 {validate(&f.children,f.stride,depth+1,left)?;}
+                if f.stride!=0 {validate(&f.children,f.stride,depth+1,left,header)?;}
             }
             Ok(())
         }
-        validate(&query.fields,query.size,0,&mut 65536)?;
-        let base=self.expanded(word(self.entries,query.index*8+4))?;
+        if !matches!(header,8|12){return Err(bad());}
+        validate(&query.fields,query.size,0,&mut 65536,header)?;
         let mut hits=Vec::new();
         let mut budget=64usize<<20;
         let mut visits=0usize;
@@ -456,9 +474,8 @@ impl Placements<'_> {
         while let Some((address,stride,count,fields,trail))=stack.pop(){
             let bytes=stride.checked_mul(count).ok_or_else(bad)?;
             budget=budget.checked_sub(bytes).ok_or_else(||SparkError::Invalid("Reference blocks exceed the map reader budget.".into()))?;
-            let end=address.checked_add(bytes as u64).ok_or_else(bad)?;
-            if self.protected.iter().any(|r|address<r.end && end>r.start){return Err(bad());}
             let data=section(address,bytes)?;
+            if data.len()!=bytes{return Err(bad());}
             for (row,record) in data.chunks_exact(stride).enumerate(){
                 for (i,f) in fields.iter().enumerate(){
                     visits+=1;
@@ -466,16 +483,14 @@ impl Placements<'_> {
                     let value=word(record,f.offset);
                     if f.stride!=0 {
                         if value==0 {continue;}
-                        let next=self.expanded(word(record,f.offset+4))?;
+                        let next=expand(word(record,f.offset+4))?;
                         if stack.len()>=16384 {return invalid("Too many nested tag blocks.");}
                         let mut path=trail.clone();
                         path.push((i,row));
                         stack.push((next,f.stride,value as usize,f.children.as_slice(),path));
                     } else if value!=u32::MAX {
                         if hits.len()>=65536 {return invalid("Too many references for one tag.");}
-                        let index=(value&65535) as usize;
-                        let target=self.tags.binary_search_by_key(&index,|t|t.0).ok()
-                            .filter(|_|word(self.entries,index*8)>>16==value>>16).map(|_|index);
+                        let target=resolve(value);
                         let mut path=trail.clone();
                         path.push((i,row));
                         hits.push(ReferenceHit{path,datum:value,target});

@@ -1348,6 +1348,46 @@ fn rigid_metadata<'a>(decoded: &'a [u8], model: &Record) -> Result<(RigidSection
     };
     Ok((section, tag.bytes(directory, 128)?, r.bytes(pos, size)?))
 }
+/// Assembly Halo2MCC / Halo2Xbox reference blocks use virtual addresses
+/// relative to the owning record. Never follow a shared-cache address here.
+pub fn references(source:Source,query:&crate::edition_gen3::ReferenceQuery)
+    ->Result<Vec<crate::edition_gen3::ReferenceHit>> {
+    let extension=source.path.extension().and_then(|v|v.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !source.path.is_absolute() || !matches!((extension.as_str(),source.member.is_some()),("map",false)|("iso"|"xiso",true)) {
+        return invalid("Open a local Halo 2 map or an Xbox disc member.");
+    }
+    if !matches!(query.game.as_str(),"Halo 2 · MCC"|"Halo 2 · Xbox") ||
+        (query.class=="scnr" && query.size!=0x3e0) {
+        return invalid("Choose the matching Halo 2 Assembly plugin.");
+    }
+    let bytes=load(&source)?;
+    let sha=hash(&bytes);
+    if query.build!=sha {return invalid("Map changed. Reopen it before inspecting references.");}
+    let (decoded,_)=unpack(bytes)?;
+    let layout=parse(source,sha,&decoded)?;
+    let record=layout.records.get(query.index).ok_or_else(bad)?;
+    if layout.game!=query.game || record.class!=query.class ||
+        layout.tags.get(query.index)!=Some(&format!("{} · {}",query.class,query.name)) {
+        return invalid("Tag identity changed. Reopen the map.");
+    }
+    if record.address==0 || record.start==0 || record.end>decoded.len() || record.start>=record.end {
+        return invalid("The selected tag has no local data in this map.");
+    }
+    let mut ids=std::collections::BTreeMap::new();
+    for (index,row) in layout.records.iter().enumerate(){
+        ids.entry(row.datum).and_modify(|target|*target=None).or_insert(Some(index));
+    }
+    let body=&decoded[record.start..record.end];
+    query.walk(0,8,|address|{
+        address.checked_sub(record.address).map(u64::from).ok_or_else(bad)
+    },|offset,length|{
+        let at=usize::try_from(offset).map_err(|_|bad())?;
+        let end=at.checked_add(length).ok_or_else(bad)?;
+        body.get(at..end).map(|s|s.to_vec()).ok_or_else(||
+            crate::SparkError::Invalid("Reference outside the selected Halo 2 tag. Check the plugin version.".into()))
+    },|datum|ids.get(&datum).copied().flatten())
+}
+
 pub fn inspect(source: Source) -> Result<Layout> {
     let bytes = load(&source)?;
     let sha = hash(&bytes);
@@ -1655,6 +1695,31 @@ mod tests {
         }
         result
     }
+    #[test]
+    #[ignore = "requires owned MCC Zanzibar"]
+    fn installed_assembly_halo2_references() {
+        let path=PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap())
+            .join("halo2/h2_maps_win64_dx11/zanzibar.map");
+        let source=Source{path,member:None};
+        let layout=inspect(source.clone()).unwrap();
+        assert_eq!(layout.sha,"563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7");
+        let index=layout.records.iter().position(|r|r.datum==3782803456).unwrap();
+        let name=layout.tags[index].split_once(" · ").unwrap().1;
+        let query=serde_json::from_value(serde_json::json!({
+            "game":layout.game,"build":layout.sha,"index":index,"name":name,"class":"scnr","size":992,
+            "fields":[
+                {"offset":8,"stride":8,"children":[{"offset":4,"stride":0,"children":[]}]},
+                {"offset":88,"stride":40,"children":[{"offset":4,"stride":0,"children":[]}]}
+            ]
+        })).unwrap();
+        let hits=references(source,&query).unwrap();
+        for (field,datum) in [(0,3782868993u32),(1,3782885997u32)] {
+            let first=hits.iter().find(|hit|hit.path==[(field,0),(0,0)]).unwrap();
+            assert_eq!(first.datum,datum);
+            assert_eq!(layout.records[first.target.unwrap()].datum,datum);
+        }
+    }
+
     #[test]
     #[ignore = "requires locally installed retail maps"]
     fn installed_map_edits() {

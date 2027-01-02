@@ -1660,10 +1660,17 @@ async fn edition_map_open(source: Option<core::edition_maps::Source>, edit_place
     };
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(query)=references {
-            if source.member.is_some() || edit_placements==Some(true) || material.is_some() || texture_datum.is_some(){
-                return Err("Choose one local MCC level for reference inspection.".into());
+            if edit_placements==Some(true) || material.is_some() || texture_datum.is_some(){
+                return Err("Choose one map for reference inspection.".into());
             }
-            let hits=core::edition_gen3::references(&source.path,&query).map_err(error)?;
+            let hits=if matches!(query.game.as_str(),"Halo 2 · MCC"|"Halo 2 · Xbox"){
+                // One decompressed Halo 2 source at a time, including disc members.
+                let _guard=native_operations_native::source_guard()?;
+                core::edition_maps::references(source,&query)
+            }else{
+                if source.member.is_some(){return Err("Choose a standalone MCC map.".into());}
+                core::edition_gen3::references(&source.path,&query)
+            }.map_err(error)?;
             return Ok(Some(serde_json::json!(hits)));
         }
         if let Some((index,name))=material {

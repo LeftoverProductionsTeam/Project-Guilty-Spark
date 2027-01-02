@@ -471,7 +471,7 @@ type ReferenceHit={path:[number,number][];datum:number;target:number|null};
 type TagRow=Catalog['tags'][number];
 
 // Assembly plugins are data only. Never mount the XML or execute plugin content.
-export function assemblyReferenceLayout(xml:string){
+export function assemblyReferenceLayout(xml:string,halo2=false){
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Use a plain Assembly plugin without external definitions.');
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   const root=doc.documentElement;
@@ -495,7 +495,7 @@ export function assemblyReferenceLayout(xml:string){
       }else{
         const group=node.getAttribute('withGroup')?.toLowerCase()??'true';
         if(!['true','false','0','1'].includes(group))throw Error('Unknown tag reference layout.');
-        fields.push({name,offset:offset+(['false','0'].includes(group)?0:12),stride:0,children:[]});
+        fields.push({name,offset:offset+(['false','0'].includes(group)?0:halo2?4:12),stride:0,children:[]});
       }
     }
     return fields;
@@ -513,7 +513,9 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   const request=useRef(0);
   const directory=useMemo(()=>new Map(catalog.tags.map(row=>[row[0],row] as const)),[catalog]);
   const [index,code,name]=selected;
-  const folder=catalog.game==='Halo 3'?'Halo3MCC':'ODSTMCC';
+  const halo2=catalog.game==='Halo 2 · MCC'||catalog.game==='Halo 2 · Xbox';
+  const folder=halo2?(catalog.game==='Halo 2 · Xbox'?'Halo2Xbox':'Halo2MCC'):
+    catalog.game==='Halo 3'?'Halo3MCC':'ODSTMCC';
   function loadFiles(files:File[]){
     const batch=new Map<string,File>();
     for(const file of files){
@@ -537,7 +539,7 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     try{
       if(file.name.toLowerCase()!==code.toLowerCase()+'.xml'||file.size>8*1024*1024)
         throw Error('Choose '+code+'.xml from '+folder+' (up to 8 MiB).');
-      const schema=assemblyReferenceLayout(await file.text());
+      const schema=assemblyReferenceLayout(await file.text(),halo2);
       if(id!==request.current)return;
       const rows=await call<ReferenceHit[]>('edition_map_open',{source,references:{
         game:catalog.game,build:catalog.build,index,class:code,name,...schema
@@ -575,6 +577,22 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
       })}
     </div>
   </section>;
+}
+
+function Halo2References({map,index,follow}:{map:Layout;index:number;follow:(index:number)=>void}){
+  const [open,setOpen]=useState(false);
+  const plugins=useMemo(()=>new Map<string,File>(),[map.sha]);
+  const catalog=useMemo<Catalog|null>(()=>open?{
+    game:map.game,scenario:map.scenario,build:map.sha,
+    tags:map.tags.map((label,i):TagRow=>{
+      const at=label.indexOf(' · ');
+      return [i,label.slice(0,at),label.slice(at+3)];
+    })
+  }:null,[map,open]);
+  if(!catalog)return <button type="button" onClick={()=>setOpen(true)}>Explore references</button>;
+  return <TagReferences key={index} catalog={catalog} source={map.source}
+    selected={catalog.tags[index]} plugins={plugins}
+    select={row=>{if(row)follow(row[0]);else setOpen(false);}}/>;
 }
 
 function CatalogView({ catalog, source, pending, edit }: { catalog: Catalog; source: Source; pending: boolean; edit: () => void }) {
@@ -1503,6 +1521,8 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
+                        {(map.game==='Halo 2 · MCC'||map.game==='Halo 2 · Xbox')&&!external.has(tagIndex)&&
+                          <Halo2References key={map.sha} map={map} index={tagIndex} follow={followTag}/>}
                         {gen3&&tags&&tagIndex===profileIndex&&<small>{slayer?'Local multiplayer uses the first profile. Game rules can override weapons and ammo and cap grenade counts. An empty primary can trigger the default loadout.':'Missions can override starting gear. Ark applies health, shields, frag and plasma counts. Spike and firebomb counts are saved in the map only.'}
                             {map.game==='Halo 3: ODST · MCC'&&' Tayari Plaza can start with the secondary weapon equipped.'}</small>}
                         {!gen3&&profileIndex>=0&&tagIndex===profileIndex&&
