@@ -816,9 +816,10 @@ function isChoice(field:LooseField){
   return /^(?:(?:char|short|long)?enum|(?:byte|word|long)?flags)$/i.test(field.type.replace(/[ _-]/g,''));
 }
 
-function SourceFields({view,busy,read,back,edit,settings}:{settings?:(path:string)=>void;view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void;edit?:(block:BlockSelection)=>void}){
+function SourceFields({view,busy,read,back,edit,settings,extract}:{extract?:(path:string)=>Promise<string|null>;settings?:(path:string)=>void;view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void;edit?:(block:BlockSelection)=>void}){
   const [filter,search]=useState('');
   const [page,turn]=useState(0);
+  const [extracted,setExtracted]=useState('');
   const rows=useMemo(()=>sourceFieldRows(view.fields,view.path),[view]);
   const matches=useMemo(()=>rows.filter(({path,field})=>
     (path+' '+field.type).toLowerCase().includes(filter.trim().toLowerCase())),[filter,rows]);
@@ -828,6 +829,7 @@ function SourceFields({view,busy,read,back,edit,settings}:{settings?:(path:strin
     <input type="search" aria-label="Find a source field" placeholder="Field name or type" value={filter}
       onChange={event=>{search(event.target.value);turn(0);}}/>
     <span>{matches.length} fields</span>
+    {extracted&&<p role="status" style={{overflowWrap:'anywhere'}}>Saved raw data to {extracted}</p>}
     {matches.length>40&&<>
       <button type="button" disabled={!page} onClick={()=>turn(page-40)}>Previous fields</button>
       <button type="button" disabled={page+40>=matches.length} onClick={()=>turn(page+40)}>Next fields</button>
@@ -838,6 +840,11 @@ function SourceFields({view,busy,read,back,edit,settings}:{settings?:(path:strin
         {field.resource_kind&&<span> · {field.resource_kind} {field.payload_bytes!==undefined&&field.payload_bytes+' bytes'}</span>}
         {field.value!==undefined&&<div>{typeof field.value==='string'?field.value:JSON.stringify(field.value)}</div>}
         {field.count!==undefined&&<span> · {field.count} entries</span>}
+        {extract&&field.type==='data'&&<button type="button" disabled={busy} onClick={async()=>{
+          setExtracted('');
+          const file=await extract(path);
+          if(file)setExtracted(file);
+        }}>Save raw data (.bin)</button>}
         {settings&&isChoice(field)&&<button type="button" disabled={busy} onClick={()=>settings(path)}>Edit settings</button>}
         {edit&&field.count!==undefined&&!field.elements&&<button type="button" disabled={busy}
           onClick={()=>edit({field:path,count:field.count!})}>Edit block</button>}
@@ -1241,6 +1248,13 @@ function LooseKitBrowser({pending}:{pending:boolean}){
           return true;
         }}/>}
       <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled} edit={editBlock} settings={editChoices}
+        extract={session?async field=>{
+          if(disabled)return null;
+          setBusy(true);report('');
+          try{return await call<string|null>('edition_export_source_data',{session,group:active.group,name:active.name,sha:active.sha,field});}
+          catch(problem){report(String(problem));return null;}
+          finally{setBusy(false);}
+        }:undefined}
         read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));savedArtwork('');display(undefined);setLinks(undefined);report('');}:undefined}/>
       <button type="button" disabled={disabled} onClick={()=>void read(active)}>Read tag dependencies</button>
       <button type="button" disabled={disabled} onClick={()=>void inspectTag(false)}>Check tag</button>

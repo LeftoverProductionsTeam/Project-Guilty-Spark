@@ -968,6 +968,16 @@ impl SourceReader {
         }
         Ok(args)
     }
+    pub fn data_arguments(&self,field:&str,stage:&Path)->Result<Vec<String>>{
+        self.inspect_arguments(field)?;
+        if field.is_empty()||!stage.is_absolute()||stage.extension().and_then(|x|x.to_str())!=Some("bin")||stage==self.input(){
+            return invalid("Select an embedded data field and a separate binary file.");
+        }
+        let out=stage.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode output path.".into()))?;
+        Ok(vec!["--game".into(),self.groups.game.clone(),"extract-data".into(),self.arguments[3].clone(),
+            field.into(),"--output".into(),out.into()])
+    }
+
     pub fn bitmap_arguments(&self,stage:&Path,sequence:Option<bool>)->Result<Vec<String>>{
         if let Some(dds)=sequence {
             if self.input().extension().and_then(|v|v.to_str())!=Some("bitmap")
@@ -1367,6 +1377,10 @@ mod tests {
         };
         assert_eq!(reader.inspect_arguments("").unwrap(),["--game","halo3_mcc","inspect","file.weapon","--json","--all"]);
         assert_eq!(reader.inspect_arguments("unit/seats[3]").unwrap()[4],"unit/seats[3]");
+        let out=std::env::current_dir().unwrap().join("data.bin");
+        let path="unit/seats[3]/payload#2";
+        assert_eq!(reader.data_arguments(path,&out).unwrap(),["--game","halo3_mcc","extract-data","file.weapon",path,"--output",out.to_str().unwrap()]);
+        for bad in ["","--output","block/../data"]{assert!(reader.data_arguments(bad,&out).is_err());}
         for invalid in ["--full","../other","a//b","a\nb"] {
             assert!(reader.inspect_arguments(invalid).is_err());
         }

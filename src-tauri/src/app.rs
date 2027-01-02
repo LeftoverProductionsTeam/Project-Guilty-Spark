@@ -5125,6 +5125,7 @@ pub fn run() {
             baboon_native::edition_source_geometry,
             baboon_native::edition_source_animations,
             baboon_native::edition_export_source_bitmap,
+            baboon_native::edition_export_source_data,
             baboon_native::edition_source_review,
             baboon_native::edition_pick_reference,
             baboon_native::edition_source_options,

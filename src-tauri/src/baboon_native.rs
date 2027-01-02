@@ -521,6 +521,63 @@ pub(super) async fn edition_source_animations(
 }
 
 #[tauri::command]
+pub(super) async fn edition_export_source_data(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,sha:String,field:String,
+)->Reply<Option<String>> {
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the source tag in the selected editing kit.")?;
+    core::safe_relative(&name).map_err(error)?;
+    let stem=Path::new(&name).file_name().and_then(|s|s.to_str()).ok_or("Choose a source tag.")?;
+    let Some(output)=rfd::AsyncFileDialog::new().set_title("Save raw tag data")
+        .add_filter("Binary data",&["bin"]).set_file_name(format!("{stem}.bin")).save_file().await else{return Ok(None)};
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        let state=app.state::<AppState>();
+        native_operations_native::require_idle(&state)?;
+        let reader=baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,&group,&name).map_err(error)?;
+        let mut dest=output.path().to_owned();
+        if dest.extension().is_none(){dest.set_extension("bin");}
+        core::reject_links(&dest).map_err(error)?;
+        if !dest.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("bin"))||dest.try_exists().map_err(error)?{
+            return Err("Choose a new .bin file. Existing files are never replaced.".into());
+        }
+        let verify=||->Reply<()>{
+            core::reject_links(reader.input()).map_err(error)?;
+            if core::maps::hash_file(reader.input()).map_err(error)?!=sha{
+                return Err("The source changed. Reopen it before extracting data.".into());
+            }
+            Ok(())
+        };
+        verify()?;
+        let parent=dest.parent().ok_or("Choose an existing folder.")?;
+        let stage=tempfile::Builder::new().prefix(".spark-").suffix(".bin").tempfile_in(parent).map_err(error)?.into_temp_path();
+        let args=reader.data_arguments(&field,&stage).map_err(error)?;
+        let limits=core::storage::Store::for_output(&state.root.join("jobs").join("storage-inspection")).map_err(error)?.limits().map_err(error)?;
+        let check=||->Reply<()>{
+            if stage.metadata().map_err(error)?.len()>limits.per_operation_bytes||
+                core::storage::free_bytes(parent).unwrap_or(0)<limits.minimum_free_bytes{
+                return Err("Not enough space for this field. Check storage limits and choose another destination.".into());
+            }
+            Ok(())
+        };
+        let(ok,report,err)=native_operations_native::run_checked(&picked.exe,&args,check)?;
+        if !ok{return Err(format!("Could not extract {field}. {}",err.chars().take(500).collect::<String>()));}
+        core::reject_links(&stage).map_err(error)?;
+        check()?;
+        let bytes=stage.metadata().map_err(error)?.len();
+        if bytes==0{return Err("This field contains no embedded data.".into());}
+        if !report.lines().any(|line|line.ends_with(&format!(": {bytes} bytes"))){
+            return Err("The reported data size did not match the file. Nothing was saved.".into());
+        }
+        verify()?;
+        core::reject_links(&dest).map_err(error)?;
+        stage.persist_noclobber(&dest).map_err(|e|error(e.error))?;
+        Ok(Some(dest.display().to_string()))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_export_source_bitmap(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,name:String,sha:String,dds:bool,archive:bool,
 )->Reply<Option<String>> {
