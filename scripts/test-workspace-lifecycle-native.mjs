@@ -2294,19 +2294,26 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(edit.view).toBe(view.side);
     if(view.intermediate)assertion(edit.intermediate).toBe(view.intermediate);
     assertion(edit.changes.map(change=>change.after)).toEqual([view.Scenery,view.Crates]);
-    if(process.env.SPARK_QA_PROP_SWAP==='1'){
-      const swap=edit.swap;
+    const resizing=process.env.SPARK_QA_PROP_SIZE==="1";
+    if(resizing||process.env.SPARK_QA_PROP_SWAP==="1"){
+      const swap=resizing?edit.resize:edit.swap;
       assertion(swap.from).not.toBe(swap.to);
-      assertion(swap.at).toBe(edit.offsets[3]-8);
-      assertion(swap.baseline).toBe(view.sha);
-      // Undo only the palette word in memory. The remaining bytes must match
-      // the independently pinned, already played XYZ-only campaign exactly.
+      assertion(swap.at).toBe(resizing?edit.offsets[0]+24:edit.offsets[3]-8);
+      if(resizing)assertion(swap.to).toBe(2);
+      else assertion(swap.baseline).toBe(view.sha);
+      // Restore just the size or palette field and verify the entire XYZ revision.
       const restoredHash=crypto.createHash('sha256');
       let cursor=0,replaced=false;
       for await(const bytes of createReadStream(copy,{highWaterMark:256*1024})){
         if(swap.at>=cursor&&swap.at<cursor+bytes.length){
-          assertion(bytes.readUInt16LE(swap.at-cursor)).toBe(swap.to);
-          bytes.writeUInt16LE(swap.from,swap.at-cursor);replaced=true;
+          if(resizing){
+            assertion(bytes.readFloatLE(swap.at-cursor)).toBe(swap.to);
+            bytes.writeFloatLE(swap.from,swap.at-cursor);
+          }else{
+            assertion(bytes.readUInt16LE(swap.at-cursor)).toBe(swap.to);
+            bytes.writeUInt16LE(swap.from,swap.at-cursor);
+          }
+          replaced=true;
         }
         restoredHash.update(bytes);cursor+=bytes.length;
       }
@@ -2316,7 +2323,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   assertion(edit.sha).not.toBe(edit.original);
   const lockout=h2&&mission==='lockout';
-  const baseline=edit.swap?{...edit,sha:edit.swap.baseline}:edit;
+  const baseline=edit.resize&&view&&process.env.SPARK_QA_PROP_SIZE==='1'?{...edit,sha:view.sha}:edit.swap?{...edit,sha:edit.swap.baseline}:edit;
   if(edit.swap)assertion(Boolean(view&&process.env.SPARK_QA_PROP_SWAP==='1')).toBe(true);
   assertion(baseline).toMatchObject(guardian?{file:'guardian',game:'halo3',seconds:7,
     original:'edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504'}:lockout?{file:'lockout',game:'halo2',objects:198,links:9,
@@ -7786,7 +7793,27 @@ try{
       const evidence={game,file,view:view.side,changes,offsets,original,intermediate:intermediate?.sha,sha,objects:after.objects.length,
         props:after.objects.filter(o=>o.kind==='Scenery'||o.kind==='Crates').length};
       let finalPath=savedPath;
-      if(process.env.SPARK_QA_PROP_SWAP==='1'){
+      if(process.env.SPARK_QA_PROP_SIZE==='1'){
+        if(process.env.SPARK_QA_PROP_SWAP==='1')throw Error('Test size separately from asset replacement.');
+        await select('Scenery');
+        const prop=after.objects.find(o=>o.kind==='Scenery');
+        const size=dialog.getByRole('spinbutton',{name:'Size ×',exact:true});
+        const from=prop.pose[7],to=2;
+        await expect(size).toHaveValue(String(from||1));
+        await size.fill(String(to));await size.press('Enter');
+        await button('Undo').click();await expect(size).toHaveValue(String(from||1));
+        await button('Redo').click();await expect(size).toHaveValue(String(to));
+        finalPath=await save(1);
+        const changed=await inspect(finalPath);
+        prop.pose[7]=to;
+        expect(changed.objects).toEqual(after.objects);
+        expect(changed.palettes).toEqual(after.palettes);
+        expect(await digest(savedPath)).toBe(sha);
+        expect(await digest(map)).toBe(original);
+        evidence.resize={from,to,at:offsets[0]+24,label:prop.label};
+        evidence.sha=changed.sha;
+        console.log('Campaign size',JSON.stringify(evidence.resize),changed.sha);
+      }else if(process.env.SPARK_QA_PROP_SWAP==='1'){
         await select('Crates');
         const crate=after.objects.find(o=>o.kind==='Crates');
         const picker=dialog.getByRole('combobox',{name:'Asset from this map',exact:true});
