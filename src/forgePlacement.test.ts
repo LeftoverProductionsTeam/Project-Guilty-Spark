@@ -48,6 +48,13 @@ describe('Existing map placements',()=>{
       'objects[2]/slots[1]/item','objects[2]/geometry','objects[2]/geometry/size'
     ]);
     expect(rows[1].field.count).toBe(3);
+    const nested=sourceFieldRows([{name:'a/b',type:'array',elements:[
+      [{name:'mode#help',type:'short_enum'},{name:'mode',type:'pad'},{name:'mode!',type:'block'}],
+      [{name:'mode',type:'block'}]
+    ]}],'objects[2]');
+    expect(nested.map(row=>row.path)).toEqual([
+      'objects[2]/a\\b','objects[2]/a\\b[0]/mode#0','objects[2]/a\\b[0]/mode#2','objects[2]/a\\b[1]/mode'
+    ]);
     expect(rows[6].field.value).toBe(0);
   });
   it('links loose dependencies only to an unambiguous native tag of the same class',async()=>{

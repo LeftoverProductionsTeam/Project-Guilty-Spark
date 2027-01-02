@@ -582,8 +582,19 @@ const kitSessions=new WeakMap<Map<string,File>,string>();
 export function sourceFieldRows(fields:LooseField[],base=''){
   const rows:{field:LooseField;path:string}[]=[];
   function visit(items:LooseField[],prefix:string){
-    for(const field of items){
-      const path=prefix?prefix+'/'+field.name:field.name;
+    // Shell inspect --all includes hidden layout entries in each struct's ordinal space.
+    const names=items.map(field=>/^(pad|useless[ _]pad|skip|explanation|unknown)$/i.test(field.type)
+      ?null:field.name.split(/[&#:\[{*!^|]/,1)[0].trimEnd().replaceAll('/','\\'));
+    const seen=new Set<string>(),repeated=new Set<string>();
+    for(const name of names)if(name){
+      if(seen.has(name))repeated.add(name);
+      seen.add(name);
+    }
+    for(const [index,field] of items.entries()){
+      const name=names[index];
+      if(name===null)continue;
+      const segment=!name||repeated.has(name)?name+'#'+index:name;
+      const path=prefix?prefix+'/'+segment:segment;
       rows.push({field,path});
       if(field.fields)visit(field.fields,path);
       field.elements?.forEach((element,i)=>visit(element,path+'['+i+']'));
