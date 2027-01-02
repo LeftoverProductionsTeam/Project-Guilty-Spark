@@ -7812,7 +7812,7 @@ try{
         expect(changed.palettes).toEqual(after.palettes);
         expect(await digest(savedPath)).toBe(sha);
         expect(await digest(map)).toBe(original);
-        evidence.resize={from,to,at:offsets[0]+24,label:prop.label};
+        evidence.resize={from,to,at:offsets[kind==='Crates'?3:0]+24,label:prop.label};
         evidence.sha=changed.sha;
         console.log('Campaign size',JSON.stringify(evidence.resize),changed.sha);
       }else if(process.env.SPARK_QA_PROP_SWAP==='1'){
