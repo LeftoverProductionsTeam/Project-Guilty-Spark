@@ -2490,6 +2490,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   if(view)game.HALO_EXIT_AFTER='58';
   const loadoutTrace=h2&&mission==='03a_oldmombasa'&&process.env.SPARK_QA_H2_ACTORS==='1';
   if(loadoutTrace)Object.assign(game,{
+    HALO_H2_INITIAL_WEAPON_LOG:'1',
     HALO_STATE_TRACE:path.join(logs,'players.csv'),HALO_STATE_TRACE_EVERY:'10',
     HALO_STATE_TRACE_ACTORS:path.join(logs,'actors.csv'),
     HALO_STATE_TRACE_OBJECTS:path.join(logs,'objects.csv')
@@ -2552,22 +2553,34 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   if(loadoutTrace){
     const {createInterface}=await import('node:readline');
     const lines=file=>createInterface({input:createReadStream(file),crlfDelay:Infinity});
-    const actors=new Map(),squads=new Set();
+    const squad=edit.label.split(' · ')[0];
+    const [character,primary,secondary]=edit.paths.map(p=>p.split('\\').at(-1));
+    const actors=new Map();
     for await(const line of lines(game.HALO_STATE_TRACE_ACTORS)){
       if(!/^\d+,/.test(line))continue;
       const row=line.split(',');
-      squads.add(row[3]);
-      if(!/johnson/i.test(row[3])&&Math.abs(+row[5]-edit.groupX)>0.1)continue;
+      if(row[3]!==squad||row[17]==='-1')continue;
       const unit=row[17];
-      if(!actors.has(unit))actors.set(unit,{first:row,weapons:new Set()});
+      if(!actors.has(unit))actors.set(unit,{first:row,weapons:new Set(),travel:0});
+      const actor=actors.get(unit);
+      actor.travel=Math.max(actor.travel,Math.hypot(+row[5]-actor.first[5],+row[6]-actor.first[6]));
     }
     for await(const line of lines(game.HALO_STATE_TRACE_OBJECTS)){
       const [tick,id,tag,parent]=line.split(',',4);
       if(actors.has(parent))actors.get(parent).weapons.add(tag);
     }
-    console.log('Outskirts actor trace',JSON.stringify({paths:edit.paths,label:edit.label,
-      squads:[...squads].slice(0,15),actors:[...actors.values()].slice(0,6).map(a=>[a.first,[...a.weapons]])}));
-    assertion(actors.size).toBeGreaterThan(0);
+    // ChupathingyCE 245c9bff3c h2_ai.c secondary_weapon_give logs inventory
+    // acceptance separately from the objects visibly attached to the biped.
+    const prefix='h2 initial weapon: '+squad+': secondary ';
+    const receipts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes(prefix)).map(line=>line.split(prefix)[1]))];
+    console.log('Outskirts actor trace',JSON.stringify({paths:edit.paths,label:edit.label,receipts,
+      actors:[...actors.values()].slice(0,6).map(a=>[a.first,[...a.weapons],a.travel])}));
+    assertion(actors.size).toBe(1);
+    const [actor]=actors.values();
+    assertion(actor.first[2].split(' ').slice(0,2)).toEqual([character,primary]);
+    assertion(Math.abs(+actor.first[5]-edit.groupX)).toBeLessThan(0.01);
+    assertion(actor.weapons.has(primary)).toBe(true);
+    assertion(receipts.some(s=>s===secondary+' given'||s===secondary+' in the left hand (dual wield)'),'Secondary accepted').toBe(true);
   }
   if(walk){
     const rows=(await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)
