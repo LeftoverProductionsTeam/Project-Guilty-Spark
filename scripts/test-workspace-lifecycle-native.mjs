@@ -2348,7 +2348,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
           assertion(rows.readUInt32LE(72)).toBe(b);
           for(const base of [0,88]){
             const secondary=edit.primaryOnly?[[60,0xffffffff],[72,0xffffffff],[76,0]]:[[72,a],[76,7+31*65536]];
-            for(const [offset,value] of [[52,b],...secondary,[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
+            for(const [offset,value] of [[52,edit.riflePrimary?a:b],...secondary,[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
               weapons.set(at-52+base+offset,[rows.readUInt32LE(base+offset),value]);
             }
           }
@@ -2742,7 +2742,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     // sc100 can equip the secondary even when the level loader logs the primary in hand.
     const secondary=!h3 && !edit.primaryOnly && switches[0][1]==='h3_assault_rifle';
     assertion(switches[0].slice(1),'Active starting weapon, loaded and reserve').toEqual(
-      secondary?['h3_assault_rifle','7','24']:[h3?'h3_magnum':'h3_automag','5','16']);
+      secondary?['h3_assault_rifle','7','24']:[h3?'h3_magnum':edit.riflePrimary?'h3_assault_rifle':'h3_automag','5','16']);
     if(!h3&&!edit.primaryOnly){
       for(const [weapon,loaded,reserve] of [['h3_automag','5','16'],['h3_assault_rifle','7','24']]){
         assertion(trace.some(line=>{
@@ -2753,7 +2753,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     }
     const starts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes("the mission's starting profile:")))];
     console.log('Campaign group starting weapons',starts.join(' / '));
-    assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
+    assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':edit.riflePrimary?'assault_rifle':'automag'))).toBe(true);
   }
   if(teams){
     const trace=await fs.readFile(path.join(logs,'players.csv'),'utf8').catch(()=> '');
@@ -8186,8 +8186,10 @@ try{
           await button('Player starting weapons').click();
           const slots=['Primary weapon','Secondary weapon'].map(name=>dialog.getByLabel(name,{exact:true}));
           const [a,b]=after.definitions[0].filter(f=>f.reference==='weap').map(f=>String(f.value));
-          await slots[0].selectOption(b);
           const primaryOnly=game==='halo3odst'&&process.env.SPARK_QA_PRIMARY_ONLY==='1';
+          const riflePrimary=primaryOnly&&process.env.SPARK_QA_RIFLE_PRIMARY==='1';
+          const primary=riflePrimary?a:b;
+          await slots[0].selectOption(primary);
           const secondary=primaryOnly?'0':a;
           await slots[1].selectOption(secondary);
           await button('Undo').click();
@@ -8210,7 +8212,8 @@ try{
           await expect(number('Primary loaded')).not.toHaveValue('5');
           await button('Redo').click();
           await expect(number('Primary loaded')).toHaveValue('5');
-          evidence.startWeapons=[Number(b),Number(secondary)];
+          evidence.startWeapons=[Number(primary),Number(secondary)];
+          evidence.riflePrimary=riflePrimary;
           evidence.primaryOnly=primaryOnly;
           if(process.env.SPARK_QA_PLAYER_START==='1'){
             await button('Back to placements').click();
