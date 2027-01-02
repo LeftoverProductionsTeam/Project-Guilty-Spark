@@ -107,12 +107,12 @@ fn save(state: &AppState, session: &Session) -> Reply<()> {
 struct LooseSelection {
     owner:String,game:String,token:String,exe:PathBuf,root:PathBuf,
 }
+static SELECTION:OnceLock<Mutex<Option<LooseSelection>>>=OnceLock::new();
 #[tauri::command]
 pub(super) async fn edition_loose_dependencies(
     app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,group:String,name:String,
     session:Option<String>,field:Option<String>,
 )->Reply<Option<serde_json::Value>> {
-    static SELECTION:OnceLock<Mutex<Option<LooseSelection>>>=OnceLock::new();
     let selection=SELECTION.get_or_init(||Mutex::new(None));
     let owner=window.label().to_owned();
     let file=if group.is_empty() {
@@ -125,7 +125,7 @@ pub(super) async fn edition_loose_dependencies(
             .cloned().ok_or("The source selection expired. Choose the editing kit again.")?
     }else{
         let Some(tool)=rfd::AsyncFileDialog::new()
-            .set_title("Choose Blam Tag Shell dc74b7d for read-only inspection")
+            .set_title("Choose Blam Tag Shell dc74b7d for source tags")
             .add_filter("Blam Tag Shell",&["exe"]).pick_file().await else {return Ok(None);};
         let root=if file.is_some(){PathBuf::new()}else{
             let Some(folder)=rfd::AsyncFileDialog::new()
@@ -146,6 +146,7 @@ pub(super) async fn edition_loose_dependencies(
         }else{
             (baboon::SourceReader::prepare(&picked.exe,&picked.root,&game,&group,&name).map_err(error)?,group,name)
         };
+        let sha=if field.is_some(){Some(core::maps::hash_file(reader.input()).map_err(error)?)}else{None};
         let args=match field.as_deref(){
             Some(path)=>reader.inspect_arguments(path).map_err(error)?,
             None=>reader.arguments.clone()
@@ -154,12 +155,81 @@ pub(super) async fn edition_loose_dependencies(
         if !ok {return Err(format!("Blam Tag Shell could not read the selected source. {}",stderr.chars().take(500).collect::<String>()));}
         let result=if field.is_some() {
             let fields:Vec<serde_json::Value>=serde_json::from_str(&stdout).map_err(error)?;
-            serde_json::json!({"session":picked.token,"fields":fields,"group":group,"name":name})
+            serde_json::json!({"session":picked.token,"fields":fields,"group":group,"name":name,"sha":sha})
         }else{
             serde_json::json!({"session":picked.token,"links":reader.resolve(&stdout).map_err(error)?})
         };
         *lock(selection)?=Some(picked);
         Ok(Some(result))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
+pub(super) async fn edition_save_block(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,
+    sha:String,field:String,count:usize,changes:Vec<baboon::BlockEdit>,
+)->Reply<Option<String>> {
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the tag in the selected editing kit.")?;
+    if changes.is_empty(){return Err("Choose a block change first.".into());}
+    let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new source tag in this kit's tags folder")
+        .set_directory(&picked.root).save_file().await else{return Ok(None);};
+    let output=file.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let reader=baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,&group,&name).map_err(error)?;
+        let input=reader.input();
+        let ext=input.extension().and_then(|v|v.to_str()).ok_or("Missing tag extension.")?;
+        let mut dest=output;
+        if dest.extension().is_none(){dest.set_extension(ext);}
+        core::reject_links(&dest).map_err(error)?;
+        let relative=dest.strip_prefix(&picked.root).map_err(|_|"Choose a file inside the selected tags folder.")?;
+        let relative=relative.to_str().ok_or("Choose a Unicode filename.")?;
+        core::safe_relative(relative).map_err(error)?;
+        if dest.extension()!=input.extension() || dest.try_exists().map_err(error)? {
+            return Err(format!("Choose a new .{ext} filename. Existing files are never replaced."));
+        }
+        let saved=Path::new(relative).with_extension("");
+        let saved=saved.to_str().ok_or("Invalid tag name.")?.to_owned();
+        core::safe_relative(&saved).map_err(error)?;
+        let parent=dest.parent().ok_or("Missing destination folder.")?;
+        let mut temp=tempfile::Builder::new().prefix(".spark-").suffix(&format!(".{ext}"))
+            .tempfile_in(parent).map_err(error)?;
+        std::io::copy(&mut std::fs::File::open(input).map_err(error)?,temp.as_file_mut()).map_err(error)?;
+        temp.as_file().sync_all().map_err(error)?;
+        let stage=temp.into_temp_path();
+        if core::maps::hash_file(&stage).map_err(error)?!=sha {
+            return Err("The source changed. Reopen it before editing.".into());
+        }
+        let run=|expected,edit:Option<&baboon::BlockEdit>| -> Reply<()> {
+            let args=reader.block_arguments(&stage,&field,expected,edit).map_err(error)?;
+            let (ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
+            if !ok{return Err(format!("Block operation failed. {}",stderr.chars().take(500).collect::<String>()));}
+            if edit.is_none(){
+                let report:serde_json::Value=serde_json::from_str(&stdout).map_err(error)?;
+                if report["count"].as_u64()!=Some(expected as u64) || report["path"].as_str()!=Some(field.as_str()){
+                    return Err("The reopened block did not match the requested path and count.".into());
+                }
+            }
+            Ok(())
+        };
+        run(count,None)?;
+        let mut expected=count;
+        for edit in &changes {
+            let next=edit.next_count(expected).map_err(error)?;
+            run(expected,Some(edit))?;
+            expected=next;
+        }
+        reader.verify_staged_group(&stage,&group).map_err(error)?;
+        run(expected,None)?;
+        if core::maps::hash_file(input).map_err(error)?!=sha || core::maps::hash_file(&stage).map_err(error)?==sha {
+            return Err("The source changed or the edits made no change. No copy was published.".into());
+        }
+        core::reject_links(&dest).map_err(error)?;
+        stage.persist_noclobber(&dest).map_err(|e|error(e.error))?;
+        Ok(Some(saved))
     }).await.map_err(error)?
 }
 

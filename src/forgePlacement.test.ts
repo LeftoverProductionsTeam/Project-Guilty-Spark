@@ -4,6 +4,15 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('recalculates block size from the active undo and redo range',async()=>{
+    const {blockSize}=await import('./components/EditionMaps');
+    const changes:Parameters<typeof blockSize>[1]=[
+      {action:'duplicate',indices:[1]},{action:'move',indices:[2,0]},
+      {action:'swap',indices:[0,1]},{action:'delete',indices:[2]},
+      {action:'insert',indices:[0]},{action:'clear',indices:[]},{action:'add',indices:[]}
+    ];
+    expect(Array.from({length:8},(_,i)=>blockSize(2,changes.slice(0,i)))).toEqual([2,3,3,3,2,3,0,1]);
+  });
   it('keeps nested source arrays and pageable fields at their native block paths',async()=>{
     const {sourceFieldRows}=await import('./components/EditionMaps');
     const rows=sourceFieldRows([

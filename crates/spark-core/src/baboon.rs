@@ -349,7 +349,7 @@ pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,Strin
 }
 
 // External blam-tag-shell Windows build dc74b7d4c39a427f5616104dada4b81a55af8edb.
-// Only read-only deps and inspect verbs are admitted. Never forward caller arguments.
+// Read verbs address the selected source. Only Spark-owned staging files may receive block edits.
 pub const SHELL_SHA:&str="31eaa7cf54f638096e3dc8a7b7b8405e26e6173b636fa35786a9630194029b07";
 pub struct SourceReader {
     groups:GroupIndex,
@@ -380,7 +380,57 @@ fn header_group(header:&[u8;64],halo2:bool)->Result<String> {
     Ok(code.trim_end().to_owned())
 }
 
+#[derive(Deserialize)]
+pub struct BlockEdit {
+    pub action:String,
+    pub indices:Vec<usize>,
+}
+
+impl BlockEdit {
+    pub fn next_count(&self,count:usize)->Result<usize>{
+        match (self.action.as_str(),self.indices.as_slice()) {
+            ("add",[])=>count.checked_add(1),
+            ("insert",[i]) if *i<=count=>count.checked_add(1),
+            ("duplicate",[i]) if *i<count=>count.checked_add(1),
+            ("delete",[i]) if *i<count=>Some(count-1),
+            ("clear",[]) if count>0=>Some(0),
+            ("swap"|"move",[a,b]) if *a<count && *b<count && a!=b=>Some(count),
+            _=>None,
+        }.ok_or_else(||SparkError::Invalid("Block entry no longer exists or the action is invalid.".into()))
+    }
+}
+
 impl SourceReader {
+    pub fn input(&self)->&Path {Path::new(&self.arguments[3])}
+
+    pub fn verify_staged_group(&self,stage:&Path,group:&str)->Result<()>{
+        use std::io::Read;
+        reject_links(stage)?;
+        let mut header=[0;64];
+        fs::File::open(stage)?.read_exact(&mut header)?;
+        if header_group(&header,self.groups.game=="halo2_mcc")?!=group.trim_end(){
+            return invalid("The edited tag changed class. No copy was published.");
+        }
+        Ok(())
+    }
+
+    pub fn block_arguments(&self,stage:&Path,field:&str,count:usize,edit:Option<&BlockEdit>)->Result<Vec<String>>{
+        if stage==self.input() || !stage.is_absolute() || stage.extension()!=self.input().extension() || field.is_empty(){
+            return invalid("Choose a separate working copy of the same tag type.");
+        }
+        self.inspect_arguments(field)?;
+        let mut args=vec!["--game".to_owned(),self.groups.game.clone(),"block".to_owned(),
+            stage.to_str().ok_or_else(||SparkError::Invalid("Invalid tag copy path.".into()))?.to_owned(),field.to_owned()];
+        if let Some(edit)=edit {
+            edit.next_count(count)?;
+            args.push(edit.action.clone());
+            args.extend(edit.indices.iter().map(usize::to_string));
+        }else{
+            args.extend(["count".into(),"--json".into()]);
+        }
+        Ok(args)
+    }
+
     // A picked loose tag can be the starting point before any cache exists.
     // Resolve the class from its native header, then require the definition
     // index to map it back to the exact file selected by the creator.
@@ -478,6 +528,41 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_block_changes_follow_the_updated_order_and_reject_bad_arguments(){
+        let mut count=2;
+        for (action,indices,after) in [
+            ("duplicate",vec![1],3),("move",vec![2,0],3),("swap",vec![1,2],3),
+            ("delete",vec![1],2),("insert",vec![1],3),("clear",vec![],0),("add",vec![],1)
+        ] {
+            count=BlockEdit{action:action.into(),indices}.next_count(count).unwrap();
+            assert_eq!(count,after);
+        }
+        for (action,indices) in [("delete",vec![1]),("move",vec![0,0]),("clear",vec![0]),("--output",vec![])]{
+            assert!(BlockEdit{action:action.into(),indices}.next_count(count).is_err());
+        }
+    }
+
+    #[test]
+    fn shell_block_writer_never_targets_the_source() {
+        let root=std::env::current_dir().unwrap();
+        let input=root.join("original.weapon");
+        let copy=root.join("candidate.weapon");
+        let reader=SourceReader{root:root.clone(),groups:GroupIndex{game:"halo3_mcc".into(),tag_index:BTreeMap::new()},
+            arguments:vec!["--game".into(),"halo3_mcc".into(),"deps".into(),input.to_string_lossy().into_owned(),"--json".into()]};
+        let action=BlockEdit{action:"duplicate".into(),indices:vec![0]};
+        for invalid in [&input,&root.join("other.vehicle")] {
+            assert!(reader.block_arguments(invalid,"attachments",1,Some(&action)).is_err());
+        }
+        for field in ["","--output","../name"] {
+            assert!(reader.block_arguments(&copy,field,1,Some(&action)).is_err());
+        }
+        let args=reader.block_arguments(&copy,"attachments",1,Some(&action)).unwrap();
+        assert_eq!(Path::new(&args[3]),copy);
+        assert_eq!(args[4..],["attachments","duplicate","0"]);
+        assert_eq!(reader.block_arguments(&copy,"attachments",2,None).unwrap()[5..],["count","--json"]);
+    }
 
     #[test]
     fn source_inspection_is_read_only_and_limits_arguments_to_one_field_path() {

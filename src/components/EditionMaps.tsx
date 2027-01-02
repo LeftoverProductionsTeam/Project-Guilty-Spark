@@ -593,14 +593,89 @@ export function sourceFieldRows(fields:LooseField[],base=''){
   return rows;
 }
 
-function SourceFields({view,busy,read,back}:{view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void}){
+type BlockSelection={field:string;count:number};
+type BlockAction='add'|'insert'|'duplicate'|'delete'|'clear'|'move'|'swap';
+type BlockEdit={action:BlockAction;indices:number[]};
+const blockActions:Record<BlockAction,string>={
+  add:'Add to end',insert:'Insert before',duplicate:'Duplicate',delete:'Delete',clear:'Clear block',move:'Move',swap:'Swap'
+};
+export function blockSize(count:number,changes:BlockEdit[]){
+  for(const {action} of changes){
+    if(action==='clear')count=0;
+    else if(action==='delete')count--;
+    else if(action!=='move'&&action!=='swap')count++;
+  }
+  return count;
+}
+
+function EditSourceBlock({block,save,close}:{block:BlockSelection;save:(changes:BlockEdit[])=>Promise<boolean>;close:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [action,choose]=useState<BlockAction>('add');
+  const [history,record]=useState<BlockEdit[]>([]);
+  const [step,go]=useState(0);
+  const [busy,wait]=useState(false);
+  const [error,report]=useState('');
+  const changes=history.slice(0,step);
+  const count=blockSize(block.count,changes);
+  const pair=action==='move'||action==='swap';
+  useEffect(()=>{dialog.current?.showModal();},[]);
+  function dismiss(){
+    if(!busy&&(!step||window.confirm('Discard these block changes?')))close();
+  }
+  function undo(next:number){go(next);choose('add');report('');}
+  async function publish(){
+    wait(true);report('');
+    try{if(await save(changes))close();}
+    catch(problem){report(String(problem));}
+    finally{wait(false);}
+  }
+  return <dialog ref={dialog} className="edition-map" style={{width:'min(32rem,90vw)'}}
+    aria-label="Edit source block" onCancel={e=>{e.preventDefault();e.stopPropagation();dismiss();}}
+    onKeyDown={e=>{
+      e.stopPropagation();
+      if(busy||!(e.ctrlKey||e.metaKey))return;
+      const key=e.key.toLowerCase();
+      if(key==='z'||key==='y'){
+        e.preventDefault();
+        undo(Math.max(0,Math.min(history.length,step+(key==='y'||e.shiftKey?1:-1))));
+      }
+    }}>
+    <strong>{block.field} · {block.count} → {count} entries</strong>
+    <p>Entry numbers follow the order after each change. Saving creates a separate tag. Existing maps still use the original.</p>
+    <form key={step+'-'+action} onSubmit={e=>{
+      e.preventDefault();
+      const form=new FormData(e.currentTarget);
+      const indices=form.getAll('entry').map(v=>Number(v)-1);
+      if(pair&&indices[0]===indices[1]){report('Choose two different entries.');return;}
+      record([...changes,{action,indices}]);undo(step+1);
+    }}>
+      <select aria-label="Block action" disabled={busy} value={action} onChange={e=>choose(e.target.value as BlockAction)}>
+        {(Object.keys(blockActions) as BlockAction[]).map(a=><option key={a} value={a}
+          disabled={a==='move'||a==='swap'?count<2:a!=='add'&&!count}>{blockActions[a]}</option>)}
+      </select>
+      {action!=='add'&&action!=='clear'&&<label>Entry<input name="entry" required type="number" min={1} max={count} defaultValue={1}/></label>}
+      {pair&&<label>{action==='move'?'To':'With'}<input name="entry" required type="number" min={1} max={count} defaultValue={2}/></label>}
+      <button disabled={busy}>Queue change</button>
+    </form>
+    <ol>{changes.map(({action,indices},i)=><li key={i}>{blockActions[action]} {indices.map(n=>n+1).join(action==='swap'?' ↔ ':' → ')}</li>)}</ol>
+    {error&&<p role="alert">{error}</p>}
+    <header>
+      <button disabled={busy||!step} onClick={()=>undo(step-1)}>Undo</button>
+      <button disabled={busy||step===history.length} onClick={()=>undo(step+1)}>Redo</button>
+      <button disabled={busy} onClick={dismiss}>Cancel</button>
+      <button className="primary" disabled={busy||!step} onClick={()=>void publish()}>{busy?'Checking copy…':'Save tag copy'}</button>
+    </header>
+  </dialog>;
+}
+
+function SourceFields({view,busy,read,back,edit}:{view:LooseView;busy:boolean;read:(path:string)=>void;back?:()=>void;edit?:(block:BlockSelection)=>void}){
   const [filter,search]=useState('');
   const [page,turn]=useState(0);
   const rows=useMemo(()=>sourceFieldRows(view.fields,view.path),[view]);
   const matches=useMemo(()=>rows.filter(({path,field})=>
     (path+' '+field.type).toLowerCase().includes(filter.trim().toLowerCase())),[filter,rows]);
   return <fieldset>
-    <legend>{view.path||'Source tag'} · Read only</legend>
+    <legend>{view.path||'Source tag'}{!edit&&' · Read only'}</legend>
     {back&&<button type="button" disabled={busy} onClick={back}>Back</button>}
     <input type="search" aria-label="Find a source field" placeholder="Field name or type" value={filter}
       onChange={event=>{search(event.target.value);turn(0);}}/>
@@ -615,6 +690,8 @@ function SourceFields({view,busy,read,back}:{view:LooseView;busy:boolean;read:(p
         {field.resource_kind&&<span> · {field.resource_kind} {field.payload_bytes!==undefined&&field.payload_bytes+' bytes'}</span>}
         {field.value!==undefined&&<div>{typeof field.value==='string'?field.value:JSON.stringify(field.value)}</div>}
         {field.count!==undefined&&<span> · {field.count} entries</span>}
+        {edit&&field.count!==undefined&&!field.elements&&<button type="button" disabled={busy}
+          onClick={()=>edit({field:path,count:field.count!})}>Edit block</button>}
         {!!field.count&&!field.elements&&<form onSubmit={e=>{
           e.preventDefault();
           const entry=Number(new FormData(e.currentTarget).get('entry'));
@@ -629,11 +706,13 @@ function SourceFields({view,busy,read,back}:{view:LooseView;busy:boolean;read:(p
 }
 
 type SourceIdentity={group:string;name:string};
-type LooseRead={session:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
+type LooseRead={session:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
 function LooseKitBrowser({pending}:{pending:boolean}){
   const [game,choose]=useState('Halo 3');
   const [session,connect]=useState<string>();
-  const [views,show]=useState<(LooseView&SourceIdentity)[]>([]);
+  const [views,show]=useState<(LooseView&SourceIdentity&{sha:string})[]>([]);
+  const [block,editBlock]=useState<BlockSelection>();
+  const [saved,setSaved]=useState('');
   const [links,setLinks]=useState<SourceLink[]>();
   const [page,turn]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -641,7 +720,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const active=views.at(-1);
   const disabled=busy||pending;
   function reset(){
-    connect(undefined);show([]);setLinks(undefined);report('');
+    connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
   }
   async function read(tag:SourceIdentity|undefined,field?:string){
     if(disabled)return;
@@ -652,8 +731,8 @@ function LooseKitBrowser({pending}:{pending:boolean}){
       });
       if(!result)return;
       connect(result.session);
-      if(result.fields&&result.group&&result.name&&field!==undefined){
-        const view={group:result.group,name:result.name,path:field,fields:result.fields};
+      if(result.fields&&result.group&&result.name&&result.sha&&field!==undefined){
+        const view={sha:result.sha,group:result.group,name:result.name,path:field,fields:result.fields};
         const found=views.findIndex(v=>v.group===view.group&&v.name===view.name&&v.path===field);
         show(!tag?[view]:found>=0?[...views.slice(0,found),view]:[...views,view]);
         setLinks(undefined);
@@ -673,7 +752,17 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
-      <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled}
+      {saved&&<p role="status">Saved a new source tag · {saved}</p>}
+      {block&&session&&<EditSourceBlock block={block} close={()=>editBlock(undefined)} save={async changes=>{
+        const copy=await call<string|null>('edition_save_block',{
+          session,group:active.group,name:active.name,sha:active.sha,field:block.field,count:block.count,changes
+        });
+        if(!copy)return false;
+        setSaved(copy);
+        await read({group:active.group,name:copy},'');
+        return true;
+      }}/>}
+      <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled} edit={editBlock}
         read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));setLinks(undefined);report('');}:undefined}/>
       <button type="button" disabled={disabled} onClick={()=>void read(active)}>Read tag dependencies</button>
       {links&&<>
