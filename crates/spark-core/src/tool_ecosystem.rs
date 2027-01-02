@@ -247,6 +247,7 @@ pub struct Assessment {
 /// A working tag tree needs no cache extraction tools.
 pub fn tag_prerequisites(id:&str, working:bool)->&'static [&'static str] {
     match (id,working) {
+        ("invaderRefactor",_)=>&["invaderDependency","invaderArchive"],
         ("invaderArchive",true)=>&["invaderDependency"],
         ("invaderArchive"|"invaderConvert",_)=>&["invaderDependency","invaderExtract","invaderInfo"],
         _=>&[],
@@ -300,8 +301,12 @@ pub fn assess(tool: &Tool, context: &Context, installed: &Installation) -> Asses
             "requiresRuntime",
             "The configured editing-kit generation does not match the selected Halo.",
         )
-    } else if !tool.cache_versions.is_empty() && !compatible {
+    } else if !tool.cache_versions.is_empty() && !context.cache_version.is_some_and(|v|tool.cache_versions.contains(&v)) {
+        if tool.id=="invaderRefactor" {
+            ("cacheUnsupported","Open a Halo 1 MCC map to resolve working model references.")
+        } else {
         ("cacheUnsupported", "This external companion requires a Halo Custom Edition PC cache (609). Runtime selection and the map's actual cache format are checked separately; convert to a separate compatible output first.")
+        }
     } else if !compatible {
         ("sourceUnsupported","This operation needs compatible source. A compiled map is not a loose tag; extract/build verified working source first.")
     } else if !installed.found {
@@ -371,6 +376,22 @@ mod tests {
             for dep in tag_prerequisites(id,false){assert!(tool(dep).is_ok());}
         }
         assert_eq!(tag_prerequisites("invaderArchive",true), &["invaderDependency"]);
+    }
+    #[test]
+    fn model_repair_is_optional_and_only_available_for_working_mcc_sources() {
+        let mut c=context();
+        let t=tool("invaderRefactor").unwrap();
+        let verified=Installation{found:true,sha256:t.sha256.clone(),version:None};
+        assert_eq!(assess(t,&c,&verified).state,"sourceUnsupported");
+        c.owned_native_tags=true;
+        assert!(assess(t,&c,&verified).can_use_workflow);
+        assert!(check_tag_binary(&t.id,&"0".repeat(64)).is_err());
+        assert_eq!(tag_prerequisites(&t.id,true), &["invaderDependency","invaderArchive"]);
+        c.cache_version=Some(609);
+        assert_eq!(assess(t,&c,&verified).state,"cacheUnsupported");
+        assert!(assess(tool("invaderArchive").unwrap(),&c,&Installation{
+            found:true,sha256:tool("invaderArchive").unwrap().sha256.clone(),version:None
+        }).can_use_workflow);
     }
     #[test]
     fn reviewed_cli_and_upstream_profiles_cannot_be_promoted_by_installation() {

@@ -346,9 +346,7 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
         let refactor=tool("invader-refactor")?;
         reject_links(&refactor)?;
         let pin=maps::hash_file(&refactor)?;
-        if pin!="2ea5b2c0afbc946735f0aa8251d67c1be91473d10f35725b9efb3d680eeb70d2" {
-            return invalid("Select the reviewed Invader installation to repair MCC model references.");
-        }
+        crate::tool_ecosystem::check_tag_binary("invaderRefactor",&pin)?;
         let mut total=0u64;
         let mut rows=Vec::new();
         for path in paths {
