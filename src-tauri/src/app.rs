@@ -5119,6 +5119,7 @@ pub fn run() {
             runtime_workbench::working_script_sources,
             runtime_workbench::working_script_source,
             baboon_native::edition_loose_dependencies,
+            baboon_native::edition_source_review,
             baboon_native::edition_save_block,
             baboon_native::edition_check_sources,
             baboon_native::baboon_report,

@@ -707,12 +707,30 @@ function SourceFields({view,busy,read,back,edit}:{view:LooseView;busy:boolean;re
 
 type SourceIdentity={group:string;name:string};
 type LooseRead={session:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
+type TagReview={baseline:string|null;rows:({path:string}&(
+  {kind:'enum'|'real'|'flag';detail:string}|{kind:'changed';a:string;b:string}|
+  {kind:'only_in_a';a:string}|{kind:'only_in_b';b:string}
+))[]};
 function LooseKitBrowser({pending}:{pending:boolean}){
   const [game,choose]=useState('Halo 3');
   const [session,connect]=useState<string>();
   const [views,show]=useState<(LooseView&SourceIdentity&{sha:string})[]>([]);
   const [block,editBlock]=useState<BlockSelection>();
   const [saved,setSaved]=useState('');
+  const [origin,remember]=useState<[string,string]>();
+  const [review,display]=useState<TagReview>();
+  const [offset,move]=useState(0);
+  async function inspectTag(compare:boolean,original?:[string,string]){
+    if(!active||disabled||!session)return;
+    setBusy(true);report('');display(undefined);move(0);
+    try{
+      const result=await call<TagReview|null>('edition_source_review',{
+        session,group:active.group,name:active.name,sha:active.sha,compare,original,
+      });
+      if(result)display(result);
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
   const [links,setLinks]=useState<SourceLink[]>();
   const [page,turn]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -720,7 +738,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const active=views.at(-1);
   const disabled=busy||pending;
   function reset(){
-    connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
+    display(undefined);remember(undefined);connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
   }
   async function read(tag:SourceIdentity|undefined,field?:string){
     if(disabled)return;
@@ -731,6 +749,8 @@ function LooseKitBrowser({pending}:{pending:boolean}){
       });
       if(!result)return;
       connect(result.session);
+      if(!tag){setSaved('');remember(undefined);}
+      display(undefined);
       if(result.fields&&result.group&&result.name&&result.sha&&field!==undefined){
         const view={sha:result.sha,group:result.group,name:result.name,path:field,fields:result.fields};
         const found=views.findIndex(v=>v.group===view.group&&v.name===view.name&&v.path===field);
@@ -758,13 +778,32 @@ function LooseKitBrowser({pending}:{pending:boolean}){
           session,group:active.group,name:active.name,sha:active.sha,field:block.field,count:block.count,changes
         });
         if(!copy)return false;
+        remember([active.name,active.sha]);
         setSaved(copy);
         await read({group:active.group,name:copy},'');
         return true;
       }}/>}
       <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled} edit={editBlock}
-        read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));setLinks(undefined);report('');}:undefined}/>
+        read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));display(undefined);setLinks(undefined);report('');}:undefined}/>
       <button type="button" disabled={disabled} onClick={()=>void read(active)}>Read tag dependencies</button>
+      <button type="button" disabled={disabled} onClick={()=>void inspectTag(false)}>Check tag</button>
+      {saved===active.name&&origin&&<button type="button" disabled={disabled} onClick={()=>void inspectTag(true,origin)}>Compare with original</button>}
+      <button type="button" disabled={disabled} onClick={()=>void inspectTag(true)}>Compare with another tag</button>
+      {review&&<section>
+        <p role="status">{review.baseline!==null?
+          review.rows.length+' field differences from '+review.baseline:
+          review.rows.length+' issues in choices, flags and numbers. Check dependencies separately. Block references are not checked.'}</p>
+        {review.rows.length>40&&<>
+          <button type="button" disabled={!offset} onClick={()=>move(offset-40)}>Previous results</button>
+          <button type="button" disabled={offset+40>=review.rows.length} onClick={()=>move(offset+40)}>Next results</button>
+        </>}
+        <div key={offset} style={{maxHeight:'23dvh',overflow:'auto',overflowWrap:'anywhere'}}>
+          {review.rows.slice(offset,offset+40).map((row,i)=><div key={i}>
+            <strong>{row.path}</strong> · {'detail' in row?row.detail:row.kind==='changed'?
+              row.a+' → '+row.b:row.kind==='only_in_a'?'Removed · '+row.a:'Added · '+row.b}
+          </div>)}
+        </div>
+      </section>}
       {links&&<>
         <span>{links.length} links · {links.filter(l=>l.status!=='matched').length} need review</span>
         {links.length>40&&<>

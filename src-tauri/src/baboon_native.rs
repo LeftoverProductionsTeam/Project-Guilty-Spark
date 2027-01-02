@@ -165,6 +165,51 @@ pub(super) async fn edition_loose_dependencies(
 }
 
 #[tauri::command]
+pub(super) async fn edition_source_review(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,
+    sha:String,compare:bool,original:Option<(String,String)>,
+)->Reply<Option<serde_json::Value>> {
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the tag in the selected editing kit.")?;
+    let file=if compare&&original.is_none(){
+        let Some(tag)=rfd::AsyncFileDialog::new().set_title("Choose an earlier tag of the same type")
+            .pick_file().await else{return Ok(None)};
+        Some(tag.path().to_owned())
+    }else{None};
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let prepare=|path:&str|baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,&group,path).map_err(error);
+        let reader=prepare(&name)?;
+        let earlier=if let Some(input)=file{
+            Some(baboon::SourceReader::from_file(&picked.exe,&picked.game,&input).map_err(error)?.0)
+        }else if let Some((path,_))=&original{
+            Some(prepare(path)?)
+        }else{None};
+        let args=reader.review_arguments(earlier.as_ref()).map_err(error)?;
+        let digest=||earlier.as_ref().map(|tag|core::maps::hash_file(tag.input()).map_err(error)).transpose();
+        let before=digest()?;
+        if original.as_ref().is_some_and(|(_,expected)|Some(expected)!=before.as_ref()){
+            return Err("The original changed since saving. Choose it again to compare its current contents.".into());
+        }
+        let verify=||->Reply<()>{
+            if core::maps::hash_file(reader.input()).map_err(error)?!=sha||digest()?!=before{
+                return Err("A source tag changed. Reopen the tag and try again.".into());
+            }
+            Ok(())
+        };
+        verify()?;
+        let(ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
+        if !ok{return Err(format!("Blam Tag Shell could not review this tag. {}",stderr.chars().take(500).collect::<String>()));}
+        verify()?;
+        let rows=baboon::review_rows(&stdout,compare).map_err(error)?;
+        let baseline=earlier.as_ref().and_then(|tag|tag.input().file_name()).map(|n|n.to_string_lossy());
+        Ok(Some(serde_json::json!({"rows":rows,"baseline":baseline})))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_save_block(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,
     sha:String,field:String,count:usize,changes:Vec<baboon::BlockEdit>,

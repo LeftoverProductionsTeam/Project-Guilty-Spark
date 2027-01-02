@@ -349,7 +349,7 @@ pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,Strin
 }
 
 // External blam-tag-shell Windows build dc74b7d4c39a427f5616104dada4b81a55af8edb.
-// Read verbs address the selected source. Only Spark-owned staging files may receive block edits.
+// Read verbs address selected sources. Only Spark-owned staging files may receive block edits.
 pub const SHELL_SHA:&str="31eaa7cf54f638096e3dc8a7b7b8405e26e6173b636fa35786a9630194029b07";
 pub struct SourceReader {
     groups:GroupIndex,
@@ -400,7 +400,45 @@ impl BlockEdit {
     }
 }
 
+// Blam Tag Shell check and data-diff emit separate, typed JSON arrays.
+#[derive(Deserialize,Serialize,Debug)]
+#[serde(tag="kind",rename_all="snake_case")]
+pub enum ReviewRow {
+    Enum{path:String,detail:String},
+    Flag{path:String,detail:String},
+    Real{path:String,detail:String},
+    Changed{path:String,a:String,b:String},
+    OnlyInA{path:String,a:String},
+    OnlyInB{path:String,b:String},
+}
+pub fn review_rows(json:&str,comparison:bool)->Result<Vec<ReviewRow>> {
+    let rows:Vec<ReviewRow>=serde_json::from_str(json)?;
+    for row in &rows {
+        if matches!(row,ReviewRow::Changed{..}|ReviewRow::OnlyInA{..}|ReviewRow::OnlyInB{..})!=comparison {
+            return invalid("Unexpected tag review format. Check the Blam Tag Shell version.");
+        }
+    }
+    Ok(rows)
+}
+
 impl SourceReader {
+    pub fn review_arguments(&self,original:Option<&Self>)->Result<Vec<String>> {
+        let mut args=vec!["--game".to_owned(),self.groups.game.clone()];
+        if let Some(before)=original {
+            if self.groups.game!=before.groups.game || self.input().extension()!=before.input().extension()
+                || self.input()==before.input() {
+                return invalid("Choose another source tag of the same game and class.");
+            }
+            args.extend(["data-diff".into(),before.arguments[3].clone(),self.arguments[3].clone()]);
+        }else{
+            // Do not permit unchecked paths inside source references to select directories.
+            // Dependency existence uses check_source with the vetted game index separately.
+            args.extend(["check".into(),self.arguments[3].clone(),"--only".into(),"enum,flag,real".into()]);
+        }
+        args.push("--json".into());
+        Ok(args)
+    }
+
     pub fn input(&self)->&Path {Path::new(&self.arguments[3])}
 
     pub fn verify_staged_group(&self,stage:&Path,group:&str)->Result<()>{
@@ -528,6 +566,18 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_review_rejects_unexpected_or_incomplete_results(){
+        let checks=r#"[{"kind":"real","path":"object/size","detail":"NaN"}]"#;
+        assert_eq!(review_rows(checks,false).unwrap().len(),1);
+        assert!(review_rows(checks,true).is_err());
+        let changes=r#"[{"kind":"changed","path":"a","a":"1","b":"2"},{"kind":"only_in_a","path":"b","a":"t"},{"kind":"only_in_b","path":"c","b":"t"}]"#;
+        assert_eq!(review_rows(changes,true).unwrap().len(),3);
+        assert!(review_rows(changes,false).is_err());
+        assert!(review_rows(r#"[{"kind":"changed","path":"a","a":"1"}]"#,true).is_err());
+        assert!(review_rows("[]",false).unwrap().is_empty());
+    }
 
     #[test]
     fn shell_block_changes_follow_the_updated_order_and_reject_bad_arguments(){
