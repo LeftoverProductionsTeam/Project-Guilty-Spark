@@ -12,8 +12,16 @@ use std::{
     path::Path,
 };
 
+#[derive(Default)]
+struct StartProfile {
+    weapons: Vec<(u32, String)>,
+    fields: Vec<(&'static str, usize, usize)>,
+}
+
 #[derive(Serialize)]
 pub struct Catalog {
+    #[serde(skip)]
+    profile: StartProfile,
     #[serde(skip)]
     sha: String,
     #[serde(skip)]
@@ -155,6 +163,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
     if !tags.iter().any(|t| t.1 == "scnr") {
         return Err(bad());
     }
+    let mut profile = StartProfile::default();
     let mut palettes=std::collections::BTreeMap::new();
     let mut slots=Vec::new();
     let (sha, objects) = if editing || material.is_some() {
@@ -236,7 +245,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
             material_names(&mut file,size,&h,&mut slots)?;
             (String::new(),Vec::new())
         } else {
-            let objects = view.objects(&mut section,&mut palettes)?;
+            let objects = view.objects(&mut section,&mut palettes, &mut profile)?;
             (crate::maps::hash_file(path)?, objects)
         }
     } else {
@@ -247,6 +256,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
     }
     Ok(Some((
         Catalog {
+            profile,
             palettes,
             slots,
             sha,
@@ -314,6 +324,7 @@ impl Placements<'_> {
         mut self,
         section: &mut impl FnMut(u64, usize) -> Result<Vec<u8>>,
         palettes:&mut std::collections::BTreeMap<String, Vec<(u16,String)>>,
+        profile: &mut StartProfile,
     ) -> Result<Vec<Placement>> {
         let count = word(self.index, 32) as usize;
         if !(1..=512).contains(&count) {
@@ -348,6 +359,31 @@ impl Placements<'_> {
             "Halo 3: ODST" => Some(28),
             _ => None,
         };
+        // Ark h3_level.c reads the first profile only. H3_SCNR shifts this
+        // block by 0x34 on ODST. Leave multiplayer and Reach untouched.
+        if extra.is_some() && word(&scenario, 0) & 0xff == 0 {
+            let block = if self.game == "Halo 3" { 0x240 } else { 0x274 };
+            let count = word(&scenario, block) as usize;
+            if (1..=256).contains(&count) {
+                let address = self.expanded(word(&scenario, block + 4))?;
+                self.claim(address, count * 0x58)?;
+                let rows = section(address, count * 0x58)?;
+                for (slot, class, path) in self.tags {
+                    if class == "weap" && word(self.entries, slot * 8 + 4) != 0 {
+                        let id = (word(self.entries, slot * 8) & 0xffff0000) | *slot as u32;
+                        profile.weapons.push((id, path.clone()));
+                    }
+                }
+                for (label, at) in [("Primary weapon", 0x28), ("Secondary weapon", 0x3c)] {
+                    let id = word(&rows, at + 12);
+                    if word(&rows, at) != u32::from_be_bytes(*b"weap") { continue; }
+                    if let Some(index) = profile.weapons.iter().position(|w| w.0 == id) {
+                        let offset = self.file_start + (address - self.section_base);
+                        profile.fields.push((label, index + 1, offset as usize + at + 12));
+                    }
+                }
+            }
+        }
         let gameplay = extra.into_iter().flat_map(|delta| [
             ((228 + delta, 168), ("Vehicles", "vehi")),
             ((252 + delta, 140), ("Equipment", "eqip")),
@@ -676,6 +712,10 @@ pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
 }
 
 pub fn edit_layout(source: Source) -> Result<Layout> {
+    Ok(read_layout(source)?.0)
+}
+
+fn read_layout(source: Source) -> Result<(Layout, Vec<u32>)> {
     if source.member.is_some() {
         return invalid("Choose an installed MCC level file.");
     }
@@ -691,7 +731,18 @@ pub fn edit_layout(source: Source) -> Result<Layout> {
         layout,
     );
     result.palettes=catalog.palettes;
-    Ok(result)
+    let mut ids = Vec::new();
+    if !catalog.profile.fields.is_empty() {
+        result.tags.push("scnr · Player starting weapons".into());
+        for (id, path) in catalog.profile.weapons {
+            result.tags.push(format!("weap · {path}"));
+            ids.push(id);
+        }
+        for (label, index, offset) in catalog.profile.fields {
+            result.starting_weapon(label, index, offset);
+        }
+    }
+    Ok((result, ids))
 }
 
 /// Copy in blocks so editing a campaign cache does not need a second copy in RAM.
@@ -718,7 +769,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     {
         return invalid("Free space for a separate map copy or choose another drive.");
     }
-    let layout = edit_layout(source)?;
+    let (layout, weapons) = read_layout(source)?;
     if layout.sha != sha {
         return invalid("The level changed. Reopen it before saving.");
     }
@@ -726,8 +777,27 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut fields = std::collections::BTreeMap::new();
     let mut swaps = std::collections::BTreeMap::new();
     for change in changes {
+        if !seen.insert((change.tag, change.index)) {
+            return invalid("Choose each placement or starting profile only once.");
+        }
+        if change.tag {
+            let profile = layout.definitions.get(&change.index).ok_or_else(bad)?;
+            if change.pose.len() != profile.len() { return Err(bad()); }
+            for (field, &value) in profile.iter().zip(&change.pose) {
+                if value.fract() != 0.0 || value < 1.0 || value > weapons.len() as f32 {
+                    return invalid("Choose a starting weapon from this mission.");
+                }
+                if value != field.value {
+                    let id = weapons[value as usize - 1];
+                    if field.offset % 4 != 0 || fields.insert(field.offset, id.to_le_bytes()).is_some() {
+                        return Err(bad());
+                    }
+                }
+            }
+            continue;
+        }
         let obj = layout.objects.get(change.index).ok_or_else(bad)?;
-        if change.tag || !seen.insert(change.index) || !(6..=obj.pose.len()).contains(&change.pose.len()) || !valid_pose(&change.pose[..6]) {
+        if !(6..=obj.pose.len()).contains(&change.pose.len()) || !valid_pose(&change.pose[..6]) {
             return invalid("Choose each placement once. Use finite coordinates and angles within two rotations.");
         }
         if let Some(&slot)=change.pose.get(6) {
@@ -778,7 +848,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         }
     }
     if fields.is_empty() && swaps.is_empty() {
-        return invalid("Change a placement before saving a copy.");
+        return invalid("Change a placement or starting weapon before saving a copy.");
     }
     let mut file = File::open(&layout.source.path)?;
     let mut output = tempfile::Builder::new()
@@ -809,7 +879,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     }
     output.as_file().sync_all()?;
     let staged = output.into_temp_path();
-    let mut result = edit_layout(Source {
+    let (mut result, saved_ids) = read_layout(Source {
         path: staged.to_path_buf(),
         member: None,
     })?;
@@ -818,7 +888,17 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         || result.scenario != layout.scenario
         || result.objects.len() != layout.objects.len()
         || result.palettes!=layout.palettes
+        || saved_ids != weapons || result.tags != layout.tags
+        || layout.definitions.iter().any(|(key, original)| {
+            let Some(fields) = result.definitions.get(key) else { return true; };
+            let changed = changes.iter().find(|c| c.tag && c.index == *key);
+            fields.len() != original.len() || fields.iter().enumerate().any(|(i, field)| {
+                let expected = changed.map_or(original[i].value, |c| c.pose[i]);
+                field.offset != original[i].offset || field.value != expected
+            })
+        })
         || changes.iter().any(|change|{
+            if change.tag { return false; }
             let actual=&result.objects[change.index].pose;
             actual.get(..change.pose.len()) != Some(change.pose.as_slice())
                 || actual[change.pose.len()..] != layout.objects[change.index].pose[change.pose.len()..]

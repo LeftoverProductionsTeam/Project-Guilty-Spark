@@ -147,6 +147,33 @@ fn installed_guardian_timers() {
 
 #[test]
 #[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT with Halo 3 and ODST campaign maps"]
+fn installed_campaign_starting_weapons() {
+    let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    for map in ["halo3/maps/010_jungle.map", "halo3odst/maps/sc100.map"] {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("campaign.map");
+        let source = Source { path: root.join(map), member: None };
+        let layout = edit_layout(source.clone()).unwrap();
+        let original = &layout.definitions[&0];
+        assert_eq!(original.len(), 2);
+        let mut pose = layout.objects[0].pose.clone();
+        pose[0] += 0.25;
+        let edits = [
+            Change { index: 0, pose: vec![original[1].value, original[0].value], tag: true },
+            Change { index: 0, pose, tag: false },
+        ];
+        assert_ne!(original[0].value, original[1].value);
+        let saved = save(source.clone(), &layout.sha, &edits, &dest).unwrap();
+        let reopened = edit_layout(saved.source).unwrap();
+        assert_eq!(reopened.objects[0].pose, edits[1].pose);
+        assert_eq!(reopened.definitions[&0].iter().map(|f| f.value).collect::<Vec<_>>(), edits[0].pose);
+        assert_eq!(crate::maps::hash_file(&source.path).unwrap(), layout.sha);
+        eprintln!("{map} primary {}", reopened.tags[edits[0].pose[0] as usize]);
+    }
+}
+
+#[test]
+#[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT with Halo 3 and ODST campaign maps"]
 fn installed_campaign_gameplay_placements() {
     let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
     for map in ["halo3/maps/030_outskirts.map", "halo3odst/maps/sc140.map", "halo3odst/maps/sc100.map"] {

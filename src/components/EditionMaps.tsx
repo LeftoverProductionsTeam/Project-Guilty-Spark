@@ -713,7 +713,7 @@ export default function EditionMaps() {
   const owner=map&&scenery!==undefined?linkedTag(map,scenery,'Model'):null;
   const renderModel=map&&owner!==null?linkedTag(map,owner,'Render model'):null;
   const fields = map?.definitions[tagIndex];
-  const profileIndex = useMemo(()=>map?.game==='Halo 2 · MCC'
+  const profileIndex = useMemo(()=>map && (map.game==='Halo 2 · MCC'||gen3Games.has(map.game))
     ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&!!map.definitions[i]): -1,[map]);
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
   const [category, setCategory] = useState('');
@@ -1118,7 +1118,16 @@ export default function EditionMaps() {
                   <header>
                     {gen3 ? (
                       <>
-                        <strong>Placements {map.objects.length}</strong>
+                        {profileIndex>=0 ? <button type="button" disabled={pending} onClick={() => {
+                          setTags(!tags);
+                          setGroup([]);
+                          setArmed(false);
+                          setPage(0);
+                          setQuery('');
+                          setTagClass('');
+                          selectTag(profileIndex);
+                        }}>{tags ? 'Back to placements' : 'Player starting weapons'}</button>
+                          : <strong>Placements {map.objects.length}</strong>}
                         <button disabled={pending} onClick={() => void open(map.source)}>Browse tags</button>
                       </>
                     ) : ['Placements', 'Tags'].map((title, i) => (
@@ -1249,11 +1258,12 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
-                        {profileIndex>=0&&tagIndex===profileIndex&&
+                        {gen3&&tags&&tagIndex===profileIndex&&<small>Changes the first campaign loadout. Ammo stays unchanged. The mission may override your choices or use a fallback weapon.</small>}
+                        {!gen3&&profileIndex>=0&&tagIndex===profileIndex&&
                           <small>The first profile sets your starting gear. Missions can apply other profiles later. Total rounds include loaded rounds. The game may cap grenade counts.</small>}
                         {profileIndex>=0&&map.tags[tagIndex]?.startsWith('weap · ')&&<>
                           <button type="button" disabled={pending} onClick={()=>followTag(profileIndex)}>Player starting weapons</button>
-                          <small>The campaign sets starting ammunition separately from magazine size.</small>
+                          {!gen3&&<small>The campaign sets starting ammunition separately from magazine size.</small>}
                         </>}
                         {map.game==='Halo 2 · MCC'&&map.tags[tagIndex]?.startsWith('bitm · ')&&!external.has(tagIndex)&&
                           <EditionImage key={map.sha+':'+tagIndex} map={map} index={tagIndex}/>}
