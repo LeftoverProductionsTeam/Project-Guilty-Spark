@@ -559,12 +559,19 @@ async function readAssemblySchema(file:File,halo2:boolean){
   return schema;
 }
 
+const sourceResults={
+  matched:'Header matches',missing:'Missing file',unknown:'No source class mapping',
+  unsafe:'Unsafe path skipped',unreadable:'Cannot read tag header',mismatch:'Wrong tag class or file format',
+};
+type SourceMatch={index:number;relative:string;status:keyof typeof sourceResults};
 function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<string,File>;catalog:Catalog;source:Source;selected:TagRow;select:(row:TagRow|null)=>void}){
   const [hits,setHits]=useState<ReferenceHit[]>([]);
   const [layouts,setLayouts]=useState(new Map<string,ReferenceSchema>());
   const [busy,setBusy]=useState(false);
   const [issuesOnly,filterIssues]=useState(false);
-  const visible=useMemo(()=>issuesOnly?hits.filter(h=>h.issue||h.target===null):hits,[hits,issuesOnly]);
+  const [sources,setSources]=useState(new Map<number,SourceMatch>());
+  const visible=useMemo(()=>issuesOnly?hits.filter(h=>h.issue||h.target===null||
+    (sources.has(h.target)&&sources.get(h.target)?.status!=='matched')):hits,[hits,issuesOnly,sources]);
   const [status,describe]=useState('');
   const [offset,page]=useState(0);
   const request=useRef(0);
@@ -576,7 +583,7 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   function loadFiles(files:File[],tree=false){
     if(busy)return;
     request.current++;
-    setHits([]);page(0);
+    setHits([]);setSources(new Map());page(0);
     try{
       const batch=assemblyFiles(catalog.game,files,tree);
       const match=batch.get(filename);
@@ -593,7 +600,7 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   },[index,plugins,code]);
   async function inspect(file:File,recursive=false){
     const id=++request.current;
-    setBusy(true);filterIssues(false);
+    setBusy(true);filterIssues(false);setSources(new Map());
     setHits([]);page(0);describe(recursive?'Tracing dependencies…':'Reading tag references…');
     try{
       if(file.name.toLowerCase()!==filename||file.size>8*1024*1024)
@@ -624,6 +631,29 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     }catch(error){if(id===request.current)describe(String(error));}
     finally{if(id===request.current)setBusy(false);}
   }
+  async function checkSources(){
+    const id=++request.current;
+    const rows=new Map<number,TagRow>([[index,selected]]);
+    for(const hit of hits){
+      const target=hit.target===null?undefined:directory.get(hit.target);
+      if(target)rows.set(target[0],target);
+    }
+    setBusy(true);
+    try{
+      const result=await call<SourceMatch[]|null>('edition_check_sources',{game:catalog.game,rows:Array.from(rows.values())});
+      if(id!==request.current||!result)return;
+      setSources(new Map(result.map(r=>[r.index,r] as const)));
+      page(0);filterIssues(false);
+      const unresolved=hits.filter(h=>h.issue||h.target===null).length;
+      describe(result.filter(r=>r.status==='matched').length+' of '+result.length+
+        ' source headers match · '+unresolved+' unresolved links. Only listed tags checked. Build compatibility still needs verification.');
+    }catch(error){if(id===request.current)describe(String(error));}
+    finally{if(id===request.current)setBusy(false);}
+  }
+  function sourceLabel(i:number){
+    const row=sources.get(i);
+    return row&&<small> · {sourceResults[row.status]}{row.relative?' · '+row.relative:''}</small>;
+  }
   function label(hit:ReferenceHit){
     const parent=directory.get(hit.owner);
     const schema=parent&&layouts.get(parent[1]);
@@ -636,7 +666,10 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     }).join(' › ');
   }
   return <section aria-label="Tag references">
-    <strong>{name||'Tag '+index} · {code}</strong>
+    <strong>{name||'Tag '+index} · {code}</strong>{sourceLabel(index)}
+    {catalog.game!=='Halo 2 · Xbox'&&<button type="button" disabled={busy} onClick={()=>void checkSources()}
+      title="Use verified Baboon definitions to check the selected tag and listed dependencies in an editing kit's tags folder.">
+      Check editing kit sources</button>}
     <button onClick={()=>select(null)}>Close references</button>
     <label>Assembly Plugins folder · {folder} first, then {fallback}
       <input type="file" multiple disabled={busy} ref={node=>{node?.setAttribute('webkitdirectory','');}} onChange={e=>{
@@ -659,7 +692,7 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
         const target=hit.target===null?undefined:directory.get(hit.target);
         return <div key={offset+i}>{label(hit)} · {target?
           <button onClick={()=>select(target)}>{target[2]||'Tag '+target[0]} · {target[1]}</button>:
-          'Unresolved 0x'+hit.datum.toString(16)}{hit.issue&&<small> · {hit.issue}</small>}</div>;
+          'Unresolved 0x'+hit.datum.toString(16)}{hit.issue&&<small> · {hit.issue}</small>}{target&&sourceLabel(target[0])}</div>;
       })}
     </div>
   </section>;

@@ -264,9 +264,128 @@ pub fn launch_arguments(game: &str, tags: &Path, tag: &Path) -> Result<Vec<Strin
     Ok(vec![kit.flag.into(), tag.to_string_lossy().into_owned()])
 }
 
+// Read only the metadata and header. No native tag payload is interpreted or written.
+// Camden Smallwood, definitions 7706dfb22ff2d436561c264f0e2d469987877f0d (_meta.json)
+// and blam-tags 124280ab83f8f69fa73e79dd7363fe14a27c7929 (classic.rs, file.rs).
+#[derive(Deserialize)]
+struct GroupIndex {
+    game:String,
+    tag_index:BTreeMap<String,String>,
+}
+
+#[derive(Serialize)]
+pub struct SourceMatch {
+    pub index:usize,
+    pub relative:String,
+    pub status:&'static str,
+}
+
+fn header_matches(header:&[u8;64],group:&str,halo2:bool)->bool {
+    let mut code=[b' ';4];
+    if group.is_empty() || group.len()>4 || !group.is_ascii(){return false;}
+    code[..group.len()].copy_from_slice(group.as_bytes());
+    if halo2 {
+        code.reverse();
+        return &header[60..64]==b"!MLB" && header[36..40]==code && header[44..48]==64u32.to_le_bytes();
+    }
+    match &header[60..64] {
+        b"BLAM"=>header[48..52]==code,
+        b"MALB"=>{code.reverse();header[48..52]==code},
+        _=>false,
+    }
+}
+
+fn check_source(root:&Path,groups:&GroupIndex,index:usize,class:&str,path:&str)->SourceMatch {
+    use std::io::Read;
+    let mut row=SourceMatch{index,relative:String::new(),status:"unknown"};
+    let Some((code,extension))=groups.tag_index.get_key_value(class)
+        .or_else(||groups.tag_index.get_key_value(&format!("{class:<4}"))) else {return row;};
+    row.status="unsafe";
+    if safe_relative(path).is_err() || extension.is_empty() ||
+        !extension.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){return row;}
+    let relative=format!("{path}.{extension}");
+    let Ok(local)=safe_relative(&relative) else {return row;};
+    let file=root.join(local);
+    row.relative=relative;
+    if reject_links(&file).is_err(){return row;}
+    row.status="unreadable";
+    match fs::metadata(&file) {
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{row.status="missing";return row;},
+        Ok(meta) if meta.is_file()=>{},
+        _=>return row,
+    }
+    let Ok(mut input)=fs::File::open(file) else {return row;};
+    let mut header=[0;64];
+    if input.read_exact(&mut header).is_ok() {
+        row.status=if header_matches(&header,code,groups.game=="halo2_mcc"){"matched"}else{"mismatch"};
+    }
+    row
+}
+
+pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,String,String)>)->Result<Vec<SourceMatch>> {
+    if !matches!(installation.game.as_str(),"halo2_mcc"|"halo3_mcc"|"halo3odst_mcc") {
+        return invalid("Choose an MCC Halo 2, Halo 3 or ODST editing kit.");
+    }
+    reject_links(root)?;
+    if !root.is_dir() || !root.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("tags")) {
+        return invalid("Choose the editing kit's tags folder.");
+    }
+    let key=format!("definitions/{}/_meta.json",installation.game);
+    let meta=installation.directory.join(safe_relative(&key)?);
+    reject_links(&meta)?;
+    let mut bytes=Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(fs::File::open(meta)?,(8<<20)+1),&mut bytes)?;
+    if installation.definition_files.get(&key)!=Some(&crate::hex_bytes(Sha256::digest(&bytes))) {
+        return invalid("Baboon definitions changed. Reconnect the verified installation.");
+    }
+    let groups:GroupIndex=serde_json::from_slice(&bytes)?;
+    if groups.game!=installation.game {return invalid("Wrong game definition set.");}
+    Ok(rows.into_iter().map(|(index,class,path)|check_source(root,&groups,index,&class,&path)).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_groups_and_versions_are_not_interchangeable() {
+        let mut header=[0u8;64];
+        header[36..40].copy_from_slice(b"paew");
+        header[44..48].copy_from_slice(&64u32.to_le_bytes());
+        header[60..64].copy_from_slice(b"!MLB");
+        assert!(header_matches(&header,"weap",true));
+        assert!(!header_matches(&header,"weap",false));
+        header[48..52].copy_from_slice(b"weap");
+        header[60..64].copy_from_slice(b"BLAM");
+        assert!(header_matches(&header,"weap",false));
+        assert!(!header_matches(&header,"weap",true));
+        assert!(!header_matches(&header,"hlmt",false));
+        header[48..52].copy_from_slice(b"paew");
+        header[60..64].copy_from_slice(b"MALB");
+        assert!(header_matches(&header,"weap",false));
+    }
+
+    #[test]
+    fn definition_index_checks_sources_without_changing_them() {
+        let dir=tempfile::tempdir().unwrap();
+        let root=dir.path();
+        let groups=GroupIndex{game:"halo3_mcc".into(),tag_index:BTreeMap::from([
+            ("weap".into(),"weapon".into()),("hlmt".into(),"model".into())
+        ])};
+        let mut header=[0u8;64];
+        header[48..52].copy_from_slice(b"weap");
+        header[60..64].copy_from_slice(b"BLAM");
+        fs::write(root.join("rifle.weapon"),header).unwrap();
+        fs::write(root.join("rifle.model"),header).unwrap();
+        let check=|group,path|check_source(root,&groups,0,group,path);
+        assert_eq!(check("weap","rifle").status,"matched");
+        assert_eq!(check("hlmt","rifle").status,"mismatch");
+        assert_eq!(check("weap","missing").status,"missing");
+        assert_eq!(check("weap","../rifle").status,"unsafe");
+        assert_eq!(check("weap","C:/rifle").status,"unsafe");
+        assert_eq!(check("mode","rifle").status,"unknown");
+        assert_eq!(fs::read(root.join("rifle.weapon")).unwrap(),header);
+    }
     #[test]
     fn kit_aliases_are_authoring_contexts_and_never_legacy_cache_or_game_protocols() {
         assert_eq!(kit("H1EK").unwrap().flag, "-HCEEK");

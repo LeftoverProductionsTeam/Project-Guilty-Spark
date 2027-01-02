@@ -102,7 +102,30 @@ fn save(state: &AppState, session: &Session) -> Reply<()> {
     .map(|_| ())
     .map_err(error)
 }
+#[tauri::command]
+pub(super) async fn edition_check_sources(
+    app:tauri::AppHandle,game:String,rows:Vec<(usize,String,String)>
+)->Reply<Option<Vec<baboon::SourceMatch>>> {
+    let kit=match game.as_str() {
+        "Halo 2 · MCC"=>"H2EK","Halo 3"=>"H3EK","Halo 3: ODST"=>"H3ODSTEK",
+        _=>return Err("Choose an MCC map for this source check.".into()),
+    };
+    if rows.is_empty() || rows.len()>65537 {return Err("Choose a tag or one dependency trace.".into());}
+    let Some(folder)=rfd::AsyncFileDialog::new()
+        .set_title(format!("Choose the {kit} tags folder")).pick_folder().await else {return Ok(None);};
+    let root=folder.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        let state=app.state::<AppState>();
+        let installation=installation_for(&state,kit)?;
+        baboon::check_sources(&installation,&root,rows).map(Some).map_err(error)
+    }).await.map_err(error)?
+}
+
 pub(super) fn installation(state: &AppState) -> Reply<baboon::Installation> {
+    installation_for(state,"HCEEK")
+}
+fn installation_for(state:&AppState,kit:&str)->Reply<baboon::Installation>{
     let selected: Option<PathBuf> = lock(&state.library)?
         .setting("baboonInstallation")
         .map_err(error)?;
@@ -117,7 +140,7 @@ pub(super) fn installation(state: &AppState) -> Reply<baboon::Installation> {
     let mut last = None;
     for candidate in candidates {
         if candidate.join("Baboon.exe").is_file() {
-            match baboon::inspect(&candidate, "HCEEK") {
+            match baboon::inspect(&candidate, kit) {
                 Ok(installation) => return Ok(installation),
                 Err(e) => last = Some(e.to_string()),
             }
