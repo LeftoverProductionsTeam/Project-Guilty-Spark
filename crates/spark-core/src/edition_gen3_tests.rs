@@ -188,6 +188,20 @@ fn installed_guardian_loadout() {
     pose[3] = index(r"\magnum\magnum");
     pose[4..6].copy_from_slice(&[8., 40.]);
     pose[8..10].copy_from_slice(&[1., 2.]);
+    // Guardian includes vehicles in its weapon palette. Validate the class
+    // of each native row rather than inferring it from the palette title.
+    let variant=|class:&str| profile.iter().enumerate().filter_map(|(i,p)|
+        (p.label.starts_with("Palette · Variant weapons · ") && p.reference.as_deref()==Some(class)).then_some(i)
+    ).collect::<Vec<_>>();
+    let vehicles=variant("vehi");
+    let weapons=variant("weap");
+    assert_eq!((vehicles.len(),weapons.len()),(2,26));
+    let mut wrong=original.clone();
+    wrong[vehicles[0]]=original[weapons[0]];
+    assert!(save(source.clone(),&layout.sha,&[Change{tag:true,index:0,pose:wrong}],&dest).is_err());
+    assert!(!dest.exists());
+    let other=weapons.iter().copied().find(|&i|pose[i]!=pose[weapons[0]]).unwrap();
+    pose.swap(weapons[0],other);
     let saved = save(source.clone(), &layout.sha, &[Change{ tag:true,index:0,pose:pose.clone() }], &dest).unwrap();
     let reopened = edit_layout(saved.source).unwrap();
     assert_eq!(reopened.definitions[&0].iter().map(|p|p.value).collect::<Vec<_>>(), pose);

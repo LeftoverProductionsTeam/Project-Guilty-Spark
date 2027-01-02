@@ -1568,7 +1568,8 @@ export default function EditionMaps() {
                                   </option>)}
                                 </select>
                               </label>
-                              <label>Use tag
+                              <label>Use tag{fields[activePalette].label.startsWith('Palette · Variant ') &&
+                                ' · '+(tagKinds[fields[activePalette].reference??'']??fields[activePalette].reference)}
                                 <select disabled={pending} value={values[activePalette]} onChange={e=>{
                                   const next=values.slice();
                                   next[activePalette]=Number(e.target.value);
