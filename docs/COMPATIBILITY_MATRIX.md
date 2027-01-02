@@ -202,7 +202,7 @@ The guard disposed of all three workspaces. No installer, asset import, native r
 
 ### Load the edited Halo 2 Outskirts copy
 
-Installed Spark f8367908 and the private Forerunner companion verified the edited Outskirts campaign opening. Ark read the revised MCC Halo 2 file 278e65da802f, rendered the cinematic and wrote a profile checkpoint. AI loadout and weapon timing in play remain unverified.
+Installed Spark f8367908 and the private Forerunner companion verified the edited Outskirts campaign opening. Ark read the revised MCC Halo 2 file 278e65da802f, rendered the cinematic and wrote a profile checkpoint. That run did not verify the loadout. Installed Spark 35303d39 with Ark 245c9bff3c subsequently ran the edited Outskirts copy 91e73ba2. With SPARK_QA_H2_SKIP_OPENING=1 and SPARK_QA_H2_ACTORS=1, the first Johnson squad start spawned the chosen Elite with a plasma pistol attached and a plasma rifle given as secondary. The actor moved 9.14 world units from the spawn. Switching weapons and firing delay remain unverified.
 
 **node scripts/test-workspace-lifecycle-native.mjs --installed mcc-h2-play** repeats the [AI override](#halo-2-campaign-loadouts) and [weapon revision](#check-a-revised-halo-2-weapon), including Undo, Redo, separate saves, reopening, decoded comparisons and offline Forerunner inspection. Only the second revision entered the temporary maps_halo2_mcc folder. Ark selected that folder, opened the 03a_oldmombasa scenario through the native campaign menu and reported the matching direct level. The original, both revisions, private runtime inputs and staged copy were checked against their expected hashes at handoff. The staged copy and original were rechecked after exit.
 

@@ -2580,6 +2580,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(actor.first[2].split(' ').slice(0,2)).toEqual([character,primary]);
     assertion(Math.abs(+actor.first[5]-edit.groupX)).toBeLessThan(0.01);
     assertion(actor.weapons.has(primary)).toBe(true);
+    assertion(actor.travel,'Actor left the spawn area').toBeGreaterThan(1);
     assertion(receipts.some(s=>s===secondary+' given'||s===secondary+' in the left hand (dual wield)'),'Secondary accepted').toBe(true);
   }
   if(walk){
