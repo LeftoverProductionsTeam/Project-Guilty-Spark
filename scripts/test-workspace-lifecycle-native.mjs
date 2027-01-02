@@ -154,6 +154,7 @@ const lockoutButton=driveButton||(destination==='mcc-h2-pickups'&&process.env.SP
 const guardianButton=destination==='mcc-h3-timer'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const rateCase=destination==='mcc-h2-play'&&process.env.SPARK_QA_H2_RATE==='1'&&
   process.env.SPARK_QA_H2_ACTORS==='1'&&process.env.SPARK_QA_H2_SKIP_OPENING==='1';
+const fireCase=rateCase&&process.env.SPARK_QA_H2_FIRE==='1';
 const campaignGroup=['mcc-h3-play','mcc-odst-play'].includes(destination)&&process.env.SPARK_QA_PROP_SIZE==='group'&&process.env.SPARK_QA_PROP_VIEW==='left';
 if(privateCandidate&&!rateCase&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
@@ -2495,7 +2496,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   if(view)game.HALO_EXIT_AFTER='58';
   const loadoutTrace=h2&&mission==='03a_oldmombasa'&&process.env.SPARK_QA_H2_ACTORS==='1';
-  if(loadoutTrace)Object.assign(game,{
+  if(fireCase){
+    // ChupathingyCE 245c9bff3c, port/common/input/host/xinput_sdl.c:
+    // hold the trigger and alternate weapons with the normal Y button.
+    game.HALO_TEST_INPUT='menu:'+Array(12).fill('wait,y,wait,fire,fire,fire').join(',');
+    game.HALO_STATE_TRACE=path.join(logs,'players.csv');
+    game.HALO_STATE_TRACE_EVERY='1';
+    game.HALO_H2_WEAPON_LOG='1';
+  }else if(loadoutTrace)Object.assign(game,{
     ...(rateCase?{HALO_H2_WEAPON_LOG:'1'}:{}),
     HALO_H2_INITIAL_WEAPON_LOG:'1',
     HALO_STATE_TRACE:path.join(logs,'players.csv'),HALO_STATE_TRACE_EVERY:'10',
@@ -2557,7 +2565,23 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(await hash(target)).toBe(sha);
     }
   }
-  if(loadoutTrace){
+  if(fireCase){
+    const shots=[],switches=[];
+    let last;
+    for(const line of (await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)){
+      if(!/^\d+,0,/.test(line))continue;
+      const fields=line.split(',');
+      const tick=Number(fields[0]),weapon=fields[13],mag=Number(fields[14]);
+      if(!last||last.weapon!==weapon)switches.push([tick,weapon,mag]);
+      if(weapon==='smg'&&last?.weapon===weapon&&tick===last.tick+1&&mag===last.mag-1)shots.push(tick);
+      last={tick,weapon,mag};
+    }
+    console.log('Outskirts trigger',JSON.stringify({revision,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
+    assertion(log).toMatch(/h2 weapon fields: smg heat: .*4\.5 rounds a second,/);
+    assertion(switches.some(s=>s[1]==='battle_rifle')).toBe(true);
+    assertion(shots.length).toBeGreaterThan(6);
+    assertion(shots.some((tick,i)=>i>=6&&shots.slice(i-5,i+1).every((t,j)=>[6,7].includes(t-shots[i-6+j]))),'Six consecutive SMG intervals').toBe(true);
+  }else if(loadoutTrace){
     const {createInterface}=await import('node:readline');
     const lines=file=>createInterface({input:createReadStream(file),crlfDelay:Infinity});
     const squad=edit.label.split(' · ')[0];
@@ -7771,7 +7795,8 @@ try{
     async function reviseWeapon(dialog,inspect,savedPath,after,evidence){
       // Resolve the actual primary weapon chosen in the first revision.
       const normalize=s=>s.replaceAll('\\','/').toLowerCase();
-      const selected=normalize(evidence.paths[1]);
+      const shooting=process.env.SPARK_QA_H2_FIRE==='1';
+      const selected=shooting?'objects/weapons/rifle/smg/smg':normalize(evidence.paths[1]);
       const keys=after.tags.flatMap((name,i)=>normalize(name)==='weap · '+selected?[i]:[]);
       expect(keys).toHaveLength(1);
       const index=keys[0],weapon=after.tags[index];
@@ -7798,6 +7823,13 @@ try{
       await expect(ready).toHaveValue(String(value));
       await expect(check).toBeDisabled();
       await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+      if(shooting){
+        const maximum=after.definitions[index].find(f=>f.label==='Barrel 1 · Maximum shots per second');
+        const input=dialog.getByRole('spinbutton',{name:maximum.label,exact:true});
+        await input.fill(String(value));await input.press('Enter');
+        await expect(input).toHaveValue(String(value));
+        maximum.value=value;
+      }
       const savePlay=process.env.SPARK_QA_SAVE_H2==='1';
       await button(savePlay?'Save a copy & play':'Save a copy · 1').click();
       const message=dialog.getByRole('status').filter({hasText:savePlay?/^Closed 03a_oldmombasa preview\..*Saved and reopened /:/^Saved and reopened /});
