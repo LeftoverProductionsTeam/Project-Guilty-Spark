@@ -227,9 +227,9 @@ pub(super) async fn edition_import_jms(
         None=>baboon::jms_kind(&group).map_err(error)?.1,
     }.to_owned();
     let input=if schema.is_some(){None}else{
-        let format=if group=="sbsp"{"ass"}else{"jms"};
+        let formats:&[&str]=match group.as_str(){"sbsp"=>&["ass"],"mode"=>&["jms","glb","gltf"],_=>&["jms"]};
         let Some(file)=rfd::AsyncFileDialog::new().set_title(format!("Choose geometry for {ext}"))
-            .add_filter("Geometry",&[format]).pick_file().await else{return Ok(None)};
+            .add_filter("Geometry",formats).pick_file().await else{return Ok(None)};
         Some(file.path().to_owned())
     };
     let Some(picked)=choose_source_kit(window.label().to_owned(),game,session,false).await? else{return Ok(None)};
@@ -254,16 +254,45 @@ pub(super) async fn edition_import_jms(
         let scratch=tempfile::Builder::new().prefix("spark-source-").tempdir_in(parent).map_err(error)?;
         let stage=scratch.path().join(format!("candidate.{ext}"));
         let reader=baboon::SourceReader::creation_target(&picked.exe,&picked.root,&picked.game,&group,&stage).map_err(error)?;
-        let args=reader.creation_arguments(&group,input.as_deref(),instances.unwrap_or(true)).map_err(error)?;
+        if let Some(file)=&input{core::reject_links(file).map_err(error)?;}
+        let state=app.state::<AppState>();
+        let limits=core::storage::Store::for_output(&state.root.join("jobs").join("storage-inspection")).map_err(error)?.limits().map_err(error)?;
+        let space=|extra:u64|->Reply<()>{
+            if core::storage::estimate_tree(scratch.path()).map_err(error)?.saturating_add(extra)>limits.per_operation_bytes
+                ||core::storage::free_bytes(parent).unwrap_or(0)<limits.minimum_free_bytes.saturating_add(extra){
+                return Err("Not enough space to stage this import. Check the storage limit and free space in the kit folder.".into());
+            }
+            Ok(())
+        };
         let digest=||input.as_deref().map(|file|core::maps::hash_file(file).map_err(error)).transpose();
         let original=digest()?;
         let run=|args:&[String]|->Reply<(String,String)>{
-            let(ok,out,err)=native_operations_native::run(&picked.exe,args)?;
+            let(ok,out,err)=native_operations_native::run_checked(&picked.exe,args,||space(0))?;
             if !ok{return Err(format!("No tag saved. {}",err.chars().chain(out.chars()).take(900).collect::<String>()));}
             Ok((out,err))
         };
+        let mut notes=String::new();
+        let intermediate=scratch.path().join("converted.jms");
+        let source=if let Some(file)=input.as_deref().filter(|p|group=="mode"&&p.extension().and_then(|e|e.to_str())
+            .is_some_and(|e|e.eq_ignore_ascii_case("glb")||e.eq_ignore_ascii_case("gltf"))){
+            // Only the selected file goes into the empty job directory. Never
+            // resolve buffers against neighboring user files in the source folder.
+            let size=file.metadata().map_err(error)?.len();
+            space(size)?;
+            let local=scratch.path().join(file.file_name().ok_or("Choose a model file.")?);
+            let mut source=std::io::Read::take(std::fs::File::open(file).map_err(error)?,size);
+            std::io::copy(&mut source,&mut std::fs::File::create_new(&local).map_err(error)?).map_err(error)?;
+            if Some(core::maps::hash_file(&local).map_err(error)?)!=original{
+                return Err("The model changed while copying. Choose it again.".into());
+            }
+            let convert=baboon::gltf_arguments(&local,&intermediate).map_err(error)?;
+            let (out,err)=run(&convert).map_err(|e|format!("{e} For glTF, embed the mesh buffers or export a single GLB."))?;
+            notes.push_str(&format!("{out}\n{err}\n"));
+            Some(intermediate.as_path())
+        }else{input.as_deref()};
+        let args=reader.creation_arguments(&group,source,instances.unwrap_or(true)).map_err(error)?;
         let (out,err)=run(&args)?;
-        let mut notes=format!("{out}\n{err}");
+        notes.push_str(&format!("{out}\n{err}"));
         reader.verify_staged_group(&stage,&group).map_err(error)?;
         let sha=core::maps::hash_file(&stage).map_err(error)?;
         if input.is_some()&&group=="coll"{
@@ -281,6 +310,7 @@ pub(super) async fn edition_import_jms(
         let (json,_)=run(&reader.review_arguments(None).map_err(error)?)?;
         let issues=baboon::review_rows(&json,false).map_err(error)?;
         if !issues.is_empty(){return Err(format!("No tag saved. The generated tag failed validation. First issue: {:?}",issues[0]));}
+        space(stage.metadata().map_err(error)?.len())?;
         let mut copy=tempfile::Builder::new().prefix(".spark-").tempfile_in(parent).map_err(error)?;
         std::io::copy(&mut std::fs::File::open(&stage).map_err(error)?,copy.as_file_mut()).map_err(error)?;
         copy.as_file().sync_all().map_err(error)?;

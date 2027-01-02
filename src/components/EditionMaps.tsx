@@ -1194,8 +1194,8 @@ function LooseKitBrowser({pending}:{pending:boolean}){
       {kind==='sbsp'?<>
         <label><input type="checkbox" checked={instances} onChange={e=>keepInstances(e.target.checked)}/> Keep repeated meshes as instances</label>
         <p>Structure geometry, collision and portals only. Navigation, lightmaps, weather and effects still need work before play.</p>
-      </>:<small>Choose a matching JMS. Check materials and link the new part to a model before building your map.</small>}
-      <button type="button" disabled={disabled||!!block} onClick={()=>void createSource()}>{kind==='sbsp'?'Choose ASS and save BSP draft':'Choose JMS and save new tag'}</button>
+      </>:kind==='mode'?<small>Choose JMS or a self-contained GLB or glTF with triangle meshes. Spark reads glTF in metres and splits large sections. Assign materials and link the render model before building.</small>:<small>Choose a matching JMS. Check materials and link the new part to a model before building your map.</small>}
+      <button type="button" disabled={disabled||!!block} onClick={()=>void createSource()}>{kind==='sbsp'?'Choose ASS and save BSP draft':kind==='mode'?'Import JMS, GLB or glTF':'Choose JMS and save new tag'}</button>
       {kind==='coll'&&<small>The surface test checks the collision tree. Review any dropped surfaces in the import notes.</small>}
     </details>
     {importNotes&&<div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'22dvh',overflow:'auto'}}>{importNotes}</div>}

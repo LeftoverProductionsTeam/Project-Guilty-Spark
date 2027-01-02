@@ -654,6 +654,15 @@ pub fn schema_name(name:&str)->bool{
     !name.is_empty()&&name.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')
 }
 
+pub fn gltf_arguments(input:&Path,output:&Path)->Result<Vec<String>>{
+    if !input.is_absolute()||input.parent()!=output.parent()||output.extension().and_then(|e|e.to_str())!=Some("jms")
+        ||!input.extension().and_then(|e|e.to_str()).is_some_and(|e|e.eq_ignore_ascii_case("glb")||e.eq_ignore_ascii_case("gltf")){
+        return invalid("Choose a self-contained GLB or glTF render model.");
+    }
+    let path=|p:&Path|p.to_str().map(str::to_owned).ok_or_else(||SparkError::Invalid("Choose a Unicode path.".into()));
+    Ok(vec!["gltf-to-jms".into(),path(input)?,path(output)?,"--metres".into(),"--split".into()])
+}
+
 pub fn jms_kind(group:&str)->Result<(&'static str,&'static str)>{
     match group{
         "mode"=>Ok(("jms-to-render","render_model")),
@@ -1385,6 +1394,19 @@ mod tests {
         assert_eq!(args.last().unwrap(),"draft.scenario_structure_bsp");
         reader.groups.game="halo2_mcc".into();
         assert!(reader.creation_arguments("sbsp",Some(&source),true).is_err());
+    }
+
+    #[test]
+    fn gltf_render_conversion_uses_metres_and_kit_section_splitting(){
+        let root=std::env::current_dir().unwrap();
+        let out=root.join("mesh.jms");
+        for name in ["mesh.GLB","a model.gltf"]{
+            let input=root.join(name);
+            let args=gltf_arguments(&input,&out).unwrap();
+            assert_eq!(args,["gltf-to-jms",input.to_str().unwrap(),out.to_str().unwrap(),"--metres","--split"]);
+        }
+        assert!(gltf_arguments(&root.join("mesh.fbx"),&out).is_err());
+        assert!(gltf_arguments(&root.join("mesh.glb"),&root.join("other/mesh.jms")).is_err());
     }
 
     #[test]
