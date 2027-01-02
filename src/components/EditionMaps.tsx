@@ -570,6 +570,36 @@ export function transformPlacements(objects:readonly Pick<Item,'pose'|'ai'>[],ed
     return {index,after};
   });
 }
+// Copy only records with the same set of editable slots. Names, folder links
+// and fields the reader could not resolve stay attached to their own record.
+export function loadoutRows(fields: readonly {label:string}[]) {
+  const rows = new Map<string,Map<string,number>>();
+  fields.forEach(({label},i)=>{
+    const split=label.lastIndexOf(' · ');
+    if(split<0 || !/^Profile \d+ · /.test(label))return;
+    const name=label.slice(0,split);
+    const row=rows.get(name)??new Map<string,number>();
+    row.set(label.slice(split+3),i);
+    rows.set(name,row);
+  });
+  return rows;
+}
+function matchingLoadouts(rows:ReturnType<typeof loadoutRows>,from:string,to:string) {
+  const a=rows.get(from),b=rows.get(to);
+  return a&&b&&a.size===b.size&&[...a.keys()].every(key=>b.has(key));
+}
+export function copyLoadout(rows:ReturnType<typeof loadoutRows>, values:number[], from:string, to:string) {
+  const source=rows.get(from), target=rows.get(to);
+  if(!source||!target||source.size!==target.size||from===to)return;
+  const next=values.slice();
+  for(const [field,index] of target){
+    const origin=source.get(field);
+    if(origin===undefined)return;
+    next[index]=values[origin];
+  }
+  return next;
+}
+
 export function resizeGroup(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[],factor:number,ark:boolean):Edit[]{
   if(!Number.isFinite(factor)||factor<=0)throw Error('Enter a positive multiplier, such as 0.5 or 2.');
   const current=(i:number)=>edits.get(i)??objects[i].pose;
@@ -714,8 +744,8 @@ export default function EditionMaps() {
   const renderModel=map&&owner!==null?linkedTag(map,owner,'Render model'):null;
   const fields = map?.definitions[tagIndex];
   const [profileChoice, setProfileChoice] = useState('');
-  const loadoutNames = useMemo(()=>gen3 && fields
-    ? [...new Set(fields.map(f=>f.label.slice(0,f.label.lastIndexOf(' · '))))] : [],[gen3,fields]);
+  const loadouts = useMemo(()=>loadoutRows(fields??[]),[fields]);
+  const loadoutNames = [...loadouts.keys()];
   const shownProfile = loadoutNames.includes(profileChoice) ? profileChoice : loadoutNames[0];
   const profileIndex = useMemo(()=>map && (map.game==='Halo 2 · MCC'||gen3Games.has(map.game))
     ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&!!map.definitions[i]): -1,[map]);
@@ -788,6 +818,7 @@ export default function EditionMaps() {
   function replace(next?: Layout) {
     setDirectory(undefined);
     setMap(next);
+    setProfileChoice('');
     setGroup([]);
     selectTag(-1);
     setTagClass('');
@@ -903,6 +934,7 @@ export default function EditionMaps() {
       });
       if (saved) {
         replace(saved);
+        if(shownProfile)setProfileChoice(shownProfile);
         if(group.length&&saved.game===map.game&&saved.scenario===map.scenario&&
           saved.objects.length===map.objects.length&&group.every(i=>{
             const actual=saved.objects[i],prior=map.objects[i],expected=edits.get(i)??prior.pose;
@@ -1295,12 +1327,22 @@ export default function EditionMaps() {
                                   {loadoutNames.map(name=><option key={name}>{name}</option>)}
                                 </select>
                               </label>
-                              <small>Total rounds include loaded rounds. Use −1 for the weapon default.</small>
+                              {loadoutNames.length>1&&<label>Copy settings from
+                                <select value="" disabled={pending} onChange={e=>{
+                                  const next=copyLoadout(loadouts,values,e.target.value,shownProfile);
+                                  if(next)apply(next);
+                                }}>
+                                  <option value="" disabled>Choose a matching profile</option>
+                                  {loadoutNames.filter(name=>name!==shownProfile).map(name=>
+                                    <option key={name} disabled={!matchingLoadouts(loadouts,name,shownProfile)}>{name}</option>)}
+                                </select>
+                              </label>}
+                              {gen3&&<small>Total rounds include loaded rounds. Use −1 for the weapon default.</small>}
                             </> : <p>Changes apply to every use of this tag in the saved copy.</p>}
                             {fields.map((field, j) => {
                               if(shownProfile && field.label.slice(0,field.label.lastIndexOf(' · '))!==shownProfile)return null;
                               const vitality=(!!shownProfile||profileIndex===tagIndex)&&/ · (Health|Shield) damage$/.test(field.label);
-                              const caption=shownProfile?field.label.slice(shownProfile.length+3):field.label;
+                              const caption=gen3&&shownProfile?field.label.slice(shownProfile.length+3):field.label;
                               const label=vitality?caption.replace(/ damage$/, ' (%)'):caption;
                               const display=Number((vitality?(1-values[j])*100:values[j]).toPrecision(7));
                               const maximum=vitality?100:field.limit;

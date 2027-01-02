@@ -2328,7 +2328,18 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       if(process.env.SPARK_QA_GEN3_PROFILE==='1'){
         assertion(edit.startWeapons).toHaveLength(2);
         const [at,a,b]=h3?[354193564,0xf2991123,0xe5e0046a]:[188829200,0xe7c2064c,0xe6a1052b];
-        weapons.set(at,[a,b]);weapons.set(at+20,[b,a]);
+        const original=await fs.open(source,'r');
+        try{
+          const rows=Buffer.alloc(176);
+          assertion((await original.read(rows,0,rows.length,at-52)).bytesRead).toBe(rows.length);
+          assertion(rows.readUInt32LE(52)).toBe(a);
+          assertion(rows.readUInt32LE(72)).toBe(b);
+          for(const base of [0,88]){
+            for(const [offset,value] of [[52,b],[72,a],[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
+              weapons.set(at-52+base+offset,[rows.readUInt32LE(base+offset),value]);
+            }
+          }
+        }finally{await original.close();}
       }
       const restored=crypto.createHash('sha256');
       let cursor=0;
@@ -2525,6 +2536,10 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   });
   // ChupathingyCE 245c9bff3c, port/linux/game/titles/h2_state_trace.c.
   const walk=h3&&!guardian&&view?.side==='left'&&process.env.SPARK_QA_CRATE_WALK==='1';
+  if(edit.startWeapons){
+    game.HALO_STATE_TRACE=path.join(logs,'player.csv');
+    game.HALO_STATE_TRACE_EVERY='1';
+  }
   if(walk){
     game.HALO_STATE_TRACE=path.join(logs,'player.csv');
     game.HALO_STATE_TRACE_EVERY='3';
@@ -2686,6 +2701,10 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     }
   }
   if(edit.startWeapons){
+    const trace=(await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/).filter(row=>/^\d+,0,/.test(row));
+    const samples=trace.slice(0,4).map(line=>line.split(',').slice(10,18));
+    console.log('Campaign group opening body, shield, dead, weapon, ammo and grenades',JSON.stringify(samples));
+    assertion(samples.length).toBe(4);
     const starts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes("the mission's starting profile:")))];
     console.log('Campaign group starting weapons',starts.join(' / '));
     assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
@@ -8098,6 +8117,21 @@ try{
           await expect(slots[1]).toHaveValue(b);
           await button('Redo').click();
           await expect(slots[1]).toHaveValue(a);
+          const number=name=>dialog.getByRole('spinbutton',{name,exact:true});
+          for(const [name,value] of [['Primary loaded',5],['Primary total',21],['Health (%)',75],['Shield (%)',50],
+            ['Frag grenades',1],['Plasma grenades',2],['Spike grenades',1],['Firebomb grenades',1]]){
+            await number(name).fill(String(value));
+            await number(name).press('Enter');
+            await expect(number(name)).toHaveValue(String(value));
+          }
+          const profiles=dialog.getByLabel('Starting profile',{exact:true});
+          await profiles.selectOption({index:1});
+          await dialog.getByLabel('Copy settings from',{exact:true}).selectOption({index:1});
+          await expect(number('Primary loaded')).toHaveValue('5');
+          await button('Undo').click();
+          await expect(number('Primary loaded')).not.toHaveValue('5');
+          await button('Redo').click();
+          await expect(number('Primary loaded')).toHaveValue('5');
           evidence.startWeapons=[Number(b),Number(a)];
         }
         finalPath=await save(evidence.startWeapons?3:2);

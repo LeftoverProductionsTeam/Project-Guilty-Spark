@@ -814,6 +814,14 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         if change.tag {
             let profile = layout.definitions.get(&change.index).ok_or_else(bad)?;
             if change.pose.len() != profile.len() { return Err(bad()); }
+            for (pair, values) in profile.windows(2).zip(change.pose.windows(2)) {
+                if pair[0].minimum_rounds == Some(-1) && pair[1].minimum_rounds == Some(-1)
+                    && pair[1].offset == pair[0].offset + 2
+                    && (values[0] != pair[0].value || values[1] != pair[1].value)
+                    && values[1] >= 0.0 && values[0] > values[1] {
+                    return invalid(format!("{} exceeds total rounds. Increase the total or use the weapon default.", pair[0].label));
+                }
+            }
             for (field, &value) in profile.iter().zip(&change.pose) {
                 if value == field.value { continue; }
                 let minimum = field.minimum_rounds.unwrap_or(0) as f32;

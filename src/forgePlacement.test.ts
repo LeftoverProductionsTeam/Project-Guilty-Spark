@@ -4,6 +4,16 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('copies edited loadout fields by role and rejects incompatible slots',async()=>{
+    const {loadoutRows,copyLoadout}=await import('./components/EditionMaps');
+    const [a,b,c]=['Profile 1 · intro','Profile 2 · respawn','Profile 3 · no gun'];
+    const rows=loadoutRows([a+' · Primary weapon',a+' · Frag grenades',b+' · Frag grenades',
+      b+' · Primary weapon',c+' · Frag grenades'].map(label=>({label})));
+    const values=[9,2,1,6,3];
+    expect(copyLoadout(rows,values,a,b)).toEqual([9,2,2,9,3]);
+    expect(copyLoadout(rows,values,a,c)).toBeUndefined();
+    expect(values).toEqual([9,2,1,6,3]);
+  });
   it('gets the same Sierra 117 midpoint from a save reply and a fresh map read',async()=>{
     const {resizeGroup}=await import('./components/EditionMaps');
     const rows=[174.62085,174.72316].map(y=>({pose:[0,y,0,0,0,0,0,0]}));

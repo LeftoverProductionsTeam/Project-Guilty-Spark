@@ -158,6 +158,11 @@ fn installed_campaign_starting_weapons() {
         let count = if map.contains("sc100") { 16 } else { 13 };
         assert_eq!(original.iter().filter(|p| p.label.ends_with("Frag grenades")).count(), count);
         let mut values: Vec<_> = original.iter().map(|p| p.value).collect();
+        values[1] = 20.;
+        values[2] = 10.;
+        let invalid = Change { index: 0, pose: values.clone(), tag: true };
+        assert!(save(source.clone(), &layout.sha, &[invalid], &dest).is_err());
+        assert!(!dest.exists());
         values.swap(0,3);
         values[1] = -1.;
         values[2] = 48.;
