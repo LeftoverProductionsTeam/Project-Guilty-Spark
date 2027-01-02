@@ -443,6 +443,17 @@ pub fn pc_model_paths<'a>(files:impl IntoIterator<Item=&'a str>)->Result<Vec<(St
     if plan.len()>256{return invalid("Native model adaptation exceeds256models; split the source import");}
     Ok(plan)
 }
+pub(crate) fn refactor_model_links(tags:&Path,plan:&[(String,String)],refactor:&Path,runner:&crate::build::Runner<'_>,workspace:&Path)->Result<()> {
+    // Each bounded batch rewrites exact paths/classes with the native parser.
+    // No fuzzy source replacement and no edits to a base-kit tag are permitted.
+    for batch in plan.chunks(16) {
+        let mut args=vec!["-t".into(),tags.to_string_lossy().into_owned(),"-M".into(),"no-move".into()];
+        for(source,output) in batch{args.extend(["-T".into(),source.clone(),output.clone()]);}
+        let log=runner.run(refactor,&args,workspace,"xbox-model-references",23)?;
+        if log.lines().any(|line|line.trim().to_ascii_lowercase().starts_with("error:")){return invalid("Native model reference repair reported an error");}
+    }
+    Ok(())
+}
 pub(crate) fn convert_imported_pc_models(tags:&Path,imports:&BTreeMap<String,String>,convert:&Path,refactor:&Path,reader:&Path,runner:&crate::build::Runner<'_>,workspace:&Path)->Result<Vec<PcModelConversion>> {
     let plan=pc_model_paths(imports.keys().map(String::as_str))?;if plan.is_empty(){return Ok(vec![]);}
     let canonical=fs::canonicalize(tags)?;let tags=canonical.as_path();
@@ -479,14 +490,7 @@ pub(crate) fn convert_imported_pc_models(tags:&Path,imports:&BTreeMap<String,Str
         let geometry_sha256=crate::hex_bytes(sha2::Sha256::digest(source_geometry.as_bytes()));
         result.push(PcModelConversion{source:source.clone(),output:output.clone(),source_sha256:hash,output_sha256:maps::hash_file(&destination)?,native_counts:counts,geometry_sha256});
     }
-    // Each bounded batch rewrites exact paths/classes with the native parser.
-    // No fuzzy source replacement and no edits to a base-kit tag are permitted.
-    for batch in plan.chunks(16) {
-        let mut args=vec!["-t".into(),tags.to_string_lossy().into_owned(),"-M".into(),"no-move".into()];
-        for(source,output) in batch{args.extend(["-T".into(),source.clone(),output.clone()]);}
-        let log=runner.run(refactor,&args,workspace,"xbox-model-references",23)?;
-        if log.lines().any(|line|line.trim().to_ascii_lowercase().starts_with("error:")){return invalid("Native model reference repair reported an error");}
-    }
+    refactor_model_links(tags,&plan,refactor,runner,workspace)?;
     let after=crate::tool_transaction::inventory(tags)?;
     for(path,hash) in &original {
         let key=path.replace('\\',"/");

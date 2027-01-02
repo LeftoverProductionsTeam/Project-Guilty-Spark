@@ -343,10 +343,12 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
                 return invalid("A native model already exists at the unresolved path. Check the working model before exporting.");
             }
         }
-        let editor=tool("invader-edit")?;
-        reject_links(&editor)?;
-        let pin=maps::hash_file(&editor)?;
-        crate::tool_ecosystem::check_tag_binary("invaderNative",&pin)?;
+        let refactor=tool("invader-refactor")?;
+        reject_links(&refactor)?;
+        let pin=maps::hash_file(&refactor)?;
+        if pin!="2ea5b2c0afbc946735f0aa8251d67c1be91473d10f35725b9efb3d680eeb70d2" {
+            return invalid("Select the reviewed Invader installation to repair MCC model references.");
+        }
         let mut total=0u64;
         let mut rows=Vec::new();
         for path in paths {
@@ -374,18 +376,27 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
                     if path==root_key{expected}else{None},cancel)?;
                 hashes.insert(path,hash);
             }
-            let objects=hashes.keys().filter(|path|matches!(path.rsplit('.').next(),
-                Some("device_machine"|"device_control"|"scenery"|"vehicle"|"biped"|"equipment"|"weapon")))
-                .cloned().collect();
-            if crate::forge_build::bind_object_copies(objects,&bindings,&hashes,&work,&editor,&runner)?==0 {
-                return invalid("No supported object refers to the missing model. Check the working tags.");
+            // Let Invader visit every schema and nested block in this isolated graph.
+            let plan=bindings.into_iter().collect::<Vec<_>>();
+            crate::native_staging::refactor_model_links(&stage,&plan,&refactor,&runner,&work)?;
+            let repaired=runner.run(&reader,&["-t".into(),stage.to_string_lossy().into_owned(),
+                "-r".into(),query.clone()],&work,"verify-model-links",24)?;
+            let resolved=crate::native_staging::dependency_plan(&repaired,&stage,query,false)?;
+            if resolved.files.iter().ne(hashes.keys()) {
+                return invalid("Model repair changed the selected dependency set. Review the working tags.");
+            }
+            for (_,provider) in &plan {
+                let key=provider.to_ascii_lowercase();
+                if hashes.get(&key)!=Some(&maps::hash_file(&stage.join(safe_relative(&key)?))?) {
+                    return invalid("Model repair changed the supplied PC model. Export stopped.");
+                }
             }
             for (path,hash) in &hashes {
                 let original=tag_root.join(safe_relative(path)?);
                 reject_links(&original)?;
                 if maps::hash_file(&original)?!=*hash{return invalid("Working files changed during export. Refresh and retry.");}
             }
-            if maps::hash_file(&editor)?!=pin || maps::hash_file(&reader)?!=pins.1 {
+            if maps::hash_file(&refactor)?!=pin || maps::hash_file(&reader)?!=pins.1 {
                 return invalid("Invader changed during model resolution. Retry with the reviewed installation.");
             }
             let hash=maps::hash_file(&stage.join(safe_relative(&root_key)?))?;
@@ -1061,7 +1072,17 @@ mod tests {
         let repair_id=new_id();
         let repaired=archive_working(output.path(),&kit,&staged_tags,&relative,&before,
             &tools,&repair_id,&cancel,|_|{}).unwrap();
-        assert_eq!(crate::archive::inventory(&repaired).unwrap().entries.len(),binding.file_count);
+        let (mut zip,index)=crate::archive::open_checked(&repaired).unwrap();
+        assert_eq!(index.entries.len(),binding.file_count);
+        for (i,entry) in index.entries.iter().enumerate() {
+            use sha2::{Digest,Sha256};
+            let mut digest=Sha256::new();
+            std::io::copy(&mut zip.by_index(i).unwrap(),&mut digest).unwrap();
+            let hash=crate::hex_bytes(digest.finalize());
+            if entry.name==relative {assert_ne!(hash,before);}
+            else {assert_eq!(hash,files[&entry.name]);}
+        }
+        drop(zip);
         assert_eq!(maps::hash_file(&object).unwrap(),before);
         assert!(!output.path().join("tag-exchanges").join(format!(".model-copy-{repair_id}")).exists());
         let disposable=output.path().join("asset-imports").join(&target.id).join(&binding.id)

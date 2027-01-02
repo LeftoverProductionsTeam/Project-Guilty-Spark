@@ -387,26 +387,15 @@ fn bind_staged_object_models(
     if bindings.is_empty() {
         return Ok(0);
     }
+    let stage = workspace.join("tags");
+    let inputs: BTreeMap<_, _> = hashes.iter()
+        .map(|(p, hash)| (p.replace('\\', "/").to_ascii_lowercase(), (p, hash)))
+        .collect();
     let objects = dependencies.iter()
         .filter(|d| d.kind == "placement" && matches!(d.tag_class.as_str(),
             "device_machine" | "device_control" | "scenery" | "vehicle" | "biped" | "equipment" | "weapon"))
         .map(|d| format!("{}.{}", d.tag_path.replace('\\', "/"), d.tag_class).to_ascii_lowercase())
         .collect::<std::collections::BTreeSet<_>>();
-    bind_object_copies(objects, bindings, hashes, workspace, editor, runner)
-}
-
-pub(crate) fn bind_object_copies(
-    objects: std::collections::BTreeSet<String>,
-    bindings: &BTreeMap<String, String>,
-    hashes: &BTreeMap<String, String>,
-    workspace: &Path,
-    editor: &Path,
-    runner: &Runner<'_>,
-) -> Result<usize> {
-    let stage = workspace.join("tags");
-    let inputs: BTreeMap<_, _> = hashes.iter()
-        .map(|(p, hash)| (p.replace('\\', "/").to_ascii_lowercase(), (p, hash)))
-        .collect();
     let mut changed = BTreeMap::new();
     for object in objects {
         let Some(&(tag, original)) = inputs.get(&object) else { continue };
