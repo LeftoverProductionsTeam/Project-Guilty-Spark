@@ -509,7 +509,7 @@ type Edit = { index: number; after: number[] };
 export function canGroupPlacement(item:Pick<Item,'pose'|'ai'>){
   // A start stores yaw at 3 and optional pitch at 4, followed by palette indices.
   return item.ai ? item.ai.owners===1 && [4,5].includes(item.ai.axes) &&
-    item.pose.length>=item.ai.axes : item.pose.length>=6;
+    item.pose.length>=item.ai.axes : item.pose.length>=5;
 }
 function sameFrame(a:Pick<Item,'ai'>,b:Pick<Item,'ai'>){
   return (a.ai?.frame??-1)===(b.ai?.frame??-1);
@@ -1294,7 +1294,8 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
-                        {gen3&&tags&&tagIndex===profileIndex&&<small>Ark reads the first profile's weapons and may substitute another weapon. Other settings are saved in the map. Missions can override them.</small>}
+                        {gen3&&tags&&tagIndex===profileIndex&&<small>Missions can override starting gear. Ark applies health, shields, frag and plasma counts. Spike and firebomb counts are saved in the map only.
+                            {map.game==='Halo 3: ODST · MCC'&&' Tayari Plaza can start with the secondary weapon equipped.'}</small>}
                         {!gen3&&profileIndex>=0&&tagIndex===profileIndex&&
                           <small>The first profile sets your starting gear. Missions can apply other profiles later. Total rounds include loaded rounds. The game may cap grenade counts.</small>}
                         {profileIndex>=0&&map.tags[tagIndex]?.startsWith('weap · ')&&<>
@@ -1504,6 +1505,7 @@ export default function EditionMaps() {
                               </select>
                             </label>}
                           </>}
+                          {item?.kind==='Player starts'&&<small>Keep the start on solid ground in the same area. Moving it keeps the original player and insertion assignment.</small>}
                           <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>
                             {armed ? 'Cancel move' : 'Move on map'}
                           </button>

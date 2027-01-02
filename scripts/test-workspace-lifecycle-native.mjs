@@ -2335,7 +2335,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
           assertion(rows.readUInt32LE(52)).toBe(a);
           assertion(rows.readUInt32LE(72)).toBe(b);
           for(const base of [0,88]){
-            for(const [offset,value] of [[52,b],[72,a],[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
+            for(const [offset,value] of [[52,b],[72,a],[76,7+31*65536],[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
               weapons.set(at-52+base+offset,[rows.readUInt32LE(base+offset),value]);
             }
           }
@@ -2537,6 +2537,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   // ChupathingyCE 245c9bff3c, port/linux/game/titles/h2_state_trace.c.
   const walk=h3&&!guardian&&view?.side==='left'&&process.env.SPARK_QA_CRATE_WALK==='1';
   if(edit.startWeapons){
+    if(!h3)game.HALO_TEST_INPUT='menu:'+Array(10).fill('wait,wait,y,wait,wait').join(',');
     game.HALO_STATE_TRACE=path.join(logs,'player.csv');
     game.HALO_STATE_TRACE_EVERY='1';
   }
@@ -2705,6 +2706,22 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const samples=trace.slice(0,4).map(line=>line.split(',').slice(10,18));
     console.log('Campaign group opening body, shield, dead, weapon, ammo and grenades',JSON.stringify(samples));
     assertion(samples.length).toBe(4);
+    const switches=[];
+    for(const row of trace){
+      const f=row.split(',');
+      if(switches.at(-1)?.[1]!==f[13])switches.push([f[0],...f.slice(13,16)]);
+    }
+    console.log('Campaign group active weapons',JSON.stringify(switches.slice(0,12)));
+    for(const [i,s] of samples.entries()){
+      assertion(s.slice(6)).toEqual(['1','2']);
+      assertion(Number(s[0])).toBeCloseTo(.75+(h3?(i+1)/150:0),4);
+      assertion(Number(s[1])).toBeCloseTo(.5+(i+1)/(h3?60:90),4);
+    }
+    // sc100 can equip the secondary even when the level loader logs the primary in hand.
+    const secondary=!h3 && switches[0][1]==='h3_assault_rifle';
+    assertion(switches[0].slice(1),'Active starting weapon, loaded and reserve').toEqual(
+      secondary?['h3_assault_rifle','7','24']:[h3?'h3_magnum':'h3_automag','5','16']);
+    if(secondary)console.log('Campaign group sc100 verified secondary only. Primary use remains open.');
     const starts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes("the mission's starting profile:")))];
     console.log('Campaign group starting weapons',starts.join(' / '));
     assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
@@ -8118,7 +8135,7 @@ try{
           await button('Redo').click();
           await expect(slots[1]).toHaveValue(a);
           const number=name=>dialog.getByRole('spinbutton',{name,exact:true});
-          for(const [name,value] of [['Primary loaded',5],['Primary total',21],['Health (%)',75],['Shield (%)',50],
+          for(const [name,value] of [['Primary loaded',5],['Primary total',21],['Secondary loaded',7],['Secondary total',31],['Health (%)',75],['Shield (%)',50],
             ['Frag grenades',1],['Plasma grenades',2],['Spike grenades',1],['Firebomb grenades',1]]){
             await number(name).fill(String(value));
             await number(name).press('Enter');

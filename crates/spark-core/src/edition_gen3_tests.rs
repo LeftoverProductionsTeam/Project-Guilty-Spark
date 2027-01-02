@@ -194,6 +194,13 @@ fn installed_campaign_gameplay_placements() {
         let source = Source { path: root.join(map), member: None };
         let layout = edit_layout(source.clone()).unwrap_or_else(|e| panic!("{map}: {e}"));
         let mut edits = vec![];
+        let (index, start) = layout.objects.iter().enumerate().find(|(_, o)| o.kind=="Player starts").unwrap();
+        assert_eq!(start.pose.len(), 5);
+        let mut pose = start.pose.clone();
+        pose[0] += 0.125;
+        pose[3] += 0.05;
+        pose[4] -= 0.025;
+        edits.push(Change { index, pose, tag: false });
         for kind in ["Vehicles", "Equipment", "Weapons"] {
             let Some((index, obj)) = layout.objects.iter().enumerate().find(|(_, o)| o.kind == kind) else {
                 eprintln!("{map} no {kind}");
@@ -242,6 +249,11 @@ fn installed_mcc_placement_copies() {
         assert_eq!(layout.objects.iter().filter(|o| o.kind == "Scenery").count(), scenery);
         assert_eq!(layout.objects.iter().filter(|o| o.kind == "Crates").count(), crates);
         for (i, object) in layout.objects.iter().enumerate() {
+            if object.kind == "Player starts" {
+                assert!(i >= scenery + crates);
+                assert_eq!(object.pose.len(),5);
+                continue;
+            }
             if i < scenery + crates {
                 assert_eq!(object.kind, if i < scenery { "Scenery" } else { "Crates" });
             } else {

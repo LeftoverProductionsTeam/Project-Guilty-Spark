@@ -499,12 +499,43 @@ impl Placements<'_> {
                 ));
             }
         }
+        // Assembly Halo3MCC and ODSTMCC scnr Player Starting Locations.
+        // Keep the native BSP, player type, insertion and editor metadata intact.
+        // Multiplayer uses separate netgame markers in Ark.
+        if extra.is_some() && word(&scenario, 0) & 0xff == 0 {
+            let odst = self.game == "Halo 3: ODST";
+            let (block, stride) = if odst { (0x280, 28) } else { (0x24c, 24) };
+            let count = word(&scenario, block) as usize;
+            if count > 32768 { return Err(bad()); }
+            if count > 0 {
+                let address = self.expanded(word(&scenario, block + 4))?;
+                let bytes = count.checked_mul(stride).ok_or_else(bad)?;
+                self.claim(address, bytes)?;
+                let rows = section(address, bytes)?;
+                let start = self.file_start + (address - self.section_base);
+                for (i, row) in rows.chunks_exact(stride).enumerate() {
+                    let pose: Vec<_> = (0..5).map(|j| f32::from_bits(word(row, j*4))).collect();
+                    if !valid_pose(&pose) { continue; }
+                    let role = if odst {
+                        let insertion = i16::from_le_bytes([row[20], row[21]]);
+                        if insertion < 0 { "Unassigned".into() } else { format!("Insertion {}", i32::from(insertion) + 1) }
+                    } else {
+                        match u16::from_le_bytes([row[22],row[23]]) {
+                            0 => "Master Chief", 1 => "Arbiter", 2 => "Spartan", 3 => "Elite",
+                            4 => "Co-op Elite", 5 => "Monitor", _ => "Player",
+                        }.to_owned()
+                    };
+                    objects.push(Placement::fixed("Player starts", format!("{role} · {}", i+1),
+                        pose, start as usize + i * stride));
+                }
+            }
+        }
         Ok(objects)
     }
 }
 
 fn valid_pose(pose: &[f32]) -> bool {
-    pose.len() == 6
+    matches!(pose.len(), 5 | 6)
         && pose.iter().enumerate().all(|(i, v)| {
             v.is_finite()
                 && v.abs()
@@ -845,7 +876,8 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             continue;
         }
         let obj = layout.objects.get(change.index).ok_or_else(bad)?;
-        if !(6..=obj.pose.len()).contains(&change.pose.len()) || !valid_pose(&change.pose[..6]) {
+        let axes = obj.pose.len().min(6);
+        if !(axes..=obj.pose.len()).contains(&change.pose.len()) || !valid_pose(&change.pose[..axes]) {
             return invalid("Choose each placement once. Use finite coordinates and angles within two rotations.");
         }
         if let Some(&slot)=change.pose.get(6) {
