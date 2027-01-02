@@ -2567,18 +2567,18 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   if(fireCase){
     const shots=[],switches=[];
-    let spawn;
+    const opening=[];
     let last;
     for(const line of (await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)){
       if(!/^\d+,0,/.test(line))continue;
       const fields=line.split(',');
       const tick=Number(fields[0]),weapon=fields[13],mag=Number(fields[14]);
-      if(!last)spawn=[10,11,16,17].map(i=>Number(fields[i]));
+      if(opening.length<4)opening.push([tick,...[10,11,16,17].map(i=>Number(fields[i]))]);
       if(!last||last.weapon!==weapon)switches.push([tick,weapon,mag,Number(fields[15])]);
       if(weapon==='smg'&&last?.weapon===weapon&&tick===last.tick+1&&mag===last.mag-1)shots.push(tick);
       last={tick,weapon,mag};
     }
-    console.log('Outskirts trigger',JSON.stringify({revision,spawn,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
+    console.log('Outskirts trigger',JSON.stringify({revision,opening,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
     assertion(log).toMatch(/h2 weapon fields: smg heat: .*4\.5 rounds a second,/);
     if(process.env.SPARK_QA_H2_MAGAZINE==='1'){
       assertion(switches.find(s=>s[1]==='smg')?.[2],'SMG starts with edited magazine').toBe(40);
@@ -2586,9 +2586,15 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const replacement=process.env.SPARK_QA_H2_PROFILE==='1';
     if(replacement){
       if(process.env.SPARK_QA_H2_START==='1'){
-        assertion(spawn.slice(2),'Frag and plasma grenades').toEqual([1,2]);
-        assertion(spawn[0],'Initial health').toBeCloseTo(0.75,2);
-        assertion(spawn[1],'Initial shield').toBeCloseTo(0.5,2);
+        // Ark emits the player trace after each tick, including tick zero.
+        // Verify the one-tick correction from the next three independent samples.
+        assertion(opening.map(row=>row[0])).toEqual([0,1,2,3]);
+        for(const row of opening)assertion(row.slice(3),'Frag and plasma grenades').toEqual([1,2]);
+        for(const [i,start] of [[1,0.75],[2,0.5]]){
+          const delta=(opening[3][i]-opening[1][i])/2;
+          assertion(delta).toBeGreaterThan(0);
+          for(const row of opening)assertion(row[i]-(row[0]+1)*delta,'Starting vitality before regeneration').toBeCloseTo(start,5);
+        }
       }
       assertion(switches[0].slice(1),'Primary weapon, loaded and reserve').toEqual(['sniper_rifle',3,8]);
       assertion(switches.find(s=>s[1]==='smg')?.slice(2),'Secondary loaded and reserve').toEqual([40,83]);
