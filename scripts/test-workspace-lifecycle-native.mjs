@@ -2347,7 +2347,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
           assertion(rows.readUInt32LE(52)).toBe(a);
           assertion(rows.readUInt32LE(72)).toBe(b);
           for(const base of [0,88]){
-            for(const [offset,value] of [[52,b],[72,a],[76,7+31*65536],[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
+            const secondary=edit.primaryOnly?[[60,0xffffffff],[72,0xffffffff],[76,0]]:[[72,a],[76,7+31*65536]];
+            for(const [offset,value] of [[52,b],...secondary,[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
               weapons.set(at-52+base+offset,[rows.readUInt32LE(base+offset),value]);
             }
           }
@@ -2739,10 +2740,10 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(Number(s[1])).toBeCloseTo(.5+(i+1)/(h3?60:90),4);
     }
     // sc100 can equip the secondary even when the level loader logs the primary in hand.
-    const secondary=!h3 && switches[0][1]==='h3_assault_rifle';
+    const secondary=!h3 && !edit.primaryOnly && switches[0][1]==='h3_assault_rifle';
     assertion(switches[0].slice(1),'Active starting weapon, loaded and reserve').toEqual(
       secondary?['h3_assault_rifle','7','24']:[h3?'h3_magnum':'h3_automag','5','16']);
-    if(!h3){
+    if(!h3&&!edit.primaryOnly){
       for(const [weapon,loaded,reserve] of [['h3_automag','5','16'],['h3_assault_rifle','7','24']]){
         assertion(trace.some(line=>{
           const f=line.split(',');
@@ -8186,13 +8187,15 @@ try{
           const slots=['Primary weapon','Secondary weapon'].map(name=>dialog.getByLabel(name,{exact:true}));
           const [a,b]=after.definitions[0].filter(f=>f.reference==='weap').map(f=>String(f.value));
           await slots[0].selectOption(b);
-          await slots[1].selectOption(a);
+          const primaryOnly=game==='halo3odst'&&process.env.SPARK_QA_PRIMARY_ONLY==='1';
+          const secondary=primaryOnly?'0':a;
+          await slots[1].selectOption(secondary);
           await button('Undo').click();
           await expect(slots[1]).toHaveValue(b);
           await button('Redo').click();
-          await expect(slots[1]).toHaveValue(a);
+          await expect(slots[1]).toHaveValue(secondary);
           const number=name=>dialog.getByRole('spinbutton',{name,exact:true});
-          for(const [name,value] of [['Primary loaded',5],['Primary total',21],['Secondary loaded',7],['Secondary total',31],['Health (%)',75],['Shield (%)',50],
+          for(const [name,value] of [['Primary loaded',5],['Primary total',21],['Secondary loaded',primaryOnly?0:7],['Secondary total',primaryOnly?0:31],['Health (%)',75],['Shield (%)',50],
             ['Frag grenades',1],['Plasma grenades',2],['Spike grenades',1],['Firebomb grenades',1]]){
             await number(name).fill(String(value));
             await number(name).press('Enter');
@@ -8207,7 +8210,8 @@ try{
           await expect(number('Primary loaded')).not.toHaveValue('5');
           await button('Redo').click();
           await expect(number('Primary loaded')).toHaveValue('5');
-          evidence.startWeapons=[Number(b),Number(a)];
+          evidence.startWeapons=[Number(b),Number(secondary)];
+          evidence.primaryOnly=primaryOnly;
           if(process.env.SPARK_QA_PLAYER_START==='1'){
             await button('Back to placements').click();
             await select('Player starts');
