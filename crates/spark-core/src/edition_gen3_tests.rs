@@ -2,6 +2,27 @@ use super::*;
 use sha2::{Digest, Sha256};
 
 #[test]
+fn assembly_graph_expands_shared_and_cyclic_targets_once() {
+    let query=ReferenceQuery{game:"Halo 3".into(),build:String::new(),index:1,class:"weap".into(),
+        name:String::new(),size:4,fields:vec![],schemas:Some(Default::default())};
+    let mut visited=Vec::new();
+    let hits=query.trace(|owner,_|{
+        visited.push(owner);
+        let targets=match owner {
+            1=>vec![2,3],2=>vec![1,4],3=>vec![4,5],4=>return invalid("Missing data."),
+            5=>vec![],_=>panic!("unknown slot"),
+        };
+        Ok(targets.into_iter().map(|target|ReferenceHit{
+            owner,target:Some(target),path:vec![],datum:target as u32,issue:None
+        }).collect())
+    }).unwrap();
+    assert_eq!(visited,vec![1,2,3,4,5]);
+    assert_eq!(hits.len(),6);
+    assert!(hits[3].issue.as_ref().unwrap().contains("Missing data"));
+    assert_eq!(hits[4].target,Some(4));
+}
+
+#[test]
 fn reference_blocks_reject_wrong_salts_and_invalid_offsets() {
     let mut entries=[0u8;16];
     entries[4..8].copy_from_slice(&1u32.to_le_bytes());
@@ -9,7 +30,7 @@ fn reference_blocks_reject_wrong_salts_and_invalid_offsets() {
     let tags=vec![(0,"test".into(),"root".into()),(1,"bitm".into(),"image".into())];
     let view=Placements{game:"Halo 3",index:&[],entries:&entries,tags:&tags,
         section_base:0,section_length:0,file_start:0,protected:vec![]};
-    let mut query=ReferenceQuery{game:"Halo 3".into(),build:String::new(),index:0,
+    let mut query=ReferenceQuery{schemas:None,game:"Halo 3".into(),build:String::new(),index:0,
         class:"test".into(),name:"root".into(),size:12,
         fields:vec![ReferenceField{offset:0,stride:4,children:vec![
             ReferenceField{offset:0,stride:0,children:vec![]}
@@ -27,6 +48,10 @@ fn reference_blocks_reject_wrong_salts_and_invalid_offsets() {
     assert_eq!(hits[0].target,Some(1));
     assert_eq!(hits[1].target,None);
     assert_eq!(hits[1].path,vec![(0,0),(0,1)]);
+    query.schemas=Some(Default::default());
+    let hits=view.references(&query,&mut read).unwrap();
+    assert!(hits[0].issue.is_some());
+    assert_eq!(hits[1].target,None);
     query.fields[0].children[0].offset=1;
     assert!(view.references(&query,&mut |_,_|panic!("out of bounds read")).is_err());
 }
@@ -42,7 +67,7 @@ fn installed_assembly_scenario_references() {
         let path=root.join(map);
         let catalog=inspect(&path).unwrap().unwrap();
         let tag=catalog.tags.iter().find(|t|t.0==8 && t.1=="scnr").unwrap();
-        let query=ReferenceQuery{game:catalog.game.into(),build:catalog.build.clone(),index:tag.0,
+        let query=ReferenceQuery{schemas:None,game:catalog.game.into(),build:catalog.build.clone(),index:tag.0,
             class:tag.1.clone(),name:tag.2.clone(),size,
             fields:vec![ReferenceField{offset:24,stride:108,children:vec![
                 ReferenceField{offset:12,stride:0,children:vec![]}
@@ -58,12 +83,35 @@ fn installed_assembly_scenario_references() {
 
 #[test]
 #[ignore = "Requires owned MCC Guardian"]
+fn installed_guardian_weapon_dependencies() {
+    // Lord-Zedd, XboxChaos/Assembly 6e66ee420ab682236f48fe4837dc08306cbe2995
+    // Halo3MCC weap Model and hlmt Render Model links.
+    let path=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap()).join("halo3/maps/guardian.map");
+    let catalog=inspect(&path).unwrap().unwrap();
+    let weapon=catalog.tags.iter().find(|t|t.0==2633 && t.1=="weap").unwrap();
+    let field=|offset|ReferenceField{offset,stride:0,children:vec![]};
+    let query=ReferenceQuery{
+        game:catalog.game.into(),build:catalog.build.clone(),index:weapon.0,
+        class:weapon.1.clone(),name:weapon.2.clone(),size:0x4dc,fields:vec![field(0x34+12)],
+        schemas:Some(std::collections::BTreeMap::from([
+            ("hlmt".into(),ReferenceSchema{size:0x188,fields:vec![field(12)]})
+        ]))
+    };
+    let hits=references(&path,&query).unwrap();
+    assert_eq!(hits.iter().map(|h|(h.owner,h.target)).collect::<Vec<_>>(),
+        vec![(2633,Some(2634)),(2634,Some(2635))]);
+    assert!(hits[0].issue.is_none());
+    assert!(hits[1].issue.as_ref().unwrap().contains("mode"));
+}
+
+#[test]
+#[ignore = "Requires owned MCC Guardian"]
 fn installed_guardian_animation_references() {
     // Assembly Halo3/jmad.xml fallback for Halo3MCC, sound reference block.
     let path=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap()).join("halo3/maps/guardian.map");
     let catalog=inspect(&path).unwrap().unwrap();
     let graph=catalog.tags.iter().find(|t|t.0==1035 && t.1=="jmad").unwrap();
-    let query=ReferenceQuery{game:catalog.game.into(),build:catalog.build.clone(),index:graph.0,
+    let query=ReferenceQuery{schemas:None,game:catalog.game.into(),build:catalog.build.clone(),index:graph.0,
         class:graph.1.clone(),name:graph.2.clone(),size:0x104,
         fields:vec![ReferenceField{offset:0x20,stride:0x14,children:vec![
             ReferenceField{offset:12,stride:0,children:vec![]}

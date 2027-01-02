@@ -1437,15 +1437,17 @@ pub fn references(source:Source,query:&crate::edition_gen3::ReferenceQuery)
         layout.tags.get(query.index)!=Some(&format!("{} · {}",query.class,query.name)) {
         return invalid("Tag identity changed. Reopen the map.");
     }
-    if record.address==0 || record.start==0 || record.end>decoded.len() || record.start>=record.end {
-        return invalid("The selected tag has no local data in this map.");
-    }
     let mut ids=std::collections::BTreeMap::new();
     for (index,row) in layout.records.iter().enumerate(){
         ids.entry(row.datum).and_modify(|target|*target=None).or_insert(Some(index));
     }
+    query.trace(|index,budget|{
+    let record=layout.records.get(index).ok_or_else(bad)?;
+    if record.address==0 || record.start==0 || record.end>decoded.len() || record.start>=record.end {
+        return invalid("The selected tag has no local data in this map.");
+    }
     let body=&decoded[record.start..record.end];
-    query.walk(0,8,|address|{
+    query.walk(index,&record.class,budget,0,8,|address|{
         address.checked_sub(record.address).map(u64::from).ok_or_else(bad)
     },|offset,length|{
         let at=usize::try_from(offset).map_err(|_|bad())?;
@@ -1453,6 +1455,7 @@ pub fn references(source:Source,query:&crate::edition_gen3::ReferenceQuery)
         body.get(at..end).map(|s|s.to_vec()).ok_or_else(||
             crate::SparkError::Invalid("Reference outside the selected Halo 2 tag. Check the plugin version.".into()))
     },|datum|ids.get(&datum).copied().flatten())
+    })
 }
 
 pub fn inspect(source: Source) -> Result<Layout> {
@@ -1784,6 +1787,7 @@ mod tests {
         let name=layout.tags[index].split_once(" · ").unwrap().1;
         let query=serde_json::from_value(serde_json::json!({
             "game":layout.game,"build":layout.sha,"index":index,"name":name,"class":"scnr","size":992,
+            "schemas":{"scen":{"size":196,"fields":[{"offset":56,"stride":0,"children":[]}] }},
             "fields":[
                 {"offset":8,"stride":8,"children":[{"offset":4,"stride":0,"children":[]}]},
                 {"offset":88,"stride":40,"children":[{"offset":4,"stride":0,"children":[]}]}
@@ -1791,11 +1795,13 @@ mod tests {
         })).unwrap();
         let hits=references(source.clone(),&query).unwrap();
         for (field,datum) in [(0,3782868993u32),(1,3782885997u32)] {
-            let first=hits.iter().find(|hit|hit.path==[(field,0),(0,0)]).unwrap();
+            let first=hits.iter().find(|hit|hit.owner==index && hit.path==[(field,0),(0,0)]).unwrap();
             assert_eq!(first.datum,datum);
             assert_eq!(layout.records[first.target.unwrap()].datum,datum);
         }
         let fields=&layout.definitions[&index];
+        assert!(hits.iter().any(|h|layout.records[h.owner].class=="scen" &&
+            h.target.is_some_and(|id|layout.records[id].class=="hlmt")));
         let slot=fields.iter().position(|f|f.label=="Palette · Scenery 1").unwrap();
         let other=fields.iter().find(|f|f.reference.as_deref()==Some("scen") && f.value!=fields[slot].value).unwrap();
         let mut pose:Vec<_>=fields.iter().map(|field|field.value).collect();

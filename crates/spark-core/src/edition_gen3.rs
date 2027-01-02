@@ -404,6 +404,21 @@ pub struct ReferenceQuery {
     pub name: String,
     pub size: usize,
     fields: Vec<ReferenceField>,
+    #[serde(default)]
+    schemas: Option<std::collections::BTreeMap<String,ReferenceSchema>>,
+}
+
+#[derive(serde::Deserialize)]
+struct ReferenceSchema {
+    size:usize,
+    fields:Vec<ReferenceField>,
+}
+
+pub(crate) struct ReferenceBudget {
+    bytes:usize,
+    visits:usize,
+    hits:usize,
+    validated:std::collections::BTreeSet<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -419,6 +434,9 @@ pub struct ReferenceHit {
     pub path: Vec<(usize,usize)>,
     pub datum: u32,
     pub target: Option<usize>,
+    pub owner: usize,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub issue: Option<String>,
 }
 
 pub fn references(path:&Path, query:&ReferenceQuery)->Result<Vec<ReferenceHit>> {
@@ -433,11 +451,11 @@ impl Placements<'_> {
             || !matches!(self.game,"Halo 3"|"Halo 3: ODST") {
             return invalid("The selected tag or game changed. Reopen the map.");
         }
-        if class=="scnr" && query.size!=if self.game=="Halo 3"{0x780}else{0x7fc} {
-            return invalid("Choose the scenario plugin for this MCC game.");
-        }
-        let base=self.expanded(word(self.entries,query.index*8+4))?;
-        query.walk(base,12,|packed|self.expanded(packed),|address,bytes|{
+        query.trace(|index,budget|{
+        let slot=self.tags.binary_search_by_key(&index,|t|t.0).map_err(|_|bad())?;
+        let class=&self.tags[slot].1;
+        let base=self.expanded(word(self.entries,index*8+4))?;
+        query.walk(index,class,budget,base,12,|packed|self.expanded(packed),|address,bytes|{
             let end=address.checked_add(bytes as u64).ok_or_else(bad)?;
             if self.protected.iter().any(|r|address<r.end && end>r.start){return Err(bad());}
             section(address,bytes)
@@ -446,14 +464,49 @@ impl Placements<'_> {
             self.tags.binary_search_by_key(&index,|t|t.0).ok()
                 .filter(|_|word(self.entries,index*8)>>16==value>>16).map(|_|index)
         })
+        })
     }
 }
 
 impl ReferenceQuery {
-    pub(crate) fn walk(&self,base:u64,header:usize,expand:impl Fn(u32)->Result<u64>,
+    // Share one map directory, decode and traversal allowance for the entire graph.
+    // Keep every incoming edge but expand a physical tag only on first discovery.
+    pub(crate) fn trace(&self,mut read:impl FnMut(usize,&mut ReferenceBudget)->Result<Vec<ReferenceHit>>)
+        ->Result<Vec<ReferenceHit>> {
+        let mut budget=ReferenceBudget{bytes:64usize<<20,visits:1_000_000,hits:65536,validated:Default::default()};
+        let mut rows=read(self.index,&mut budget)?;
+        if self.schemas.is_none(){return Ok(rows);}
+        let mut visited=std::collections::BTreeSet::from([self.index]);
+        let mut cursor=0;
+        while cursor<rows.len() {
+            if let Some(target)=rows[cursor].target {
+                if visited.insert(target) {
+                    match read(target,&mut budget) {
+                        Ok(children)=>rows.extend(children),
+                        Err(error)=>rows[cursor].issue=Some(error.to_string()),
+                    }
+                }
+            }
+            cursor+=1;
+        }
+        Ok(rows)
+    }
+    pub(crate) fn walk(&self,owner:usize,class:&str,budget:&mut ReferenceBudget,
+        base:u64,header:usize,expand:impl Fn(u32)->Result<u64>,
         mut section:impl FnMut(u64,usize)->Result<Vec<u8>>,resolve:impl Fn(u32)->Option<usize>
     )->Result<Vec<ReferenceHit>> {
-        let query=self;
+        let (size,fields)=if class==self.class {
+            (self.size,self.fields.as_slice())
+        } else {
+            let Some(schema)=self.schemas.as_ref().and_then(|schemas|schemas.get(class)) else {
+                return invalid(format!("Missing Assembly definition for {class}."));
+            };
+            (schema.size,schema.fields.as_slice())
+        };
+        if class=="scnr" && size!=match self.game.as_str() {
+            "Halo 3"=>0x780, "Halo 3: ODST"=>0x7fc, _=>0x3e0
+        } {return invalid("Choose the scenario plugin for this game.");}
+        if fields.is_empty() && owner!=self.index {return Ok(Vec::new());}
         fn validate(fields:&[ReferenceField],size:usize,depth:usize,left:&mut usize,header:usize)->Result<()> {
             if depth>24 || fields.is_empty() || size==0 || size>16<<20 {
                 return invalid("Invalid Assembly block size or nesting.");
@@ -469,20 +522,21 @@ impl ReferenceQuery {
             Ok(())
         }
         if !matches!(header,8|12){return Err(bad());}
-        validate(&query.fields,query.size,0,&mut 65536,header)?;
+        if !budget.validated.contains(class) {
+            validate(fields,size,0,&mut 65536,header)?;
+            budget.validated.insert(class.to_owned());
+        }
         let mut hits=Vec::new();
-        let mut budget=64usize<<20;
-        let mut visits=0usize;
-        let mut stack=vec![(base,query.size,1usize,query.fields.as_slice(),Vec::new())];
+        let mut stack=vec![(base,size,1usize,fields,Vec::new())];
         while let Some((address,stride,count,fields,trail))=stack.pop(){
             let bytes=stride.checked_mul(count).ok_or_else(bad)?;
-            budget=budget.checked_sub(bytes).ok_or_else(||SparkError::Invalid("Reference blocks exceed the map reader budget.".into()))?;
+            budget.bytes=budget.bytes.checked_sub(bytes).ok_or_else(||SparkError::Invalid("Reference blocks exceed the map reader budget.".into()))?;
             let data=section(address,bytes)?;
             if data.len()!=bytes{return Err(bad());}
             for (row,record) in data.chunks_exact(stride).enumerate(){
                 for (i,f) in fields.iter().enumerate(){
-                    visits+=1;
-                    if visits>1_000_000 {return invalid("Too many reference fields for one tag.");}
+                    if budget.visits==0 {return invalid("Reference field budget reached. Inspect this branch separately.");}
+                    budget.visits-=1;
                     let value=word(record,f.offset);
                     if f.stride!=0 {
                         if value==0 {continue;}
@@ -492,11 +546,12 @@ impl ReferenceQuery {
                         path.push((i,row));
                         stack.push((next,f.stride,value as usize,f.children.as_slice(),path));
                     } else if value!=u32::MAX {
-                        if hits.len()>=65536 {return invalid("Too many references for one tag.");}
+                        if budget.hits==0 {return invalid("Reference budget reached. Inspect this branch separately.");}
+                        budget.hits-=1;
                         let target=resolve(value);
                         let mut path=trail.clone();
                         path.push((i,row));
-                        hits.push(ReferenceHit{path,datum:value,target});
+                        hits.push(ReferenceHit{path,datum:value,target,owner,issue:None});
                     }
                 }
             }

@@ -468,7 +468,7 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
 }
 
 type ReferenceField={name:string;offset:number;stride:number;children:ReferenceField[]};
-type ReferenceHit={path:[number,number][];datum:number;target:number|null};
+type ReferenceHit={owner:number;issue?:string;path:[number,number][];datum:number;target:number|null};
 type TagRow=Catalog['tags'][number];
 
 // Directory rows carry physical tag indices. Names can repeat and editor
@@ -479,7 +479,7 @@ export function paletteTarget(map:Pick<Layout,'tags'|'native_slots'>,row:TagRow,
 }
 
 // Assembly plugins are data only. Never mount the XML or execute plugin content.
-export function assemblyReferenceLayout(xml:string,halo2=false){
+export function assemblyReferenceLayout(xml:string,halo2=false,allowLeaf=false){
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Use a plain Assembly plugin without external definitions.');
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   const root=doc.documentElement;
@@ -509,7 +509,7 @@ export function assemblyReferenceLayout(xml:string,halo2=false){
     return fields;
   }
   const fields=read(root,0);
-  if(!fields.length)throw Error('This plugin defines no direct tag references.');
+  if(!fields.length&&!allowLeaf)throw Error('This plugin defines no direct tag references.');
   return {size:number(root,'baseSize'),fields};
 }
 
@@ -547,9 +547,24 @@ export function assemblyFiles<T extends Pick<File,'name'|'webkitRelativePath'>>(
   return new Map([...shared,...direct]);
 }
 
+type ReferenceSchema=ReturnType<typeof assemblyReferenceLayout>;
+const referenceSchemas=[new WeakMap<File,ReferenceSchema>(),new WeakMap<File,ReferenceSchema>()];
+async function readAssemblySchema(file:File,halo2:boolean){
+  const cache=referenceSchemas[halo2?0:1];
+  const cached=cache.get(file);
+  if(cached)return cached;
+  if(file.size>8*1024*1024)throw Error('Assembly file exceeds 8 MiB.');
+  const schema=assemblyReferenceLayout(await file.text(),halo2,true);
+  cache.set(file,schema);
+  return schema;
+}
+
 function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<string,File>;catalog:Catalog;source:Source;selected:TagRow;select:(row:TagRow|null)=>void}){
   const [hits,setHits]=useState<ReferenceHit[]>([]);
-  const [layout,setLayout]=useState<ReferenceField[]>([]);
+  const [layouts,setLayouts]=useState(new Map<string,ReferenceSchema>());
+  const [busy,setBusy]=useState(false);
+  const [issuesOnly,filterIssues]=useState(false);
+  const visible=useMemo(()=>issuesOnly?hits.filter(h=>h.issue||h.target===null):hits,[hits,issuesOnly]);
   const [status,describe]=useState('');
   const [offset,page]=useState(0);
   const request=useRef(0);
@@ -559,6 +574,7 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
   const [folder,fallback]=assemblyFolders(catalog.game);
   const filename=assemblyFilename(code);
   function loadFiles(files:File[],tree=false){
+    if(busy)return;
     request.current++;
     setHits([]);page(0);
     try{
@@ -575,25 +591,45 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     if(file)void inspect(file);
     return ()=>{request.current++;};
   },[index,plugins,code]);
-  async function inspect(file:File){
+  async function inspect(file:File,recursive=false){
     const id=++request.current;
-    setHits([]);page(0);describe('Reading tag references…');
+    setBusy(true);filterIssues(false);
+    setHits([]);page(0);describe(recursive?'Tracing dependencies…':'Reading tag references…');
     try{
       if(file.name.toLowerCase()!==filename||file.size>8*1024*1024)
         throw Error('Choose '+filename+' from '+folder+' or '+fallback+' (up to 8 MiB).');
-      const schema=assemblyReferenceLayout(await file.text(),halo2);
+      const schema=await readAssemblySchema(file,halo2);
       if(id!==request.current)return;
+      if(!schema.fields.length){describe('This definition lists no tag references.');return;}
+      const related=new Map<string,ReferenceSchema>();
+      if(recursive){
+        for(const kind of new Set(catalog.tags.map(t=>t[1]))){
+          if(kind===code)continue;
+          const plugin=plugins.get(assemblyFilename(kind));
+          if(!plugin)continue;
+          try{related.set(kind,await readAssemblySchema(plugin,halo2));}
+          catch{ /* Omit invalid plugins so reachable branches report missing definitions. */ }
+          if(id!==request.current)return;
+        }
+      }
       const rows=await call<ReferenceHit[]>('edition_map_open',{source,references:{
-        game:catalog.game,build:catalog.build,index,class:code,name,...schema
+        game:catalog.game,build:catalog.build,index,class:code,name,...schema,
+        schemas:recursive?Object.fromEntries(related):undefined
       }});
       if(id!==request.current)return;
-      setLayout(schema.fields);setHits(rows);
-      describe(rows.length+' direct references · '+rows.filter(row=>row.target===null).length+' unresolved');
+      related.set(code,schema);
+      setLayouts(related);setHits(rows);
+      const problems=rows.filter(row=>row.issue||row.target===null).length;
+      describe(rows.length+(recursive?' dependency links':' direct references')+' · '+problems+' unresolved or unreadable');
     }catch(error){if(id===request.current)describe(String(error));}
+    finally{if(id===request.current)setBusy(false);}
   }
   function label(hit:ReferenceHit){
-    let fields=layout;
-    return hit.path.map(([i,row],level)=>{
+    const parent=directory.get(hit.owner);
+    const schema=parent&&layouts.get(parent[1]);
+    if(!parent||!schema)return 'Unknown source';
+    let fields=schema.fields;
+    return (hit.owner===index?'':parent[2]+' › ')+hit.path.map(([i,row],level)=>{
       const field=fields[i];
       fields=field.children;
       return (level?'['+(row+1)+'] ':'')+field.name;
@@ -603,22 +639,27 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     <strong>{name||'Tag '+index} · {code}</strong>
     <button onClick={()=>select(null)}>Close references</button>
     <label>Assembly Plugins folder · {folder} first, then {fallback}
-      <input type="file" multiple ref={node=>{node?.setAttribute('webkitdirectory','');}} onChange={e=>{
+      <input type="file" multiple disabled={busy} ref={node=>{node?.setAttribute('webkitdirectory','');}} onChange={e=>{
         const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)loadFiles(files,true);
       }}/></label>
     <label>Or choose {filename} and related XML files
-      <input type="file" multiple accept=".xml" onChange={e=>{
+      <input type="file" multiple disabled={busy} accept=".xml" onChange={e=>{
         const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)loadFiles(files);
       }}/></label>
     <span role="status">{status}</span>
-    {hits.length>40&&<><button disabled={!offset} onClick={()=>page(offset-40)}>Previous references</button>
-      <button disabled={offset+40>=hits.length} onClick={()=>page(offset+40)}>Next references</button></>}
+    {plugins.has(filename)&&<>
+      <button type="button" disabled={busy} onClick={()=>void inspect(plugins.get(filename)!,true)}>Trace dependencies</button>
+      <button type="button" disabled={busy} onClick={()=>void inspect(plugins.get(filename)!)}>Direct references</button>
+      {!!hits.length&&<label><input type="checkbox" checked={issuesOnly} onChange={e=>{filterIssues(e.target.checked);page(0);}}/>Show problems only</label>}
+    </>}
+    {visible.length>40&&<><button disabled={!offset} onClick={()=>page(offset-40)}>Previous references</button>
+      <button disabled={offset+40>=visible.length} onClick={()=>page(offset+40)}>Next references</button></>}
     <div style={{maxHeight:'27dvh',overflow:'auto'}}>
-      {hits.slice(offset,offset+40).map((hit,i)=>{
+      {visible.slice(offset,offset+40).map((hit,i)=>{
         const target=hit.target===null?undefined:directory.get(hit.target);
         return <div key={offset+i}>{label(hit)} · {target?
           <button onClick={()=>select(target)}>{target[2]||'Tag '+target[0]} · {target[1]}</button>:
-          'Unresolved 0x'+hit.datum.toString(16)}</div>;
+          'Unresolved 0x'+hit.datum.toString(16)}{hit.issue&&<small> · {hit.issue}</small>}</div>;
       })}
     </div>
   </section>;
