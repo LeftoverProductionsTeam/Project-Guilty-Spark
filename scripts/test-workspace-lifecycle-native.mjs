@@ -8091,7 +8091,7 @@ try{
         if(process.env.SPARK_QA_GEN3_PROFILE==='1'){
           await button('Player starting weapons').click();
           const slots=['Primary weapon','Secondary weapon'].map(name=>dialog.getByLabel(name,{exact:true}));
-          const [a,b]=after.definitions[0].map(f=>String(f.value));
+          const [a,b]=after.definitions[0].filter(f=>f.reference==='weap').map(f=>String(f.value));
           await slots[0].selectOption(b);
           await slots[1].selectOption(a);
           await button('Undo').click();
@@ -8102,7 +8102,7 @@ try{
         }
         finalPath=await save(evidence.startWeapons?3:2);
         const changed=await inspect(finalPath);
-        if(evidence.startWeapons)expect(changed.definitions[0].map(f=>f.value)).toEqual(evidence.startWeapons);
+        if(evidence.startWeapons)expect(changed.definitions[0].filter(f=>f.reference==='weap').slice(0,2).map(f=>f.value)).toEqual(evidence.startWeapons);
         for(const row of rows)row.pose[7]=Math.fround((row.pose[7]||1)/2);
         for(let i=0;i<3;i++)rows[1].pose[i]=Math.fround((rows[0].pose[i]+rows[1].pose[i])/2);
         expect(changed.objects).toEqual(after.objects);

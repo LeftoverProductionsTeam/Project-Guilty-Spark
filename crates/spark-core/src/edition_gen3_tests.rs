@@ -155,14 +155,21 @@ fn installed_campaign_starting_weapons() {
         let source = Source { path: root.join(map), member: None };
         let layout = edit_layout(source.clone()).unwrap();
         let original = &layout.definitions[&0];
-        assert_eq!(original.len(), 2);
+        let count = if map.contains("sc100") { 16 } else { 13 };
+        assert_eq!(original.iter().filter(|p| p.label.ends_with("Frag grenades")).count(), count);
+        let mut values: Vec<_> = original.iter().map(|p| p.value).collect();
+        values.swap(0,3);
+        values[1] = -1.;
+        values[2] = 48.;
+        values[6] = 0.25;
+        *values.last_mut().unwrap() = 2.;
         let mut pose = layout.objects[0].pose.clone();
         pose[0] += 0.25;
         let edits = [
-            Change { index: 0, pose: vec![original[1].value, original[0].value], tag: true },
+            Change { index: 0, pose: values, tag: true },
             Change { index: 0, pose, tag: false },
         ];
-        assert_ne!(original[0].value, original[1].value);
+        assert_ne!(original[0].value, original[3].value);
         let saved = save(source.clone(), &layout.sha, &edits, &dest).unwrap();
         let reopened = edit_layout(saved.source).unwrap();
         assert_eq!(reopened.objects[0].pose, edits[1].pose);

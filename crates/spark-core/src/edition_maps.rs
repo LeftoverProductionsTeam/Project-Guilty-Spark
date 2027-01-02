@@ -74,13 +74,6 @@ struct AiChoice {
 // Newer MCC builds share the placement editor, not the Halo 2/Stubbs data layout.
 // Their offsets are only constructed by the pinned, game-specific reader.
 impl Layout {
-    pub(crate) fn starting_weapon(&mut self, label: &str, index: usize, offset: usize) {
-        self.definitions.entry(0).or_default().push(Property {
-            label: label.into(), reference: Some("weap".into()), value: index as f32,
-            limit: self.tags.len().saturating_sub(1) as f32, minimum_rounds: None,
-            byte_count: false, offset,
-        });
-    }
     pub(crate) fn fixed(source: Source, game:String, scenario:String, sha:String, objects:Vec<Placement>) -> Self {
         Self { source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
             rigid_models:vec![], scenery_tags:Default::default(), links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
@@ -114,14 +107,14 @@ pub struct Change {
 // Keep offsets private. Save resolves every field and reference from the source.
 #[derive(Debug, Serialize)]
 pub struct Property {
-    label: String,
+    pub(crate) label: String,
     pub(crate) value: f32,
-    limit: f32,
-    reference: Option<String>,
+    pub(crate) limit: f32,
+    pub(crate) reference: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    minimum_rounds: Option<u16>,
+    pub(crate) minimum_rounds: Option<i16>,
     #[serde(skip)]
-    byte_count: bool,
+    pub(crate) byte_count: bool,
     #[serde(skip)]
     pub(crate) offset: usize,
 }

@@ -2,7 +2,7 @@
 //! Blam/MccHalo3/CacheFileU6 and Blam/MccHaloReach/CacheFileU8.
 //! No Halo 1 definitions or virtual addresses are shared with these caches.
 use crate::{
-    edition_maps::{Change, Layout, Placement, Source},
+    edition_maps::{Change, Layout, Placement, Property, Source},
     invalid, reject_links, Result, SparkError,
 };
 use serde::Serialize;
@@ -15,7 +15,43 @@ use std::{
 #[derive(Default)]
 struct StartProfile {
     weapons: Vec<(u32, String)>,
-    fields: Vec<(&'static str, usize, usize)>,
+    fields: Vec<Property>,
+}
+
+// Format facts from Assembly scnr (Halo3MCC, ODSTMCC), fd14ef3c46135e9422966c6a64cd926fb0bd23fb.
+// Preserve identity, folder links and opaque bytes. Only resolve local weapon references.
+impl StartProfile {
+    fn decode(&mut self, index: usize, row: &[u8], base: usize) {
+        let name = name(&row[..32]).unwrap_or_default();
+        let prefix = format!("Profile {} · {}", index + 1, name.replace(" · ", " "));
+        let mut add = |field: &str, at: usize, value: f32, limit: f32, minimum_rounds, byte_count, reference| {
+            self.fields.push(Property {
+                label: format!("{prefix} · {field}"), offset: base + at, value, limit,
+                minimum_rounds, byte_count, reference,
+            });
+        };
+        for (slot, at) in [("Primary", 40), ("Secondary", 60)] {
+            let id = word(row, at + 12);
+            if word(row, at) != u32::from_be_bytes(*b"weap") { continue; }
+            let Some(i) = self.weapons.iter().position(|w| w.0 == id) else { continue; };
+            add(&format!("{slot} weapon"), at + 12, (i+1) as f32, self.weapons.len() as f32, None, false, Some("weap".into()));
+            for (part, pos) in [("loaded", at+16), ("total", at+18)] {
+                let rounds = i16::from_le_bytes([row[pos],row[pos+1]]);
+                if rounds >= -1 {
+                    add(&format!("{slot} {part}"), pos, rounds as f32, i16::MAX as f32, Some(-1), false, None);
+                }
+            }
+        }
+        for (label, at) in [("Health damage", 32), ("Shield damage", 36)] {
+            let damage = f32::from_bits(word(row, at));
+            if (0.0..=1.0).contains(&damage) {
+                add(label, at, damage, 1.0, None, false, None);
+            }
+        }
+        for (i, label) in ["Frag", "Plasma", "Spike", "Firebomb"].iter().enumerate() {
+            add(&format!("{label} grenades"), 80+i, row[80+i] as f32, 255.0, Some(0), true, None);
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -374,13 +410,9 @@ impl Placements<'_> {
                         profile.weapons.push((id, path.clone()));
                     }
                 }
-                for (label, at) in [("Primary weapon", 0x28), ("Secondary weapon", 0x3c)] {
-                    let id = word(&rows, at + 12);
-                    if word(&rows, at) != u32::from_be_bytes(*b"weap") { continue; }
-                    if let Some(index) = profile.weapons.iter().position(|w| w.0 == id) {
-                        let offset = self.file_start + (address - self.section_base);
-                        profile.fields.push((label, index + 1, offset as usize + at + 12));
-                    }
+                let base = (self.file_start + (address - self.section_base)) as usize;
+                for (index, row) in rows.chunks_exact(0x58).enumerate() {
+                    profile.decode(index, row, base + index * 0x58);
                 }
             }
         }
@@ -738,9 +770,7 @@ fn read_layout(source: Source) -> Result<(Layout, Vec<u32>)> {
             result.tags.push(format!("weap · {path}"));
             ids.push(id);
         }
-        for (label, index, offset) in catalog.profile.fields {
-            result.starting_weapon(label, index, offset);
-        }
+        result.definitions.insert(0, catalog.profile.fields);
     }
     Ok((result, ids))
 }
@@ -776,6 +806,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut seen = std::collections::BTreeSet::new();
     let mut fields = std::collections::BTreeMap::new();
     let mut swaps = std::collections::BTreeMap::new();
+    let mut singles = std::collections::BTreeMap::new();
     for change in changes {
         if !seen.insert((change.tag, change.index)) {
             return invalid("Choose each placement or starting profile only once.");
@@ -784,14 +815,23 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             let profile = layout.definitions.get(&change.index).ok_or_else(bad)?;
             if change.pose.len() != profile.len() { return Err(bad()); }
             for (field, &value) in profile.iter().zip(&change.pose) {
-                if value.fract() != 0.0 || value < 1.0 || value > weapons.len() as f32 {
-                    return invalid("Choose a starting weapon from this mission.");
+                if value == field.value { continue; }
+                let minimum = field.minimum_rounds.unwrap_or(0) as f32;
+                if !value.is_finite() || value > field.limit || value < minimum ||
+                    (field.minimum_rounds.is_some() && value.fract() != 0.0) {
+                    return invalid(format!("Check the value for {}.", field.label));
                 }
-                if value != field.value {
-                    let id = weapons[value as usize - 1];
-                    if field.offset % 4 != 0 || fields.insert(field.offset, id.to_le_bytes()).is_some() {
-                        return Err(bad());
-                    }
+                let at = field.offset;
+                if field.byte_count {
+                    if singles.insert(at, value as u8).is_some() { return Err(bad()); }
+                } else if field.minimum_rounds.is_some() {
+                    if at%2 != 0 || swaps.insert(at, (value as i16).to_le_bytes()).is_some() { return Err(bad()); }
+                } else {
+                    let bytes = if field.reference.is_some() {
+                        if value.fract() != 0.0 || value < 1.0 { return Err(bad()); }
+                        weapons[value as usize - 1].to_le_bytes()
+                    } else { value.to_le_bytes() };
+                    if at%4 != 0 || fields.insert(at, bytes).is_some() { return Err(bad()); }
                 }
             }
             continue;
@@ -847,7 +887,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             }
         }
     }
-    if fields.is_empty() && swaps.is_empty() {
+    if fields.is_empty() && swaps.is_empty() && singles.is_empty() {
         return invalid("Change a placement or starting weapon before saving a copy.");
     }
     let mut file = File::open(&layout.source.path)?;
@@ -869,6 +909,9 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         }
         for (&at,value) in swaps.range(start..start+n) {
             block[at-start..at-start+2].copy_from_slice(value);
+        }
+        for (&at, &value) in singles.range(start..start+n) {
+            block[at-start] = value;
         }
         after.update(&*block);
         output.write_all(block)?;

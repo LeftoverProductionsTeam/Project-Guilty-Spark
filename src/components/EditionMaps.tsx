@@ -713,6 +713,10 @@ export default function EditionMaps() {
   const owner=map&&scenery!==undefined?linkedTag(map,scenery,'Model'):null;
   const renderModel=map&&owner!==null?linkedTag(map,owner,'Render model'):null;
   const fields = map?.definitions[tagIndex];
+  const [profileChoice, setProfileChoice] = useState('');
+  const profiles = useMemo(()=>gen3 && fields
+    ? [...new Set(fields.map(f=>f.label.slice(0,f.label.lastIndexOf(' · '))))] : [],[gen3,fields]);
+  const shownProfile = profiles.includes(profileChoice) ? profileChoice : profiles[0];
   const profileIndex = useMemo(()=>map && (map.game==='Halo 2 · MCC'||gen3Games.has(map.game))
     ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&!!map.definitions[i]): -1,[map]);
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
@@ -1258,7 +1262,7 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
-                        {gen3&&tags&&tagIndex===profileIndex&&<small>Changes the first campaign loadout. Ammo stays unchanged. The mission may override your choices or use a fallback weapon.</small>}
+                        {gen3&&tags&&tagIndex===profileIndex&&<small>Ark reads the first profile's weapons and may substitute another weapon. Other settings are saved in the map. Missions can override them.</small>}
                         {!gen3&&profileIndex>=0&&tagIndex===profileIndex&&
                           <small>The first profile sets your starting gear. Missions can apply other profiles later. Total rounds include loaded rounds. The game may cap grenade counts.</small>}
                         {profileIndex>=0&&map.tags[tagIndex]?.startsWith('weap · ')&&<>
@@ -1285,10 +1289,19 @@ export default function EditionMaps() {
                           <small>Set firing speed under Barrel 1. A single shot can use burst recovery when its initial rate is zero. Ready time is separate.</small>}
                         {fields && values ? (
                           <>
-                            <p>Changes apply to every use of this tag in the saved copy.</p>
+                            {profiles.length ? <>
+                              <label>Starting profile
+                                <select value={shownProfile} disabled={pending} onChange={e=>setProfileChoice(e.target.value)}>
+                                  {profiles.map(name=><option key={name}>{name}</option>)}
+                                </select>
+                              </label>
+                              <small>Total rounds include loaded rounds. Use −1 for the weapon default.</small>
+                            </> : <p>Changes apply to every use of this tag in the saved copy.</p>}
                             {fields.map((field, j) => {
-                              const vitality=profileIndex===tagIndex&&/ · (Health|Shield) damage$/.test(field.label);
-                              const label=vitality?field.label.replace(/ damage$/, ' (%)'):field.label;
+                              if(shownProfile && field.label.slice(0,field.label.lastIndexOf(' · '))!==shownProfile)return null;
+                              const vitality=(!!shownProfile||profileIndex===tagIndex)&&/ · (Health|Shield) damage$/.test(field.label);
+                              const caption=shownProfile?field.label.slice(shownProfile.length+3):field.label;
+                              const label=vitality?caption.replace(/ damage$/, ' (%)'):caption;
                               const display=Number((vitality?(1-values[j])*100:values[j]).toPrecision(7));
                               const maximum=vitality?100:field.limit;
                               const update = (n: number) => {
@@ -1301,7 +1314,7 @@ export default function EditionMaps() {
                                   {field.reference && tagClass==='itmc' && <small>Ark can use the collection name instead of this weapon. To change one spawn, choose Placements → Pickup.</small>}
                                   {field.reference ? (
                                     <select
-                                      aria-label={field.label}
+                                      aria-label={label}
                                       disabled={pending}
                                       value={values[j]}
                                       onChange={(e) => update(Number(e.target.value))}
