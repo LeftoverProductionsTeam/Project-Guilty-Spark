@@ -560,7 +560,7 @@ async function readAssemblySchema(file:File,halo2:boolean){
 }
 
 const sourceResults={
-  matched:'Header matches',missing:'Missing file',unknown:'No source class mapping',
+  unset:'Unassigned',matched:'Header matches',missing:'Missing file',unknown:'No source class mapping',
   unsafe:'Unsafe path skipped',unreadable:'Cannot read tag header',mismatch:'Wrong tag class or file format',
 };
 type SourceMatch={index:number;relative:string;status:keyof typeof sourceResults};
@@ -632,15 +632,15 @@ function EditSourceReferences({session,links,save,close}:{session:string;links:S
     finally{wait(false);}
   }
   return <dialog ref={dialog} className="edition-map" style={{width:'min(48rem,90vw)'}}
-    aria-label="Replace linked tags" onCancel={e=>{e.preventDefault();e.stopPropagation();dismiss();}}
+    aria-label="Assign or replace linked tags" onCancel={e=>{e.preventDefault();e.stopPropagation();dismiss();}}
     onKeyDown={e=>{
       e.stopPropagation();
       if(busy||!(e.ctrlKey||e.metaKey)||e.target instanceof HTMLInputElement)return;
       const key=e.key.toLowerCase();
       if(key==='z'||key==='y'){e.preventDefault();go(Math.max(0,Math.min(history.length,step+(key==='y'||e.shiftKey?1:-1))));}
     }}>
-    <strong>Replace linked tags</strong>
-    <p>Choose matching tags from this kit. Save a new copy to keep the original and its links intact.</p>
+    <strong>Assign or replace linked tags</strong>
+    <p>Choose matching tags from this kit. Empty fields are shown for the current entry. Save a new copy to preserve the original.</p>
     <input type="search" placeholder="Find a field or tag" aria-label="Find a linked tag" value={query} onChange={e=>{search(e.target.value);turn(0);}}/>
     {matches.length>40&&<>
       <button type="button" disabled={!page} onClick={()=>turn(page-40)}>Previous</button>
@@ -651,8 +651,8 @@ function EditSourceReferences({session,links,save,close}:{session:string;links:S
       {matches.slice(page,page+40).map((link,i)=><div key={i}>
         <strong>{link.field}</strong> · {link.reference}
         {link.status!=='matched'&&<span> · {sourceResults[link.status]}</span>}
-        {edits.has(link.field)&&<p>→ {edits.get(link.field)?.path}</p>}
-        {link.class&&<button type="button" disabled={busy} onClick={()=>void apply(link)}>Choose replacement</button>}
+        {edits.get(link.field)?.class===link.class&&<p>→ {edits.get(link.field)?.path}</p>}
+        {link.class&&<button type="button" disabled={busy} onClick={()=>void apply(link)}>{link.status==='unset'?'Assign '+link.reference:'Choose replacement'}</button>}
       </div>)}
     </div>
     {error&&<p role="alert">{error}</p>}
@@ -761,7 +761,7 @@ function SourceFields({view,busy,read,back,edit}:{view:LooseView;busy:boolean;re
 }
 
 type SourceIdentity={group:string;name:string};
-type LooseRead={session:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
+type LooseRead={session:string;slots?:SourceLink[];slotError?:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
 type TagReview={baseline:string|null;rows:({path:string}&(
   {kind:'enum'|'real'|'flag';detail:string}|{kind:'changed';a:string;b:string}|
   {kind:'only_in_a';a:string}|{kind:'only_in_b';b:string}
@@ -856,6 +856,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const [saved,setSaved]=useState('');
   const [origin,remember]=useState<[string,string]>();
   const [editingLinks,editLinks]=useState(false);
+  const [slots,setSlots]=useState<SourceLink[]>([]);
   const [review,display]=useState<TagReview>();
   const [offset,move]=useState(0);
   const [artwork,savedArtwork]=useState('');
@@ -911,7 +912,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     setBusy(true);report('');
     try{
       const result=await call<LooseRead|null>('edition_loose_dependencies',{
-        game,session,group:tag?.group??'',name:tag?.name??'',field,
+        game,session,group:tag?.group??'',name:tag?.name??'',field,scope:field===undefined?active?.path:undefined,
       });
       if(!result)return;
       connect(result.session);savedArtwork('');
@@ -922,7 +923,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
         const found=views.findIndex(v=>v.group===view.group&&v.name===view.name&&v.path===field);
         show(!tag?[view]:found>=0?[...views.slice(0,found),view]:[...views,view]);
         setLinks(undefined);
-      }else if(result.links){setLinks(result.links);turn(0);}
+      }else if(result.links){setLinks(result.links);setSlots(result.slots??[]);turn(0);if(result.slotError)report(result.slotError);}
     }catch(problem){report(String(problem));}
     finally{setBusy(false);}
   }
@@ -997,14 +998,14 @@ function LooseKitBrowser({pending}:{pending:boolean}){
         </div>
       </section>}
       {links&&<>
-        {session&&editingLinks&&<EditSourceReferences session={session} links={links} close={()=>editLinks(false)} save={async replacements=>{
-          const copy=await call<string|null>('edition_save_block',{session,group:active.group,name:active.name,sha:active.sha,replacements});
+        {session&&editingLinks&&<EditSourceReferences session={session} links={[...slots,...links]} close={()=>editLinks(false)} save={async replacements=>{
+          const copy=await call<string|null>('edition_save_block',{session,group:active.group,name:active.name,sha:active.sha,field:active.path,replacements});
           if(!copy)return false;
           remember([active.name,active.sha]);setSaved(copy);editLinks(false);
           await read({group:active.group,name:copy},'');
           return true;
         }}/>}
-        {session&&links.some(link=>link.class)&&<button type="button" disabled={disabled} onClick={()=>editLinks(true)}>Replace linked tags</button>}
+        {session&&(slots.length>0||links.some(link=>link.class))&&<button type="button" disabled={disabled} onClick={()=>editLinks(true)}>{slots.length?'Assign or replace linked tags':'Replace linked tags'}</button>}
         <span>{links.length} links · {links.filter(l=>l.status!=='matched').length} need review</span>
         {links.length>40&&<>
           <button type="button" disabled={page===0} onClick={()=>turn(page-40)}>Previous links</button>

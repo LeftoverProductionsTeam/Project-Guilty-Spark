@@ -108,6 +108,14 @@ struct LooseSelection {
     owner:String,game:String,token:String,exe:PathBuf,root:PathBuf,
 }
 static SELECTION:OnceLock<Mutex<Option<LooseSelection>>>=OnceLock::new();
+fn unassigned_links(reader:&baboon::SourceReader,exe:&Path,scope:&str,links:&[baboon::SourceLink])->Reply<Vec<baboon::SourceLink>>{
+    let args=reader.inspect_arguments(scope).map_err(error)?;
+    let(ok,json,err)=native_operations_native::run(exe,&args)?;
+    if !ok{return Err(format!("Cannot inspect the selected fields. {}",err.chars().take(500).collect::<String>()));}
+    let fields:Vec<serde_json::Value>=serde_json::from_str(&json).map_err(error)?;
+    reader.empty_references(exe,scope,&fields,links).map_err(error)
+}
+
 async fn choose_source_kit(owner:String,game:String,session:Option<String>,from_file:bool)->Reply<Option<LooseSelection>>{
     let selection=SELECTION.get_or_init(||Mutex::new(None));
     let picked=if let Some(token)=session {
@@ -130,7 +138,7 @@ async fn choose_source_kit(owner:String,game:String,session:Option<String>,from_
 #[tauri::command]
 pub(super) async fn edition_loose_dependencies(
     app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,group:String,name:String,
-    session:Option<String>,field:Option<String>,
+    session:Option<String>,field:Option<String>,scope:Option<String>,
 )->Reply<Option<serde_json::Value>> {
     let selection=SELECTION.get_or_init(||Mutex::new(None));
     let owner=window.label().to_owned();
@@ -162,7 +170,13 @@ pub(super) async fn edition_loose_dependencies(
             let fields:Vec<serde_json::Value>=serde_json::from_str(&stdout).map_err(error)?;
             serde_json::json!({"session":picked.token,"fields":fields,"group":group,"name":name,"sha":sha})
         }else{
-            serde_json::json!({"session":picked.token,"links":reader.resolve(&stdout).map_err(error)?})
+            let links=reader.resolve(&stdout).map_err(error)?;
+            let slots=scope.map(|path|unassigned_links(&reader,&picked.exe,&path,&links)).transpose();
+            let (slots,warning)=match slots{
+                Ok(rows)=>(rows.unwrap_or_default(),None),
+                Err(message)=>(Vec::new(),Some(format!("Only existing links are shown. {message}"))),
+            };
+            serde_json::json!({"session":picked.token,"links":links,"slots":slots,"slotError":warning})
         };
         *lock(selection)?=Some(picked);
         Ok(Some(result))
@@ -535,7 +549,13 @@ pub(super) async fn edition_save_block(
                 if !ok{return Err(format!("Cannot verify the saved links. {}",err.chars().take(500).collect::<String>()));}
                 reader.resolve(&json).map_err(error)
             };
-            let before=links()?;
+            let mut before=links()?;
+            if replacements.iter().any(|edit|!before.iter().any(|l|l.field==edit.field)){
+                let scope=field.as_deref().unwrap_or("");
+                let slots=unassigned_links(&reader,&picked.exe,scope,&before)?;
+                before.extend(slots.into_iter().filter(|slot|replacements.iter().any(|edit|
+                    slot.field==edit.field&&slot.class==edit.class)));
+            }
             let mut pins=Vec::new();
             for edit in &replacements{
                 let(args,path)=reader.reference_arguments(&stage,&before,edit).map_err(error)?;

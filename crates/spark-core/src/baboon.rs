@@ -382,7 +382,11 @@ pub fn verify_references(before:&[SourceLink],after:&[SourceLink],edits:&[Source
     for edit in edits{
         if changes.insert(&edit.field,edit).is_some(){return invalid("Choose one replacement per field.");}
     }
-    for (a,b) in before.iter().zip(after){
+    let mut before:Vec<_>=before.iter().collect();
+    let mut after:Vec<_>=after.iter().collect();
+    before.sort_by(|a,b|a.field.cmp(&b.field));
+    after.sort_by(|a,b|a.field.cmp(&b.field));
+    for (a,b) in before.into_iter().zip(after){
         if a.field!=b.field||a.class!=b.class{return invalid("The reference order or type changed unexpectedly.");}
         if let Some(edit)=changes.remove(&a.field){
             if a.class!=edit.class||b.status!="matched"||!b.path.replace('/',"\\").eq_ignore_ascii_case(&edit.path.replace('/',"\\")){
@@ -620,7 +624,81 @@ pub fn collision_report_passed(report:&str)->bool{
         })
 }
 
+fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Value],links:&[SourceLink])->Vec<SourceLink>{
+    use serde_json::Value;
+    fn unique<'a>(s:&'a Value,name:&str)->Option<&'a Value>{
+        let mut matches=s["fields"].as_array()?.iter().filter(|f|f["name"].as_str()==Some(name));
+        let field=matches.next()?;
+        matches.next().is_none().then_some(field)
+    }
+    fn structure<'a>(schema:&'a Value,scope:&str)->Option<&'a Value>{
+        let block=schema["block"].as_str()?;
+        let mut s=&schema["structs"][schema["blocks"][block]["struct"].as_str()?];
+        if scope.is_empty(){return Some(s);}
+        for part in scope.split('/'){
+            let (name,indexed)=if let Some((name,i))=part.split_once('['){
+                i.strip_suffix(']')?.parse::<usize>().ok()?;
+                (name,true)
+            }else{(part,false)};
+            let field=unique(s,name)?;
+            let key=field["definition"].as_str()?;
+            let next=match (field["type"].as_str()?,indexed){
+                ("struct",false)=>key,
+                ("block",true)=>schema["blocks"][key]["struct"].as_str()?,
+                ("array",true)=>schema["arrays"][key]["struct"].as_str()?,
+                _=>return None,
+            };
+            s=&schema["structs"][next];
+        }
+        Some(s)
+    }
+    let mut rows=Vec::new();
+    let mut stack=vec![(scope.to_owned(),fields)];
+    while let Some((prefix,items))=stack.pop(){
+        let Some(s)=structure(schema,&prefix) else{continue};
+        for item in items{
+            let Some(name)=item["name"].as_str() else{continue};
+            if name.is_empty()||name.contains(['/','[',']','#']){continue;}
+            let path=if prefix.is_empty(){name.to_owned()}else{format!("{prefix}/{name}")};
+            if let Some(nested)=item["fields"].as_array(){stack.push((path,nested.as_slice()));continue;}
+            if let Some(array)=item["elements"].as_array(){
+                for(i,element)in array.iter().enumerate(){
+                    if let Some(children)=element.as_array(){stack.push((format!("{path}[{i}]"),children.as_slice()));}
+                }
+                continue;
+            }
+            if item.get("value")!=Some(&Value::Null)||links.iter().any(|l|l.field==path){continue;}
+            let Some(field)=unique(s,name) else{continue};
+            if field["type"]!="tag_reference"{continue;}
+            let Some(allowed)=field["definition"]["allowed"].as_array() else{continue};
+            for group in allowed.iter().filter_map(Value::as_str){
+                let class=group.trim_end();
+                if class.is_empty()||class.len()>4{continue;}
+                rows.push(SourceLink{field:path.clone(),class:class.into(),reference:class.into(),path:String::new(),status:"unset"});
+            }
+        }
+    }
+    rows
+}
+
 impl SourceReader {
+    pub fn empty_references(&self,exe:&Path,scope:&str,fields:&[serde_json::Value],links:&[SourceLink])->Result<Vec<SourceLink>>{
+        let ext=self.input().extension().and_then(|s|s.to_str()).ok_or_else(||SparkError::Invalid("Missing source class.".into()))?;
+        let file=exe.with_file_name("definitions").join(&self.groups.game).join(format!("{ext}.json"));
+        reject_links(&file)?;
+        let schema:serde_json::Value=serde_json::from_reader(std::io::BufReader::new(fs::File::open(file)?))?;
+        let Some(group)=schema["tag"].as_str() else{return invalid("Missing schema class.");};
+        if self.groups.tag_index.get(group).map(String::as_str)!=Some(ext){return invalid("Wrong source class definition.");}
+        let mut slots=reference_slots(&schema,scope,fields,links);
+        slots.retain_mut(|slot|{
+            if let Some(label)=self.groups.tag_index.get(&slot.class).or_else(||self.groups.tag_index.get(&format!("{:<4}",slot.class))){
+                slot.reference=label.clone();
+                true
+            }else{false}
+        });
+        Ok(slots)
+    }
+
     pub fn geometry_arguments(&self,group:&str,folder:&Path)->Result<Vec<String>>{
         reject_links(folder)?;
         if !matches!(group,"hlmt"|"scnr"|"sbsp"|"mode"|"coll"|"phmo")
@@ -1081,6 +1159,34 @@ mod tests {
         assert!(write_geometry(&mut file,folder.path(),"scnr",count).is_err());
         write_geometry(&mut file,folder.path(),"hlmt",count).unwrap();
         assert_eq!(zip::ZipArchive::new(file).unwrap().len(),3);
+    }
+
+    #[test]
+    fn empty_slots_follow_schema_scope_and_skip_ambiguous_or_populated_fields(){
+        let schema=serde_json::json!({
+            "block":"root","blocks":{"root":{"struct":"main"},"parts":{"struct":"part"}},
+            "structs":{"main":{"fields":[{"name":"parts","type":"block","definition":"parts"}]},
+                "part":{"fields":[
+                    {"name":"mesh","type":"tag_reference","definition":{"allowed":["mode"]}},
+                    {"name":"assigned","type":"tag_reference","definition":{"allowed":["coll"]}},
+                    {"name":"unknown","type":"tag_reference","definition":{"allowed":[]}},
+                    {"name":"duplicate","type":"tag_reference","definition":{"allowed":["mode"]}},
+                    {"name":"duplicate","type":"tag_reference","definition":{"allowed":["phmo"]}}
+                ]}
+            }
+        });
+        let fields=serde_json::json!([
+            {"name":"mesh","value":null},{"name":"assigned","value":"test.collision_model"},
+            {"name":"unknown","value":null},{"name":"duplicate","value":null}
+        ]);
+        let items=fields.as_array().unwrap();
+        let rows=reference_slots(&schema,"parts[3]",items,&[]);
+        assert_eq!(rows.len(),1);
+        assert_eq!(rows[0].field,"parts[3]/mesh");
+        assert_eq!(rows[0].class,"mode");
+        assert!(reference_slots(&schema,"parts[3]",items,&rows).is_empty());
+        assert!(reference_slots(&schema,"parts[bad]",items,&[]).is_empty());
+        assert!(reference_slots(&schema,"",items,&[]).is_empty());
     }
 
     #[test]
