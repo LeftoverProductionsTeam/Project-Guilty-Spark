@@ -95,14 +95,21 @@ async function main(play,argsForJob=args) {
       rustup ? argsForJob.slice(1) : argsForJob,
       context,
     );
-    if(coreTests && (play||process.env.SPARK_ROUTE_RECOVER_CE==='1') &&
-       argsForJob.includes('installed_appended_route_roundtrips_native_fields_and_compiler_symbols')){
+    const kitExchange=coreTests && argsForJob.includes('installed_h1a_working_exchange');
+    const route=coreTests && (play||process.env.SPARK_ROUTE_RECOVER_CE==='1') &&
+       argsForJob.includes('installed_appended_route_roundtrips_native_fields_and_compiler_symbols');
+    if(kitExchange||route){
       const {nativeStandaloneBaseline}=await import('./native-standalone-baseline.mjs');
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader:path.join(projectRoot,'tools','invader'),
-        report:{},prepareOnly:true,additionalRoots:['ui/ui_tags_loaded_solo_scenario_type.tag_collection',...(play||process.env.SPARK_ROUTE_ACTOR==='1'?['characters/grunt/grunt minor plasma pistol.actor_variant']:[])],
+        report:{},prepareOnly:true,additionalRoots:!route?[]:['ui/ui_tags_loaded_solo_scenario_type.tag_collection',...(play||process.env.SPARK_ROUTE_ACTOR==='1'?['characters/grunt/grunt minor plasma pistol.actor_variant']:[])],
         onPrepared:async({tags})=>{
-          context.env.SPARK_ROUTE_SOLO_TAGS=tags;
+          if(route)context.env.SPARK_ROUTE_SOLO_TAGS=tags;
+          if(kitExchange){
+            context.env.SPARK_EXCHANGE_KIT_TAGS=tags;
+            context.env.SPARK_EXCHANGE_MCC_MAP=path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||
+              'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo1/maps/bloodgulch.map');
+          }
           if(play)Object.assign(context.env,{SPARK_ROUTE_RECOVER_CE:'1',SPARK_ROUTE_ACTOR:'1',
             SPARK_NATIVE_INVADER_EDIT:path.resolve('tools/invader/invader-edit.exe'),
             SPARK_CE_PICKUP_MAP:path.resolve('Runtimes/Halo Custom Edition/maps/bloodgulch.map')});

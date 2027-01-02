@@ -992,6 +992,60 @@ mod tests {
 
     use super::*;
     #[test]
+    #[ignore = "requires guarded preparation of the owner-installed H1A kit and MCC Blood Gulch"]
+    fn installed_h1a_working_exchange() {
+        use sha2::{Digest,Sha256};
+        let root=Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        let tags=PathBuf::from(std::env::var_os("SPARK_EXCHANGE_KIT_TAGS").expect("use guarded Cargo with the exact test filter"));
+        let map=PathBuf::from(std::env::var_os("SPARK_EXCHANGE_MCC_MAP").unwrap());
+        let output=tempfile::tempdir_in(std::env::var_os("SPARK_GENERATED_ROOT").unwrap()).unwrap();
+        let maps_dir=map.parent().unwrap();
+        let inspection=maps::inspect_map(&map,Some(maps_dir)).unwrap();
+        assert_eq!(inspection.header.version,13);
+        let tag="levels/test/bloodgulch/bloodgulch.scenario";
+        assert_eq!(inspection.scenario_path.replace('\\',"/").to_ascii_lowercase(),tag.strip_suffix(".scenario").unwrap());
+        let mut project=Project::new("H1A working source");
+        project.source=Some(project::Source{
+            audio_resources:None,original_path:map.clone(),preserved_path:map.clone(),
+            sha256:inspection.sha256.clone(),cache_version:inspection.header.version,
+            engine:inspection.header.engine.clone(),scenario_path:inspection.scenario_path.clone(),
+            archive:None,resource_directory:Some(maps_dir.into()),resource_sha256:Default::default(),
+        });
+        let tools=Toolchain{invader_directory:Some(root.join("tools/invader")),resource_directory:Some(maps_dir.into()),
+            h1a_directory:None,base_tags_directory:None};
+        let job=uuid::Uuid::new_v4().to_string();
+        let cancel=AtomicBool::new(false);
+        let runner=Runner{id:&job,project:&project.id,cancel:&cancel,event:&|_|{}};
+        let reader=build::tool_path(&tools,"invader-dependency").unwrap();
+        crate::tool_ecosystem::check_tag_binary("invaderDependency",&maps::hash_file(&reader).unwrap()).unwrap();
+        let read=|path:&str|runner.run(&reader,&["-t".into(),tags.to_string_lossy().into_owned(),
+            "-r".into(),path.replace('/',"\\")],output.path(),"kit-dependencies",1);
+        let listing=read(tag).unwrap();
+        let (expected,bindings)=working_model_plan(&tags,tag,&listing,read)
+            .expect("the real kit fixture must exercise at least one unresolved model link");
+        let before=maps::hash_file(&tags.join(tag)).unwrap();
+        let file=archive_working(output.path(),&project,&tags,tag,&before,&tools,&job,&cancel,|_|{}).unwrap();
+        let (mut zip,index)=crate::archive::open_checked(&file).unwrap();
+        let mut remaining=expected;
+        let mut changed=Vec::new();
+        for (i,item) in index.entries.iter().enumerate(){
+            let path=item.name.to_ascii_lowercase();
+            assert!(remaining.remove(&path),"unexpected member {path}");
+            let mut digest=Sha256::new();
+            std::io::copy(&mut zip.by_index(i).unwrap(),&mut digest).unwrap();
+            if crate::hex_bytes(digest.finalize())!=maps::hash_file(&tags.join(safe_relative(&path).unwrap())).unwrap(){
+                assert!(!path.ends_with(".gbxmodel"),"export modified a model provider");
+                changed.push(path);
+            }
+        }
+        assert!(remaining.is_empty() && !changed.is_empty());
+        assert_eq!(maps::hash_file(&tags.join(tag)).unwrap(),before);
+        assert_eq!(maps::hash_file(&map).unwrap(),inspection.sha256);
+        assert!(!output.path().join("tag-exchanges").join(format!(".model-copy-{job}")).exists());
+        println!("H1A Blood Gulch ZIP: {} links, {} changed tags, {} members",bindings.len(),changed.len(),index.entries.len());
+    }
+
+    #[test]
     #[ignore = "requires the local CE maps, Invader and guarded QA workspace"]
     fn installed_ce_weapon_exchange() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
