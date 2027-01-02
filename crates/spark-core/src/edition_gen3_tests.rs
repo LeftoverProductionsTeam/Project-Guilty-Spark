@@ -116,6 +116,39 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
 
 #[test]
 #[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT and Guardian"]
+fn installed_guardian_loadout() {
+    let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    let source = Source { path: root.join("halo3/maps/guardian.map"), member: None };
+    let layout = edit_layout(source.clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("guardian.map");
+    let profile = &layout.definitions[&0];
+    let original: Vec<_> = profile.iter().map(|p| p.value).collect();
+    assert_eq!(original[3], 0.);
+    let index = |path: &str| layout.tags.iter().position(|s|s.ends_with(path)).unwrap() as f32;
+    let mut pose = original.clone();
+    pose[0] = index(r"\battle_rifle\battle_rifle");
+    pose[3] = index(r"\magnum\magnum");
+    pose[4..6].copy_from_slice(&[8., 40.]);
+    pose[8..10].copy_from_slice(&[1., 2.]);
+    let saved = save(source.clone(), &layout.sha, &[Change{ tag:true,index:0,pose:pose.clone() }], &dest).unwrap();
+    let reopened = edit_layout(saved.source).unwrap();
+    assert_eq!(reopened.definitions[&0].iter().map(|p|p.value).collect::<Vec<_>>(), pose);
+    let mut file = File::open(&dest).unwrap();
+    let bytes = read(&mut file, dest.metadata().unwrap().len(), 97519356, 88).unwrap();
+    assert_eq!(word(&bytes, 52), 0xebbf0a49);
+    assert_eq!(word(&bytes, 60), u32::from_be_bytes(*b"weap"));
+    assert_eq!(word(&bytes, 72), 0xeea30d2d);
+    assert_eq!(word(&bytes, 76), 8 + (40<<16));
+    assert_eq!(word(&bytes, 80), 513);
+    let restored = save(reopened.source, &reopened.sha, &[Change{tag:true,index:0,pose:original}],
+        &dir.path().join("restored.map")).unwrap();
+    assert_eq!(restored.sha,layout.sha);
+    assert_eq!(crate::maps::hash_file(&source.path).unwrap(),layout.sha);
+}
+
+#[test]
+#[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT and Guardian"]
 fn installed_guardian_timers() {
     let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
     let source = Source { path: root.join("halo3/maps/guardian.map"), member: None };

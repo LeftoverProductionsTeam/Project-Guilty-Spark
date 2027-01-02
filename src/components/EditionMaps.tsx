@@ -1294,7 +1294,7 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
-                        {gen3&&tags&&tagIndex===profileIndex&&<small>Missions can override starting gear. Ark applies health, shields, frag and plasma counts. Spike and firebomb counts are saved in the map only.
+                        {gen3&&tags&&tagIndex===profileIndex&&<small>{slayer?'Slayer uses the first profile. Game rules can override weapons and ammo and cap grenade counts. An empty primary can trigger the default loadout.':'Missions can override starting gear. Ark applies health, shields, frag and plasma counts. Spike and firebomb counts are saved in the map only.'}
                             {map.game==='Halo 3: ODST · MCC'&&' Tayari Plaza can start with the secondary weapon equipped.'}</small>}
                         {!gen3&&profileIndex>=0&&tagIndex===profileIndex&&
                           <small>The first profile sets your starting gear. Missions can apply other profiles later. Total rounds include loaded rounds. The game may cap grenade counts.</small>}
@@ -1362,6 +1362,7 @@ export default function EditionMaps() {
                                       value={values[j]}
                                       onChange={(e) => update(Number(e.target.value))}
                                     >
+                                      {gen3&&shownProfile&&<option value={0}>No weapon</option>}
                                       {map.tags.map((name, k) =>
                                         name.slice(0, 4) === field.reference ? (
                                           <option key={k} value={k}>

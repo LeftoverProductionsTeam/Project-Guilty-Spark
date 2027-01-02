@@ -1910,7 +1910,11 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
                     cmd.env("HALO_NETWORK_TEST_VEHICLE","2").env("HALO_NETWORK_TEST_VEHICLE_NAME","ghost")
                         .env("HALO_TEST_INPUT","bot:7");
                 }
-                if slayer && !h2 {cmd.env("HALO_H3_SPEC_LOG","1");}
+                if slayer && !h2 {
+                    cmd.env("HALO_H3_SPEC_LOG","1")
+                        .env("HALO_STATE_TRACE",logs.join("players.csv"))
+                        .env("HALO_STATE_TRACE_EVERY","1");
+                }
                 if h2 && !slayer {cmd.env("HALO_TEST_COMMANDS_FRONT_END","1").env("HALO_TEST_COMMANDS","L90:@skip;L195:@skip");}
                 cmd.env("HALO_EXIT_AFTER",if h2{"68"}else{"58"}).env("HALO_CONSOLE_LOG","all")
                     .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","640x480")

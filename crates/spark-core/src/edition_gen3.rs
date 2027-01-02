@@ -32,9 +32,14 @@ impl StartProfile {
         };
         for (slot, at) in [("Primary", 40), ("Secondary", 60)] {
             let id = word(row, at + 12);
-            if word(row, at) != u32::from_be_bytes(*b"weap") { continue; }
-            let Some(i) = self.weapons.iter().position(|w| w.0 == id) else { continue; };
-            add(&format!("{slot} weapon"), at + 12, (i+1) as f32, self.weapons.len() as f32, None, false, Some("weap".into()));
+            let class = word(row, at);
+            let value = if id == u32::MAX && class == u32::MAX {
+                0
+            } else if class == u32::from_be_bytes(*b"weap") {
+                let Some(i) = self.weapons.iter().position(|w| w.0 == id) else { continue; };
+                i+1
+            } else { continue };
+            add(&format!("{slot} weapon"), at + 12, value as f32, self.weapons.len() as f32, None, false, Some("weap".into()));
             for (part, pos) in [("loaded", at+16), ("total", at+18)] {
                 let rounds = i16::from_le_bytes([row[pos],row[pos+1]]);
                 if rounds >= -1 {
@@ -396,8 +401,9 @@ impl Placements<'_> {
             _ => None,
         };
         // Ark h3_level.c reads the first profile only. H3_SCNR shifts this
-        // block by 0x34 on ODST. Leave multiplayer and Reach untouched.
-        if extra.is_some() && word(&scenario, 0) & 0xff == 0 {
+        // block by 0x34 on ODST. Ark also reads Halo 3 multiplayer profiles.
+        let mode = word(&scenario, 0) & 0xff;
+        if extra.is_some() && (mode == 0 || (mode == 1 && self.game == "Halo 3")) {
             let block = if self.game == "Halo 3" { 0x240 } else { 0x274 };
             let count = word(&scenario, block) as usize;
             if (1..=256).contains(&count) {
@@ -867,8 +873,18 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                     if at%2 != 0 || swaps.insert(at, (value as i16).to_le_bytes()).is_some() { return Err(bad()); }
                 } else {
                     let bytes = if field.reference.is_some() {
-                        if value.fract() != 0.0 || value < 1.0 { return Err(bad()); }
-                        weapons[value as usize - 1].to_le_bytes()
+                        if value.fract() != 0.0 || value > weapons.len() as f32 { return Err(bad()); }
+                        // The class and salted ID form one reference. Zero is the
+                        // editor's empty slot, never a native scenario reference.
+                        let (class, id) = if value == 0.0 {
+                            (u32::MAX, u32::MAX)
+                        } else {
+                            (u32::from_be_bytes(*b"weap"), weapons[value as usize - 1])
+                        };
+                        if fields.insert(at.checked_sub(12).ok_or_else(bad)?, class.to_le_bytes()).is_some() {
+                            return Err(bad());
+                        }
+                        id.to_le_bytes()
                     } else { value.to_le_bytes() };
                     if at%4 != 0 || fields.insert(at, bytes).is_some() { return Err(bad()); }
                 }

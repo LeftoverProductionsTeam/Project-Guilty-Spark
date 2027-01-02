@@ -751,7 +751,7 @@ if (source==='--installed'||privateCandidate) {
     if(guardianButton){
       const p=result.placements[0];
       if(!result.complete||result.errors?.length||p.original!=='edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504'||
-          p.sha!=='0ff4419d15f01a7c2c3f61592cfbc80e076ce13bb8a5ce47fd67b158c168cc45'||
+          p.play?.timerSha!=='0ff4419d15f01a7c2c3f61592cfbc80e076ce13bb8a5ce47fd67b158c168cc45'||p.sha===p.play.timerSha||!p.play.loadout||
           !(p.play?.frames>0&&p.play.captures>=2&&p.play.elapsed>=210&&p.play.elapsed<240)||
           await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)throw Error('Missing edited Guardian local Slayer acceptance');
     }else if(campaign){
@@ -8522,6 +8522,28 @@ try{
           const timer=dialog.getByRole('spinbutton',{name:/^Multiplayer respawn/});
           await expect(timer).toHaveValue('180');
           await timer.fill('7');await timer.press('Enter');
+          if(guardianPlay){
+            await button('Player starting weapons').click();
+            const weapon=slot=>dialog.getByLabel(slot+' weapon',{exact:true});
+            const chooseWeapon=async(slot,name)=>{
+              const id=before.tags.findIndex(t=>t.endsWith('\\'+name+'\\'+name));
+              expect(id).toBeGreaterThan(0);
+              await weapon(slot).selectOption(String(id));
+              return String(id);
+            };
+            await chooseWeapon('Primary','battle_rifle');
+            await expect(weapon('Secondary')).toHaveValue('0');
+            const magnum=await chooseWeapon('Secondary','magnum');
+            await button('Undo').click();
+            await expect(weapon('Secondary')).toHaveValue('0');
+            await button('Redo').click();
+            await expect(weapon('Secondary')).toHaveValue(magnum);
+            for(const [name,value] of [['Secondary loaded',8],['Secondary total',40],['Frag grenades',1],['Plasma grenades',2]]){
+              const number=dialog.getByRole('spinbutton',{name,exact:true});
+              await number.fill(String(value));await number.press('Enter');
+              await expect(number).toHaveValue(String(value));
+            }
+          }
           await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
           await button(guardianPlay?'Save a copy & play Slayer':'Save a copy · 1').click();
           const status=dialog.getByRole('status').filter({hasText:guardianPlay?/^Closed guardian preview\..*Saved and reopened /:/^Saved and reopened /});
@@ -8537,6 +8559,34 @@ try{
           if(guardianPlay){
             const logs=path.join(root,'library','preview-guardian');
             const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
+            // Independently check the entire changed file against the accepted
+            // timer fixture after reversing just these pinned Guardian profile bytes.
+            const revert=new Map([[52,[0xebbf0a49,0xf0620eec]],[60,[0x77656170,0xffffffff]],
+              [72,[0xeea30d2d,0xffffffff]],[76,[8+40*65536,0]],[80,[513,2]]]);
+            const restored=crypto.createHash('sha256');
+            let cursor=0;
+            for await(const bytes of createReadStream(output,{highWaterMark:256*1024})){
+              for(const [off,[value,old]] of revert){
+                const at=97519356+off-cursor;
+                if(at<0||at>=bytes.length)continue;
+                expect(bytes.readUInt32LE(at)).toBe(value);
+                bytes.writeUInt32LE(old,at);
+                revert.delete(off);
+              }
+              restored.update(bytes);cursor+=bytes.length;
+            }
+            expect(revert.size).toBe(0);
+            const timerSha=restored.digest('hex');
+            const trace=await fs.readFile(path.join(logs,'players.csv'),'utf8');
+            const opening=trace.split(/\r?\n/).filter(row=>/^\d+,0,/.test(row)).slice(0,4).map(row=>row.split(',').slice(12,18));
+            console.log('Guardian loadout',JSON.stringify({timerSha,opening,sha:after.sha}));
+            expect(opening.length).toBe(4);
+            for(const [dead,weapon,,,frag,plasma] of opening){
+              expect([dead,weapon,frag]).toEqual(['0','h3_battle_rifle','1']);
+              // Ark h3_gameplay_starting_grenades takes the lower of scenario
+              // and game-rule counts. Keep the effective count in the receipt.
+              expect(['0','1','2']).toContain(plasma);
+            }
             const elapsed=checkGuardianReturn(log,after.sha);
             expect(log).toMatch(/network test: tick \d+ player 0: .* camo /);
             const frames=Number(log.match(/bgfx: guardian .*? in (\d+) frames; 0 vertex buffers bgfx would not make/)?.[1]);
@@ -8544,7 +8594,7 @@ try{
             for(const f of await fs.readdir(logs))if(f.endsWith('.bmp'))captures.add(await digest(path.join(logs,f)));
             expect((await fs.readdir(path.join(root,'library'))).filter(n=>n.startsWith('ark-'))).toEqual([]);
             expect(await digest(map)).toBe(original);
-            play={elapsed,frames,captures:captures.size};
+            play={elapsed,frames,captures:captures.size,timerSha,loadout:opening[0]};
           }else await stageCampaign(output,game,file);
           report.placements.push({game,file,original,seconds:7,sha:after.sha,play});
           continue;
