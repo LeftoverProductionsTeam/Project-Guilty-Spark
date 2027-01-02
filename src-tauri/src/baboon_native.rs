@@ -273,17 +273,25 @@ pub(super) async fn edition_import_jms(
         };
         let mut notes=String::new();
         let intermediate=scratch.path().join("converted.jms");
+        let mut companion=None;
         let source=if let Some(file)=input.as_deref().filter(|p|group=="mode"&&p.extension().and_then(|e|e.to_str())
             .is_some_and(|e|e.eq_ignore_ascii_case("glb")||e.eq_ignore_ascii_case("gltf"))){
-            // Only the selected file goes into the empty job directory. Never
-            // resolve buffers against neighboring user files in the source folder.
-            let size=file.metadata().map_err(error)?.len();
-            space(size)?;
-            let local=scratch.path().join(file.file_name().ok_or("Choose a model file.")?);
-            let mut source=std::io::Read::take(std::fs::File::open(file).map_err(error)?,size);
-            std::io::copy(&mut source,&mut std::fs::File::create_new(&local).map_err(error)?).map_err(error)?;
-            if Some(core::maps::hash_file(&local).map_err(error)?)!=original{
+            let stage_file=|path:&Path,size:u64|->Reply<(PathBuf,String)>{
+                space(size)?;
+                let local=scratch.path().join(path.file_name().ok_or("Choose a model file.")?);
+                let mut source=std::io::Read::take(std::fs::File::open(path).map_err(error)?,size);
+                let copied=std::io::copy(&mut source,&mut std::fs::File::create_new(&local).map_err(error)?).map_err(error)?;
+                if copied!=size{return Err("Geometry changed while copying. Export it again.".into());}
+                let hash=core::maps::hash_file(&local).map_err(error)?;
+                Ok((local,hash))
+            };
+            let (local,hash)=stage_file(file,file.metadata().map_err(error)?.len())?;
+            if Some(hash)!=original{
                 return Err("The model changed while copying. Choose it again.".into());
+            }
+            if let Some((bin,size))=baboon::gltf_companion(file,&local).map_err(error)?{
+                let (_,hash)=stage_file(&bin,size)?;
+                companion=Some((bin,hash));
             }
             let convert=baboon::gltf_arguments(&local,&intermediate).map_err(error)?;
             let (out,err)=run(&convert).map_err(|e|format!("{e} For glTF, embed the mesh buffers or export a single GLB."))?;
@@ -316,6 +324,12 @@ pub(super) async fn edition_import_jms(
         copy.as_file().sync_all().map_err(error)?;
         scratch.close().map_err(error)?;
         core::reject_links(&dest).map_err(error)?;
+        if let Some((bin,hash))=companion{
+            core::reject_links(&bin).map_err(error)?;
+            if core::maps::hash_file(&bin).map_err(error)?!=hash{
+                return Err("The companion .bin changed during import. Export both files together and try again.".into());
+            }
+        }
         if digest()?!=original||core::maps::hash_file(copy.path()).map_err(error)?!=sha{
             return Err("Geometry changed during import. Try again with the current file.".into());
         }

@@ -26,6 +26,24 @@ pub struct ModelSource {
     imported: ObjImport,
 }
 
+// Derive the path only from the selected source, never from a buffer URI.
+pub(crate) fn matching_bin(path: &Path, uri: &str, size: u64) -> Result<PathBuf> {
+    let bin = path.with_extension("bin");
+    let expected = bin.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if expected.is_empty()
+        || (uri != expected && uri != expected.replace(' ', "%20"))
+        || uri.contains(['/', '\\', ':'])
+        || size == 0
+    {
+        return invalid("Keep a matching .bin beside the .gltf, or export a GLB with embedded data.");
+    }
+    crate::reject_links(&bin)?;
+    if fs::metadata(&bin).map_or(true, |m| !m.is_file() || m.len() != size) {
+        return invalid("The companion .bin is missing or its size has changed. Export both files together or choose GLB.");
+    }
+    Ok(bin)
+}
+
 fn read_local(path: &Path) -> Result<Vec<u8>> {
     validate_local_input_path(path)?;
     crate::reject_links(path)?;
@@ -132,22 +150,13 @@ pub fn prepare(
             _ => crate::asset_gltf::static_gltf_with_buffer(&input, |uri, size| {
                 // Blender's "glTF Separate" writes the adjacent .bin. The URI
                 // is never used to construct a path, even after decoding.
-                let bin = path.with_extension("bin");
-                let expected = bin.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 if companion.is_some()
                     || ext != "gltf"
-                    || expected.is_empty()
-                    || (uri != expected && uri != expected.replace(' ', "%20"))
-                    || uri.contains(['/', '\\', ':'])
-                    || size == 0
                     || input.len().saturating_add(size) > BYTE_LIMIT as usize
                 {
                     return invalid("Keep one matching .bin beside the .gltf (64 MiB total), or export a GLB with embedded data.");
                 }
-                crate::reject_links(&bin)?;
-                if fs::metadata(&bin).map_or(true, |m| !m.is_file() || m.len() != size as u64) {
-                    return invalid("The companion .bin is missing or its size has changed. Export both files together or choose GLB.");
-                }
+                let bin = matching_bin(path, uri, size as u64)?;
                 let bytes = read_local(&bin)?;
                 companion = Some(crate::hex_bytes(Sha256::digest(&bytes)));
                 Ok(bytes)

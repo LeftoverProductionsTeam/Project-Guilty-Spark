@@ -654,10 +654,31 @@ pub fn schema_name(name:&str)->bool{
     !name.is_empty()&&name.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')
 }
 
+/// Inspect only the staged manifest. The shell handles mesh and skin decoding.
+pub fn gltf_companion(original:&Path,staged:&Path)->Result<Option<(PathBuf,u64)>>{
+    if !original.extension().and_then(|v|v.to_str()).is_some_and(|v|v.eq_ignore_ascii_case("gltf")){
+        return Ok(None);
+    }
+    #[derive(Deserialize)]
+    struct Manifest { buffers:Vec<Buffer> }
+    #[derive(Deserialize)]
+    struct Buffer { uri:Option<String>, #[serde(rename="byteLength")] size:u64 }
+    let manifest:Manifest=serde_json::from_reader(std::io::BufReader::new(fs::File::open(staged)?))?;
+    let mut companion=None;
+    for buffer in manifest.buffers{
+        let Some(uri)=buffer.uri else{return invalid("A glTF buffer has no source. Export a GLB instead.")};
+        if uri.starts_with("data:"){continue;}
+        if companion.is_some(){return invalid("Multiple external buffers require an embedded GLB export.");}
+        let bin=crate::asset_sources::matching_bin(original,&uri,buffer.size)?;
+        companion=Some((bin,buffer.size));
+    }
+    Ok(companion)
+}
+
 pub fn gltf_arguments(input:&Path,output:&Path)->Result<Vec<String>>{
     if !input.is_absolute()||input.parent()!=output.parent()||output.extension().and_then(|e|e.to_str())!=Some("jms")
         ||!input.extension().and_then(|e|e.to_str()).is_some_and(|e|e.eq_ignore_ascii_case("glb")||e.eq_ignore_ascii_case("gltf")){
-        return invalid("Choose a self-contained GLB or glTF render model.");
+        return invalid("Choose a GLB or glTF render model.");
     }
     let path=|p:&Path|p.to_str().map(str::to_owned).ok_or_else(||SparkError::Invalid("Choose a Unicode path.".into()));
     Ok(vec!["gltf-to-jms".into(),path(input)?,path(output)?,"--metres".into(),"--split".into()])
@@ -1394,6 +1415,29 @@ mod tests {
         assert_eq!(args.last().unwrap(),"draft.scenario_structure_bsp");
         reader.groups.game="halo2_mcc".into();
         assert!(reader.creation_arguments("sbsp",Some(&source),true).is_err());
+    }
+
+    #[test]
+    fn gltf_source_admits_only_the_matching_adjacent_buffer(){
+        let root=tempfile::tempdir().unwrap();
+        let path=root.path().join("Landing Pad.gltf");
+        let bin=path.with_extension("bin");
+        fs::write(&bin,b"mesh").unwrap();
+        let inspect=|uris:&[&str]|{
+            let buffers=uris.iter().map(|uri|serde_json::json!({"uri":uri,"byteLength":4})).collect::<Vec<_>>();
+            fs::write(&path,serde_json::json!({"buffers":buffers}).to_string()).unwrap();
+            gltf_companion(&path,&path)
+        };
+        assert_eq!(inspect(&["data:application/octet-stream;base64,bWVzaA=="]).unwrap(),None);
+        assert_eq!(inspect(&["Landing%20Pad.bin"]).unwrap(),Some((bin.clone(),4)));
+        for uri in ["../Landing Pad.bin","other.bin","file:///Landing Pad.bin","..%2FLanding%20Pad.bin"]{
+            assert!(inspect(&[uri]).is_err());
+        }
+        assert!(inspect(&["Landing Pad.bin","Landing Pad.bin"]).is_err());
+        fs::write(&bin,b"bad").unwrap();
+        assert!(inspect(&["Landing Pad.bin"]).is_err());
+        fs::remove_file(&bin).unwrap();
+        assert!(inspect(&["Landing Pad.bin"]).is_err());
     }
 
     #[test]
