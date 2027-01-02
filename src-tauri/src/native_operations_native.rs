@@ -280,6 +280,7 @@ pub(super) struct Context {
     vehicle_seats:Option<Vec<String>>,vehicle_seat_issue:Option<String>,
     model_markers:Option<recipes::ModelMarkerSource>,
     model_marker_issue:Option<String>,
+    schema_fields: Vec<recipes::invader_fields::SourceField>,
     particle_groups: Vec<recipes::ParticleGroup>,
     projectile_flight: Option<recipes::ProjectileFlight>,
     projectile_flight_issue: Option<String>,
@@ -1171,7 +1172,7 @@ pub(super) async fn native_tag_context(
             project_id,
             build_id: source.build.id,
             tag: source.tag,
-            class: source.class,
+            class: source.class.clone(),
             tags_directory: source.tags,
             tag_sha256:hash,
             actor_variants,
@@ -1181,6 +1182,7 @@ pub(super) async fn native_tag_context(
             control_settings,control_settings_issue,control_requires_player_activation,machine_settings,machine_settings_issue,
             model_markers,
             model_marker_issue,
+            schema_fields: recipes::invader_fields::inventory(&source.class,&values),
             particle_groups,
             projectile_flight,projectile_flight_issue,projectile_impacts,
             material_emission,
@@ -1345,7 +1347,7 @@ pub(super) async fn native_operation_preview(
             return Err("Choose a weapon's first-person model before editing its VR interaction point".into());
         }
     }
-    if matches!(operation,recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..})||operation.is_player_start_edit()||operation.is_faction_edit()||operation.is_transport_append()||operation.is_command_edit()||operation.is_device_edit()||operation.is_camera_edit()||operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&source.project.id)?;}operation.validate(&source.class,&source.tag).map_err(error)?;
+    if matches!(operation,recipes::Operation::SchemaEdit{..}|recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..})||operation.is_player_start_edit()||operation.is_faction_edit()||operation.is_transport_append()||operation.is_command_edit()||operation.is_device_edit()||operation.is_camera_edit()||operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&source.project.id)?;}operation.validate(&source.class,&source.tag).map_err(error)?;
     if operation.is_player_start_edit(){
         if source.project.quick_forge.is_some(){return Err("Use the BSP Workshop for recipe-owned player spawns".into());}
         operation.check_player_start_capacity(player_start_cache_version(&source.build)?).map_err(error)?;
@@ -1562,7 +1564,7 @@ pub(super) async fn native_operation_accept(
     let owner = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
     let _gate=source_guard()?;let state=app.state::<AppState>();require_idle(&state)?;check_document_owner(&state,&project_id,&owner)?;let receipt=read_receipt(&state,&operation_id,&owner,&project_id)?;
-    let project=lock(&state.library)?.get(&project_id).map_err(error)?;if matches!(receipt.operation,recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..}|recipes::Operation::BitmapArtwork{..})||receipt.operation.is_faction_edit()||receipt.operation.is_transport_append()||receipt.operation.is_command_edit()||receipt.operation.is_device_edit()||receipt.operation.is_camera_edit()||receipt.operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&project.id)?;}let (build,current)=runtime_workbench::native_operation_source(&state,&project)?;
+    let project=lock(&state.library)?.get(&project_id).map_err(error)?;if matches!(receipt.operation,recipes::Operation::SchemaEdit{..}|recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..}|recipes::Operation::BitmapArtwork{..})||receipt.operation.is_faction_edit()||receipt.operation.is_transport_append()||receipt.operation.is_command_edit()||receipt.operation.is_device_edit()||receipt.operation.is_camera_edit()||receipt.operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&project.id)?;}let (build,current)=runtime_workbench::native_operation_source(&state,&project)?;
     if !restore && receipt.operation.is_player_start_edit(){receipt.operation.check_player_start_capacity(player_start_cache_version(&build)?).map_err(error)?;}
     if !restore {if let recipes::Operation::ControlSettings{settings,..}=&receipt.operation{if settings.trigger!="touched_by_player"&&control_requires_player_activation(&state,&project,&current,&receipt.tag)?{return Err("Terminal roles changed after review: faction/squad controls require touched-by-player. No source was selected".into());}}}
     if project.fingerprint().map_err(error)?!=receipt.fingerprint||(!restore&&build.id!=receipt.parent_build_id){return Err("The saved map/build changed after this preview. No source was selected; preview the current saved map again.".into());}

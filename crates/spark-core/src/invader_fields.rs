@@ -1,0 +1,373 @@
+// Spark adapter for SnowyMouse/Invader edit.cpp -L and -S. Invader owns
+// the schemas, dependencies, binary decoding and HEK serialization.
+use super::{invalid, FieldDifference, Result};
+use serde::Serialize;
+use std::{collections::BTreeMap, path::Path};
+
+#[derive(Serialize, Debug)]
+pub struct SourceField {
+    path: String,
+    kind: String,
+    value: String,
+    choices: Vec<String>,
+    #[serde(skip)]
+    lines: Vec<usize>,
+}
+pub type Changes = BTreeMap<String, String>;
+
+pub fn available(class: &str) -> bool {
+    // Never bypass the scenario ownership, terminal wiring or resource writers.
+    !matches!(
+        class,
+        "scnr"
+            | "sbsp"
+            | "ctrl"
+            | "mach"
+            | "bitm"
+            | "mod2"
+            | "mode"
+            | "antr"
+            | "snd!"
+            | "font"
+            | "ustr"
+            | "str#"
+            | "hmt "
+    )
+}
+fn symbol(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+fn valid_number(kind: &str, s: &str) -> bool {
+    let kind = kind.trim_end_matches(" (bounds)");
+    match kind {
+        "int8" => s.parse::<i8>().is_ok(),
+        "int16" | "point2d (integer)" | "rectangle2d (float)" => s.parse::<i16>().is_ok(),
+        "int32" => s.parse::<i32>().is_ok(),
+        "uint8" | "color (A8R8G8B8)" => s.parse::<u8>().is_ok(),
+        "uint16" => s.parse::<u16>().is_ok(),
+        "uint32" => s.parse::<u32>().is_ok(),
+        "bitfield" => matches!(s, "0" | "1"),
+        "float32"
+        | "angle (float32)"
+        | "color (ARGB float32)"
+        | "color (RGB float32)"
+        | "point2d (float32)"
+        | "point3d (float32)"
+        | "plane2d (float32)"
+        | "plane3d (float32)"
+        | "quaternion (float32)"
+        | "matrix (float32)"
+        | "vector2d (float)"
+        | "vector3d (float)"
+        | "euler2d (float)"
+        | "euler3d (float)" => s.parse::<f32>().is_ok_and(f32::is_finite),
+        _ => false,
+    }
+}
+pub fn inventory(class: &str, text: &str) -> Vec<SourceField> {
+    if !available(class) {
+        return vec![];
+    }
+    let mut rows: Vec<SourceField> = vec![];
+    let mut parents: Vec<(String, &str)> = vec![];
+    for (line, raw) in text.lines().enumerate() {
+        let body = raw.trim_start_matches([' ', '│', '├', '└', '─']);
+        let indent = raw[..raw.len() - body.len()].chars().count();
+        if indent % 4 != 0 {
+            parents.clear();
+            continue;
+        }
+        let depth = indent / 4;
+        parents.truncate(depth);
+        if depth != parents.len() {
+            continue;
+        }
+        let (parent, scope) = parents
+            .last()
+            .map(|(s, k)| (s.as_str(), *k))
+            .unwrap_or(("", "struct"));
+        let Some((name, tail)) = body.split_once(' ') else {
+            continue;
+        };
+        let tail = tail.trim();
+        if scope == "enum" {
+            let Some(row) = rows.last_mut() else { continue };
+            if !symbol(name)
+                || tail != "enum value"
+                    && tail.strip_prefix("(*)").map(str::trim) != Some("enum value")
+            {
+                continue;
+            }
+            if tail.starts_with("(*)") {
+                row.value.push_str(name);
+            }
+            row.choices.push(name.to_owned());
+            row.lines.push(line);
+            continue;
+        }
+        if let Some((base, index)) = name.trim_end_matches(']').split_once('[') {
+            if !symbol(base) || !name.ends_with(']') || index.parse::<usize>().is_err() {
+                continue;
+            }
+            if tail == "array" && scope == "struct" {
+                parents.push((format!("{parent}{base}"), "array"))
+            } else if tail == "struct"
+                && scope == "array"
+                && parent.rsplit('.').next() == Some(base)
+            {
+                parents.push((format!("{parent}[{index}]."), "struct"))
+            }
+            continue;
+        }
+        if !symbol(name) || !matches!(scope, "struct" | "bitmask") {
+            continue;
+        }
+        let path = format!("{parent}{name}");
+        if tail == "bitmask" {
+            parents.push((format!("{path}."), "bitmask"));
+            continue;
+        }
+        if tail == "enum" {
+            parents.push((path.clone(), "enum"));
+            rows.push(SourceField {
+                path,
+                kind: tail.into(),
+                value: String::new(),
+                choices: vec![],
+                lines: vec![line],
+            });
+            continue;
+        }
+        let Some((v, k)) = tail.strip_prefix('(').and_then(|v| v.split_once(')')) else {
+            continue;
+        };
+        let kind = k.trim();
+        if (scope == "bitmask") != (kind == "bitfield")
+            || !v.split(',').all(|n| valid_number(kind, n.trim()))
+        {
+            continue;
+        }
+        rows.push(SourceField {
+            path,
+            kind: kind.into(),
+            value: v.into(),
+            choices: vec![],
+            lines: vec![line],
+        });
+    }
+    let mut counts = BTreeMap::new();
+    for row in &rows {
+        *counts.entry(row.path.clone()).or_insert(0) += 1;
+    }
+    rows.retain(|r| counts[&r.path] == 1 && (r.kind != "enum" || r.choices.contains(&r.value)));
+    rows
+}
+fn checked(field: &SourceField, v: &str) -> bool {
+    if field.kind == "enum" {
+        return field.choices.iter().any(|c| c == v);
+    }
+    field.value.split(',').count() == v.split(',').count()
+        && v.split(',').all(|part| {
+            let n = part.trim();
+            n.bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+                && valid_number(&field.kind, n)
+        })
+}
+pub(super) fn arguments(
+    tags: &Path,
+    class: &str,
+    tag: &str,
+    before: &str,
+    changes: &Changes,
+) -> Result<Vec<String>> {
+    let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+    for field in inventory(class, before) {
+        if let Some(v) = changes.get(&field.path) {
+            if !checked(&field, v) {
+                return invalid(format!(
+                    "Check the type, range and component count for {}",
+                    field.path
+                ));
+            }
+            // Invader lists angles in degrees, while -S takes radians.
+            let angle = field.kind.starts_with("angle ") || field.kind.starts_with("euler");
+            let value = if angle {
+                v.split(',')
+                    .map(|x| {
+                        x.trim()
+                            .parse::<f64>()
+                            .expect("validated angle")
+                            .to_radians()
+                            .to_string()
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            } else {
+                v.split(',').map(str::trim).collect::<Vec<_>>().join(",")
+            };
+            args.extend(["-S".into(), field.path, value]);
+        }
+    }
+    if changes.is_empty() || args.len() != 2 + 3 * changes.len() {
+        return invalid(
+            "The requested fields are missing or ambiguous. Inspect the native source again.",
+        );
+    }
+    args.push(tag.into());
+    Ok(args)
+}
+pub(super) fn review(before: &str, after: &str, changes: &Changes) -> Result<Vec<FieldDifference>> {
+    let a = inventory("", before);
+    let b = inventory("", after);
+    let mut allowed = std::collections::BTreeSet::new();
+    let mut diff = vec![];
+    if a.len() != b.len() || before.lines().count() != after.lines().count() {
+        return invalid("Invader changed the tag structure");
+    }
+    for (old, new) in a.iter().zip(&b) {
+        if old.path != new.path
+            || old.kind != new.kind
+            || old.choices != new.choices
+            || old.lines != new.lines
+        {
+            return invalid("Native field structure changed");
+        }
+        if let Some(v) = changes.get(&old.path) {
+            let equal = if old.kind == "enum" {
+                v == &new.value
+            } else {
+                v.split(',').count() == new.value.split(',').count()
+                    && v.split(',').zip(new.value.split(',')).all(|(x, y)| {
+                        let (Ok(x), Ok(y)) = (x.trim().parse::<f64>(), y.trim().parse::<f64>())
+                        else {
+                            return false;
+                        };
+                        x == y
+                            || old.kind.contains("float")
+                                && (x - y).abs() <= 0.00000051 + x.abs() * f32::EPSILON as f64
+                    })
+            };
+            if !checked(old, v) || !equal || old.value == new.value {
+                return invalid(format!(
+                    "Invader did not preserve the requested change to {}",
+                    old.path
+                ));
+            }
+            allowed.extend(old.lines.iter().copied());
+            diff.push(FieldDifference {
+                before: format!("{} = {}", old.path, old.value),
+                after: format!("{} = {}", new.path, new.value),
+            });
+        }
+    }
+    if diff.is_empty()
+        || diff.len() != changes.len()
+        || before
+            .lines()
+            .zip(after.lines())
+            .enumerate()
+            .any(|(i, (a, b))| a != b && !allowed.contains(&i))
+    {
+        return invalid(
+            "Other native fields changed during serialization. The original is unchanged.",
+        );
+    }
+    Ok(diff)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn invader_nested_inventory() {
+        let text="magazines[1] array\n └──magazines[0] struct\n     ├──rounds_total_initial (30) int16\n     └──flags bitmask\n         └──automatic (0) bitfield\nmode enum\n ├──first (*)    enum value\n └──second enum value\n";
+        let changes = BTreeMap::from([
+            ("magazines[0].flags.automatic".into(), "1".into()),
+            ("mode".into(), "second".into()),
+        ]);
+        let args = arguments(Path::new("tags"), "weap", "a.weapon", text, &changes).unwrap();
+        assert_eq!(args[3], "magazines[0].flags.automatic");
+        let after = text
+            .replace("(0)", "(1)")
+            .replace("first (*)", "first")
+            .replace("second ", "second (*) ");
+        assert_eq!(review(text, &after, &changes).unwrap().len(), 2);
+        assert!(review(text, &after.replace("(30)", "(31)"), &changes).is_err());
+        for v in ["9+1", "9999999", "NaN", "1,2", "-S"] {
+            assert!(arguments(
+                Path::new("tags"),
+                "weap",
+                "a.weapon",
+                text,
+                &BTreeMap::from([("magazines[0].rounds_total_initial".into(), v.into())])
+            )
+            .is_err());
+        }
+    }
+    #[test]
+    #[ignore = "Requires local Invader editor"]
+    fn invader_native_roundtrip() {
+        let tool = std::env::var_os("SPARK_INVADER_EDIT").unwrap();
+        let dir = tempfile::tempdir_in(std::env::var_os("SPARK_GENERATED_ROOT").unwrap()).unwrap();
+        let tags = dir.path();
+        let run = |args: &[String]| {
+            let out = std::process::Command::new(&tool)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let tag = "native.weapon";
+        let list = vec![
+            "-t".into(),
+            tags.to_string_lossy().into_owned(),
+            "-L".into(),
+            tag.into(),
+        ];
+        let mut create = list.clone();
+        create.splice(
+            2..3,
+            ["-N", "-I", "magazines", "1", "end"].map(String::from),
+        );
+        run(&create);
+        let before = run(&list);
+        let mut changes = BTreeMap::from([
+            ("magazines[0].rounds_total_initial".into(), "15".into()),
+            ("magazines[0].rounds_reserved_maximum".into(), "30".into()),
+        ]);
+        let fields = inventory("weap", &before);
+        changes.insert(
+            "magazines[0].flags.wastes_rounds_when_reloaded".into(),
+            "1".into(),
+        );
+        let row = fields
+            .iter()
+            .find(|f| f.choices.len() > 1)
+            .expect("native enum");
+        changes.insert(
+            row.path.clone(),
+            row.choices
+                .iter()
+                .find(|v| **v != row.value)
+                .unwrap()
+                .clone(),
+        );
+        eprintln!(
+            "Invader returned {} editable fields including {}",
+            fields.len(),
+            row.path
+        );
+        let args = arguments(tags, "weap", tag, &before, &changes).unwrap();
+        run(&args);
+        assert_eq!(
+            review(&before, &run(&list), &changes).unwrap().len(),
+            changes.len()
+        );
+    }
+}

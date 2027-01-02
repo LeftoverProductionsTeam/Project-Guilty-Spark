@@ -142,6 +142,7 @@ const splitGuardian=process.env.SPARK_QA_GUARDIAN_SPLIT==='1';
 const guardianPayload=splitGuardian?'f27cc106871c55dca2202be7fb2b4aa93c26987bec68e432737279cfe5b8e866':'dc29b6cfc975b86f9c8c015684ffdb0f9de50688fe0f5cb02e117973068b07cc';
 const guardianDetail='e029a274f3b91006de578fec1d6e012a201cf7a187569f483f3cf9b87535b929';
 const privateCandidate=source==='--candidate';
+const schemaCase=destination==='ce-invader-blocks';
 const patrol=destination==='ce-ground-patrol';
 const tagCopy=destination==='ce-tag-copy';
 const arkButtons=destination==='mcc-campaign-revisions'&&process.env.SPARK_QA_ARK_BUTTON==='1';
@@ -156,7 +157,7 @@ const rateCase=destination==='mcc-h2-play'&&process.env.SPARK_QA_H2_RATE==='1'&&
   process.env.SPARK_QA_H2_ACTORS==='1'&&process.env.SPARK_QA_H2_SKIP_OPENING==='1';
 const fireCase=rateCase&&process.env.SPARK_QA_H2_FIRE==='1';
 const campaignGroup=['mcc-h3-play','mcc-odst-play'].includes(destination)&&process.env.SPARK_QA_PROP_SIZE==='group'&&process.env.SPARK_QA_PROP_VIEW==='left';
-if(privateCandidate&&!rateCase&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+if(privateCandidate&&!rateCase&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!schemaCase&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -234,7 +235,7 @@ if (source==='--installed'||privateCandidate) {
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
-  const ce=patrol||weather||local||traced;
+  const ce=schemaCase||patrol||weather||local||traced;
   if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!ceServer&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-surface-groups, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, ce-server, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
@@ -295,10 +296,10 @@ if (source==='--installed'||privateCandidate) {
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
-    const env={...context.env,SPARK_QA_GENERATED_PLAYER:'',SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(patrol||weather||local?{
+    const env={...context.env,SPARK_QA_GENERATED_PLAYER:'',SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(schemaCase||patrol||weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:patrol?'':runtime,
       ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_TAG_COPY:tagCopy?'1':'0',SPARK_CE_COPY_PAIR:copyPair?'1':'0',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_SOURCE_PICKUP:sourcePickup?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
-        patrol?{SPARK_LIFECYCLE_PATROL:'1'}:{SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
+        schemaCase?{SPARK_LIFECYCLE_IMPACTS:'1',SPARK_QA_INVADER_BLOCKS:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'}:patrol?{SPARK_LIFECYCLE_PATROL:'1'}:{SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
@@ -740,7 +741,7 @@ if (source==='--installed'||privateCandidate) {
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
-        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:schemaCase?!result.impacts?.captures?.length||result.impacts.rows!==33||!result.impacts.schema||!result.impacts.cache||result.impacts.cache===result.impacts.parent:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(splitPad&&!result.ceLocal.pan?.panned){
       console.log('Split surface receipts',JSON.stringify(result.ceLocal));
@@ -786,7 +787,8 @@ if (source==='--installed'||privateCandidate) {
     const promoteLockout=lockoutButton&&process.env.SPARK_PROMOTE_LOCKOUT==='1';
     const promoteGuardian=guardianButton&&process.env.SPARK_PROMOTE_GUARDIAN==='1';
     const promoteGroup=(campaignGroup||rateCase)&&process.env.SPARK_PROMOTE_GROUP==='1';
-    if(privateCandidate&&(promoteGroup||promoteLockout||promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
+    const promoteSchema=schemaCase&&process.env.SPARK_PROMOTE_SCHEMA==='1';
+    if(privateCandidate&&(promoteSchema||promoteGroup||promoteLockout||promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
       if(ceInterface&&process.env.SPARK_CHECK_GEN3_SWAPS==='1'&&
@@ -806,7 +808,7 @@ if (source==='--installed'||privateCandidate) {
         }else if(!p.group||p.sha===p.group.baseline||p.group.baseline!==campaignView(campaign.game,'left').sha)
           throw Error('Missing grouped campaign resize');
       }
-      if(!promoteGroup&&!promoteLockout&&!promoteGuardian&&!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+      if(!promoteSchema&&!promoteGroup&&!promoteLockout&&!promoteGuardian&&!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
         throw Error('Missing layered scenery export or gameplay acceptance');
       const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();
@@ -10697,6 +10699,26 @@ try{
         const expectedFlight={start:'when_at_rest',timer:[1.5,2.5],values:{...originalFlight.values,arming_time:0.12,
           air_gravity_scale:0.25,water_gravity_scale:0.1,initial_velocity:15,final_velocity:20,minimum_velocity:2,
           maximum_range:90,guided_angular_velocity:45}};
+        const schema=process.env.SPARK_QA_INVADER_BLOCKS==='1';
+        if(schema){
+          const details=panel.locator('details').filter({has:main.locator('summary').filter({hasText:/^Native fields ·/})}).last();
+          const open=details.locator(':scope > summary');
+          await revealPagedControl(open);await open.click();
+          const inventory=(await invoke(main,'native_tag_context',{projectId:project.id,tagId:bolt.id})).schemaFields;
+          console.log('Invader blocks',inventory.length);
+          const fields={detonation_timer_starts:expectedFlight.start,timer:'1.5,2.5',arming_time:'0.12',air_gravity_scale:'0.25',
+            water_gravity_scale:'0.1',initial_velocity:'15',final_velocity:'20',minimum_velocity:'2',maximum_range:'90',guided_angular_velocity:'45'};
+          for(const [path,value] of Object.entries(fields)){
+            const entry=inventory.find(f=>f.path===path);
+            expect(entry,path).toBeTruthy();
+            if(entry.value===value||entry.kind!=='enum'&&Number(entry.value)===Number(value))continue;
+            const control=details.locator('label').filter({has:main.locator('input,select')}).and(details.locator('[title^="'+path+' · "]')).locator('input,select');
+            await revealPagedControl(control);
+            if(entry.kind==='enum')await control.selectOption(value);else await control.fill(value);
+          }
+          const preview=details.getByRole('button',{name:/Preview native changes/});
+          await revealPagedControl(preview);await preview.click();
+        }else{
         await select('Projectile settings','flight');
         await select('Start fuse',expectedFlight.start);
         const flightPreview=panel.getByRole('button',{name:'Preview flight changes',exact:true});
@@ -10710,6 +10732,7 @@ try{
         }
         await revealPagedControl(flightPreview);
         await flightPreview.click();
+        }
         const saveFlight=panel.getByRole('button',{name:'Accept as new source revision',exact:true});
         await revealPagedControl(saveFlight);
         await saveFlight.click();
@@ -10818,7 +10841,7 @@ try{
         expect(await hash(path.join(tags,tagFile))).toBe(sourceHash);
         expect(await hash(map)).toBe(originalSha);
         dimensions=[];
-        report.impacts={flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
+        report.impacts={schema,flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
         console.log('IMPACTS',JSON.stringify(report.impacts));
         step('Projectile edit, restore, save, reopen and independent CE response readback',report.impacts);
       }else if(donorMap){

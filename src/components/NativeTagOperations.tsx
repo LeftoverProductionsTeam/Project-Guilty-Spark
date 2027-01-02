@@ -110,6 +110,56 @@ function NativeProjectileSettings(props:Parameters<typeof NativeProjectileImpact
   </>;
 }
 
+function InvaderBlocks({context,blocked,preview,invalidate}:{
+  context:NativeTagContext;blocked:boolean;preview:(operation:NativeOperation)=>void;invalidate:()=>void;
+}){
+  const [query,setQuery]=useState('');
+  const [block,setBlock]=useState('');
+  const [changes,setChanges]=useState<Record<string,string>>({});
+  const groups=useMemo(()=>{
+    const result=new Map<string,NonNullable<NativeTagContext['schemaFields']>>();
+    const term=query.trim().toLowerCase().replaceAll(' ','_');
+    for(const field of context.schemaFields??[]){
+      if(!field.path.toLowerCase().includes(term))continue;
+      const name=field.path.slice(0,field.path.lastIndexOf(']')+1)||'General';
+      const group=result.get(name)??[];
+      group.push(field);result.set(name,group);
+    }
+    return result;
+  },[query,context.schemaFields]);
+  const current=groups.has(block)?block:groups.keys().next().value??'';
+  const count=Object.keys(changes).length;
+  const label=(path:string)=>path.replaceAll('_',' ').replaceAll('.',' › ');
+  return <details>
+    <summary>Native fields · {context.schemaFields?.length}{count?' · '+count+' changed':''}</summary>
+    <p>Invader reads these settings from the working tag. Search all blocks or select one below. Other fields stay in the source.</p>
+    <input aria-label="Search native fields" type="search" placeholder="Search all blocks" value={query} onChange={e=>setQuery(e.target.value)}/>
+    {current?<label>Block<select value={current} onChange={e=>setBlock(e.target.value)}>
+      {[...groups].map(([name,fields])=><option key={name} value={name}>{label(name)} ({fields.length})</option>)}
+    </select></label>:<p>No matching fields.</p>}
+    <fieldset disabled={blocked||!!context.editIssue} className="studio-fields">
+      {groups.get(current)?.map(({path,kind,value,choices})=>{
+        const shown=Object.hasOwn(changes,path)?changes[path]:value;
+        const set=(v:string)=>{
+          const next={...changes};
+          if(v===value)delete next[path];else {setChanges({...next,[path]:v});invalidate();return;}
+          setChanges(next);invalidate();
+        };
+        const title=label(current==='General'?path:path.slice(current.length+1));
+        return <div key={path}><label title={path+' · '+kind}>{title}{/^(angle|euler)/.test(kind)?' (degrees)':''}
+          {kind==='bitfield'?<input type="checkbox" checked={shown==='1'} onChange={e=>set(e.target.checked?'1':'0')}/>:
+            choices.length?<select value={shown} onChange={e=>set(e.target.value)}>
+              {choices.map(option=><option value={option} key={option}>{label(option)}</option>)}
+            </select>:<input type="text" value={shown} placeholder={value} onChange={e=>set(e.target.value)}/>}
+        </label>{shown!==value&&<button type="button" onClick={()=>set(value)}>Restore {value}</button>}</div>;
+      })}
+    </fieldset>
+    <button type="button" disabled={blocked||!!context.editIssue||!context.tagSha256||!count}
+      onClick={()=>preview({kind:'schemaEdit',changes,sourceSha256:context.tagSha256!})}>Preview native changes ({count})</button>
+    {count>0&&<button type="button" disabled={blocked} onClick={()=>{setChanges({});invalidate()}}>Discard field edits</button>}
+  </details>;
+}
+
 function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange, effectPaths=[], effectLink }: ImpactLinks & {
   context: NativeTagContext;
   blocked: boolean;
@@ -811,6 +861,7 @@ export default function NativeTagOperations({
             </>:!context.squadEditIssue&&<p className="subtle">This native scenario has no existing squads. Use encounter authoring to add them.</p>}
             {!!context.scenarioSquads?.length&&<NativeSquadScaling context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           </details>}
+          {!!context.schemaFields?.length&&<InvaderBlocks key={context.tag+context.tagSha256} context={context} blocked={dirty||busy} preview={makePreview} invalidate={invalidateProposal}/>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particlePaths={particlePaths} particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
