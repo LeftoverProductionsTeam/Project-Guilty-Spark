@@ -2737,7 +2737,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
   }
   if(guardian)return checkGuardianReturn(log,revision);
-  return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk});
+  return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk,startX:edit.startX});
 }
 function checkSmgSequence(switches,shots,primary='battle_rifle'){
   // Require one continuous magazine across a complete switch away and back.
@@ -2783,7 +2783,7 @@ async function hashFileForPreview(file){
   for await(const chunk of (await import('node:fs')).createReadStream(file))hash.update(chunk);
   return hash.digest('hex');
 }
-async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk=false}){
+async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk=false,startX}){
   // Crossing the crate changes when the next campaign save is requested.
   const savedTicks=walk?Array.from(new Set(Array.from(log.matchAll(/h3 campaign: checkpoint: the game saved at tick (\d+); the scripts kept with it \(clock \1, zone set 1,/g),m=>Number(m[1])))):[55,173,340];
   if(walk){
@@ -2807,8 +2807,9 @@ async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencie
     }
   }else if(h3){
     assertion(/h3 level: 010_jungle: a direct level .* from d:[\\/]maps_halo3[\\/]010_jungle\.map/i.test(log),'Sierra 117 virtual level path').toBe(true);
-    assertion(log.includes('player start 0 at -9.14 175.69 4.76 facing -129.8')).toBe(true);
-    assertion(/structure BSP 1 \(levels\\solo\\010_jungle\\010_bsp_010; .*player's start -9\.1 175\.7 4\.8 is in it/.test(log)).toBe(true);
+    const x=startX??-9.135270118713379;
+    assertion(log.includes('player start 0 at '+x.toFixed(2)+' 175.69 4.76 facing -129.8'),'Sierra 117 spawn').toBe(true);
+    assertion(log.split(/\r?\n/).some(line=>line.includes('structure BSP 1 (levels\\solo\\010_jungle\\010_bsp_010;')&&line.includes("player's start "+x.toFixed(1)+" 175.7 4.8 is in it")),'Sierra 117 spawn BSP').toBe(true);
     const events=log.split(/\r?\n/);
     for(const [squad,count] of [['sq_johnson_marines',4],['sq_arbiter',1],['sq_marines',4]]){
       const spawn='h3 campaign: enc_chief_crater places '+squad+': '+count+' of them';
@@ -2821,14 +2822,15 @@ async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencie
   }else{
     assertion(/h3 level: sc100: a direct level .* from d:[\\/]maps_halo3[\\/]sc100\.map/i.test(log),'ODST virtual level path').toBe(true);
     assertion(log.includes("sc100 is a Halo 3: ODST map: read by ODST's layouts")).toBe(true);
-    assertion(/structure BSP 1 \(levels\\atlas\\sc100\\h100_060; .*player's start 128\.5 -39\.6 7\.6 is in it/.test(log)).toBe(true);
+    const x=startX??128.4720001220703;
+    assertion(log.split(/\r?\n/).some(line=>line.includes('structure BSP 1 (levels\\atlas\\sc100\\h100_060;')&&line.includes("player's start "+x.toFixed(1)+" -39.6 7.6 is in it")),'Tayari Plaza spawn BSP').toBe(true);
     // A selected starting point alone does not show that campaign logic advanced.
     assertion(log.includes('h3 campaign: tick 1: sc100_mission: progress gp_current_scene = 100')).toBe(true);
     for(const [index,count] of [2,4,4,4].entries()){
       const drop='h3 campaign: cs_phantom_drop places Training01_Squad0'+index+': '+count+' of them';
       assertion(log.split(/\r?\n/).some(line=>line.includes(drop)&&line.endsWith('at tick 3')),drop).toBe(true);
     }
-    assertion(log.includes('player start 0 at 128.47 -39.55 7.56 facing 147.7')).toBe(true);
+    assertion(log.includes('player start 0 at '+x.toFixed(2)+' -39.55 7.56 facing 147.7'),'Tayari Plaza spawn').toBe(true);
   }
   const frames=Number(log.match(new RegExp('bgfx: '+mission+' .*? in (\\d+) frames; 0 vertex buffers bgfx would not make'))?.[1]);
   assertion(frames).toBeGreaterThan(0);
