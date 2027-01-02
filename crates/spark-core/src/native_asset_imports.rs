@@ -319,6 +319,8 @@ pub fn is_used(project: &Project, binding: &Binding) -> bool {
             placement.source_project_id.as_ref() == Some(&binding.source_project_id)
                 && placement.source_sha256.as_ref() == Some(&binding.source_sha256)
                 && placement.tag_id == Some(binding.tag_id)
+                && placement.tag_class == binding.tag_class
+                && (key(&placement.tag_path)==key(&binding.tag_path) || key(&placement.tag_path)==key(&binding.native_path))
         })
     })
 }
@@ -367,7 +369,7 @@ pub fn rewrite_document(
                 && placement.source_sha256.as_ref() == Some(&b.source_sha256)
                 && placement.tag_id == Some(b.tag_id)
                 && placement.tag_class == b.tag_class
-                && placement.tag_path == b.tag_path
+                && placement.tag_path.replace('\\',"/").eq_ignore_ascii_case(&b.tag_path.replace('\\',"/"))
         }) {
             placement.tag_path = binding.native_path.replace('/', "\\");
         }
@@ -1412,6 +1414,26 @@ mod tests {
         assert_eq!(path.rsplit('/').next().unwrap().len(), 31);
         assert_eq!(native_path(&id, "rock", "senv"), legacy_native_path(&id, "rock", "senv"));
         assert_eq!(native_path(&id, name, "scen"), legacy_native_path(&id, name, "scen"));
+    }
+
+    #[test]
+    fn converted_scenery_does_not_require_an_unused_pickup_from_the_same_tag() {
+        let mut project=Project::new("Converted copy");
+        let mut doc=crate::quickforge::create_arena("Converted copy","smallIndoorArena").unwrap();
+        let source=uuid::Uuid::new_v4().to_string();
+        let hash="a".repeat(64);
+        let mut binding=Binding{id:uuid::Uuid::new_v4().to_string(),source_project_id:source.clone(),
+            source_sha256:hash.clone(),tag_id:42,tag_class:"weap".into(),tag_path:"weapons/rifle".into(),
+            native_path:"unused".into(),receipt_sha256:"b".repeat(64),file_count:1};
+        doc.placements.push(serde_json::from_value(serde_json::json!({
+            "id":uuid::Uuid::new_v4().to_string(),"name":"Prop","tagId":42,"tagClass":"scen",
+            "tagPath":"weapons/rifle","sourceProjectId":source,"sourceSha256":hash,
+            "position":[0,0,1],"rotation":[0,0,0],"team":0,"respawnSeconds":0
+        })).unwrap());
+        project.quick_forge=Some(doc);
+        assert!(!is_used(&project,&binding));
+        binding.tag_class="scen".into();
+        assert!(is_used(&project,&binding));
     }
 
     #[test]

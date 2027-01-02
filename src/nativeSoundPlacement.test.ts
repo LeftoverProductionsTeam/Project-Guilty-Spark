@@ -32,6 +32,10 @@ it('keeps scenery and active weapon imports distinct for the same source tag',as
   expect(await prepareAssetImport(target,donor)).toBe(weapon);
   expect(api.call).toHaveBeenLastCalledWith('prepare_native_asset_import',expect.objectContaining({existing:weapon}));
   await expect(prepareAssetImport(target,donor,false,true)).rejects.toThrow('requested type');
+  api.call.mockResolvedValueOnce(scenery);
+  const pasted={...donor,class:'scen',path:'Weapons\\Pistol\\Pistol'};
+  expect(await prepareAssetImport({...target,nativeAssetImports:[]},pasted)).toBe(scenery);
+  expect(api.call).toHaveBeenLastCalledWith('prepare_native_asset_import',expect.objectContaining({existing:null,asScenery:true}));
 });
 function fixture() {
   const emitter = {

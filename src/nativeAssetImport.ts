@@ -56,6 +56,7 @@ export async function prepareAssetImport(
     throw Error('Recursive native tag imports require the desktop application and installed Invader tools.');
   if (!asset.sourceProjectId || !asset.sourceSha256 || asset.tagId === null)
     throw Error('The asset needs its preserved source map and tag identity.');
+  const samePath=(path:string)=>path.replaceAll('\\','/').toLowerCase()===asset.path.replaceAll('\\','/').toLowerCase();
   const targetClass=asScenery?'scen':asset.class;
   const existing = project.nativeAssetImports?.find(
     (binding) =>
@@ -63,7 +64,7 @@ export async function prepareAssetImport(
       binding.sourceSha256 === asset.sourceSha256 &&
       binding.tagId === asset.tagId &&
       binding.tagClass === targetClass &&
-      binding.tagPath === asset.path,
+      samePath(binding.tagPath),
   );
   // The backend checks current source drafts and the owned receipt on reuse.
   // A cached frontend binding cannot authorize ignoring a later source edit.
@@ -74,10 +75,12 @@ export async function prepareAssetImport(
       sourceSha256: asset.sourceSha256,
       tagId: asset.tagId,
       existing: existing ?? null,
-      ...(asScenery ? {asScenery:true} : {}),
+      // Pasted placements and reusable volumes retain the destination class.
+      // The source map may still identify the tag as a weapon or vehicle.
+      ...(targetClass==='scen' ? {asScenery:true} : {}),
       ...(repairLegacyPistolSound ? { repairLegacyPistolSound } : {}),
     });
-    if(result.tagClass!==targetClass || result.tagId!==asset.tagId || result.tagPath!==asset.path ||
+    if(result.tagClass!==targetClass || result.tagId!==asset.tagId || !samePath(result.tagPath) ||
        result.sourceProjectId!==asset.sourceProjectId || result.sourceSha256!==asset.sourceSha256)
       throw Error('Imported tag does not match the selected map object and requested type. Reopen the source map and retry.');
     return result;

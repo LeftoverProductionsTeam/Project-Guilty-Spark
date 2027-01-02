@@ -87,7 +87,8 @@ pub(super) async fn prepare_native_asset_import(
         core::native_asset_imports::require_native_source(&source).map_err(error)?;
         let inspection=inspect(&state,&source)?;
         let original=inspection.tags.iter().find(|t|t.id==tag_id).ok_or("Missing source object")?;
-        let converted=as_scenery.unwrap_or(false) || existing.as_ref().is_some_and(|b|b.tag_class=="scen" && original.class!="scen");
+        let scenery=as_scenery.unwrap_or(false) || existing.as_ref().is_some_and(|b|b.tag_class=="scen");
+        let converted=scenery && original.class!="scen";
         if converted && (!core::native_asset_imports::scenery_conversion(&original.class,"scen")
             || existing.as_ref().is_some_and(|b|b.tag_class!="scen")) {
             return Err("Choose a weapon, equipment, biped, vehicle, machine or control to convert to scenery.".into());
