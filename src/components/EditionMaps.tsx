@@ -715,6 +715,39 @@ type GraphCatalog={
   parent:string|null;unresolved:number;
   animations:{index:number;name:string|null;type:string|null;frame_count:number|null;node_count:number|null;blob_size:number}[];
 };
+const geometrySources:Record<string,string>={
+  scnr:'Extract each linked BSP as an ASS scene with available lighting information.',
+  sbsp:'Extract this BSP as an ASS scene. Open the scenario to include linked lights.',
+  hlmt:'Extract linked render, collision and physics geometry together. Instanced render geometry uses ASS.',
+  mode:'Extract a render JMS. Open the model tag to preserve instances.',
+  coll:'Extract local collision geometry as JMS. Open the model tag to include the skeleton.',
+  phmo:'Extract local physics shapes as JMS. Open the model tag to include the skeleton.',
+};
+function GeometrySources({session,group,name,sha,disabled,setBusy,report}:{
+  session:string;group:string;name:string;sha:string;disabled:boolean;setBusy:(busy:boolean)=>void;report:(message:string)=>void;
+}){
+  const [receipt,saved]=useState<{count:number;path:string;warnings:string}>();
+  async function extract(){
+    if(disabled)return;
+    setBusy(true);report('');saved(undefined);
+    try{
+      const result=await call<{count:number;path:string;warnings:string}|null>(
+        'edition_source_geometry',{session,group,name,sha});
+      if(result)saved(result);
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
+  return <fieldset disabled={disabled}>
+    <legend>Geometry sources</legend>
+    <small>{geometrySources[group]}</small>
+    <button type="button" onClick={()=>void extract()}>Save geometry (ZIP)</button>
+    {receipt&&<div style={{overflowWrap:'anywhere'}}>
+      <p role="status">{receipt.count} geometry {receipt.count===1?'file':'files'} saved to {receipt.path}</p>
+      {receipt.warnings.trim()&&<details open><summary>Review extraction notes</summary>
+        <div style={{whiteSpace:'pre-wrap',maxHeight:'20dvh',overflow:'auto'}}>{receipt.warnings}</div></details>}
+    </div>}
+  </fieldset>;
+}
 function GraphAnimations({session,name,sha,disabled,setBusy,report}:{
   session:string;name:string;sha:string;disabled:boolean;setBusy:(busy:boolean)=>void;report:(message:string)=>void;
 }){
@@ -834,6 +867,9 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
+      {session&&Object.prototype.hasOwnProperty.call(geometrySources,active.group)&&<GeometrySources
+        key={JSON.stringify([session,active.group,active.name,active.sha])} session={session} group={active.group}
+        name={active.name} sha={active.sha} disabled={disabled} setBusy={setBusy} report={report}/>}
       {active.group==='jmad'&&session&&<GraphAnimations key={JSON.stringify([session,active.name,active.sha])}
         session={session} name={active.name} sha={active.sha} disabled={disabled} setBusy={setBusy} report={report}/>}
       {active.group==='bitm'&&<fieldset>

@@ -546,7 +546,80 @@ pub fn write_animations(output:&mut fs::File,folder:&Path,input:&Path,expected:u
     write_artwork(output,&paths)
 }
 
+pub fn write_geometry(output:&mut fs::File,folder:&Path,group:&str,expected:usize)->Result<usize>{
+    reject_links(folder)?;
+    let mut paths=Vec::new();
+    for item in fs::read_dir(folder)?{
+        let item=item?;
+        let path=item.path();
+        reject_links(&path)?;
+        safe_relative(path.file_name().and_then(|s|s.to_str()).unwrap_or(""))?;
+        let ext=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
+        let allowed=match group{
+            "scnr"|"sbsp"=>ext=="ass",
+            "hlmt"=>ext=="ass"||ext=="jms",
+            "mode"|"coll"|"phmo"=>ext=="jms",
+            _=>false,
+        };
+        if !allowed||!item.file_type()?.is_file()||item.metadata()?.len()==0{
+            return invalid("Unexpected or empty geometry output. No archive was saved.");
+        }
+        paths.push(path);
+    }
+    if expected==0||paths.len()!=expected{
+        return invalid(format!("Expected {expected} geometry files but found {}. Check linked tags before exporting.",paths.len()));
+    }
+    paths.sort();
+    write_artwork(output,&paths)?;
+    Ok(paths.len())
+}
+
 impl SourceReader {
+    pub fn geometry_arguments(&self,group:&str,folder:&Path)->Result<Vec<String>>{
+        reject_links(folder)?;
+        if !matches!(group,"hlmt"|"scnr"|"sbsp"|"mode"|"coll"|"phmo")
+            ||self.groups.tag_index.get(group).map(String::as_str)!=self.input().extension().and_then(|s|s.to_str())
+            ||fs::read_dir(folder)?.next().is_some(){
+            return invalid("Choose a geometry source and an empty extraction location.");
+        }
+        let output=folder.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode path.".into()))?;
+        Ok(vec!["--game".into(),self.groups.game.clone(),"extract-geometry".into(),
+            self.arguments[3].clone(),"--flat".into(),"--output".into(),output.into()])
+    }
+
+    pub fn geometry_sources(&self,group:&str,json:&str)->Result<(usize,BTreeMap<PathBuf,String>)>{
+        let mut pins=BTreeMap::new();
+        let mut count=0;
+        let mut render=false;
+        for link in self.resolve(json)?{
+            let class=link.class.as_str();
+            if matches!(link.status,"unsafe"|"unknown"){
+                return invalid(format!("Check the source reference at {} before extracting geometry.",link.field));
+            }
+            let field=link.field.trim_start_matches('/').replace('_'," ");
+            let expected=match (group,field.as_str()){
+                ("hlmt","render model")=>"mode",
+                ("hlmt","collision model")=>"coll",
+                ("hlmt","physics model")=>"phmo",
+                ("scnr",f) if f.starts_with("structure bsps[")&&f.ends_with("/structure bsp")=>"sbsp",
+                ("scnr",f) if f.starts_with("structure bsps[")&&f.ends_with("/structure lighting info")=>"stli",
+                _=>continue,
+            };
+            if class!=expected{return invalid(format!("Wrong geometry class at {}.",link.field));}
+            if link.status!="matched"{
+                return invalid(format!("Restore {} in the selected kit before extracting geometry.",link.reference));
+            }
+            let ext=&self.groups.tag_index[class];
+            let path=self.root.join(safe_relative(&format!("{}.{ext}",link.path))?);
+            if !pins.contains_key(&path){pins.insert(path.clone(),maps::hash_file(&path)?);}
+            if class=="mode"{render=true;}
+            if class!="stli"{count+=1;}
+        }
+        if group=="hlmt"&&!render{return invalid("Restore the render model for its skeleton, or export collision and physics tags directly.");}
+        if count==0{return invalid("No linked geometry found. Check the source dependencies.");}
+        Ok((count,pins))
+    }
+
     pub fn animation_arguments(&self,export:Option<(&Path,Option<usize>)>)->Result<Vec<String>>{
         if self.input().extension().and_then(|v|v.to_str())!=Some("model_animation_graph"){
             return invalid("Choose a model animation graph.");
@@ -858,6 +931,48 @@ mod tests {
             assert!(reader.inspect_arguments(invalid).is_err());
         }
         assert_eq!(reader.arguments[2],"deps");
+    }
+
+    #[test]
+    fn geometry_exports_pin_lighting_and_reject_partial_or_wrong_outputs(){
+        let root=tempfile::tempdir().unwrap();
+        let mut index=BTreeMap::new();
+        for (code,ext) in [("sbsp","scenario_structure_bsp"),("stli","scenario_structure_lighting_info"),
+            ("mode","render_model"),("coll","collision_model"),("phmo","physics_model")]{
+            let mut header=[0u8;64];
+            header[48..52].copy_from_slice(code.as_bytes());
+            header[60..64].copy_from_slice(b"BLAM");
+            fs::write(root.path().join(format!("sample.{ext}")),header).unwrap();
+            index.insert(code.to_owned(),ext.to_owned());
+        }
+        let reader=SourceReader{root:root.path().to_owned(),arguments:vec![],groups:GroupIndex{
+            game:"halo3_mcc".into(),tag_index:index,
+        }};
+        let links=r#"[
+          {"field_path":"structure bsps[0]/structure bsp","reference":"sbsp:sample"},
+          {"field_path":"structure bsps[0]/structure lighting_info","reference":"stli:sample"}
+        ]"#;
+        let (count,pins)=reader.geometry_sources("scnr",links).unwrap();
+        assert_eq!((count,pins.len()),(1,2));
+        assert!(reader.geometry_sources("scnr",&links.replace("stli:sample","stli:missing")).is_err());
+        assert!(reader.geometry_sources("scnr",&links.replace("sbsp:sample","mode:sample")).is_err());
+        let model=r#"[
+          {"field_path":"render model","reference":"mode:sample"},
+          {"field_path":"collision model","reference":"coll:sample"},
+          {"field_path":"physics_model","reference":"phmo:sample"}
+        ]"#;
+        let (count,pins)=reader.geometry_sources("hlmt",model).unwrap();
+        assert_eq!((count,pins.len()),(3,3));
+        let folder=tempfile::tempdir().unwrap();
+        let mut file=tempfile::tempfile().unwrap();
+        fs::write(folder.path().join("sample.render.ass"),b"fixture").unwrap();
+        assert!(write_geometry(&mut file,folder.path(),"hlmt",count).is_err());
+        for kind in ["physics","collision"]{
+            fs::write(folder.path().join(format!("sample.{kind}.jms")),b"fixture").unwrap();
+        }
+        assert!(write_geometry(&mut file,folder.path(),"scnr",count).is_err());
+        write_geometry(&mut file,folder.path(),"hlmt",count).unwrap();
+        assert_eq!(zip::ZipArchive::new(file).unwrap().len(),3);
     }
 
     #[test]

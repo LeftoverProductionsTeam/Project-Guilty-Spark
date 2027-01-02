@@ -165,6 +165,64 @@ pub(super) async fn edition_loose_dependencies(
 }
 
 #[tauri::command]
+pub(super) async fn edition_source_geometry(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,sha:String,
+)->Reply<Option<serde_json::Value>>{
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the geometry in the selected editing kit.")?;
+    core::safe_relative(&name).map_err(error)?;
+    let stem=Path::new(&name).file_name().and_then(|s|s.to_str()).ok_or("Choose a source tag.")?;
+    let Some(file)=rfd::AsyncFileDialog::new().set_title("Save geometry sources")
+        .add_filter("Geometry archive",&["zip"]).set_file_name(format!("{stem}-geometry.zip"))
+        .save_file().await else{return Ok(None)};
+    let mut dest=file.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let reader=baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,&group,&name).map_err(error)?;
+        if dest.extension().is_none(){dest.set_extension("zip");}
+        core::reject_links(&dest).map_err(error)?;
+        if !dest.extension().and_then(|v|v.to_str()).is_some_and(|v|v.eq_ignore_ascii_case("zip"))
+            ||dest.try_exists().map_err(error)?{
+            return Err("Choose a new ZIP filename. Existing files are never replaced.".into());
+        }
+        let parent=dest.parent().ok_or("Choose an existing folder.")?;
+        let scratch=tempfile::Builder::new().prefix("spark-geometry-").tempdir_in(parent).map_err(error)?;
+        let args=reader.geometry_arguments(&group,scratch.path()).map_err(error)?;
+        let verify=||->Reply<()>{
+            if core::maps::hash_file(reader.input()).map_err(error)?!=sha{
+                return Err("The geometry source changed. Reopen it before exporting.".into());
+            }
+            Ok(())
+        };
+        verify()?;
+        let (expected,pins)=if matches!(group.as_str(),"hlmt"|"scnr"){
+            let(ok,json,stderr)=native_operations_native::run(&picked.exe,&reader.arguments)?;
+            if !ok{return Err(format!("Could not read geometry references. {}",stderr.chars().take(500).collect::<String>()));}
+            reader.geometry_sources(&group,&json).map_err(error)?
+        }else{(1,Default::default())};
+        verify()?;
+        let(ok,_,stderr)=native_operations_native::run(&picked.exe,&args)?;
+        if !ok{return Err(format!("Geometry extraction failed. {}",stderr.chars().take(600).collect::<String>()));}
+        let mut stage=tempfile::Builder::new().prefix(".spark-").tempfile_in(parent).map_err(error)?;
+        let count=baboon::write_geometry(stage.as_file_mut(),scratch.path(),&group,expected).map_err(error)?;
+        stage.as_file().sync_all().map_err(error)?;
+        scratch.close().map_err(error)?;
+        for (path,digest) in pins{
+            core::reject_links(&path).map_err(error)?;
+            if core::maps::hash_file(&path).map_err(error)?!=digest{
+                return Err("A linked source changed during extraction. Reopen the tag and try again.".into());
+            }
+        }
+        verify()?;
+        core::reject_links(&dest).map_err(error)?;
+        stage.persist_noclobber(&dest).map_err(|e|error(e.error))?;
+        Ok(Some(serde_json::json!({"path":dest,"count":count,"warnings":stderr})))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_source_animations(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,name:String,sha:String,
     export:bool,index:Option<usize>,
