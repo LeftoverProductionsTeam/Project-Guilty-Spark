@@ -707,18 +707,31 @@ fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Val
         let (_,field)=matches.next()?;
         matches.next().is_none().then_some(field)
     }
-    fn structure<'a>(schema:&'a Value,scope:&str)->Option<&'a Value>{
+    fn structure<'a>(schema:&'a Value,scope:&str)->Option<(&'a Value,String)>{
         let block=schema["block"].as_str()?;
         let mut s=&schema["structs"][schema["blocks"][block]["struct"].as_str()?];
-        if scope.is_empty(){return Some(s);}
+        let mut path=String::new();
+        if scope.is_empty(){return Some((s,path));}
         for part in scope.split('/'){
-            let (name,indexed)=if let Some((name,i))=part.split_once('['){
-                i.strip_suffix(']')?.parse::<usize>().ok()?;
-                (name,true)
-            }else{(part,false)};
-            let field=unique(s,name)?;
+            let (name,index)=if let Some((name,i))=part.split_once('['){
+                (name,Some(i.strip_suffix(']')?.parse::<usize>().ok()?))
+            }else{(part,None)};
+            // Inspection navigates by clean labels, but deps reports the
+            // original names of every ancestor, including markup and indices.
+            let mut candidates=s["fields"].as_array()?.iter().enumerate().filter_map(|(i,f)|{
+                let raw=f["name"].as_str()?;
+                if clean(raw)!=clean(name){return None;}
+                let address=segment(s,i)?;
+                let ordinal=&address[raw.len()..];
+                (address==name||format!("{}{ordinal}",clean(raw))==name).then_some((f,address))
+            });
+            let (field,address)=candidates.next()?;
+            if candidates.next().is_some(){return None;}
+            if !path.is_empty(){path.push('/');}
+            path.push_str(&address);
+            if let Some(i)=index{path.push_str(&format!("[{i}]"));}
             let key=field["definition"].as_str()?;
-            let next=match (field["type"].as_str()?,indexed){
+            let next=match (field["type"].as_str()?,index.is_some()){
                 ("struct",false)=>key,
                 ("block",true)=>schema["blocks"][key]["struct"].as_str()?,
                 ("array",true)=>schema["arrays"][key]["struct"].as_str()?,
@@ -726,12 +739,12 @@ fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Val
             };
             s=&schema["structs"][next];
         }
-        Some(s)
+        Some((s,path))
     }
     let mut rows=Vec::new();
     let mut stack=vec![(scope.to_owned(),fields)];
-    while let Some((prefix,items))=stack.pop(){
-        let Some(s)=structure(schema,&prefix) else{continue};
+    while let Some((scope,items))=stack.pop(){
+        let Some((s,prefix))=structure(schema,&scope) else{continue};
         let Some(layout)=s["fields"].as_array() else{continue};
         let count=layout.iter().position(|f|f["type"]=="terminator").unwrap_or(layout.len());
         let aligned=count==items.len()&&layout.iter().zip(items).all(|(a,b)|
@@ -1428,6 +1441,29 @@ mod tests {
         assert!(write_geometry(&mut file,folder.path(),"scnr",count).is_err());
         write_geometry(&mut file,folder.path(),"hlmt",count).unwrap();
         assert_eq!(zip::ZipArchive::new(file).unwrap().len(),3);
+    }
+
+    #[test]
+    fn scenario_slots_reconstruct_shell_dependency_paths_from_editor_scope(){
+        let mut schema=serde_json::json!({
+            "block":"root","blocks":{"root":{"struct":"main"},"palette":{"struct":"entry"}},
+            "structs":{"main":{"fields":[{"type":"pad"},{"name":"sound environment palette!","type":"block","definition":"palette"}]},
+                "entry":{"fields":[{"name":"sound environment","type":"tag_reference","definition":{"allowed":["snde"]}}]}}
+        });
+        let fields=[serde_json::json!({"name":"sound environment","value":null})];
+        let rows=reference_slots(&schema,"sound environment palette[2]",&fields,&[]);
+        assert_eq!(rows.len(),1);
+        assert_eq!(rows[0].field,"sound environment palette![2]/sound environment");
+        assert_eq!(rows[0].class,"snde");
+        assert!(reference_slots(&schema,"sound environment palette![2]",&fields,&rows).is_empty());
+        let duplicate=schema["structs"]["main"]["fields"][1].clone();
+        schema["structs"]["main"]["fields"].as_array_mut().unwrap().push(duplicate);
+        assert!(reference_slots(&schema,"sound environment palette[2]",&fields,&[]).is_empty());
+        assert!(reference_slots(&schema,"sound environment palette#0[2]",&fields,&[]).is_empty());
+        let rows=reference_slots(&schema,"sound environment palette#2[2]",&fields,&[]);
+        assert_eq!(rows[0].field,"sound environment palette!#2[2]/sound environment");
+        schema["structs"]["main"]["fields"][1]["name"]=serde_json::json!("sound environment palette*");
+        assert!(reference_slots(&schema,"sound environment palette#2[2]",&fields,&[]).is_empty());
     }
 
     #[test]
