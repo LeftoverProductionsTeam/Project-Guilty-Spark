@@ -371,6 +371,13 @@ pub(super) async fn native_tag_inventory(
     .await
     .map_err(error)?
 }
+pub(super) fn archive_source(state:&AppState, project_id:&str, build_id:&str, tag_id:Option<u32>, hash:&str)->Reply<(PathBuf,String)>{
+    let current=source(state,project_id,tag_id)?;
+    if current.build.id!=build_id{return Err("Working revision changed. Refresh the selected tag before exporting.".into());}
+    verify_bytes(&current.tags,&current.tag,hash)?;
+    Ok((current.tags,current.tag))
+}
+
 fn source(state: &AppState, id: &str, tag_id: Option<u32>) -> Reply<Source> {
     let project = lock(&state.library)?.get(id).map_err(error)?;
     let (build,tags) = runtime_workbench::native_operation_source(state, &project)?;

@@ -2586,9 +2586,20 @@ async fn extract_selected_tag_tree(app: tauri::AppHandle, project_id: String, ta
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn archive_selected_tag_tree(app:tauri::AppHandle,project_id:String,source_job_id:String)->Reply<PathBuf>{
+async fn archive_selected_tag_tree(app:tauri::AppHandle,project_id:String,source_job_id:Option<String>,
+    working:Option<(String,Option<u32>,String)>)->Reply<PathBuf>{
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&state)?;
+        let revision=match (&source_job_id,working){
+            (Some(_),None)=>None,
+            (None,Some((build,tag_id,hash)))=>{
+                let (tags,tag)=native_operations_native::archive_source(&state,&project_id,&build,tag_id,&hash)?;
+                Some((tags,tag,hash))
+            }
+            _=>return Err("Select a single working or extracted tag to export.".into())
+        };
         let project=lock(&state.library)?.get(&project_id).map_err(error)?;
         let tools=editing_tools(&state,&project)?;
         let job_id=uuid::Uuid::new_v4().to_string();
@@ -2598,7 +2609,10 @@ async fn archive_selected_tag_tree(app:tauri::AppHandle,project_id:String,source
             if !jobs.is_empty(){return Err("Wait for the current build or extraction to finish.".into());}
             jobs.insert(job_id.clone(),cancel.clone());
         }
-        let result=tag_exchange::archive_selected(&state.root,&project,&source_job_id,&tools,&job_id,&cancel,|e|event(&app,e)).map_err(error);
+        let result=match revision{
+            Some((tags,tag,hash))=>tag_exchange::archive_working(&state.root,&project,&tags,&tag,&hash,&tools,&job_id,&cancel,|e|event(&app,e)),
+            None=>tag_exchange::archive_selected(&state.root,&project,source_job_id.as_deref().unwrap(),&tools,&job_id,&cancel,|e|event(&app,e)),
+        }.map_err(error);
         lock(&state.jobs)?.remove(&job_id);
         event(&app,JobEvent{job_id,project_id,phase:"archive-tags".into(),progress:100,
             severity:if result.is_ok(){"success"}else{"warning"}.into(),timestamp:chrono::Utc::now().to_rfc3339(),

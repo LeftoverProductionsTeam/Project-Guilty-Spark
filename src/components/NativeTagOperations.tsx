@@ -497,6 +497,7 @@ export default function NativeTagOperations({
 }) {
   const [expanded, setExpanded] = useState(viewportAi || inline),
     [busy, setBusy] = useState(false),
+    [archivePath,setArchivePath] = useState(''),
     [busyLabel, setBusyLabel] = useState('Checking native source…'),
     [error, setError] = useState('');
   useEffect(() => { if (openReview) setExpanded(true); }, [openReview, tagId]);
@@ -654,6 +655,7 @@ export default function NativeTagOperations({
     setPreview(null);
     setAccepted(null);
     setDependencies(null);
+    setArchivePath('');
     setError('');
     setBusy(false);
     setEncounterQueue([]);setHudDraft(null);setSquadKey('');
@@ -670,6 +672,7 @@ export default function NativeTagOperations({
     const current = generation.current;
     setBusy(true);
     setError('');
+    setArchivePath('');
     try {
       await work(current);
     } catch (e) {
@@ -871,6 +874,16 @@ export default function NativeTagOperations({
             >
               Check native dependencies
             </button>
+            <button type="button" disabled={busy||dirty||!native||!context.tagSha256}
+              title="Include the current working tag and its dependencies. Accept preview edits first. Share only files you have permission to distribute."
+              onClick={()=>void perform(async current=>{
+                const file=await call<string>('archive_selected_tag_tree',{
+                  projectId,working:[context.buildId,selectedTagId??null,context.tagSha256]
+                });
+                if(current!==generation.current)return;
+                setArchivePath(file);
+                await call('reveal_folder',{kind:'tagArchive'});
+              },'Packaging working tag and verifying dependencies…')}>Export working tag ZIP</button>
             <button type="button" disabled={busy} onClick={() => void refresh()}>
               Refresh source
             </button>
@@ -1137,6 +1150,7 @@ export default function NativeTagOperations({
       {dirty && (
         <Notice tone="info">Save your Spark draft before previewing or accepting native edits.</Notice>
       )}
+      {archivePath&&<p role="status">Saved editable tags to <code>{archivePath}</code></p>}
       {busy && <p role="status">{busyLabel}</p>}
       {error && <Notice>{error}</Notice>}
       {dependencies && (

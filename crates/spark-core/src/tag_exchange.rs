@@ -276,20 +276,39 @@ pub fn archive_selected(
     root:&Path, project:&Project, extraction:&str, tools:&Toolchain, job:&str,
     cancel:&AtomicBool, event:impl Fn(JobEvent)+Send+Sync,
 )->Result<PathBuf>{
-    use std::io::Read;
-    use sha2::{Digest,Sha256};
-    uuid::Uuid::parse_str(job).map_err(|_|SparkError::Invalid("Invalid archive job".into()))?;
     let receipt=load_receipt(root,extraction)?;
     if receipt.source_project_id!=project.id || project.source.as_ref().map(|s|&s.sha256)!=Some(&receipt.source_sha256)
         || receipt.inventory(&receipt.tag_root)?!=(receipt.files.clone(),receipt.total_bytes) {
         return invalid("Source or extracted files changed. Extract the selected tag again.");
     }
-    let query=&receipt.requested_tag;
-    safe_relative(query)?;
+    archive_tree(root,project,&receipt.tag_root,&receipt.requested_tag,None,Some(&receipt),tools,job,cancel,event)
+}
+
+/// Export accepted native files from the same revision shown in the editor.
+pub fn archive_working(root:&Path, project:&Project, tags:&Path, tag:&str, expected:&str,
+    tools:&Toolchain, job:&str, cancel:&AtomicBool, event:impl Fn(JobEvent)+Send+Sync,
+)->Result<PathBuf>{
+    archive_tree(root,project,tags,tag,Some(expected),None,tools,job,cancel,event)
+}
+
+fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected:Option<&str>,
+    extracted:Option<&TagExtractReceipt>, tools:&Toolchain, job:&str, cancel:&AtomicBool,
+    event:impl Fn(JobEvent)+Send+Sync,
+)->Result<PathBuf>{
+    use std::io::Read;
+    use sha2::{Digest,Sha256};
+    uuid::Uuid::parse_str(job).map_err(|_|SparkError::Invalid("Invalid archive job".into()))?;
+    let query=&tag.replace('/',"\\").to_ascii_lowercase();
+    let relative=safe_relative(query)?;
+    let selected=tag_root.join(relative);
+    reject_links(&selected)?;
+    if let Some(hash)=expected {
+        if maps::hash_file(&selected)?!=hash{return invalid("Working tag changed. Refresh the tag before exporting.");}
+    }
     if query.starts_with('-') || reference_class(query).is_none(){return invalid("Unsupported tag archive root");}
     let dir=root.join("tag-exchanges");
-    let target=dir.join(format!("{extraction}.zip"));
-    reject_links(&target)?;
+    reject_links(&dir)?;
+    fs::create_dir_all(&dir)?;
     let tool=|name:&str| build::tool_path(tools,name).ok_or_else(||SparkError::Invalid(format!("Select an Invader installation containing {name}")));
     let archive=tool("invader-archive")?;
     let reader=tool("invader-dependency")?;
@@ -297,16 +316,46 @@ pub fn archive_selected(
     reject_links(&reader)?;
     let pins=(maps::hash_file(&archive)?,maps::hash_file(&reader)?);
     let runner=Runner{id:job,project:&project.id,cancel,event:&event};
-    let tags=receipt.tag_root.to_string_lossy().into_owned();
+    let tags=tag_root.to_string_lossy().into_owned();
     let listing=runner.run(&reader,&["-t".into(),tags.clone(),"-r".into(),query.clone()],&dir,"asset-dependencies",10)?;
-    let mut wanted=checked_asset_closure(query,&listing,&receipt.files,extraction_file_limit(receipt.source_version,query))?;
-    let files:std::collections::BTreeMap<_,_>=receipt.files.iter().map(|f|(f.path.as_str(),f)).collect();
+    let snapshot=||->Result<Vec<ExtractedFile>>{
+        if let Some(r)=extracted {
+            let (files,total)=r.inventory(tag_root)?;
+            if files!=r.files || total!=r.total_bytes{return invalid("Extracted files changed before packaging");}
+            return Ok(files);
+        }
+        // Share the compiler's path and dependency checks. Hash only this root's
+        // recursive graph, never the whole editing kit.
+        let plan=crate::native_staging::dependency_plan(&listing,tag_root,query,false)?;
+        let mut files=Vec::new();
+        let mut total=0u64;
+        for path in plan.files {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Tag export cancelled");}
+            let file=tag_root.join(safe_relative(&path)?);
+            reject_links(&file)?;
+            let bytes=fs::metadata(&file)?.len();
+            total=total.saturating_add(bytes);
+            if bytes>MAX_TAG_BYTES || total>MAX_TOTAL{return invalid("Working tag ZIP exceeds the native exchange budget");}
+            files.push(ExtractedFile{path,bytes,sha256:maps::hash_file(&file)?});
+        }
+        if !files.iter().any(|f|f.path==query.replace('\\',"/") && Some(f.sha256.as_str())==expected){
+            return invalid("Working source changed. Refresh the selected tag and retry.");
+        }
+        Ok(files)
+    };
+    let inputs=snapshot()?;
+    let mut wanted=checked_asset_closure(query,&listing,&inputs,extracted.map_or(MAX_MCC_SCENARIO_FILES,|r|extraction_file_limit(r.source_version,query)))?;
+    let files:std::collections::BTreeMap<_,_>=inputs.iter().map(|f|(f.path.as_str(),f)).collect();
+    let key=crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(query,&inputs))?));
+    let name=extracted.map(|r|r.job_id.clone()).unwrap_or_else(||format!("working-{}",&key[..24]));
+    let target=dir.join(format!("{name}.zip"));
+    reject_links(&target)?;
     let pending=dir.join(format!(".pending-{job}.zip"));
-    let budget=receipt.total_bytes+16*1024*1024;
+    let budget=inputs.iter().map(|f|f.bytes).sum::<u64>()+16*1024*1024;
     let mut lease=None;
     let result=(||->Result<PathBuf>{
     let path=if target.try_exists()?{&target}else{
-        let held=crate::storage::Store::for_output(&pending)?.reserve(&pending,Some(&receipt.tag_root),budget,
+        let held=crate::storage::Store::for_output(&pending)?.reserve(&pending,Some(tag_root),budget,
             crate::storage::Category::Staging,"Invader selected tag ZIP")?;
         fs::File::create_new(&pending)?;
         held.mark_owned()?;
@@ -337,7 +386,7 @@ pub fn archive_selected(
     }
     drop(zip);
     if !wanted.is_empty() || pins!=(maps::hash_file(&archive)?,maps::hash_file(&reader)?)
-        || receipt.inventory(&receipt.tag_root)?.0!=receipt.files || maps::hash_file(path)?!=index.sha256 {
+        || snapshot()?!=inputs || maps::hash_file(path)?!=index.sha256 {
         return invalid("Archive inputs changed. Extract the tag and try again.");
     }
     if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Tag export cancelled");}
@@ -901,6 +950,13 @@ mod tests {
         assert_eq!(fs::read(&package).unwrap(),b"changed test package");
         println!("Invader scenery import retained {} of {} export tags",files.len(),converted.files.len());
         let relative=crate::native_asset_imports::root_file(&binding).unwrap();
+        let working=archive_working(output.path(),&placed,&staged_tags,&relative,&files[&relative],
+            &tools,&new_id(),&cancel,|_|{}).unwrap();
+        let entries=crate::archive::inventory(&working).unwrap().entries;
+        assert_eq!(entries.len(),binding.file_count);
+        assert!(entries.iter().any(|item|item.name==relative));
+        assert!(archive_working(output.path(),&placed,&staged_tags,&relative,&"0".repeat(64),
+            &tools,&new_id(),&cancel,|_|{}).is_err());
         let disposable=output.path().join("asset-imports").join(&target.id).join(&binding.id)
             .join("tags").join(safe_relative(&relative).unwrap());
         assert_eq!(maps::hash_file(&disposable).unwrap(),files[&relative]);
