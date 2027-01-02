@@ -2324,6 +2324,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
         fields.set(at+24,[from,Math.fround((from||1)/2)]);
       }
       assertion(fields.size).toBe(5);
+      if(process.env.SPARK_QA_PLAYER_START==='1'){
+        const [at,x]=h3?[354194656,-9.135270118713379]:[188830556,128.4720001220703];
+        assertion(edit.startX).toBe(Math.fround(x+0.125));
+        fields.set(at,[x,edit.startX]);
+      }
       const weapons=new Map();
       if(process.env.SPARK_QA_GEN3_PROFILE==='1'){
         assertion(edit.startWeapons).toHaveLength(2);
@@ -2706,6 +2711,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const samples=trace.slice(0,4).map(line=>line.split(',').slice(10,18));
     console.log('Campaign group opening body, shield, dead, weapon, ammo and grenades',JSON.stringify(samples));
     assertion(samples.length).toBe(4);
+    if(edit.startX!==undefined){
+      const actual=Number(trace[0].split(',')[2]);
+      console.log('Campaign group player start X',edit.startX,actual);
+      assertion(actual,'Live player at the moved campaign start').toBeCloseTo(edit.startX,2);
+    }
     const switches=[];
     for(const row of trace){
       const f=row.split(',');
@@ -8151,8 +8161,23 @@ try{
           await button('Redo').click();
           await expect(number('Primary loaded')).toHaveValue('5');
           evidence.startWeapons=[Number(b),Number(a)];
+          if(process.env.SPARK_QA_PLAYER_START==='1'){
+            await button('Back to placements').click();
+            await select('Player starts');
+            const start=after.objects.find(o=>o.kind==='Player starts');
+            const originalX=Math.fround(start.pose[0]);
+            evidence.startX=Math.fround(originalX+0.125);
+            await field(0).fill(String(evidence.startX));
+            await field(0).press('Enter');
+            await expect(field(0)).toHaveValue(display(evidence.startX));
+            await button('Undo').click();
+            await expect(field(0)).toHaveValue(display(originalX));
+            await button('Redo').click();
+            await expect(field(0)).toHaveValue(display(evidence.startX));
+            start.pose[0]=evidence.startX;
+          }
         }
-        finalPath=await save(evidence.startWeapons?3:2);
+        finalPath=await save(evidence.startX!==undefined?4:evidence.startWeapons?3:2);
         const changed=await inspect(finalPath);
         if(evidence.startWeapons)expect(changed.definitions[0].filter(f=>f.reference==='weap').slice(0,2).map(f=>f.value)).toEqual(evidence.startWeapons);
         for(const row of rows)row.pose[7]=Math.fround((row.pose[7]||1)/2);
