@@ -2547,13 +2547,27 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const rows=(await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)
       .filter(line=>/^\d+,0,/.test(line)).map(line=>line.split(',').slice(0,13).map(Number));
     const positions=rows.map(([tick,,x,y,z])=>[tick,x,y,z].map(n=>+n.toFixed(4)));
-    console.log('Sierra walk',JSON.stringify({revision,count:rows.length,positions:positions.filter((_,i)=>i%10===0).slice(0,34),last:positions.at(-1)}));
+    console.log('Sierra walk',JSON.stringify({revision,count:rows.length,positions:positions.slice(0,25),last:positions.at(-1)}));
     assertion(rows.length).toBeGreaterThan(30);
     assertion(rows.every(row=>row.length===13&&row.slice(2,5).every(Number.isFinite))).toBe(true);
     assertion(rows.some(row=>Math.hypot(row[2]-rows[0][2],row[3]-rows[0][3])>0.3),'Player moved').toBe(true);
+    // Same forward input and half-size crate on 7f4724bd. Both the full-size
+    // and half-size off-path controls follow the same line through tick 60.
+    const lateral=(tick,x,y)=>{
+      const sample=rows.find(row=>row[0]===tick);
+      assertion(sample?.[12]).toBe(0);
+      return (sample[2]-x)*0.768-(sample[3]-y)*0.640;
+    };
+    assertion(Math.abs(lateral(0,-9.1246,175.686))).toBeLessThan(0.01);
+    const across=[lateral(30,-10.0807,174.4709),lateral(60,-11.5128,172.7538)];
+    console.log('Crate lateral travel',across);
+    if(edit.group){
+      assertion(across[0]).toBeGreaterThan(0.2);
+      assertion(across[1]).toBeGreaterThan(0.4);
+    }else for(const distance of across)assertion(Math.abs(distance)).toBeLessThan(0.05);
   }
   if(guardian)return checkGuardianReturn(log,revision);
-  return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
+  return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk});
 }
 function checkGuardianReturn(log,revision){
     // ChupathingyCE 245c9bff3c h3_gameplay_powerup_spawn_due retries once per second.
@@ -2586,7 +2600,14 @@ async function hashFileForPreview(file){
   for await(const chunk of (await import('node:fs')).createReadStream(file))hash.update(chunk);
   return hash.digest('hex');
 }
-async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin}){
+async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk=false}){
+  // Crossing the crate changes when the next campaign save is requested.
+  const savedTicks=walk?Array.from(new Set(Array.from(log.matchAll(/h3 campaign: checkpoint: the game saved at tick (\d+); the scripts kept with it \(clock \1, zone set 1,/g),m=>Number(m[1])))):[55,173,340];
+  if(walk){
+    assertion(savedTicks).toContain(55);
+    assertion(savedTicks.some(t=>t>55&&t<340)).toBe(true);
+    assertion(savedTicks).toContain(340);
+  }
   // Ark reports the selected real file set separately from its virtual D: path.
   // Reject another root or mission even when it would render a similar scene.
   const roots=[...log.matchAll(h2?/halo2: the player's Halo 2 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:h3?/halo3: the player's Halo 3 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:/halo3odst: the player's Halo 3: ODST files \(mcc\) are in ([^;\r\n]+)/gi)];
@@ -2610,7 +2631,7 @@ async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencie
       const spawn='h3 campaign: enc_chief_crater places '+squad+': '+count+' of them';
       assertion(events.some(line=>line.includes(spawn)&&line.endsWith('at tick 11')),spawn).toBe(true);
     }
-    for(const tick of [55,173,340]){
+    for(const tick of savedTicks){
       const saved='h3 campaign: checkpoint: the game saved at tick '+tick+'; the scripts kept with it (clock '+tick+', zone set 1,';
       assertion(log.includes(saved),saved).toBe(true);
     }
@@ -2637,7 +2658,7 @@ async function checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencie
     captures.push({file,sha:crypto.createHash('sha256').update(bitmap).digest('hex')});
   }
   const checkpointRequest=h3?undefined:log.split(/\r?\n/).find(line=>/checkpoint.*tick 9\b|tick 9\b.*checkpoint/i.test(line));
-  console.log(title+' private campaign render',JSON.stringify({sha:revision,frames,component:pin.exe,patchLevel:pin.level,notices:pin.notices,captures,...(h2?{}:h3?{savedTicks:[55,173,340]}:{checkpointRequest:checkpointRequest??null})}));
+  console.log(title+' private campaign render',JSON.stringify({sha:revision,frames,component:pin.exe,patchLevel:pin.level,notices:pin.notices,captures,...(h2?{}:h3?{savedTicks}:{checkpointRequest:checkpointRequest??null})}));
   assertion(new Set(captures.map(c=>c.sha)).size).toBeGreaterThan(1);
   // Rendering and even a checkpoint request cannot prove that a save completed.
   // Review actual captures for the HUD before recording player acceptance.
