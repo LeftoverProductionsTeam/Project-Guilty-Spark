@@ -244,7 +244,7 @@ pub(crate) fn verify_source_snapshot(source:&project::Source,resources:Option<&P
 fn direct_asset_closure(query:&str,output:&str,files:&[ExtractedFile])->Result<std::collections::BTreeSet<String>> {
     checked_asset_closure(query,output,files,2048)
 }
-fn checked_asset_closure(query:&str,output:&str,files:&[ExtractedFile],limit:usize)->Result<std::collections::BTreeSet<String>> {
+pub(crate) fn checked_asset_closure(query:&str,output:&str,files:&[ExtractedFile],limit:usize)->Result<std::collections::BTreeSet<String>> {
     let mut wanted=std::collections::BTreeSet::from([query.replace('\\',"/")]);
     for row in crate::native_operations::dependency_lines(output)? {
         if row.reported_broken{return invalid(format!("Native asset dependency is broken: {}",row.path));}
@@ -803,6 +803,23 @@ mod tests {
         let cancel=AtomicBool::new(false);
         let binding=crate::native_asset_imports::prepare(&target,&source,&inspection,&converted,&tools,output.path(),&new_id(),tag.id,&cancel,|_|{}).unwrap();
         assert_eq!(binding.tag_class,"scen");
+        let mut placed=target.clone();
+        placed.native_asset_imports.push(binding.clone());
+        let staged_tags=output.path().join("converted-build");
+        let files=crate::native_asset_imports::stage(output.path(),&placed,&staged_tags).unwrap();
+        assert_eq!(files.len(),binding.file_count);
+        assert!(files.contains_key(&format!("{}.scenery",binding.native_path)));
+        assert!(!files.keys().any(|p|p.ends_with(".weapon")||p.ends_with(".projectile")));
+        assert!(files.len()<converted.files.len());
+        println!("Invader scenery import retained {} of {} export tags",files.len(),converted.files.len());
+        let relative=crate::native_asset_imports::root_file(&binding).unwrap();
+        let disposable=output.path().join("asset-imports").join(&target.id).join(&binding.id)
+            .join("tags").join(safe_relative(&relative).unwrap());
+        assert_eq!(maps::hash_file(&disposable).unwrap(),files[&relative]);
+        fs::remove_file(&disposable).unwrap();
+        crate::native_asset_imports::restore_from_extraction(output.path(),&placed,&binding,&tools,
+            &new_id(),&cancel,&converted,|_|{}).unwrap();
+        assert_eq!(maps::hash_file(&disposable).unwrap(),files[&relative]);
         assert!(crate::native_asset_imports::reusable_import(&target,&source,&inspection,&binding,output.path()).unwrap().is_some());
         assert!(receipt.files.iter().any(|file|file.path.ends_with(".projectile")));
         let staged = stage_into_project(&target, output.path(), &receipt.job_id, &new_id()).unwrap();

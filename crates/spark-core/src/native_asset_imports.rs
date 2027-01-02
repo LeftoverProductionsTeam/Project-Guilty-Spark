@@ -105,11 +105,11 @@ pub fn reuse(
         SparkError::Invalid("Imported files are missing. Choose Repair import in the Asset Library.".into()))
 }
 
-/// A missing file can be reconstructed. A changed or unexpected file cannot.
 pub fn scenery_conversion(from:&str,to:&str)->bool {
     to=="scen" && matches!(from,"weap"|"eqip"|"bipd"|"vehi"|"mach"|"ctrl")
 }
 
+/// A missing file can be reconstructed. A changed or unexpected file cannot.
 pub fn reusable_import(
     target: &Project,
     source: &Project,
@@ -544,9 +544,6 @@ pub fn prepare_with_legacy_pistol_sound(
     {
         return invalid("Recursive extraction inventory changed before native import");
     }
-    if checked.files.iter().any(|file| file.path.len() + 43 > 254) {
-        return invalid("This dependency path is too long for a namespaced native Halo tag; shorten the editable source path before importing");
-    }
     let directory = folder(root, &target.id, id)?;
     if directory.exists() {
         return invalid("Native import folder already exists");
@@ -567,7 +564,7 @@ pub fn prepare_with_legacy_pistol_sound(
         reviewed_ce_tags(target)
     } else { None };
     let (native_path, files, identities, compatibility) = refactor_files(
-        &directory, &checked, id, &tag.path, class, tools, &runner, repair_pistol_sound, reviewed,
+        &directory, &checked, id, &tag.path, class, tools, &runner, repair_pistol_sound, reviewed, class!=tag.class,
     )?;
     let receipt = Receipt {
         schema_version: 1,
@@ -601,11 +598,10 @@ pub fn prepare_with_legacy_pistol_sound(
     Ok(binding)
 }
 fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_path: &str, class: &str,
-    tools: &Toolchain, runner: &Runner<'_>, repair_pistol_sound: bool, reviewed: Option<&Path>,
+    tools: &Toolchain, runner: &Runner<'_>, repair_pistol_sound: bool, reviewed: Option<&Path>, converted: bool,
 ) -> Result<(String, Vec<ExtractedFile>, BTreeMap<String, String>, Option<String>)> {
     let tags = directory.join("tags");
     fs::create_dir(&tags)?;
-    copy_new(&checked.tag_root, &tags, &checked.files)?;
     let prefix = format!("gs_assets_{}", id.replace('-', ""));
     let refactor = build::tool_path(tools, "invader-refactor").ok_or_else(|| {
         SparkError::Invalid(
@@ -629,18 +625,36 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
         reject_links(path)?;
         identities.insert(name.into(), maps::hash_file(path)?);
     }
+    // Export keeps both classes. Only the converted root owns the placement.
+    // Older imports must reproduce their full inventory during repair.
+    let selected;
+    let inputs=if converted {
+        let query=&checked.requested_tag;
+        let expected=format!("{}.{}",tag_path.replace('/',"\\"),tag_exchange::extension(class)?);
+        if !query.eq_ignore_ascii_case(&expected){return invalid("Converted import root changed");}
+        let listing=runner.run(&dependency,&["-t".into(),checked.tag_root.to_string_lossy().into_owned(),
+            "-r".into(),query.clone()],directory,"asset-dependencies",71)?;
+        let wanted=tag_exchange::checked_asset_closure(query,&listing,&checked.files,tag_exchange::MAX_FILES)?;
+        selected=checked.files.iter().filter(|file|wanted.contains(&file.path)).cloned().collect::<Vec<_>>();
+        identities.insert("converted-dependencies".into(),maps::hash_file(&dependency)?);
+        &selected
+    }else{&checked.files};
+    if inputs.iter().any(|file| file.path.len() + 43 > 254) {
+        return invalid("This dependency path is too long for a namespaced native Halo tag; shorten the editable source path before importing");
+    }
+    copy_new(&checked.tag_root, &tags, inputs)?;
     let compatibility = if repair_pistol_sound {
         repair_legacy_pistol_sound(runner, &edit, directory)?;
         Some(PISTOL_SOUND_REPAIR.into())
     } else if let Some(reviewed) = reviewed {
-        reuse_ce_dependencies(&tags, reviewed, &checked.files, runner)?
+        reuse_ce_dependencies(&tags, reviewed, inputs, runner)?
     } else { None };
     let original_native = format!("{prefix}/{}", tag_path.replace('\\', "/").to_ascii_lowercase());
     let native_path = native_path(id, tag_path, class);
     let ext = tag_exchange::extension(class)?;
     let original_tag_file = format!("{original_native}.{ext}");
     let renamed_tag_file = format!("{native_path}.{ext}");
-    let destinations = checked.files.iter().map(|file| {
+    let destinations = inputs.iter().map(|file| {
         let prefixed = format!("{prefix}/{}", file.path);
         if prefixed == original_tag_file { renamed_tag_file.clone() } else { prefixed }
     }).collect::<Vec<_>>();
@@ -653,7 +667,7 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
         let base = vec!["-M".into(), "no-move".into(), "-U".into(), "-t".into(), tags.to_string_lossy().into_owned()];
         let mut args = base.clone();
         let mut chars = 0;
-        for (file, destination) in checked.files.iter().zip(&destinations) {
+        for (file, destination) in inputs.iter().zip(&destinations) {
             let size = file.path.len() + destination.len() + 12;
             if chars + size > 12_000 {
                 runner.run(&refactor, &args, directory, "asset-references", 74)?;
@@ -664,7 +678,7 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
             chars += size;
         }
         if chars != 0 { runner.run(&refactor, &args, directory, "asset-references", 74)?; }
-        for (file, destination) in checked.files.iter().zip(&destinations) {
+        for (file, destination) in inputs.iter().zip(&destinations) {
             let original = tags.join(safe_relative(&file.path)?);
             let destination = tags.join(safe_relative(destination)?);
             reject_links(&original)?;
@@ -676,15 +690,14 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
     } else {
         // Top-level directory moves rewrite all dependent references with Invader's parser.
         // One bounded argument per source directory avoids Windows command-line length limits.
-        let roots = checked
-            .files
+        let roots = inputs
             .iter()
             .map(|file| file.path.split('/').next().unwrap().to_string())
             .collect::<BTreeSet<_>>();
         if roots.len() > 128 {
             return invalid("Recursive import has too many independent source roots");
         }
-        for file in &checked.files {
+        for file in inputs {
             let destination = tags.join(safe_relative(&format!("{prefix}/{}", file.path))?);
             reject_links(&destination)?;
             fs::create_dir_all(destination.parent().unwrap())?;
@@ -784,7 +797,7 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
         return invalid("Native import still has unresolved or unreviewed dependencies");
     }
     let (files, _) = tag_exchange::inventory(&tags)?;
-    if files.len() != checked.files.len()
+    if files.len() != inputs.len()
         || files
             .iter()
             .any(|file| !file.path.starts_with(&format!("{prefix}/")))
@@ -796,6 +809,8 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
     if tag_exchange::inventory(&checked.tag_root)?.0 != checked.files {
         return invalid("Original extracted tags changed during native refactoring");
     }
+    if maps::hash_file(&dependency)?!=identities["dependencies"] || maps::hash_file(&refactor)?!=identities["refactor"]
+        || maps::hash_file(&edit)?!=identities["reader"] { return invalid("Invader changed during native import"); }
     Ok((native_path, files, identities, compatibility))
 }
 /// A repeat drop may recover the original import from a new verified extraction.
@@ -825,7 +840,6 @@ fn restore_import(root:&Path, project:&Project, binding:&Binding, tools:&Toolcha
     };
     if checked.source_project_id != binding.source_project_id || checked.source_sha256 != binding.source_sha256
         || checked.inventory(&checked.tag_root)? != (checked.files.clone(), checked.total_bytes)
-        || checked.files.iter().any(|file| file.path.len() + 43 > 254)
     {
         return invalid("The original extraction changed. Choose Repair import in the Asset Library with the original map available.");
     }
@@ -847,7 +861,7 @@ fn restore_import(root:&Path, project:&Project, binding:&Binding, tools:&Toolcha
             ))?)
         } else { None };
         let (path, files, _, compatibility) = refactor_files(&scratch, checked, &binding.id, &binding.tag_path, &binding.tag_class,
-            tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR), reviewed)
+            tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR), reviewed, saved.tools.contains_key("converted-dependencies"))
             .map_err(|err| SparkError::Invalid(format!("Could not reconstruct {} with Invader: {err}", binding.tag_path)))?;
         if path != binding.native_path || files != saved.files || compatibility != saved.compatibility {
             return invalid("The recovered tags differ from the original import. Restore the matching extraction and Invader version.");
