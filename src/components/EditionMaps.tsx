@@ -1323,12 +1323,12 @@ export default function EditionMaps() {
                           <>
                             {loadoutNames.length ? <>
                               <label>Starting profile
-                                <select value={shownProfile} disabled={pending} onChange={e=>setProfileChoice(e.target.value)}>
+                                <select aria-label="Starting profile" value={shownProfile} disabled={pending} onChange={e=>setProfileChoice(e.target.value)}>
                                   {loadoutNames.map(name=><option key={name}>{name}</option>)}
                                 </select>
                               </label>
                               {loadoutNames.length>1&&<label>Copy settings from
-                                <select value="" disabled={pending} onChange={e=>{
+                                <select aria-label="Copy settings from" value="" disabled={pending} onChange={e=>{
                                   const next=copyLoadout(loadouts,values,e.target.value,shownProfile);
                                   if(next)apply(next);
                                 }}>

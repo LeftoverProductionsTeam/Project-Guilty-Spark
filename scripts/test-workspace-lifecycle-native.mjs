@@ -8125,6 +8125,7 @@ try{
             await expect(number(name)).toHaveValue(String(value));
           }
           const profiles=dialog.getByLabel('Starting profile',{exact:true});
+          await expect(profiles.locator('option')).toHaveCount(game==='halo3'?13:16);
           await profiles.selectOption({index:1});
           await dialog.getByLabel('Copy settings from',{exact:true}).selectOption({index:1});
           await expect(number('Primary loaded')).toHaveValue('5');
