@@ -688,6 +688,10 @@ export default function EditionMaps() {
   const halo2=map?.game.startsWith('Halo 2 ·');
   const slayer=(map?.game==='Halo 2 · MCC' && /^scenarios\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario)) ||
     map?.game==='Halo 3 · MCC' && /^levels\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario);
+  const [localVariant,setLocalVariant]=useState('slayer');
+  const teamModes=slayer && map?.game==='Halo 3 · MCC';
+  const localMode=teamModes ? localVariant : 'slayer';
+  const modeTitle=localMode==='ctf'?'Capture the Flag':localMode==='team_slayer'?'Team Slayer':'Slayer';
   const campaign=(map?.game === 'Halo 2 · MCC' && /^scenarios\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3 · MCC' && /^levels\\solo\\/i.test(map.scenario)) ||
     (map?.game === 'Halo 3: ODST · MCC' && /^levels\\atlas\\/i.test(map.scenario));
@@ -929,7 +933,7 @@ export default function EditionMaps() {
     setError('');
     setNotice(halo2&&!slayer?'Preparing a temporary Halo 2 player with mission selection unlocked. Close Ark to finish. Your saves are separate.':'Preparing an offline preview. Close Ark to finish. Preview saves are temporary.');
     try {
-      const closed = await call<string>('edition_map_play', { halo2:saved.game==='Halo 2 · MCC', source: saved.source, sha: saved.sha, profile });
+      const closed = await call<string>('edition_map_play', { halo2:saved.game==='Halo 2 · MCC', source: saved.source, sha: saved.sha, profile, localVariant:localMode });
       setNotice(receipt ? closed + ' ' + receipt : closed);
     } catch (e) {
       setNotice(receipt);
@@ -1098,11 +1102,20 @@ export default function EditionMaps() {
                     style={{maxWidth:'min(22rem,100%)'}} onChange={e=>setSelectedRuntime(e.target.value)}>
                     {choices.map(r=><option key={r.id} value={r.id}>{r.executable}</option>)}
                   </select>}
+                {teamModes && <>
+                  <select aria-label="Local multiplayer mode" disabled={pending} value={localMode} onChange={e=>setLocalVariant(e.target.value)}>
+                    <option value="slayer">Slayer · solo</option>
+                    <option value="team_slayer">Team Slayer · split screen</option>
+                    <option value="ctf">Capture the Flag · split screen</option>
+                  </select>
+                  {localMode==='ctf' && <small>Use a map with two flag bases to test team starts.</small>}
+                  {localMode==='team_slayer' && <small>Slayer can ignore team start assignments. Use Capture the Flag to test sides.</small>}
+                </>}
                 {(campaign||slayer) &&
                   <button disabled={pending || !!map.source.member}
                     title="Open an offline copy in Forerunner Ark. Preview saves are discarded when you exit."
                     onClick={() => void (edits.size ? save(true) : playCampaign(map))}>
-                    {edits.size ? (slayer ? 'Save a copy & play Slayer' : 'Save a copy & play') : slayer ? 'Play local Slayer' : 'Play campaign'}
+                    {edits.size ? (slayer ? 'Save a copy & play '+modeTitle : 'Save a copy & play') : slayer ? 'Play local '+modeTitle : 'Play campaign'}
                   </button>}
                 {map.game.startsWith('Halo 2 ·')&&<button disabled={pending||!!edits.size||!!map.source.member}
                   title={edits.size||map.source.member?'Save a standalone copy first.':'Inspect the saved scenario and BSPs without starting a game.'}
@@ -1133,7 +1146,7 @@ export default function EditionMaps() {
               <h2>Open an existing map</h2>
               <p>
                 Browse tags in MCC Halo 3, ODST and Reach maps. Edit scenery and crates in a copy. Halo 3 and ODST also support vehicles, weapons and equipment.
-                Play supported campaigns or test Halo 2 and Halo 3 multiplayer maps in local Slayer with Ark.
+                Play supported campaigns or test Halo 2 and Halo 3 multiplayer maps offline in Ark.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
               <form
@@ -1316,7 +1329,7 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
-                        {gen3&&tags&&tagIndex===profileIndex&&<small>{slayer?'Slayer uses the first profile. Game rules can override weapons and ammo and cap grenade counts. An empty primary can trigger the default loadout.':'Missions can override starting gear. Ark applies health, shields, frag and plasma counts. Spike and firebomb counts are saved in the map only.'}
+                        {gen3&&tags&&tagIndex===profileIndex&&<small>{slayer?'Local multiplayer uses the first profile. Game rules can override weapons and ammo and cap grenade counts. An empty primary can trigger the default loadout.':'Missions can override starting gear. Ark applies health, shields, frag and plasma counts. Spike and firebomb counts are saved in the map only.'}
                             {map.game==='Halo 3: ODST · MCC'&&' Tayari Plaza can start with the secondary weapon equipped.'}</small>}
                         {!gen3&&profileIndex>=0&&tagIndex===profileIndex&&
                           <small>The first profile sets your starting gear. Missions can apply other profiles later. Total rounds include loaded rounds. The game may cap grenade counts.</small>}

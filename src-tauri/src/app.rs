@@ -1747,7 +1747,7 @@ fn edition_runtime(state:&AppState,profile:Option<&EditionProfile>,halo2:bool)->
 }
 
 #[tauri::command]
-async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::edition_maps::Source,sha:String,profile:Option<EditionProfile>)->Reply<String>{
+async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::edition_maps::Source,sha:String,profile:Option<EditionProfile>,local_variant:Option<String>)->Reply<String>{
     tauri::async_runtime::spawn_blocking(move || {
         static SESSION: Mutex<()> = Mutex::new(());
         let _session=SESSION.try_lock().map_err(|_|"Close the current map preview first.")?;
@@ -1776,6 +1776,14 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
         let scenario=layout.scenario.to_ascii_lowercase();
         let multiplayer=if h2 {"scenarios\\multi\\"} else {"levels\\multi\\"};
         let slayer=matches!(title,"halo2"|"halo3") && scenario.starts_with(multiplayer);
+        // ChupathingyCE 245c9bff3c network_test.c and game_engine.c. Never
+        // forward arbitrary playlist names, file references or extra settings.
+        let variant=match local_variant.as_deref() {
+            None | Some("slayer") => "slayer",
+            Some("team_slayer") if slayer && !h2 => "team_slayer",
+            Some("ctf") if slayer && !h2 => "ctf",
+            _ => return Err("Choose a supported local mode for this map.".into()),
+        };
         let prefix=if slayer {multiplayer} else {prefix};
         let (mission,leaf)=scenario.strip_prefix(prefix).and_then(|p|p.split_once('\\'))
             .filter(|(a,b)|a==b&&!a.is_empty()&&a.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'))
@@ -1854,7 +1862,8 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
             if slayer {
                 // Ark network_test.c local mode starts a split-screen game without a network host.
                 cmd.env_remove("HALO_H3_START_MISSION")
-                    .env("HALO_NETWORK_TEST",format!("local:{mission}:slayer"))
+                    .env("HALO_NETWORK_TEST",format!("local:{mission}:{variant}"))
+                    .env("HALO_NETWORK_TEST_LOCAL_PLAYERS",if variant=="slayer"{"1"}else{"2"})
                     .env("HALO_NET_HOST_PUBLIC","false");
             }
             if h2 && slayer {
@@ -1914,6 +1923,9 @@ async fn edition_map_play(app:tauri::AppHandle,halo2:Option<bool>,source:core::e
                     cmd.env("HALO_H3_SPEC_LOG","1")
                         .env("HALO_STATE_TRACE",logs.join("players.csv"))
                         .env("HALO_STATE_TRACE_EVERY","1");
+                    if variant!="slayer" {
+                        cmd.env("HALO_TEST_INPUT",format!("menu:{}",["wait,wait,y,wait,wait";20].join(",")));
+                    }
                 }
                 if h2 && !slayer {cmd.env("HALO_TEST_COMMANDS_FRONT_END","1").env("HALO_TEST_COMMANDS","L90:@skip;L195:@skip");}
                 cmd.env("HALO_EXIT_AFTER",if h2{"68"}else{"58"}).env("HALO_CONSOLE_LOG","all")

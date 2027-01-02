@@ -750,10 +750,13 @@ if (source==='--installed'||privateCandidate) {
     if(arkButtons&&(!result.placements.every(p=>p.play?.frames>0&&p.play.captures>1&&p.swap)||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))throw Error('Missing edited Ark playtest or changed runtime');
     if(guardianButton){
       const p=result.placements[0];
+      const teams=process.env.SPARK_QA_TEAM_SPAWNS==='1';
       if(!result.complete||result.errors?.length||p.original!=='edaf64dbe716dd14972b3fd3bf3f3277881a18163b77cda16b830459f5d16504'||
+          !p.play||!(p.play.frames>0&&p.play.captures>=2)||p.sha===p.original||
+          (teams?p.play.variant!==(process.env.SPARK_QA_CTF==='1'?'ctf':'team_slayer'):
           p.play?.timerSha!=='0ff4419d15f01a7c2c3f61592cfbc80e076ce13bb8a5ce47fd67b158c168cc45'||p.sha===p.play.timerSha||!p.play.loadout||
-          !(p.play?.frames>0&&p.play.captures>=2&&p.play.elapsed>=210&&p.play.elapsed<240)||
-          await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)throw Error('Missing edited Guardian local Slayer acceptance');
+          !(p.play?.frames>0&&p.play.captures>=2&&p.play.elapsed>=210&&p.play.elapsed<240))||
+          await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)throw Error('Missing edited Guardian local multiplayer acceptance');
     }else if(campaign){
       const play=await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
       if(campaignGroup||rateCase)result.placements[0].play=play;
@@ -2307,6 +2310,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   const source=path.join(maps,mission+'.map'),copy=path.join(level,mission+'.map');
   const guardian=mission==='guardian';
+  const teams=guardian&&process.env.SPARK_QA_TEAM_SPAWNS==='1';
+  const flags=teams&&process.env.SPARK_QA_CTF==='1';
   const view=guardian?null:campaignView(title);
   if(view){
     assertion(edit.view).toBe(view.side);
@@ -2524,6 +2529,9 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     delete game.HALO_H3_START_MISSION;
     Object.assign(game,{HALO_NETWORK_TEST:'local:guardian:slayer',HALO_H3_SPEC_LOG:'1',
       HALO_NETWORK_TEST_ITEMS:'1',HALO_EXIT_AFTER:'62',HALO_NET_HOST_PUBLIC:'false'});
+    if(teams)Object.assign(game,{HALO_NETWORK_TEST:flags?'local:guardian:ctf':'local:guardian:team_slayer',HALO_NETWORK_TEST_LOCAL_PLAYERS:'2',
+      HALO_STATE_TRACE:path.join(logs,'players.csv'),HALO_STATE_TRACE_EVERY:'1',
+      HALO_TEST_INPUT:'menu:'+Array(20).fill('wait,wait,y,wait,wait').join(',')});
   }
   if(view)game.HALO_EXIT_AFTER='58';
   const loadoutTrace=h2&&mission==='03a_oldmombasa'&&process.env.SPARK_QA_H2_ACTORS==='1';
@@ -2738,6 +2746,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     console.log('Campaign group starting weapons',starts.join(' / '));
     assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
   }
+  if(teams){
+    const trace=await fs.readFile(path.join(logs,'players.csv'),'utf8').catch(()=> '');
+    checkGuardianTeams(log,trace,flags);
+    return;
+  }
   if(guardian)return checkGuardianReturn(log,revision);
   return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk,startX:edit.startX});
 }
@@ -2753,6 +2766,26 @@ function checkSmgSequence(switches,shots,primary='battle_rifle'){
     if(burst.length>=7&&loaded-remaining===burst.length&&burst.slice(1).every((t,j)=>t-burst[j]===7))return;
   }
   throw Error('No sustained seven-tick SMG burst with matching ammunition after switching back.');
+}
+function checkGuardianTeams(log,trace,flags){
+  const players=[[],[]];
+  for(const line of trace.split(/\r?\n/)){
+    if(!/^\d+,[01],/.test(line))continue;
+    const f=line.split(','), rows=players[Number(f[1])];
+    if(f[12]==='0'&&f[13]&&rows.at(-1)?.weapon!==f[13])
+      rows.push({tick:+f[0],x:+f[2],y:+f[3],weapon:f[13]});
+  }
+  console.log('Guardian teams',JSON.stringify({players:players.map(p=>p.slice(0,5)),events:[...new Set(log.split(/\r?\n/).filter(l=>/split screen player|team_slayer|split teams|game 1,|team [01] spawn|playing to/i.test(l)))].slice(0,10)}));
+  assertion(log).toContain('network test: game 1, '+(flags?'ctf':'team_slayer'));
+  assertion(log).toContain('split screen player 2 added');
+  for(const [index,rows] of players.entries()){
+    assertion(rows.length,'Player '+index+' has a live unit').toBeGreaterThan(0);
+    assertion(rows[0].weapon).toBe('h3_battle_rifle');
+    if(flags){
+      assertion(rows[0].y>-10?0:1,'Player '+index+' on assigned CTF side').toBe(index);
+    }
+  }
+  assertion(players[0].some(p=>p.weapon==='h3_magnum'),'Player switched to authored secondary').toBe(true);
 }
 function checkGuardianReturn(log,revision){
     // ChupathingyCE 245c9bff3c h3_gameplay_powerup_spawn_due retries once per second.
@@ -7726,6 +7759,8 @@ try{
     const alternate=process.env.SPARK_QA_H2_ALTERNATE;
     const reviewH2=(id,folder)=>reviewRuntime({id,runtimeId:'openCe',root:folder,executable:path.join(folder,'forerunner.exe'),dataRoot:folder,version:null,networkVersion:null});
     const guardianPlay=process.env.SPARK_QA_GUARDIAN_BUTTON==='1';
+    const guardianTeams=scenario==='mcc-h3-timer'&&process.env.SPARK_QA_TEAM_SPAWNS==='1';
+    const guardianFlags=guardianTeams&&process.env.SPARK_QA_CTF==='1';
     if(guardianPlay)await reviewH2('private-ark-check',process.env.SPARK_QA_ARK_ROOT);
     if(revise){
       if(alternate)await reviewH2('alternate-h2',alternate);
@@ -8503,8 +8538,23 @@ try{
           const index=before.objects.findIndex(o=>o.kind==='Equipment'&&o.label.includes('\\powerups\\')&&o.pose[8]===180);
           expect(index).toBeGreaterThan(-1);
           const pickup=before.objects[index];
-          // Disposable setup only. Bring the existing starts together at the power-up.
+          // Team fixture swaps the two Slayer starting sides. The timer fixture
+          // brings the existing starts together at the power-up.
           const changes=before.objects.flatMap((o,index)=>{
+            if(guardianTeams){
+              if(guardianFlags){
+                if(!/ctf_initial_spawn_point|spawning\\respawn_point/.test(o.label))return [];
+                // Preserve all original floor positions. Split the map between
+                // the bases, swapping both initial teams and removing neutral starts.
+                const pose=o.pose.slice();
+                pose[9]=pose[1]>-10?0:1;
+                return [{index,tag:false,pose}];
+              }
+              if(!o.label.includes('slayer_initial_spawn_point'))return [];
+              const pose=o.pose.slice();
+              pose[9]=1-pose[9];
+              return [{tag:false,index,pose}];
+            }
             if(o.kind!=='Scenery'||!o.label.includes('\\multi\\spawning\\'))return [];
             const [x,y,z]=pickup.pose;
             return [{tag:false,index,pose:[x,y,z-.3,...o.pose.slice(3)]}];
@@ -8522,7 +8572,14 @@ try{
           const timer=dialog.getByRole('spinbutton',{name:/^Multiplayer respawn/});
           await expect(timer).toHaveValue('180');
           await timer.fill('7');await timer.press('Enter');
-          if(guardianPlay){
+          if(guardianFlags){
+            await button('Player starting weapons').click();
+            for(const [slot,name] of [['Primary','battle_rifle'],['Secondary','magnum']]){
+              const id=before.tags.findIndex(t=>t.endsWith('\\'+name+'\\'+name));
+              expect(id).toBeGreaterThan(0);
+              await dialog.getByLabel(slot+' weapon',{exact:true}).selectOption(String(id));
+            }
+          }else if(guardianPlay||guardianTeams){
             await dialog.getByLabel('Placement type',{exact:true}).selectOption('Player spawns');
             await expect(dialog.locator('.edition-list button').first()).toHaveAttribute('aria-pressed','true');
             await dialog.getByText('Player spawns · team and rules',{exact:true}).click();
@@ -8555,7 +8612,9 @@ try{
             }
           }
           await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
-          await button(guardianPlay?'Save a copy & play Slayer':'Save a copy · 1').click();
+          const variant=guardianFlags?'ctf':guardianTeams?'team_slayer':'slayer';
+          if(guardianPlay&&guardianTeams)await dialog.getByLabel('Local multiplayer mode').selectOption(variant);
+          await button(guardianPlay?'Save a copy & play '+(guardianFlags?'Capture the Flag':guardianTeams?'Team Slayer':'Slayer'):guardianFlags?'Save a copy · 2':guardianTeams?'Save a copy · 3':'Save a copy · 1').click();
           const status=dialog.getByRole('status').filter({hasText:guardianPlay?/^Closed guardian preview\..*Saved and reopened /:/^Saved and reopened /});
           await expect(status.or(dialog.getByRole('alert'))).toBeVisible({timeout:135000});
           await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -8564,7 +8623,7 @@ try{
           const staged=await inspect(setup.source.path);
           expect(staged.sha).toBe(setup.sha);
           staged.objects[index].pose[8]=7;
-          if(guardianPlay){
+          if(!guardianFlags&&(guardianPlay||guardianTeams)){
             expect(staged.objects[0].label).toContain('respawn_point');
             staged.objects[0].pose[9]=1;
           }
@@ -8573,6 +8632,11 @@ try{
           if(guardianPlay){
             const logs=path.join(root,'library','preview-guardian');
             const log=(await Promise.all(['stdout.log','stderr.log'].map(f=>fs.readFile(path.join(logs,f),'utf8')))).join('\n');
+            const trace=await fs.readFile(path.join(logs,'players.csv'),'utf8');
+            if(guardianTeams){
+              checkGuardianTeams(log,trace,guardianFlags);
+              play={variant};
+            }else{
             // Independently check the entire changed file against the accepted
             // timer fixture after reversing just these pinned Guardian profile bytes.
             const revert=new Map([[52,[0xebbf0a49,0xf0620eec]],[60,[0x77656170,0xffffffff]],
@@ -8593,7 +8657,6 @@ try{
             }
             expect(revert.size).toBe(0);
             const timerSha=restored.digest('hex');
-            const trace=await fs.readFile(path.join(logs,'players.csv'),'utf8');
             const opening=trace.split(/\r?\n/).filter(row=>/^\d+,0,/.test(row)).slice(0,4).map(row=>row.split(',').slice(12,18));
             console.log('Guardian loadout',JSON.stringify({timerSha,opening,sha:after.sha}));
             expect(opening.length).toBe(4);
@@ -8605,12 +8668,14 @@ try{
             }
             const elapsed=checkGuardianReturn(log,after.sha);
             expect(log).toMatch(/network test: tick \d+ player 0: .* camo /);
+            play={elapsed,timerSha,loadout:opening[0]};
+            }
             const frames=Number(log.match(/bgfx: guardian .*? in (\d+) frames; 0 vertex buffers bgfx would not make/)?.[1]);
             const captures=new Set();
             for(const f of await fs.readdir(logs))if(f.endsWith('.bmp'))captures.add(await digest(path.join(logs,f)));
             expect((await fs.readdir(path.join(root,'library'))).filter(n=>n.startsWith('ark-'))).toEqual([]);
             expect(await digest(map)).toBe(original);
-            play={elapsed,frames,captures:captures.size,timerSha,loadout:opening[0]};
+            Object.assign(play,{frames,captures:captures.size});
           }else await stageCampaign(output,game,file);
           report.placements.push({game,file,original,seconds:7,sha:after.sha,play});
           continue;
