@@ -743,6 +743,17 @@ export default function Tags({
                       >
                         Open isolated extracted tags
                       </button>
+                      <button type="button" className="small-button" disabled={extractingTag!==null}
+                        title="Package this tag and its dependencies as editable files. Share only assets you have permission to distribute."
+                        onClick={async()=>{
+                          setExtractingTag(selectedTag.id);
+                          try{
+                            const path=await call<string>('archive_selected_tag_tree',{projectId:project.id,sourceJobId:extractionReceipt.jobId});
+                            notify('Verified tag ZIP saved to '+path);
+                            await call('reveal_folder',{kind:'tagArchive'}).catch(()=>notify('Open the tag ZIP at '+path));
+                          }catch(error){notify('Could not export tag ZIP: '+String(error));}
+                          finally{setExtractingTag(null);}
+                        }}>Export editable tag ZIP</button>
                       <span>{extractionReceipt.notice}</span>
                     </div>
                   )}

@@ -276,7 +276,7 @@ fn classify(name: &str, directory: bool) -> (&'static str, bool) {
         _ => ("notSelected", false),
     }
 }
-fn open_checked(path: &Path) -> Result<(ZipArchive<File>, ArchiveInventory)> {
+pub(crate) fn open_checked(path: &Path) -> Result<(ZipArchive<File>, ArchiveInventory)> {
     crate::reject_links(path)?;
     if !fs::metadata(path)?.is_file() {
         return invalid("ZIP source must be a regular file");

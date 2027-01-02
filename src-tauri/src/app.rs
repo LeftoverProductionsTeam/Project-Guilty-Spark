@@ -2586,6 +2586,27 @@ async fn extract_selected_tag_tree(app: tauri::AppHandle, project_id: String, ta
     }).await.map_err(error)?
 }
 #[tauri::command]
+async fn archive_selected_tag_tree(app:tauri::AppHandle,project_id:String,source_job_id:String)->Reply<PathBuf>{
+    tauri::async_runtime::spawn_blocking(move||{
+        let state=app.state::<AppState>();
+        let project=lock(&state.library)?.get(&project_id).map_err(error)?;
+        let tools=editing_tools(&state,&project)?;
+        let job_id=uuid::Uuid::new_v4().to_string();
+        let cancel=Arc::new(AtomicBool::new(false));
+        {
+            let mut jobs=lock(&state.jobs)?;
+            if !jobs.is_empty(){return Err("Wait for the current build or extraction to finish.".into());}
+            jobs.insert(job_id.clone(),cancel.clone());
+        }
+        let result=tag_exchange::archive_selected(&state.root,&project,&source_job_id,&tools,&job_id,&cancel,|e|event(&app,e)).map_err(error);
+        lock(&state.jobs)?.remove(&job_id);
+        event(&app,JobEvent{job_id,project_id,phase:"archive-tags".into(),progress:100,
+            severity:if result.is_ok(){"success"}else{"warning"}.into(),timestamp:chrono::Utc::now().to_rfc3339(),
+            message:match &result{Ok(_)=>"Verified editable tag ZIP.".into(),Err(e)=>e.clone()}});
+        result
+    }).await.map_err(error)?
+}
+#[tauri::command]
 async fn list_tag_exchanges(app: tauri::AppHandle) -> Reply<Vec<tag_exchange::TagExchangeSummary>> {
     tauri::async_runtime::spawn_blocking(move || {
         let state=app.state::<AppState>();
@@ -3483,6 +3504,11 @@ fn reveal_folder(state: State<AppState>, kind: String, id: Option<String>) -> Re
             if receipt["batchId"].as_str() != Some(&batch_id) {
                 return Err("Batch receipt does not match this output".into());
             }
+            path
+        },
+        "tagArchive" => {
+            let path=state.root.join("tag-exchanges");
+            core::reject_links(&path).map_err(error)?;
             path
         },
         "tagExchange" => {
@@ -5195,6 +5221,7 @@ pub fn run() {
             audit_owned_bitmap_resources,
             cache_invader_installation,
             extract_selected_tag_tree,
+            archive_selected_tag_tree,
             source_recovery_native::review_project_recovery,
             source_recovery_native::recover_halo_project,
             source_recovery_native::inspect_project_recovery,
