@@ -2572,7 +2572,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       if(!/^\d+,0,/.test(line))continue;
       const fields=line.split(',');
       const tick=Number(fields[0]),weapon=fields[13],mag=Number(fields[14]);
-      if(!last||last.weapon!==weapon)switches.push([tick,weapon,mag]);
+      if(!last||last.weapon!==weapon)switches.push([tick,weapon,mag,Number(fields[15])]);
       if(weapon==='smg'&&last?.weapon===weapon&&tick===last.tick+1&&mag===last.mag-1)shots.push(tick);
       last={tick,weapon,mag};
     }
@@ -2581,7 +2581,12 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     if(process.env.SPARK_QA_H2_MAGAZINE==='1'){
       assertion(switches.find(s=>s[1]==='smg')?.[2],'SMG starts with edited magazine').toBe(40);
     }
-    checkSmgSequence(switches,shots);
+    const replacement=process.env.SPARK_QA_H2_PROFILE==='1';
+    if(replacement){
+      assertion(switches[0].slice(1),'Primary weapon, loaded and reserve').toEqual(['sniper_rifle',3,8]);
+      assertion(switches.find(s=>s[1]==='smg')?.slice(2),'Secondary loaded and reserve').toEqual([40,83]);
+    }
+    checkSmgSequence(switches,shots,replacement?'sniper_rifle':'battle_rifle');
   }else if(loadoutTrace){
     const {createInterface}=await import('node:readline');
     const lines=file=>createInterface({input:createReadStream(file),crlfDelay:Infinity});
@@ -2657,14 +2662,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   if(guardian)return checkGuardianReturn(log,revision);
   return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk});
 }
-function checkSmgSequence(switches,shots){
+function checkSmgSequence(switches,shots,primary='battle_rifle'){
   // Require one continuous magazine across a complete switch away and back.
   // The edited 4.5 rounds/s yields a seven-tick interval in this Ark build.
   for(let i=1;i+2<switches.length;i++){
     const [start,weapon,loaded]=switches[i];
     const [stop,other]=switches[i+1];
     const [,returned,remaining]=switches[i+2];
-    if(switches[i-1][1]!=='battle_rifle'||weapon!=='smg'||other!=='battle_rifle'||returned!=='smg')continue;
+    if(switches[i-1][1]!==primary||weapon!=='smg'||other!==primary||returned!=='smg')continue;
     const burst=shots.filter(t=>t>=start&&t<stop);
     if(burst.length>=7&&loaded-remaining===burst.length&&burst.slice(1).every((t,j)=>t-burst[j]===7))return;
   }
@@ -7873,9 +7878,25 @@ try{
         await button('Undo').click();await expect(rounds).toHaveValue('60');
         await button('Redo').click();await expect(rounds).toHaveValue('40');
         loaded.value=40;
-        await dialog.locator('.edition-list').getByTitle(weapon,{exact:true}).count().then(async n=>{
-          if(!n)await dialog.getByLabel('Search this map').fill(weapon.slice(7));
-        });
+        if(process.env.SPARK_QA_H2_PROFILE==='1'){
+          const first=suffix=>profile.find(f=>f.label.startsWith('Profile 1 · ')&&f.label.endsWith(' · '+suffix));
+          const primary=first('Primary weapon');
+          const rifle=after.tags.findIndex(t=>normalize(t)==='weap · objects/weapons/rifle/sniper_rifle/sniper_rifle');
+          expect(rifle).toBeGreaterThan(-1);
+          const picker=dialog.getByRole('combobox',{name:primary.label,exact:true});
+          await picker.selectOption(String(rifle));
+          await button('Undo').click();await expect(picker).toHaveValue(String(primary.value));
+          await button('Redo').click();await expect(picker).toHaveValue(String(rifle));
+          primary.value=rifle;
+          for(const [suffix,count] of [['Primary loaded',3],['Primary total',11],['Secondary total',123]]){
+            const field=first(suffix);
+            const input=dialog.getByRole('spinbutton',{name:field.label,exact:true});
+            await input.fill(String(count));await input.press('Enter');
+            await expect(input).toHaveValue(String(count));
+            field.value=count;
+          }
+        }
+        await dialog.getByLabel('Search this map').fill(weapon.slice(7));
         await dialog.locator('.edition-list').getByTitle(weapon,{exact:true}).click();
       }
       const savePlay=process.env.SPARK_QA_SAVE_H2==='1';
