@@ -12465,6 +12465,13 @@ try{
             row.pose[6]=Number(change.to);
             row.label=change.name+' · '+row.label.split(' · ').at(-1);
           }
+          if(file==='salvation'){
+            const [pivot,member]=before.objects.filter(o=>o.kind==='Scenery');
+            expect(pivot).toBe(before.objects[0]);
+            const centre=copy.objects[0].pose;
+            for(let i=0;i<3;i++)member.pose[i]=Math.fround(2*member.pose[i]-centre[i]);
+            member.pose[7]=Math.fround(2*(member.pose[7]||1));
+          }
           expect(copy.objects.slice(1)).toEqual(before.objects.slice(1));
           expect((await inspect(map)).sha).toBe(before.sha);
           await dialog.getByLabel('Close map editor').click();

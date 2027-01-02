@@ -570,6 +570,29 @@ export function transformPlacements(objects:readonly Pick<Item,'pose'|'ai'>[],ed
     return {index,after};
   });
 }
+export function resizeGroup(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[],factor:number,ark:boolean):Edit[]{
+  if(!Number.isFinite(factor)||factor<=0)throw Error('Enter a positive multiplier, such as 0.5 or 2.');
+  const current=(i:number)=>edits.get(i)??objects[i].pose;
+  const pivot=current(indices[0]);
+  if(factor===1)return [];
+  return indices.map(index=>{
+    const after=current(index).slice();
+    if(objects[index].ai||after.length<8)throw Error('Select only objects with a Size control.');
+    for(let axis=0;axis<3;axis++){
+      const origin=pivot[axis];
+      const value=Math.fround(origin+(after[axis]-origin)*factor);
+      if(!Number.isFinite(value)||Math.abs(value)>32768)
+        throw Error('An object would leave the map. Choose a closer pivot or a smaller multiplier.');
+      after[axis]=value;
+    }
+    const size=Math.fround((after[7]||1)*factor);
+    if(!Number.isFinite(size)||size<2**-126)throw Error('This would create an invalid object size. Try a multiplier closer to 1.');
+    if(ark&&(size<=Math.fround(0.01)||size>=100))
+      throw Error('Ark needs every resulting size above 0.01 and below 100. Adjust the multiplier or resize individual objects.');
+    after[7]=size;
+    return {index,after};
+  });
+}
 // Tag edits and placements share one chronological undo stack.
 const tagKey = (i: number) => -1 - i;
 const tagKinds: Record<string, string> = {
@@ -1454,6 +1477,25 @@ export default function EditionMaps() {
                                 }}/>
                               <small>0 uses the game default. Ark applies this timer to power-ups only.</small>
                             </label>
+                          )}
+                          {gen3 && group.length>1 && group[0]===index && group.every(id=>!map.objects[id].ai&&map.objects[id].pose.length>=8) && (
+                            <form key={group.join(',')} onSubmit={e=>{
+                                e.preventDefault();
+                                if(pending)return;
+                                const field=e.currentTarget.elements.namedItem('multiplier') as HTMLInputElement;
+                                try{
+                                  const batch=resizeGroup(map.objects,edits,group,field.valueAsNumber,map.game!=='Halo: Reach · MCC');
+                                  if(batch.length)recordBatch(batch);
+                                  else setError('');
+                                  field.value='1';
+                                }catch(problem){setNotice('');setError(String(problem));}
+                              }}>
+                              <label>Group multiplier
+                                <input name="multiplier" type="number" step="any" defaultValue="1" required disabled={pending}/>
+                              </label>
+                              <button type="submit" disabled={pending}>Resize group</button>
+                              <small>Scale sizes and spacing around the pivot. Use 2 to double or 0.5 to halve.</small>
+                            </form>
                           )}
                           {gen3 && pose.length >= 8 && !item?.ai && (
                             <label key={map.sha + '-' + index + '-' + step + '-scale'}>

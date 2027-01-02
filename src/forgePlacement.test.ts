@@ -4,6 +4,20 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('scales around the edited pivot without changing rotations, assets or timers',async()=>{
+    const {resizeGroup}=await import('./components/EditionMaps');
+    const rows=[{pose:[5,6,-2,1,2,3,7,0,90]},{pose:[0,0,0,0,0,0,4,1]}];
+    const edits=new Map([[1,[3,2,4,0,0,0,6,1.5]]]);
+    const batch=resizeGroup(rows,edits,[1,0],2,true);
+    expect(batch).toEqual([{index:1,after:[3,2,4,0,0,0,6,3]},{index:0,after:[7,10,-8,1,2,3,7,2,90]}]);
+    expect(edits.get(1)?.[7]).toBe(1.5);
+    expect(rows[0].pose[7]).toBe(0);
+    expect(resizeGroup(rows,edits,[1,0],1,true)).toEqual([]);
+    for(const factor of [0,NaN,Infinity,0.01,100])
+      expect(()=>resizeGroup(rows,edits,[1,0],factor,true)).toThrow();
+    expect(()=>resizeGroup(rows,edits,[1,0],100,false)).not.toThrow();
+    expect(()=>resizeGroup(rows,edits,[1,0],10000,false)).toThrow(/leave the map/);
+  });
   it('names an out-of-room terminal and explains how to make it reachable',async()=>{
     const {roomPlacementProblem}=await import('./sourcePreflight');
     const doc:QuickForgeDocument={...document,placements:[{id:'gate',name:'Gate switch',tagClass:'ctrl',tagPath:'devices/gate',tagId:null,sourceProjectId:null,sourceSha256:null,position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:true}]};

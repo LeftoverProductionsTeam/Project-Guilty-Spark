@@ -96,10 +96,26 @@ export async function checkGen3Placement(main: Page, file: string, game: string,
     }
     await category.selectOption('Scenery');
   }
+  const grouped=swap&&basename==='salvation';
+  if(grouped){
+    await button('Move as group').click();
+    await dialog.locator('.edition-list button').nth(1).click();
+    const pivot=dialog.getByRole('spinbutton',{name:'Pivot size ×',exact:true});
+    await expect(pivot).toHaveValue(String(multiplier));
+    await dialog.getByLabel('Group multiplier',{exact:true}).fill('2');
+    await button('Resize group').click();
+    await expect(pivot).toHaveValue(String(multiplier!*2));
+    await button('Undo').click();
+    await expect(pivot).toHaveValue(String(multiplier));
+    await button('Redo').click();
+    multiplier=multiplier!*2;
+    await expect(pivot).toHaveValue(String(multiplier));
+    await button('End group · 2').click();
+  }
   const destination = dialog.getByLabel('Save destination', { exact: true });
   await destination.selectOption('exports');
   await expect(destination).toHaveValue('exports');
-  await (play ? button('Save a copy & play') : button('Save a copy · '+(1+pickups.length))).click();
+  await (play ? button('Save a copy & play') : button('Save a copy · '+(1+pickups.length+Number(grouped)))).click();
   const status = dialog.getByRole('status').filter({ hasText: play ? /^Closed sc100 preview\..*Saved and reopened / : /^Saved and reopened / });
   const alert = dialog.getByRole('alert');
   await expect(status.or(alert)).toBeVisible({ timeout: play ? 140000 : timeout });
