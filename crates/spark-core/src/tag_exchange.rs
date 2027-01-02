@@ -245,15 +245,21 @@ fn direct_asset_closure(query:&str,output:&str,files:&[ExtractedFile])->Result<s
     checked_asset_closure(query,output,files,2048)
 }
 pub(crate) fn checked_asset_closure(query:&str,output:&str,files:&[ExtractedFile],limit:usize)->Result<std::collections::BTreeSet<String>> {
-    let mut wanted=std::collections::BTreeSet::from([query.replace('\\',"/")]);
+    archive_closure(query,output,files,limit).map(|(paths,_)|paths)
+}
+
+fn archive_closure(query:&str,output:&str,files:&[ExtractedFile],limit:usize)->Result<(std::collections::BTreeSet<String>,bool)> {
+    let root=query.replace('\\',"/");
+    let mut wanted=std::collections::BTreeSet::from([root.clone()]);
+    let mut cyclic=false;
     for row in crate::native_operations::dependency_lines(output)? {
         if row.reported_broken{return invalid(format!("Native asset dependency is broken: {}",row.path));}
-        wanted.insert(row.path);
+        if row.path==root {cyclic=true;} else {wanted.insert(row.path);}
     }
     if wanted.len()>limit{return invalid(format!("Native asset closure exceeds {limit} checked tags"));}
     let available:std::collections::BTreeSet<_>=files.iter().map(|file|file.path.as_str()).collect();
     if let Some(missing)=wanted.iter().find(|path|!available.contains(path.as_str())){return invalid(format!("Direct extraction is missing an asset dependency: {missing}"));}
-    Ok(wanted)
+    Ok((wanted,cyclic))
 }
 
 fn retain_asset_closure(tags: &Path, files: &[ExtractedFile], wanted: &std::collections::BTreeSet<String>) -> Result<()> {
@@ -443,7 +449,7 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
     let version=extracted.map(|r|r.source_version)
         .or_else(||project.source.as_ref().map(|s|s.cache_version)).unwrap_or_default();
     let limit=extraction_file_limit(version,query);
-    let mut wanted=checked_asset_closure(query,&listing,&inputs,limit)?;
+    let (mut wanted,cyclic)=archive_closure(query,&listing,&inputs,limit)?;
     let files:std::collections::BTreeMap<_,_>=inputs.iter().map(|f|(f.path.as_str(),f)).collect();
     let key=crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(query,&inputs))?));
     let name=extracted.map(|r|r.job_id.clone()).unwrap_or_else(||format!("working-{}",&key[..24]));
@@ -456,11 +462,23 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
     let path=if target.try_exists()?{&target}else{
         let held=crate::storage::Store::for_output(&pending)?.reserve(&pending,Some(tag_root),budget,
             crate::storage::Category::Staging,"Invader selected tag ZIP")?;
-        fs::File::create_new(&pending)?;
+        let mut output=fs::File::create_new(&pending)?;
         held.mark_owned()?;
         lease=Some(held);
-        runner.run(&archive,&["-s".into(),"-F".into(),"zip".into(),"-t".into(),tags,
-            "-o".into(),pending.to_string_lossy().into_owned(),query.clone()],&dir,"archive-tags",45)?;
+        if cyclic {
+            // Invader -s adds the root before appending the recursive listing.
+            // A back edge would write the root twice. Serialize its checked set once.
+            let members=wanted.iter().map(|name|Ok((name.as_str(),tag_root.join(safe_relative(name)?),
+                files[name.as_str()].sha256.as_str()))).collect::<Result<Vec<_>>>()?;
+            crate::archive::write_source_members(&mut output,
+                members.iter().map(|(name,path,hash)|(*name,path.as_path(),*hash)),
+                ||cancel.load(std::sync::atomic::Ordering::Relaxed))?;
+            output.sync_all()?;
+        }else{
+            drop(output);
+            runner.run(&archive,&["-s".into(),"-F".into(),"zip".into(),"-t".into(),tags,
+                "-o".into(),pending.to_string_lossy().into_owned(),query.clone()],&dir,"archive-tags",45)?;
+        }
         &pending
     };
     reject_links(path)?;
@@ -998,6 +1016,32 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn cyclic_invader_listing_writes_one_root_and_preserves_strict_validation() {
+        let dir=tempfile::tempdir().unwrap();
+        let files=["first.effect","second.effect"].map(|name|{
+            let path=dir.path().join(name);
+            fs::write(&path,name.as_bytes()).unwrap();
+            ExtractedFile{path:name.into(),bytes:name.len() as u64,sha256:maps::hash_file(&path).unwrap()}
+        });
+        let closure=|listing:&str|archive_closure("first.effect",listing,&files,2);
+        assert!(!closure("second.effect").unwrap().1);
+        assert!(closure("second.effect\nfirst.effect [BROKEN]").is_err());
+        assert!(closure("second.effect\nsecond.effect").is_err());
+        let (paths,cyclic)=closure("second.effect\nfirst.effect").unwrap();
+        assert!(cyclic);
+        assert_eq!(paths.len(),2);
+        let sources=paths.iter().map(|name|dir.path().join(name)).collect::<Vec<_>>();
+        let path=dir.path().join("cycle.zip");
+        let mut output=fs::File::create_new(&path).unwrap();
+        crate::archive::write_source_members(&mut output,files.iter().zip(&sources)
+            .map(|(file,source)|(file.path.as_str(),source.as_path(),file.sha256.as_str())),||false).unwrap();
+        drop(output);
+        let index=crate::archive::inventory(&path).unwrap();
+        assert_eq!(index.entries.iter().map(|item|item.name.clone()).collect::<Vec<_>>(),
+            paths.into_iter().collect::<Vec<_>>());
+    }
+
     #[test]
     fn mcc_export_readback_requires_exact_graph_above_normal_zip_limit() {
         let dir=tempfile::tempdir().unwrap();

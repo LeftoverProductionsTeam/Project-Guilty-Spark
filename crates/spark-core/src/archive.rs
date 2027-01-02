@@ -751,6 +751,27 @@ pub fn write_share_zip(store: &crate::storage::Store, export: &crate::build::Map
     write_checked_zip(store, directory, name, inputs, export.bytes)
 }
 
+/// Stream verified source members into an already owned, newly created file.
+pub(crate) fn write_source_members<'a>(
+    output: &mut File,
+    inputs: impl IntoIterator<Item=(&'a str, &'a Path, &'a str)>,
+    cancelled: impl Fn() -> bool,
+) -> Result<()> {
+    let mut zip = zip::ZipWriter::new(output);
+    for (filename, path, hash) in inputs {
+        if cancelled() { return invalid("ZIP export cancelled"); }
+        crate::reject_links(path)?;
+        zip.start_file(filename, zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)).map_err(zip_error)?;
+        let length = fs::metadata(path)?.len();
+        if std::io::copy(&mut File::open(path)?.take(length), &mut zip)? != length || maps::hash_file(path)? != hash {
+            return invalid("A share member changed while packaging");
+        }
+    }
+    zip.finish().map_err(zip_error)?;
+    Ok(())
+}
+
 fn write_checked_zip(
     store: &crate::storage::Store, directory: &Path, name: &str,
     inputs: Vec<(&str, &Path, String)>, bytes: u64,
@@ -770,18 +791,8 @@ fn write_checked_zip(
     let mut file = OpenOptions::new().write(true).create_new(true).open(&output)?;
     let identity = crate::storage::unique_file_identity(&output).ok_or_else(||
         SparkError::Invalid("Share ZIP staging file ownership unavailable".into()))?;
-    let written = (|| -> Result<()> {
-        let mut zip = zip::ZipWriter::new(&mut file);
-        for (filename, path, hash) in &inputs {
-            zip.start_file(*filename, zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).map_err(zip_error)?;
-            let length = fs::metadata(path)?.len();
-            if std::io::copy(&mut File::open(path)?.take(length), &mut zip)? != length || maps::hash_file(path)? != *hash {
-                return invalid("A share member changed while packaging");
-            }
-        }
-        zip.finish().map_err(zip_error)?;
-        Ok(())
-    })();
+    let written = write_source_members(&mut file,
+        inputs.iter().map(|(name,path,hash)| (*name,*path,hash.as_str())), || false);
     file.sync_all()?;
     drop(file);
     if crate::storage::unique_file_identity(&output) != Some(identity) {
