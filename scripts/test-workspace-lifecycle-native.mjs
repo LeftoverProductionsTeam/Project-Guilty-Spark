@@ -2561,10 +2561,21 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(Math.abs(lateral(0,-9.1246,175.686))).toBeLessThan(0.01);
     const across=[lateral(30,-10.0807,174.4709),lateral(60,-11.5128,172.7538)];
     console.log('Crate lateral travel',across);
+    const x=t=>rows.find(row=>row[0]===t)[2];
+    // First approach matches the controls. At the obstacle X reverses
+    // briefly under continued forward input, then travel resumes.
+    assertion(Math.abs(lateral(24,-9.7936,174.8164))).toBeLessThan(0.01);
+    assertion(x(24)).toBeLessThan(x(21));
+    assertion(x(42)).toBeLessThan(x(36));
     if(edit.group){
-      assertion(across[0]).toBeGreaterThan(0.2);
-      assertion(across[1]).toBeGreaterThan(0.4);
-    }else for(const distance of across)assertion(Math.abs(distance)).toBeLessThan(0.05);
+      assertion(x(30)).toBeGreaterThan(x(27));
+      assertion(across[0]).toBeGreaterThan(0);
+      assertion(across[1]).toBeGreaterThan(across[0]);
+      assertion(Math.hypot(x(60)+11.5128,rows.find(row=>row[0]===60)[3]-172.7538)).toBeGreaterThan(0.4);
+    }else{
+      assertion(x(30)).toBeLessThan(x(27));
+      for(const distance of across)assertion(Math.abs(distance)).toBeLessThan(0.05);
+    }
   }
   if(guardian)return checkGuardianReturn(log,revision);
   return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin,walk});
