@@ -50,6 +50,7 @@ export async function prepareAssetImport(
   project: Project,
   asset: { sourceProjectId: string; sourceSha256: string; tagId: number; class: string; path: string },
   repairLegacyPistolSound = false,
+  asScenery = false,
 ): Promise<NativeAssetImport> {
   if (!native)
     throw Error('Recursive native tag imports require the desktop application and installed Invader tools.');
@@ -71,6 +72,7 @@ export async function prepareAssetImport(
       sourceSha256: asset.sourceSha256,
       tagId: asset.tagId,
       existing: existing ?? null,
+      ...(asScenery ? {asScenery:true} : {}),
       ...(repairLegacyPistolSound ? { repairLegacyPistolSound } : {}),
     });
   const missingResources = /Extraction requires the source runtime resource|No complete compiler resource set was verified|This asset needs its original MCC classic ADPCM bank/;

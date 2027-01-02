@@ -72,6 +72,7 @@ pub(super) async fn prepare_native_asset_import(
     tag_id: u32,
     existing: Option<core::native_asset_imports::Binding>,
     repair_legacy_pistol_sound: Option<bool>,
+    as_scenery: Option<bool>,
 ) -> Reply<core::native_asset_imports::Binding> {
     let owner = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
@@ -85,6 +86,12 @@ pub(super) async fn prepare_native_asset_import(
         if preserved.sha256!=source_sha256{return Err("The dragged asset's source hash changed before extraction".into());}
         core::native_asset_imports::require_native_source(&source).map_err(error)?;
         let inspection=inspect(&state,&source)?;
+        let original=inspection.tags.iter().find(|t|t.id==tag_id).ok_or("Missing source object")?;
+        let converted=as_scenery.unwrap_or(false) || existing.as_ref().is_some_and(|b|b.tag_class=="scen" && original.class!="scen");
+        if converted && (!core::native_asset_imports::scenery_conversion(&original.class,"scen")
+            || existing.as_ref().is_some_and(|b|b.tag_class!="scen")) {
+            return Err("Choose a weapon, equipment, biped, vehicle, machine or control to convert to scenery.".into());
+        }
         if let Some(binding)=existing.as_ref() {
             if binding.tag_id!=tag_id{return Err("The existing import identifies another source tag".into());}
             if let Some(reused)=core::native_asset_imports::reusable_import(&target,&source,&inspection,binding,&state.root).map_err(error)? {
@@ -109,7 +116,7 @@ pub(super) async fn prepare_native_asset_import(
         {let mut jobs=lock(&state.jobs)?;if !jobs.is_empty(){return Err("Wait for the active build or asset import before dropping another native asset".into());}jobs.insert(id.clone(),cancel.clone());}
         let result:Reply<core::native_asset_imports::Binding>=(||{
             event(&app,JobEvent{job_id:id.clone(),project_id:project_id.clone(),phase:"asset-extract".into(),message:"Extracting the selected tag and its real recursive dependencies".into(),progress:5,severity:"info".into(),timestamp:chrono::Utc::now().to_rfc3339()});
-            let receipt=tag_exchange::extract_selected_tag(&source,&inspection,&tools,&state.root,&extraction,tag_id,cancel.clone(),|mut e|{e.project_id=project_id.clone();e.job_id=id.clone();event(&app,e);}).map_err(error)?;
+            let receipt=tag_exchange::extract_tag_as(&source,&inspection,&tools,&state.root,&extraction,tag_id,converted.then_some("scen"),cancel.clone(),|mut e|{e.project_id=project_id.clone();e.job_id=id.clone();event(&app,e);}).map_err(error)?;
             let binding=if let Some(binding)=existing.as_ref(){
                 core::native_asset_imports::restore_from_extraction(&state.root,&target,binding,&tools,&id,&cancel,&receipt,|e|event(&app,e)).map_err(error)?
             }else{core::native_asset_imports::prepare_with_legacy_pistol_sound(&target,&source,&inspection,&receipt,&tools,&state.root,&id,tag_id,&cancel,repair_legacy_pistol_sound.unwrap_or(false),|e|event(&app,e)).map_err(error)?};

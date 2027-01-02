@@ -106,6 +106,10 @@ pub fn reuse(
 }
 
 /// A missing file can be reconstructed. A changed or unexpected file cannot.
+pub fn scenery_conversion(from:&str,to:&str)->bool {
+    to=="scen" && matches!(from,"weap"|"eqip"|"bipd"|"vehi"|"mach"|"ctrl")
+}
+
 pub fn reusable_import(
     target: &Project,
     source: &Project,
@@ -119,7 +123,7 @@ pub fn reusable_import(
     if binding.source_project_id != source.id
         || binding.source_sha256 != inspection.sha256
         || source.source.as_ref().map(|s| s.sha256.as_str()) != Some(inspection.sha256.as_str())
-        || binding.tag_class != tag.class || binding.tag_path != tag.path
+        || (binding.tag_class != tag.class && !scenery_conversion(&tag.class,&binding.tag_class)) || binding.tag_path != tag.path
     {
         return invalid("The existing asset import belongs to another source revision");
     }
@@ -508,6 +512,16 @@ pub fn prepare_with_legacy_pistol_sound(
         .iter()
         .find(|t| t.id == tag_id)
         .ok_or_else(|| SparkError::Invalid("Import source tag is missing".into()))?;
+    let checked = tag_exchange::load_receipt(root, &extracted.job_id)?;
+    let class=tag_exchange::reference_class(&checked.requested_tag)
+        .ok_or_else(||SparkError::Invalid("Unknown extracted root class".into()))?;
+    let expected=format!("{}.{}",tag.path.replace('/',"\\"),tag_exchange::extension(class)?);
+    if !checked.requested_tag.eq_ignore_ascii_case(&expected)
+        || (class!=tag.class && !scenery_conversion(&tag.class,class))
+        || checked.source_project_id!=source.id || checked.source_sha256!=inspection.sha256
+        || checked.requested_tag!=extracted.requested_tag {
+        return invalid("The extracted root does not match this map object");
+    }
     let reviewed_pistol = inspection.sha256 == ZOMBIE_PISTOL_CACHE && tag.class == "weap"
         && tag.path.replace('\\', "/").eq_ignore_ascii_case(ZOMBIE_PISTOL_PATH);
     if repair_pistol_sound && !reviewed_pistol {
@@ -525,7 +539,6 @@ pub fn prepare_with_legacy_pistol_sound(
     if extracted.source_project_id != source.id || extracted.source_sha256 != inspection.sha256 {
         return invalid("Extraction does not belong to the selected source asset");
     }
-    let checked = tag_exchange::load_receipt(root, &extracted.job_id)?;
     if checked.files != extracted.files
         || tag_exchange::inventory(&checked.tag_root)?.0 != checked.files
     {
@@ -554,7 +567,7 @@ pub fn prepare_with_legacy_pistol_sound(
         reviewed_ce_tags(target)
     } else { None };
     let (native_path, files, identities, compatibility) = refactor_files(
-        &directory, &checked, id, &tag.path, &tag.class, tools, &runner, repair_pistol_sound, reviewed,
+        &directory, &checked, id, &tag.path, class, tools, &runner, repair_pistol_sound, reviewed,
     )?;
     let receipt = Receipt {
         schema_version: 1,
@@ -563,7 +576,7 @@ pub fn prepare_with_legacy_pistol_sound(
         source_sha256: inspection.sha256.clone(),
         source_tag_id: tag_id,
         source_tag_path: tag.path.clone(),
-        source_tag_class: tag.class.clone(),
+        source_tag_class: class.into(),
         native_path: native_path.clone(),
         extraction_job_id: checked.job_id,
         files,
@@ -577,7 +590,7 @@ pub fn prepare_with_legacy_pistol_sound(
         source_project_id: source.id.clone(),
         source_sha256: inspection.sha256.clone(),
         tag_id,
-        tag_class: tag.class.clone(),
+        tag_class: class.into(),
         tag_path: tag.path.clone(),
         native_path,
         receipt_sha256: crate::hex_bytes(Sha256::digest(&bytes)),

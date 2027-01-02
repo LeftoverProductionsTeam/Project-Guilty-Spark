@@ -866,6 +866,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       assetAlive.current = false;
     };
   }, [project.id]);
+  const [sceneryProject,setSceneryProject]=useState<string|null>(null);
+  const asScenery=sceneryProject===project.id && !doc.native;
   const [libraryDrop,setLibraryDrop]=useState<LibraryModelDrop|null>(null);
   useEffect(()=>{setAssetBusy(false);setLibraryDrop(null);},[project.id,activity.active]);
   function openPlacementTag(id: string) {
@@ -946,18 +948,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(item.placementIssue){notify(item.placementIssue,'error');return;}
       if (item.kind === 'model') {
         const position=snapPoint(point, gridSnap ? snap : 0);
-        if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(latestProject.current,position)});
+        const convert=asScenery&&!replaceId&&!targets&&['weap','eqip','bipd','vehi','mach','ctrl'].includes(item.asset.class);
+        const asset=convert?{...item.asset,class:'scen' as const}:item.asset;
+        if (!replaceId) setLibraryDrop({asset,position:libraryModelDropPoint(latestProject.current,position)});
         if(targets){
           try{checkModelReplacement(latestProject.current,item.asset,targets);}
           catch(error){notify(String(error),'error');return false;}
         }
-        const binding = await prepareAssetImport(latestProject.current, item.asset, repairMelee);
+        const binding = await prepareAssetImport(latestProject.current, asset, repairMelee, convert);
         if (!valid()) return;
         const destination=attachAssetImport(latestProject.current,binding);
         const placed=targets?replaceForgeModels(destination,item.asset,targets):
-          placeLibraryModel(destination,item.asset,position,replaceId);
+          placeLibraryModel(destination,asset,position,replaceId);
         const description=targets&&targets.length>1?'Replace '+targets.length+' models with '+item.name:
-          (replaceId?'Replace ':'Place ')+item.name;
+          (replaceId?'Replace ':convert?'Place as scenery ':'Place ')+item.name;
         if(edit(placed.project,description)===false)return;
         if (!replaceId) setLibraryDrop(current=>current&&{...current,placedId:placed.selectedId});
         setSelected(targets?targets.map(t=>t.id):[placed.selectedId]);
@@ -2688,6 +2692,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <Icon size={15}/>{kind==='floor'?'Flat BSP square':kind==='caveTunnel'?'Cave tunnel':kind==='terrain'?'Terrain':brushNames[kind]}
                 </button>;
               })}
+              {!doc.native&&<label title="Convert new map weapons, equipment, vehicles, bipeds, machines and controls into static scenery with Invader. The source stays unchanged.">
+                <input type="checkbox" checked={asScenery} disabled={assetBusy||library.busy||studioRole==='viewer'}
+                  onChange={e=>setSceneryProject(e.target.checked?project.id:null)}/>Place map objects as scenery
+              </label>}
               {!doc.native&&!doc.workshop&&bspMode&&<button type="button" onClick={()=>setBspMode(false)}>Show construction shapes</button>}
             </div>
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>

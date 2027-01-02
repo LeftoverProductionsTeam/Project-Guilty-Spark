@@ -800,6 +800,10 @@ mod tests {
         let copy=stage_into_project(&target,output.path(),&converted.job_id,&new_id()).unwrap();
         assert!(copy.tag_root.join("weapons/pistol/pistol.scenery").is_file());
         assert!(copy.tag_root.join("weapons/pistol/pistol.weapon").is_file());
+        let cancel=AtomicBool::new(false);
+        let binding=crate::native_asset_imports::prepare(&target,&source,&inspection,&converted,&tools,output.path(),&new_id(),tag.id,&cancel,|_|{}).unwrap();
+        assert_eq!(binding.tag_class,"scen");
+        assert!(crate::native_asset_imports::reusable_import(&target,&source,&inspection,&binding,output.path()).unwrap().is_some());
         assert!(receipt.files.iter().any(|file|file.path.ends_with(".projectile")));
         let staged = stage_into_project(&target, output.path(), &receipt.job_id, &new_id()).unwrap();
         assert_eq!(receipt.inventory(&staged.tag_root).unwrap().0, receipt.files);
