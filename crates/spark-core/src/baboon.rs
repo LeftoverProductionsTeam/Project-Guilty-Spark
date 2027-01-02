@@ -674,9 +674,37 @@ pub fn collision_report_passed(report:&str)->bool{
 
 fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Value],links:&[SourceLink])->Vec<SourceLink>{
     use serde_json::Value;
+    // deps retains Guerilla markup. The resolver compares cleaned names, so
+    // only issue an ordinal if the walker will emit it again on readback.
+    fn clean(name:&str)->&str{
+        name.split(['&','#',':','[','{','*','!','^','|']).next().unwrap_or("").trim_end()
+    }
+    fn segment(s:&Value,index:usize)->Option<String>{
+        let fields=s["fields"].as_array()?;
+        let visible=|f:&Value| (!matches!(f["type"].as_str()?, "pad"|"useless_pad"|"skip"|"explanation"|"unknown")).then_some(());
+        let f=fields.get(index)?;
+        visible(f)?;
+        let name=f["name"].as_str()?;
+        let key=clean(name);
+        if key.is_empty()||name.contains(['/','[',']',':'])||name.chars().any(char::is_control)
+            ||name.rsplit_once('#').is_some_and(|(_,suffix)|suffix.parse::<usize>().is_ok()){return None;}
+        let mut duplicate=false;
+        for (i,other) in fields.iter().enumerate(){
+            if i==index||visible(other).is_none(){continue;}
+            let Some(raw)=other["name"].as_str() else{continue};
+            if clean(raw)==key{
+                if raw!=name{return None;}
+                duplicate=true;
+            }
+        }
+        Some(if duplicate{format!("{name}#{index}")}else{name.to_owned()})
+    }
     fn unique<'a>(s:&'a Value,name:&str)->Option<&'a Value>{
-        let mut matches=s["fields"].as_array()?.iter().filter(|f|f["name"].as_str()==Some(name));
-        let field=matches.next()?;
+        let fields=s["fields"].as_array()?;
+        let key=clean(name);
+        let mut matches=fields.iter().enumerate().filter(|(_,f)|f["name"].as_str().is_some_and(|n|clean(n)==key))
+            .filter(|(i,_)|segment(s,*i).as_deref()==Some(name));
+        let (_,field)=matches.next()?;
         matches.next().is_none().then_some(field)
     }
     fn structure<'a>(schema:&'a Value,scope:&str)->Option<&'a Value>{
@@ -704,10 +732,22 @@ fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Val
     let mut stack=vec![(scope.to_owned(),fields)];
     while let Some((prefix,items))=stack.pop(){
         let Some(s)=structure(schema,&prefix) else{continue};
-        for item in items{
-            let Some(name)=item["name"].as_str() else{continue};
-            if name.is_empty()||name.contains(['/','[',']','#']){continue;}
-            let path=if prefix.is_empty(){name.to_owned()}else{format!("{prefix}/{name}")};
+        let Some(layout)=s["fields"].as_array() else{continue};
+        let count=layout.iter().position(|f|f["type"]=="terminator").unwrap_or(layout.len());
+        let aligned=count==items.len()&&layout.iter().zip(items).all(|(a,b)|
+            a["name"].as_str().unwrap_or("")==b["name"].as_str().unwrap_or(""));
+        for (index,item) in items.iter().enumerate(){
+            if !item["fields"].is_array()&&!item["elements"].is_array()&&item.get("value")!=Some(&Value::Null){continue;}
+            let Some(raw)=item["name"].as_str() else{continue};
+            let (name,field)=if aligned{
+                let Some(name)=segment(s,index) else{continue};
+                (name,&layout[index])
+            }else{
+                // Older shells may omit padding. Retain unique names only.
+                let Some(field)=unique(s,raw) else{continue};
+                (raw.to_owned(),field)
+            };
+            let path=if prefix.is_empty(){name.clone()}else{format!("{prefix}/{name}")};
             if let Some(nested)=item["fields"].as_array(){stack.push((path,nested.as_slice()));continue;}
             if let Some(array)=item["elements"].as_array(){
                 for(i,element)in array.iter().enumerate(){
@@ -716,7 +756,6 @@ fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Val
                 continue;
             }
             if item.get("value")!=Some(&Value::Null)||links.iter().any(|l|l.field==path){continue;}
-            let Some(field)=unique(s,name) else{continue};
             if field["type"]!="tag_reference"{continue;}
             let Some(allowed)=field["definition"]["allowed"].as_array() else{continue};
             for group in allowed.iter().filter_map(Value::as_str){
@@ -1110,6 +1149,8 @@ impl SourceReader {
         }
         let mut args=self.arguments.clone();
         args[2]="inspect".into();
+        // The editor and dependency walker both need raw layout ordinals.
+        args.push("--all".into());
         if !field.is_empty() {args.insert(4,field.into());}
         Ok(args)
     }
@@ -1281,7 +1322,7 @@ mod tests {
             groups:GroupIndex{game:"halo3_mcc".into(),tag_index:BTreeMap::new()},
             root:PathBuf::new(),arguments:["--game","halo3_mcc","deps","file.weapon","--json"].map(String::from).to_vec()
         };
-        assert_eq!(reader.inspect_arguments("").unwrap(),["--game","halo3_mcc","inspect","file.weapon","--json"]);
+        assert_eq!(reader.inspect_arguments("").unwrap(),["--game","halo3_mcc","inspect","file.weapon","--json","--all"]);
         assert_eq!(reader.inspect_arguments("unit/seats[3]").unwrap()[4],"unit/seats[3]");
         for invalid in ["--full","../other","a//b","a\nb"] {
             assert!(reader.inspect_arguments(invalid).is_err());
@@ -1414,6 +1455,20 @@ mod tests {
         assert_eq!(rows[0].class,"mode");
         assert!(reference_slots(&schema,"parts[3]",items,&rows).is_empty());
         assert!(reference_slots(&schema,"parts[bad]",items,&[]).is_empty());
+        let mut full=fields.clone();
+        full.as_array_mut().unwrap().push(serde_json::json!({"name":"duplicate","value":null}));
+        let mut complete=schema.clone();
+        complete["structs"]["part"]["fields"].as_array_mut().unwrap().push(serde_json::json!({"type":"terminator"}));
+        let rows=reference_slots(&complete,"parts[3]",full.as_array().unwrap(),&[]);
+        assert_eq!(rows.len(),3);
+        assert_eq!((&*rows[1].field,&*rows[1].class),("parts[3]/duplicate#3","mode"));
+        assert_eq!((&*rows[2].field,&*rows[2].class),("parts[3]/duplicate#4","phmo"));
+        let label="clang effect#effect that is played in the air between two players that clang with this weapon";
+        complete["structs"]["part"]["fields"][0]=serde_json::json!({"name":label,"type":"tag_reference","definition":{"allowed":["snd!","effe"]}});
+        full[0]["name"]=serde_json::json!(label);
+        let slots=reference_slots(&complete,"parts[3]",full.as_array().unwrap(),&[]);
+        assert_eq!(slots[0].field,format!("parts[3]/{label}"));
+        assert_eq!(slots[1].class,"effe");
         assert!(reference_slots(&schema,"",items,&[]).is_empty());
     }
 

@@ -162,12 +162,7 @@ pub(super) async fn edition_loose_dependencies(
         let sha=if field.is_some()||expected.is_some(){Some(core::maps::hash_file(reader.input()).map_err(error)?)}else{None};
         if expected.is_some()&&expected!=sha{return Err("The selected tag changed. Reopen it before tracing dependencies.".into());}
         let args=match field.as_deref(){
-            Some(path)=>{
-                // Preserve layout ordinals for the editor, including hidden padding.
-                let mut args=reader.inspect_arguments(path).map_err(error)?;
-                args.push("--all".into());
-                args
-            },
+            Some(path)=>reader.inspect_arguments(path).map_err(error)?,
             None=>reader.arguments.clone()
         };
         let (ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
