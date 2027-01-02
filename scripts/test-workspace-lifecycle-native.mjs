@@ -741,7 +741,7 @@ if (source==='--installed'||privateCandidate) {
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
-        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:schemaCase?!result.impacts?.captures?.length||result.impacts.rows!==33||!result.impacts.schema||!result.impacts.cache||result.impacts.cache===result.impacts.parent:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:patrol?!result.patrol?.reopened:schemaCase?!result.impacts?.captures?.length||result.impacts.rows!==33||!result.impacts.schema||!result.impacts.reference?.target||result.impacts.reference.target===result.impacts.reference.original||!result.impacts.cache||result.impacts.cache===result.impacts.parent:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(splitPad&&!result.ceLocal.pan?.panned){
       console.log('Split surface receipts',JSON.stringify(result.ceLocal));
@@ -10700,6 +10700,8 @@ try{
           air_gravity_scale:0.25,water_gravity_scale:0.1,initial_velocity:15,final_velocity:20,minimum_velocity:2,
           maximum_range:90,guided_angular_velocity:45}};
         const schema=process.env.SPARK_QA_INVADER_BLOCKS==='1';
+        const effects=[before[0].effects[0],before[1].effects[0],before[2].effects[0]];
+        let reference;
         if(schema){
           const details=panel.locator('details').filter({has:main.locator('summary').filter({hasText:/^Native fields ·/})}).last();
           const open=details.locator(':scope > summary');
@@ -10716,6 +10718,23 @@ try{
             await revealPagedControl(control);
             if(entry.kind==='enum')await control.selectOption(value);else await control.fill(value);
           }
+          const key='projectile_material_response[0].default_effect';
+          const field=inventory.find(f=>f.path===key);
+          expect(field?.kind).toBe('dependency');
+          expect(field.value.toLowerCase()).toBe(effects[0].toLowerCase());
+          const search=details.getByRole('searchbox',{name:'Search native fields'});
+          await revealPagedControl(search);await search.fill(key);
+          const browse=details.getByRole('button',{name:'Choose reference '+key,exact:true});
+          await revealPagedControl(browse);await browse.click();
+          const lookup=details.getByRole('searchbox',{name:'Search working tags'});
+          await revealPagedControl(lookup);await lookup.fill(effects[1]);
+          const picker=details.getByRole('combobox',{name:'Replacement working tag'});
+          await expect(picker.locator('option')).toHaveCount(2);
+          const target=await picker.locator('option').last().getAttribute('value');
+          expect(target.toLowerCase()).toBe(effects[1].toLowerCase());
+          await picker.selectOption(target);
+          reference={key,original:effects[0],target};
+          console.log('Invader replacement',JSON.stringify(reference));
           const preview=details.getByRole('button',{name:/Preview native changes/});
           await revealPagedControl(preview);await preview.click();
         }else{
@@ -10740,10 +10759,10 @@ try{
         const savedFlight=await flight();
         expect(savedFlight.timer).toEqual(expectedFlight.timer);
         for(const [field,value] of Object.entries(expectedFlight.values))expect(savedFlight.values[field]).toBeCloseTo(value,4);
+        if(reference)before[0].effects[0]=reference.target;
         expect(await impacts()).toEqual(before);
         await select('Impact material','2');
         const slots=['Normal effect','Alternate effect','Detonation effect'];
-        const effects=[before[0].effects[0],before[1].effects[0],before[2].effects[0]];
         expect(new Set(effects).size).toBe(3);
         const summary=panel.locator('summary').filter({hasText:'Impact effects'});
         await revealPagedControl(summary);
@@ -10841,7 +10860,7 @@ try{
         expect(await hash(path.join(tags,tagFile))).toBe(sourceHash);
         expect(await hash(map)).toBe(originalSha);
         dimensions=[];
-        report.impacts={schema,flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
+        report.impacts={schema,reference,flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
         console.log('IMPACTS',JSON.stringify(report.impacts));
         step('Projectile edit, restore, save, reopen and independent CE response readback',report.impacts);
       }else if(donorMap){

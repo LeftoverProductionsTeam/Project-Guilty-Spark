@@ -5075,6 +5075,7 @@ pub fn run() {
             native_operations_native::workshop_lighting_source,
             native_operations_native::native_tag_context,
             native_operations_native::native_scenario_geometry,
+            native_operations_native::native_reference_inventory,
             native_operations_native::native_tag_inventory,
             native_operations_native::native_dependency_check,
             native_operations_native::native_operation_preview,

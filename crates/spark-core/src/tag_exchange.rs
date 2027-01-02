@@ -91,6 +91,11 @@ const TAG_EXTENSIONS: &[(&str,&str)] = &[
         ("udlg","dialogue"),("foot","material_effects"),("boom","spheroid"),
         ("dobc","detail_object_collection"),("plac","placeholder"),
 ];
+pub fn reference_class(path:&str)->Option<&'static str>{
+    let (_,extension)=path.rsplit_once('.')?;
+    TAG_EXTENSIONS.iter().find(|(_,ext)|ext.eq_ignore_ascii_case(extension)).map(|(class,_)|*class)
+}
+
 pub fn extension(class:&str)->Result<&'static str>{
     match TAG_EXTENSIONS.iter().find(|(id,_)| *id == class) {
         Some((_,ext)) => Ok(*ext),

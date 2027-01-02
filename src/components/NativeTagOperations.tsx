@@ -1,5 +1,5 @@
 import { currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
-import NativeParticles from './NativeParticles';
+import NativeParticles, {particlePage} from './NativeParticles';
 import NativeVehicleFlight from './NativeVehicleFlight';
 import NativeModelMarkers, { type VrPointPreview } from './NativeModelMarkers';
 import NativeTransportAppend from './NativeTransportAppend';
@@ -116,11 +116,33 @@ function InvaderBlocks({context,blocked,preview,invalidate}:{
   const [query,setQuery]=useState('');
   const [block,setBlock]=useState('');
   const [changes,setChanges]=useState<Record<string,string>>({});
+  const [editing,setEditing]=useState('');
+  const [lookup,setLookup]=useState('');
+  const [page,setPage]=useState(0);
+  const [inventory,setInventory]=useState<{tags:[string,string][];skipped:number;truncated:boolean}>();
+  const [loading,setLoading]=useState(false);
+  const [issue,setIssue]=useState('');
+  const browse=async(path:string)=>{
+    setEditing(path);setLookup('');setPage(0);setIssue('');
+    if(inventory||loading)return;
+    setLoading(true);
+    try{
+      setInventory(await call('native_reference_inventory',{projectId:context.projectId,buildId:context.buildId}));
+    }catch(error){setIssue(String(error))}finally{setLoading(false)}
+  };
+  const paths=useMemo(()=>{
+    const original=context.schemaFields?.find(f=>f.path===editing)?.value??'';
+    const suffix=original.slice(original.lastIndexOf('.')).toLowerCase();
+    const self=context.tag.replaceAll('\\','/').toLowerCase();
+    return (inventory?.tags??[]).map(([,path])=>path).filter(path=>
+      path.toLowerCase()!==self&&(!original||path.toLowerCase().endsWith(suffix)));
+  },[inventory,context,editing]);
+  const resultPage=useMemo(()=>particlePage(paths,changes[editing]??'',lookup,page),[paths,changes,editing,lookup,page]);
   const groups=useMemo(()=>{
     const result=new Map<string,NonNullable<NativeTagContext['schemaFields']>>();
     const term=query.trim().toLowerCase().replaceAll(' ','_');
     for(const field of context.schemaFields??[]){
-      if(!field.path.toLowerCase().includes(term))continue;
+      if(!field.path.toLowerCase().includes(term)&&!(field.kind==='dependency'&&field.value.toLowerCase().includes(query.trim().toLowerCase())))continue;
       const name=field.path.slice(0,field.path.lastIndexOf(']')+1)||'General';
       const group=result.get(name)??[];
       group.push(field);result.set(name,group);
@@ -146,6 +168,30 @@ function InvaderBlocks({context,blocked,preview,invalidate}:{
           setChanges(next);invalidate();
         };
         const title=label(current==='General'?path:path.slice(current.length+1));
+        if(kind==='dependency')return <div key={path}>
+          <button type="button" aria-label={'Choose reference '+path} onClick={()=>void browse(path)}>{title} · {shown||'Choose tag'}</button>
+          {shown!==value&&<button type="button" onClick={()=>set(value)}>Restore {value||'empty reference'}</button>}
+          {editing===path&&<>
+            {loading&&<small>Reading working tags…</small>}
+            {issue&&<small role="alert">{issue}</small>}
+            {inventory&&<>
+              <input type="search" aria-label="Search working tags" value={lookup} placeholder="Search working tags"
+                onChange={e=>{setLookup(e.target.value);setPage(0)}}/>
+              <select aria-label="Replacement working tag" value="" onChange={e=>{set(e.target.value);setEditing('')}}>
+                <option value="" disabled>Choose from {resultPage.total} matches</option>
+                {resultPage.rows.map(file=><option key={file} value={file}>{file}</option>)}
+              </select>
+              {resultPage.lastPage>0&&<div className="button-row">
+                <button type="button" disabled={!resultPage.index} onClick={()=>setPage(resultPage.index-1)}>Previous</button>
+                {resultPage.index+1} / {resultPage.lastPage+1}
+                <button type="button" disabled={resultPage.index===resultPage.lastPage} onClick={()=>setPage(resultPage.index+1)}>Next</button>
+              </div>}
+              {(inventory.truncated||inventory.skipped>0)&&<small>Some working tags could not be listed.</small>}
+              <small>Preview checks the tag type and linked files before you accept.</small>
+            </>}
+            <button type="button" onClick={()=>setEditing('')}>Close picker</button>
+          </>}
+        </div>;
         return <div key={path}><label title={path+' · '+kind}>{title}{/^(angle|euler)/.test(kind)?' (degrees)':''}
           {kind==='bitfield'?<input type="checkbox" checked={shown==='1'} onChange={e=>set(e.target.checked?'1':'0')}/>:
             choices.length?<select value={shown} onChange={e=>set(e.target.value)}>
@@ -861,7 +907,7 @@ export default function NativeTagOperations({
             </>:!context.squadEditIssue&&<p className="subtle">This native scenario has no existing squads. Use encounter authoring to add them.</p>}
             {!!context.scenarioSquads?.length&&<NativeSquadScaling context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           </details>}
-          {!!context.schemaFields?.length&&<InvaderBlocks key={context.tag+context.tagSha256} context={context} blocked={dirty||busy} preview={makePreview} invalidate={invalidateProposal}/>}
+          {!!context.schemaFields?.length&&<InvaderBlocks key={context.buildId+context.tag+context.tagSha256} context={context} blocked={dirty||busy} preview={makePreview} invalidate={invalidateProposal}/>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particlePaths={particlePaths} particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}

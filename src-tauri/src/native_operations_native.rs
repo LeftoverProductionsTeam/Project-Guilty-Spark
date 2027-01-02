@@ -325,6 +325,16 @@ pub(super) struct TagChoice {
     path: String,
 }
 #[tauri::command]
+pub(super) async fn native_reference_inventory(app:tauri::AppHandle,project_id:String,build_id:String)->Reply<core::tag_exchange::KitListing>{
+    tauri::async_runtime::spawn_blocking(move||{
+        let state=app.state::<AppState>();
+        let project=lock(&state.library)?.get(&project_id).map_err(error)?;
+        let (build,tags)=runtime_workbench::native_operation_source(&state,&project)?;
+        if build.id!=build_id{return Err("Working source changed. Refresh the tag before choosing a reference.".into())}
+        core::tag_exchange::list_kit_tags(&tags).map_err(error)
+    }).await.map_err(error)?
+}
+#[tauri::command]
 pub(super) async fn native_tag_inventory(
     app: tauri::AppHandle,
     project_id: String,
@@ -1378,6 +1388,7 @@ pub(super) async fn native_operation_preview(
     let mut source_dependencies=operation_dependencies(&state,&source,&operation,&exe,actor_import.as_ref().zip(imported_source.as_ref()).map(|(binding,(_,root))|(binding,root.as_path())))?;
     {
         let roots=match &operation {
+            recipes::Operation::SchemaEdit{changes,..}=>recipes::invader_fields::reference_paths(&source.class,&source.tag,&before_fields,changes).map_err(error)?,
             recipes::Operation::ProjectileImpact{response,..}=>response.new_effect_paths(&before_fields).map_err(error)?,
             recipes::Operation::ParticleEdit{references,..} if !references.is_empty()=>recipes::particle_reference_paths(&source.class,&before_fields,references).map_err(error)?,
             _=>Default::default(),
@@ -1395,7 +1406,8 @@ pub(super) async fn native_operation_preview(
             }
             let (files,_)=core::native_staging::collect_dependency_files(
                 &source.tags,roots,source.build.target=="mcc-cea",2048,2048,|requested|{
-                    let args=recipes::Operation::Dependencies.arguments(&source.tags,"effe",requested)?;
+                    let class=core::tag_exchange::reference_class(requested).ok_or_else(||core::SparkError::Invalid(format!("Unknown dependency type: {requested}")))?;
+                    let args=recipes::Operation::Dependencies.arguments(&source.tags,class,requested)?;
                     let (ok,out,err)=run(&reader,&args).map_err(core::SparkError::Invalid)?;
                     if !ok || err.lines().any(|s|s.trim_start().to_ascii_lowercase().starts_with("error:")){
                         return core::invalid(format!("Cannot resolve {requested}. Check the linked working tags. {err}"))

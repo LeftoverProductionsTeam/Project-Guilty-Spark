@@ -138,6 +138,31 @@ pub fn inventory(class: &str, text: &str) -> Vec<SourceField> {
             });
             continue;
         }
+        // Invader omits the type column when the value reaches terminal width.
+        // A native tag string holds at most 31 bytes. Never infer short references.
+        let dep = if tail == "dependency" {
+            Some("")
+        } else {
+            tail.strip_prefix('(')
+                .and_then(|v| v.rsplit_once(')'))
+                .and_then(|(v, k)| {
+                    (k.trim() == "dependency"
+                        || (k.trim().is_empty()
+                            && v.len() > 31
+                            && crate::tag_exchange::reference_class(v).is_some()))
+                    .then_some(v)
+                })
+        };
+        if let Some(value) = dep {
+            rows.push(SourceField {
+                path,
+                kind: "dependency".into(),
+                value: value.replace('\\', "/"),
+                choices: vec![],
+                lines: vec![line],
+            });
+            continue;
+        }
         let Some((v, k)) = tail.strip_prefix('(').and_then(|v| v.split_once(')')) else {
             continue;
         };
@@ -162,7 +187,40 @@ pub fn inventory(class: &str, text: &str) -> Vec<SourceField> {
     rows.retain(|r| counts[&r.path] == 1 && (r.kind != "enum" || r.choices.contains(&r.value)));
     rows
 }
+pub fn reference_paths(
+    class: &str,
+    tag: &str,
+    before: &str,
+    changes: &Changes,
+) -> Result<std::collections::BTreeSet<String>> {
+    let mut roots = std::collections::BTreeSet::new();
+    for field in inventory(class, before)
+        .into_iter()
+        .filter(|f| f.kind == "dependency")
+    {
+        if let Some(value) = changes.get(&field.path) {
+            if !checked(&field, value) || value.eq_ignore_ascii_case(&tag.replace('\\', "/")) {
+                return invalid(format!(
+                    "Choose a different working tag of the same type for {}",
+                    field.path
+                ));
+            }
+            roots.insert(value.clone());
+        }
+    }
+    Ok(roots)
+}
 fn checked(field: &SourceField, v: &str) -> bool {
+    if field.kind == "dependency" {
+        let class = crate::tag_exchange::reference_class(v);
+        return !v.starts_with('-')
+            && !v.contains('\\')
+            && crate::safe_relative(v).is_ok()
+            && class.is_some()
+            && !field.value.eq_ignore_ascii_case(v)
+            && (field.value.is_empty()
+                || class == crate::tag_exchange::reference_class(&field.value));
+    }
     if field.kind == "enum" {
         return field.choices.iter().any(|c| c == v);
     }
@@ -192,7 +250,9 @@ pub(super) fn arguments(
             }
             // Invader lists angles in degrees, while -S takes radians.
             let angle = field.kind.starts_with("angle ") || field.kind.starts_with("euler");
-            let value = if angle {
+            let value = if field.kind == "dependency" {
+                v.clone()
+            } else if angle {
                 v.split(',')
                     .map(|x| {
                         x.trim()
@@ -234,7 +294,7 @@ pub(super) fn review(before: &str, after: &str, changes: &Changes) -> Result<Vec
             return invalid("Native field structure changed");
         }
         if let Some(v) = changes.get(&old.path) {
-            let equal = if old.kind == "enum" {
+            let equal = if old.kind == "enum" || old.kind == "dependency" {
                 v == &new.value
             } else {
                 v.split(',').count() == new.value.split(',').count()
@@ -279,6 +339,42 @@ pub(super) fn review(before: &str, after: &str, changes: &Changes) -> Result<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dependency_inventory() {
+        let listing="model (objects\\old.gbxmodel) dependency\nmagazines[1] array\n    magazines[0] struct\n        reloading_effect (weapons\\example\\effects\\original, long effect.effect)\n";
+        let key = "magazines[0].reloading_effect";
+        let target = "effects/new, target.effect";
+        let changes = Changes::from([(key.into(), target.into())]);
+        assert!(reference_paths("weap", "held.weapon", listing, &changes)
+            .unwrap()
+            .contains(target));
+        let after = listing.replace(
+            "weapons\\example\\effects\\original, long effect.effect)",
+            "effects\\new, target.effect) dependency",
+        );
+        assert_eq!(review(listing, &after, &changes).unwrap().len(), 1);
+        assert!(
+            arguments(Path::new("tags"), "weap", "held.weapon", listing, &changes)
+                .unwrap()
+                .contains(&target.to_owned())
+        );
+        for bad in [
+            "../bad.effect",
+            "-S.effect",
+            "d:/bad.effect",
+            "a.bitmap",
+            "effects/aux.effect",
+            "",
+        ] {
+            assert!(reference_paths(
+                "weap",
+                "held.weapon",
+                listing,
+                &Changes::from([(key.into(), bad.into())])
+            )
+            .is_err());
+        }
+    }
     #[test]
     fn invader_nested_inventory() {
         let text="magazines[1] array\n └──magazines[0] struct\n     ├──rounds_total_initial (30) int16\n     └──flags bitmask\n         └──automatic (0) bitfield\nmode enum\n ├──first (*)    enum value\n └──second enum value\n";
@@ -342,6 +438,14 @@ mod tests {
             ("magazines[0].rounds_reserved_maximum".into(), "30".into()),
         ]);
         let fields = inventory("weap", &before);
+        let reference = "magazines[0].reloading_effect";
+        assert!(fields
+            .iter()
+            .any(|f| f.path == reference && f.kind == "dependency"));
+        changes.insert(
+            reference.into(),
+            "effects/shared/long reference, tested by native serializer.effect".into(),
+        );
         changes.insert(
             "magazines[0].flags.wastes_rounds_when_reloaded".into(),
             "1".into(),
