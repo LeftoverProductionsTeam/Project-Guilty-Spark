@@ -815,7 +815,8 @@ mod tests {
         });
         let plan = crate::smart_edit::analyze(&edited, &inspection).unwrap();
         assert!(plan.direct_blockers.is_empty(), "{:?}", plan.direct_blockers);
-        assert_eq!(plan.cells.len(), 1);
+        let render=scenery.fields.iter().find(|f|f.key=="render-bounding-radius").unwrap().value.as_f64().unwrap() as f32;
+        assert_eq!(plan.cells.len(), 1 + usize::from(render < expected));
         let bytes = crate::smart_edit::read_direct_source(&edited).unwrap();
         let copy = crate::smart_edit::apply(&bytes, &plan.cells).unwrap();
         assert!(crate::smart_edit::verify_footprint(&bytes, &copy, &plan.cells).unwrap() > 0);
@@ -825,6 +826,8 @@ mod tests {
         let changed = reopened.tags.iter().find(|t| t.id == scenery.id && t.path == scenery.path).unwrap();
         let actual = changed.fields.iter().find(|f| f.key == radius.key).unwrap();
         assert_eq!(actual.value.as_f64().unwrap() as f32, expected);
+        let reopened_render=changed.fields.iter().find(|f|f.key=="render-bounding-radius").unwrap();
+        assert_eq!(reopened_render.value.as_f64().unwrap() as f32,render.max(expected));
         for p in [&source, &target] {
             let original=p.source.as_ref().unwrap();
             assert_eq!(maps::hash_file(&original.original_path).unwrap(), original.sha256);
