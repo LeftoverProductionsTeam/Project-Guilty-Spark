@@ -606,6 +606,10 @@ pub fn write_geometry(output:&mut fs::File,folder:&Path,group:&str,expected:usiz
     Ok(paths.len())
 }
 
+pub fn schema_name(name:&str)->bool{
+    !name.is_empty()&&name.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')
+}
+
 pub fn jms_kind(group:&str)->Result<(&'static str,&'static str)>{
     match group{
         "mode"=>Ok(("jms-to-render","render_model")),
@@ -896,18 +900,57 @@ impl SourceReader {
         Ok(groups)
     }
 
-    pub fn jms_target(exe:&Path,root:&Path,game:&str,class:&str,stage:&Path)->Result<Self>{
+    pub fn available_schemas(exe:&Path,root:&Path,game:&str)->Result<BTreeMap<String,String>>{
+        let groups=Self::verified_groups(exe,root,game)?;
+        let dir=exe.with_file_name("definitions").join(&groups.game);
+        let mut result=BTreeMap::new();
+        for (class,ext) in groups.tag_index{
+            if !schema_name(&ext){continue;}
+            let file=dir.join(format!("{ext}.json"));
+            if file.is_file()&&reject_links(&file).is_ok(){
+                result.insert(ext,class.trim_end().to_owned());
+            }
+        }
+        Ok(result)
+    }
+
+    pub fn creation_target(exe:&Path,root:&Path,game:&str,class:&str,stage:&Path)->Result<Self>{
         let groups=Self::verified_groups(exe,root,game)?;
         reject_links(stage)?;
-        let ext=jms_kind(class)?.1;
-        if groups.tag_index.get(class).map(String::as_str)!=Some(ext)
-            ||stage.extension().and_then(|s|s.to_str())!=Some(ext)
+        let ext=stage.extension().and_then(|s|s.to_str()).unwrap_or("");
+        let mapped=groups.tag_index.get(class).or_else(||groups.tag_index.get(&format!("{class:<4}")));
+        if !schema_name(ext)||mapped.map(String::as_str)!=Some(ext)
             ||!stage.starts_with(root)||stage.try_exists()?{
             return invalid("The kit does not support this output or the destination is occupied.");
         }
+        let schema=exe.with_file_name("definitions").join(&groups.game).join(format!("{ext}.json"));
+        reject_links(&schema)?;
+        if !schema.is_file(){return invalid("Restore the matching tag definition beside Blam Tag Shell.");}
         let name=stage.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode output path.".into()))?;
         Ok(Self{root:root.to_owned(),arguments:vec!["--game".into(),groups.game.clone(),
             "deps".into(),name.into(),"--json".into()],groups})
+    }
+
+    pub fn creation_arguments(&self,class:&str,input:Option<&Path>,instances:bool)->Result<Vec<String>>{
+        let ext=self.input().extension().and_then(|s|s.to_str()).unwrap_or("");
+        let mut args=vec!["--game".to_owned(),self.groups.game.clone()];
+        if let Some(file)=input{
+            if class!="sbsp"{return self.jms_arguments(class,file);}
+            reject_links(file)?;
+            if !matches!(self.groups.game.as_str(),"halo3_mcc"|"halo3odst_mcc")
+                ||ext!="scenario_structure_bsp"||!file.is_file()
+                ||!file.extension().and_then(|v|v.to_str()).is_some_and(|v|v.eq_ignore_ascii_case("ass")){
+                return invalid("Choose a Halo 3 or ODST structure ASS scene.");
+            }
+            let source=file.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode scene path.".into()))?;
+            args.extend(["import".into(),source.into(),"--kind".into(),"structure".into()]);
+            if !instances{args.push("--no-instanced-geometry".into());}
+        }else{
+            if !schema_name(ext){return invalid("Select an installed tag definition.");}
+            args.extend(["new".into(),ext.into()]);
+        }
+        args.extend(["--output".into(),self.arguments[3].clone()]);
+        Ok(args)
     }
 
     pub fn jms_arguments(&self,class:&str,input:&Path)->Result<Vec<String>>{
@@ -1103,6 +1146,26 @@ mod tests {
             assert!(reader.inspect_arguments(invalid).is_err());
         }
         assert_eq!(reader.arguments[2],"deps");
+    }
+
+    #[test]
+    fn new_tag_and_structure_commands_keep_the_output_in_staging(){
+        for bad in ["","../weapon","--help","biped.json","a:b"]{assert!(!schema_name(bad));}
+        let temp=tempfile::tempdir().unwrap();
+        let source=temp.path().join("world.ASS");
+        fs::write(&source,b"fixture").unwrap();
+        let mut reader=SourceReader{root:temp.path().to_owned(),groups:GroupIndex{
+            game:"halo3_mcc".into(),tag_index:BTreeMap::new()
+        },arguments:vec!["--game".into(),"halo3_mcc".into(),"deps".into(),"draft.scenario_structure_bsp".into()]};
+        assert_eq!(reader.creation_arguments("sbsp",None,true).unwrap(),
+            ["--game","halo3_mcc","new","scenario_structure_bsp","--output","draft.scenario_structure_bsp"]);
+        let args=reader.creation_arguments("sbsp",Some(&source),false).unwrap();
+        assert_eq!(args[2],"import");
+        assert!(args.iter().any(|a|a=="--no-instanced-geometry"));
+        assert!(!args.iter().any(|a|a=="--force"));
+        assert_eq!(args.last().unwrap(),"draft.scenario_structure_bsp");
+        reader.groups.game="halo2_mcc".into();
+        assert!(reader.creation_arguments("sbsp",Some(&source),true).is_err());
     }
 
     #[test]

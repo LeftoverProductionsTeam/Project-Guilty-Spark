@@ -891,12 +891,27 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const disabled=busy||pending;
   const [kind,selectKind]=useState('mode');
   const [importNotes,showNotes]=useState('');
-  async function importJms(){
+  const [schemas,setSchemas]=useState<Record<string,string>>();
+  const [filter,search]=useState('');
+  const [instances,keepInstances]=useState(true);
+  const [selectedSchema,selectSchema]=useState('');
+  const choices=Object.keys(schemas??{}).filter(s=>(s.replaceAll('_',' ')+' '+s+' '+schemas?.[s]).toLowerCase().includes(filter.trim().toLowerCase()));
+  const current=choices.includes(selectedSchema)?selectedSchema:choices[0];
+  async function loadSchemas(){
+    if(disabled||block)return;
+    setBusy(true);report('');
+    try{
+      const result=await call<{session:string;schemas:Record<string,string>}|null>('edition_source_schemas',{game,session});
+      if(result){connect(result.session);setSchemas(result.schemas);}
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
+  async function createSource(schema?:string){
     if(disabled||block)return;
     setBusy(true);report('');showNotes('');
     try{
       const result=await call<{session:string;group:string;name:string;sha:string;fields:LooseField[];notes:string}|null>(
-        'edition_import_jms',{game,session,group:kind});
+        'edition_import_jms',{game,session,group:schema?schemas?.[schema]:kind,schema,instances});
       if(!result)return;
       connect(result.session);savedArtwork('');showNotes('');remember(undefined);display(undefined);setLinks(undefined);
       setSaved(result.name);showNotes(result.notes);
@@ -905,6 +920,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     finally{setBusy(false);}
   }
   function reset(){
+    setSchemas(undefined);selectSchema('');search('');selectKind('mode');keepInstances(true);
     showNotes('');savedArtwork('');display(undefined);remember(undefined);connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
   }
   async function read(tag:SourceIdentity|undefined,field?:string){
@@ -936,17 +952,34 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {session?<button type="button" disabled={disabled} onClick={reset}>Close source kit</button>:
       <small>Choose a tag in the kit's tags folder, then Blam Tag Shell dc74b7d.</small>}
     <details>
-      <summary>Import JMS geometry</summary>
+      <summary>Create a source tag</summary>
+      <small>Start from a definition in the selected editing kit. Fill in its blocks and links before compiling.</small>
+      {!schemas?<button type="button" disabled={disabled||!!block} onClick={()=>void loadSchemas()}>Browse tag types</button>:<>
+        <input type="search" aria-label="Find tag type" placeholder="Model, scenario, weapon…" value={filter} onChange={e=>search(e.target.value)}/>
+        {current?<>
+          <select aria-label="Tag type" value={current} onChange={e=>selectSchema(e.target.value)}>
+            {choices.map(ext=><option key={ext} value={ext}>{ext.replaceAll('_',' ')} · {schemas[ext]}</option>)}
+          </select>
+          <button type="button" disabled={disabled||!!block} onClick={()=>void createSource(current)}>Save new tag</button>
+        </>:<small>No matching tag types.</small>}
+      </>}
+    </details>
+    <details>
+      <summary>Import geometry</summary>
       <label>New tag <select disabled={disabled||!!block} value={kind} onChange={e=>selectKind(e.target.value)}>
         <option value="mode">Render model</option>
         <option value="coll">Collision model</option>
         <option value="phmo">Physics model</option>
+        {game!=='Halo 2 · MCC'&&<option value="sbsp">BSP draft from ASS</option>}
       </select></label>
-      <button type="button" disabled={disabled||!!block} onClick={()=>void importJms()}>Choose JMS and save new tag</button>
-      <small>Choose a matching JMS and save in the tags folder of the selected kit. This creates a separate model part. Check materials and link it to a model before building your map.</small>
+      {kind==='sbsp'?<>
+        <label><input type="checkbox" checked={instances} onChange={e=>keepInstances(e.target.checked)}/> Keep repeated meshes as instances</label>
+        <p>Structure geometry, collision and portals only. Navigation, lightmaps, weather and effects still need work before play.</p>
+      </>:<small>Choose a matching JMS. Check materials and link the new part to a model before building your map.</small>}
+      <button type="button" disabled={disabled||!!block} onClick={()=>void createSource()}>{kind==='sbsp'?'Choose ASS and save BSP draft':'Choose JMS and save new tag'}</button>
       {kind==='coll'&&<small>The surface test checks the collision tree. Review any dropped surfaces in the import notes.</small>}
-      {importNotes&&<div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'22dvh',overflow:'auto'}}>{importNotes}</div>}
     </details>
+    {importNotes&&<div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'22dvh',overflow:'auto'}}>{importNotes}</div>}
     {busy&&<span role="status">Working on source tags…</span>}
     {error&&<p role="alert">{error}</p>}
     {active&&<>

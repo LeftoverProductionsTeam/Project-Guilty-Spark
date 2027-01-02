@@ -184,37 +184,63 @@ pub(super) async fn edition_loose_dependencies(
 }
 
 #[tauri::command]
+pub(super) async fn edition_source_schemas(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,session:Option<String>,
+)->Reply<Option<serde_json::Value>>{
+    let Some(picked)=choose_source_kit(window.label().to_owned(),game,session,false).await? else{return Ok(None)};
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let schemas=baboon::SourceReader::available_schemas(&picked.exe,&picked.root,&picked.game).map_err(error)?;
+        if schemas.is_empty(){return Err("Restore the matching definitions beside Blam Tag Shell.".into());}
+        let result=serde_json::json!({"session":picked.token,"schemas":schemas});
+        *lock(SELECTION.get_or_init(||Mutex::new(None)))?=Some(picked);
+        Ok(Some(result))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_import_jms(
     app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,session:Option<String>,group:String,
+    schema:Option<String>,instances:Option<bool>,
 )->Reply<Option<serde_json::Value>>{
-    let (_,ext)=baboon::jms_kind(&group).map_err(error)?;
-    let Some(input)=rfd::AsyncFileDialog::new().set_title(format!("Choose JMS for {ext}"))
-        .add_filter("JMS geometry",&["jms"]).pick_file().await else{return Ok(None)};
-    let input=input.path().to_owned();
+    let ext=match schema.as_deref(){
+        Some(name) if baboon::schema_name(name)=>name,
+        Some(_)=>return Err("Choose an installed tag definition.".into()),
+        None if group=="sbsp"=>"scenario_structure_bsp",
+        None=>baboon::jms_kind(&group).map_err(error)?.1,
+    }.to_owned();
+    let input=if schema.is_some(){None}else{
+        let format=if group=="sbsp"{"ass"}else{"jms"};
+        let Some(file)=rfd::AsyncFileDialog::new().set_title(format!("Choose geometry for {ext}"))
+            .add_filter("Geometry",&[format]).pick_file().await else{return Ok(None)};
+        Some(file.path().to_owned())
+    };
     let Some(picked)=choose_source_kit(window.label().to_owned(),game,session,false).await? else{return Ok(None)};
-    let stem=input.file_stem().and_then(|v|v.to_str()).ok_or("Choose a JMS file.")?;
+    let stem=input.as_deref().and_then(Path::file_stem).and_then(|v|v.to_str()).unwrap_or("new_tag");
     let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new tag inside the kit tags folder")
         .set_directory(&picked.root).set_file_name(format!("{stem}.{ext}"))
-        .add_filter(ext,&[ext]).save_file().await else{return Ok(None)};
+        .add_filter(&ext,&[ext.as_str()]).save_file().await else{return Ok(None)};
     let mut dest=file.path().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         let _guard=native_operations_native::source_guard()?;
         native_operations_native::require_idle(&app.state::<AppState>())?;
-        if dest.extension().is_none(){dest.set_extension(ext);}
+        if dest.extension().is_none(){dest.set_extension(&ext);}
         core::reject_links(&dest).map_err(error)?;
         let relative=dest.strip_prefix(&picked.root).map_err(|_|"Save inside the selected tags folder.")?;
         core::safe_relative(relative.to_str().ok_or("Choose a Unicode path.")?).map_err(error)?;
         let name=relative.with_extension("").to_str().ok_or("Choose a Unicode filename.")?.to_owned();
         core::safe_relative(&name).map_err(error)?;
-        if dest.extension().and_then(|s|s.to_str())!=Some(ext)||dest.try_exists().map_err(error)?{
+        if dest.extension().and_then(|s|s.to_str())!=Some(ext.as_str())||dest.try_exists().map_err(error)?{
             return Err(format!("Choose a new .{ext} file. Existing tags are never replaced."));
         }
         let parent=dest.parent().ok_or("Choose an existing folder.")?;
-        let scratch=tempfile::Builder::new().prefix("spark-jms-").tempdir_in(parent).map_err(error)?;
+        let scratch=tempfile::Builder::new().prefix("spark-source-").tempdir_in(parent).map_err(error)?;
         let stage=scratch.path().join(format!("candidate.{ext}"));
-        let reader=baboon::SourceReader::jms_target(&picked.exe,&picked.root,&picked.game,&group,&stage).map_err(error)?;
-        let args=reader.jms_arguments(&group,&input).map_err(error)?;
-        let original=core::maps::hash_file(&input).map_err(error)?;
+        let reader=baboon::SourceReader::creation_target(&picked.exe,&picked.root,&picked.game,&group,&stage).map_err(error)?;
+        let args=reader.creation_arguments(&group,input.as_deref(),instances.unwrap_or(true)).map_err(error)?;
+        let digest=||input.as_deref().map(|file|core::maps::hash_file(file).map_err(error)).transpose();
+        let original=digest()?;
         let run=|args:&[String]|->Reply<(String,String)>{
             let(ok,out,err)=native_operations_native::run(&picked.exe,args)?;
             if !ok{return Err(format!("No tag saved. {}",err.chars().chain(out.chars()).take(900).collect::<String>()));}
@@ -224,7 +250,7 @@ pub(super) async fn edition_import_jms(
         let mut notes=format!("{out}\n{err}");
         reader.verify_staged_group(&stage,&group).map_err(error)?;
         let sha=core::maps::hash_file(&stage).map_err(error)?;
-        if group=="coll"{
+        if input.is_some()&&group=="coll"{
             let mut check=reader.arguments[..4].to_vec();
             check[2]="collision-bsp-test".into();
             let (report,warnings)=run(&check)?;
@@ -238,13 +264,13 @@ pub(super) async fn edition_import_jms(
         if fields.is_empty(){return Err("No fields were found when reopening the new tag.".into());}
         let (json,_)=run(&reader.review_arguments(None).map_err(error)?)?;
         let issues=baboon::review_rows(&json,false).map_err(error)?;
-        if !issues.is_empty(){return Err(format!("No tag saved. Check the source geometry. First issue: {:?}",issues[0]));}
+        if !issues.is_empty(){return Err(format!("No tag saved. The generated tag failed validation. First issue: {:?}",issues[0]));}
         let mut copy=tempfile::Builder::new().prefix(".spark-").tempfile_in(parent).map_err(error)?;
         std::io::copy(&mut std::fs::File::open(&stage).map_err(error)?,copy.as_file_mut()).map_err(error)?;
         copy.as_file().sync_all().map_err(error)?;
         scratch.close().map_err(error)?;
         core::reject_links(&dest).map_err(error)?;
-        if core::maps::hash_file(&input).map_err(error)?!=original||core::maps::hash_file(copy.path()).map_err(error)?!=sha{
+        if digest()?!=original||core::maps::hash_file(copy.path()).map_err(error)?!=sha{
             return Err("Geometry changed during import. Try again with the current file.".into());
         }
         let mut selection=lock(SELECTION.get_or_init(||Mutex::new(None)))?;
