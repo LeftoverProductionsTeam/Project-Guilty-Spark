@@ -924,6 +924,133 @@
       "releaseUrl": "https://invader.opencarnage.net/"
     },
     {
+      "id": "invaderConvert",
+      "label": "Invader · tag conversion",
+      "group": "invader",
+      "mode": "integratedCli",
+      "purpose": "Convert a copy of a compatible Halo 1 object, model or Chicago shader.",
+      "modifiesFiles": true,
+      "caveat": "Settings unique to the original type may be lost. The source map stays unchanged.",
+      "filename": "invader-convert.exe",
+      "location": "invader",
+      "maintainer": "SnowyMouse, Aerocatia and Invader contributors",
+      "sourceUrl": "https://github.com/SnowyMouse/invader",
+      "license": "GPL-3.0-only and component licenses. External executable.",
+      "platforms": [
+        "windows"
+      ],
+      "families": [
+        "halo1"
+      ],
+      "runtimes": [
+        "haloCustomEdition",
+        "haloPc",
+        "haloPcTrial",
+        "openCe",
+        "chupathingyCe",
+        "mccSteam"
+      ],
+      "inputs": [
+        "classicCache",
+        "mccCache",
+        "xboxCache"
+      ],
+      "integration": "managedWorkflow",
+      "handler": "convertTags",
+      "legacy": [],
+      "version": "0.55.0.r4134",
+      "sha256": "4ebd46df4ccc133ea26188eab19ef5c38afd6d0f86b74dd4a1307fa9f7f1d074",
+      "workflow": {
+        "outputs": [
+          "Converted native tag and preserved original export"
+        ],
+        "dependencies": [
+          "Invader convert, dependency, extract and info tools",
+          "Original map resources"
+        ],
+        "sourceDirectory": "Isolated copy of the source map tags",
+        "documentedOperations": [
+          "Convert a copy with Invader"
+        ],
+        "manualOperations": [
+          "Select a compatible tag in Tag Editor, open Native Output and choose a destination type."
+        ],
+        "limitations": [
+          "Class conversion does not transfer game behavior between Halo generations."
+        ],
+        "integrationTests": [
+          "Blood Gulch weapon to scenery conversion passed. Gameplay verification pending."
+        ],
+        "whenToUse": "Reuse an object as scenery or change its native tag type.",
+        "documentation": "https://github.com/SnowyMouse/invader/blob/696830ff80af227e84e7237c2ef26eb2301ed110/src/convert/convert.cpp"
+      },
+      "releaseUrl": "https://invader.opencarnage.net/"
+    },
+    {
+      "id": "invaderArchive",
+      "label": "Invader · editable tag ZIP",
+      "group": "invader",
+      "mode": "integratedCli",
+      "purpose": "Share a selected working or extracted tag with the files it needs.",
+      "modifiesFiles": true,
+      "caveat": "This ZIP contains editing source. Build a map separately for play.",
+      "filename": "invader-archive.exe",
+      "location": "invader",
+      "maintainer": "SnowyMouse, Aerocatia and Invader contributors",
+      "sourceUrl": "https://github.com/SnowyMouse/invader",
+      "license": "GPL-3.0-only and component licenses. External executable.",
+      "platforms": [
+        "windows"
+      ],
+      "families": [
+        "halo1"
+      ],
+      "runtimes": [
+        "haloCustomEdition",
+        "haloPc",
+        "haloPcTrial",
+        "openCe",
+        "chupathingyCe",
+        "mccSteam"
+      ],
+      "inputs": [
+        "classicCache",
+        "mccCache",
+        "xboxCache",
+        "nativeH1"
+      ],
+      "integration": "managedWorkflow",
+      "handler": "archiveTags",
+      "legacy": [],
+      "version": "0.55.0.r4134",
+      "sha256": "f4b5440d160ef00c566551a6122a0c6bcc1d7133b764161000b07a7708bc93d9",
+      "workflow": {
+        "outputs": [
+          "Editable ZIP with verified native tag files"
+        ],
+        "dependencies": [
+          "Invader archive and dependency tools",
+          "A verified extraction or accepted working tag"
+        ],
+        "sourceDirectory": "Selected working revision or isolated extraction",
+        "documentedOperations": [
+          "Export working tag ZIP or Export editable tag ZIP"
+        ],
+        "manualOperations": [
+          "In Tag Editor, choose a working tag or extract a tag under Native Output."
+        ],
+        "limitations": [
+          "Share only assets you have permission to distribute."
+        ],
+        "integrationTests": [
+          "Native ZIP readback and reuse tests pending."
+        ],
+        "whenToUse": "Share editable dependencies with another creator.",
+        "documentation": "https://github.com/SnowyMouse/invader/blob/696830ff80af227e84e7237c2ef26eb2301ed110/src/archive/archive.cpp"
+      },
+      "releaseUrl": "https://invader.opencarnage.net/"
+    },
+    {
       "id": "invaderRepair",
       "label": "Invader · reviewed repair",
       "group": "invader",

@@ -168,6 +168,7 @@ pub(super) async fn tool_ecosystem_report(
                 .clone()
                 .or(settings.invader_directory);
         }
+        if settings.invader_directory.is_none(){settings.invader_directory=find_local_invader(&state);}
         if runtime_id=="mccSteam"&&settings.hek_directory.is_none(){
             settings.hek_directory=lock(&state.installation)?.editing_tools.clone();
             if settings.hek_directory.is_some(){settings.hek_flavor=Some("h1aEk".into());}
@@ -293,6 +294,25 @@ pub(super) async fn tool_ecosystem_report(
                 user_launcher,
                 installed_version,
             });
+        }
+        // Use the existing executable probes, including when a dependency's
+        // own editor action is unavailable for this map type.
+        for index in 0..tools.len(){
+            if !tools[index].assessment.can_use_workflow {continue;}
+            let required=ecosystem::tag_prerequisites(&tools[index].definition.id,context.owned_native_tags);
+            let missing=required.iter().filter_map(|id|{
+                match tools.iter().find(|r|r.definition.id==*id){
+                    Some(row) if row.assessment.executable_verified=>None,
+                    Some(row)=>Some(row.definition.filename.clone().unwrap_or_else(||id.to_string())),
+                    None=>Some(id.to_string()),
+                }
+            }).collect::<Vec<_>>();
+            if !missing.is_empty(){
+                let assessment=&mut tools[index].assessment;
+                assessment.can_use_workflow=false;
+                assessment.state="availableForSetup".into();
+                assessment.detail=format!("Select an Invader folder with matching copies of {}.",missing.join(", "));
+            }
         }
         Ok(Report {
             schema_version: 1,

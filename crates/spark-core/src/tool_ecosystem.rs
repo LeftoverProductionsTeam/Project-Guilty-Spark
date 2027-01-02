@@ -243,6 +243,25 @@ pub struct Assessment {
     pub can_use_workflow: bool,
     pub detail: String,
 }
+/// Invader's archive and conversion commands also rely on the recursive reader.
+/// A working tag tree needs no cache extraction tools.
+pub fn tag_prerequisites(id:&str, working:bool)->&'static [&'static str] {
+    match (id,working) {
+        ("invaderArchive",true)=>&["invaderDependency"],
+        ("invaderArchive"|"invaderConvert",_)=>&["invaderDependency","invaderExtract","invaderInfo"],
+        _=>&[],
+    }
+}
+
+pub fn check_tag_binary(id:&str, hash:&str)->Result<()> {
+    let entry=tool(id)?;
+    if entry.integration!="managedWorkflow" || entry.location!="invader"
+        || entry.sha256.as_deref()!=Some(hash) {
+        return invalid(format!("Select the reviewed Invader release in Settings. {} does not match the expected executable.",entry.label));
+    }
+    Ok(())
+}
+
 pub fn assess(tool: &Tool, context: &Context, installed: &Installation) -> Assessment {
     let verified = installed.found
         && tool
@@ -333,6 +352,25 @@ mod tests {
         assert!(assess(t, &c, &installed).can_use_workflow);
         c.runtime_id = "macDemo".into();
         assert!(!assess(t, &c, &installed).can_use_workflow);
+    }
+    #[test]
+    fn tag_exports_require_reviewed_tools_and_matching_inputs(){
+        let mut c=context();
+        for id in ["invaderConvert","invaderArchive"] {
+            let t=tool(id).unwrap();
+            let hash=t.sha256.as_deref().unwrap();
+            assert!(check_tag_binary(id,hash).is_ok());
+            assert!(check_tag_binary(id,&"0".repeat(64)).is_err());
+            let verified=Installation{found:true,sha256:t.sha256.clone(),version:None};
+            c.source_kind="mccCache".into();
+            c.owned_native_tags=false;
+            assert!(assess(t,&c,&verified).can_use_workflow);
+            c.source_kind="forgeSource".into();
+            c.owned_native_tags=true;
+            assert_eq!(assess(t,&c,&verified).can_use_workflow,id=="invaderArchive");
+            for dep in tag_prerequisites(id,false){assert!(tool(dep).is_ok());}
+        }
+        assert_eq!(tag_prerequisites("invaderArchive",true), &["invaderDependency"]);
     }
     #[test]
     fn reviewed_cli_and_upstream_profiles_cannot_be_promoted_by_installation() {

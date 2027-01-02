@@ -315,6 +315,11 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
     reject_links(&archive)?;
     reject_links(&reader)?;
     let pins=(maps::hash_file(&archive)?,maps::hash_file(&reader)?);
+    #[cfg(windows)]
+    {
+        crate::tool_ecosystem::check_tag_binary("invaderArchive",&pins.0)?;
+        crate::tool_ecosystem::check_tag_binary("invaderDependency",&pins.1)?;
+    }
     let runner=Runner{id:job,project:&project.id,cancel,event:&event};
     let tags=tag_root.to_string_lossy().into_owned();
     let listing=runner.run(&reader,&["-t".into(),tags.clone(),"-r".into(),query.clone()],&dir,"asset-dependencies",10)?;
@@ -488,7 +493,13 @@ pub fn extract_tag_as(
         let reader=dependency_reader.as_ref().ok_or_else(||SparkError::Invalid("Invader dependency verification is required for conversion".into()))?;
         // Different source classes can produce the same destination path.
         let key=format!("invader-convert:{}:{to}",tag.class);
-        inputs.tools.insert(key.clone(),maps::hash_file(&converter)?);
+        let hash=maps::hash_file(&converter)?;
+        #[cfg(windows)]
+        {
+            crate::tool_ecosystem::check_tag_binary("invaderConvert",&hash)?;
+            crate::tool_ecosystem::check_tag_binary("invaderDependency",&inputs.tools["invader-dependency"])?;
+        }
+        inputs.tools.insert(key.clone(),hash);
         Some((converter,key,reader,relative,extension(to)?))
     }else{None};
     if let Some(receipt)=reusable_extraction(managed_root,source,&project.id,&requested,&inputs)?{return Ok(receipt);}
