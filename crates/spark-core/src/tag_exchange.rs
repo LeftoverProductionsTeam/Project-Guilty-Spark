@@ -281,19 +281,20 @@ pub fn archive_selected(
         || receipt.inventory(&receipt.tag_root)?!=(receipt.files.clone(),receipt.total_bytes) {
         return invalid("Source or extracted files changed. Extract the selected tag again.");
     }
-    archive_tree(root,project,&receipt.tag_root,&receipt.requested_tag,None,Some(&receipt),tools,job,cancel,event)
+    archive_tree(root,project,&receipt.tag_root,&receipt.requested_tag,None,Some(&receipt),tools,job,cancel,&event,false)
 }
 
 /// Export accepted native files from the same revision shown in the editor.
 pub fn archive_working(root:&Path, project:&Project, tags:&Path, tag:&str, expected:&str,
     tools:&Toolchain, job:&str, cancel:&AtomicBool, event:impl Fn(JobEvent)+Send+Sync,
 )->Result<PathBuf>{
-    archive_tree(root,project,tags,tag,Some(expected),None,tools,job,cancel,event)
+    archive_tree(root,project,tags,tag,Some(expected),None,tools,job,cancel,&event,
+        project.source.as_ref().is_some_and(|s|s.cache_version==13))
 }
 
 fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected:Option<&str>,
     extracted:Option<&TagExtractReceipt>, tools:&Toolchain, job:&str, cancel:&AtomicBool,
-    event:impl Fn(JobEvent)+Send+Sync,
+    event:&(dyn Fn(JobEvent)+Send+Sync), allow_h1a:bool,
 )->Result<PathBuf>{
     use std::io::Read;
     use sha2::{Digest,Sha256};
@@ -323,6 +324,76 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
     let runner=Runner{id:job,project:&project.id,cancel,event:&event};
     let tags=tag_root.to_string_lossy().into_owned();
     let listing=runner.run(&reader,&["-t".into(),tags.clone(),"-r".into(),query.clone()],&dir,"asset-dependencies",10)?;
+    // Only working MCC revisions may use the kit's same-stem model alias.
+    // Extracted trees and the final archive pass must resolve without repair.
+    if allow_h1a && listing.contains("[BROKEN]") {
+        let (paths,bindings)=crate::native_staging::collect_dependency_files(
+            tag_root,[query.replace('\\',"/")].into(),true,MAX_MCC_SCENARIO_FILES,MAX_MCC_SCENARIO_FILES,
+            |path| {
+                if path.starts_with('-'){return invalid("Invalid model dependency path");}
+                if path==query.replace('\\',"/"){return Ok(listing.clone());}
+                runner.run(&reader,&["-t".into(),tags.clone(),"-r".into(),path.replace('/',"\\")],
+                    &dir,"asset-dependencies",11)
+            })?;
+        if bindings.is_empty(){return invalid("No matching native PC model was found.");}
+        for missing in bindings.keys() {
+            let original=tag_root.join(safe_relative(missing)?);
+            reject_links(&original)?;
+            if original.try_exists()? {
+                return invalid("A native model already exists at the unresolved path. Check the working model before exporting.");
+            }
+        }
+        let editor=tool("invader-edit")?;
+        reject_links(&editor)?;
+        let pin=maps::hash_file(&editor)?;
+        crate::tool_ecosystem::check_tag_binary("invaderNative",&pin)?;
+        let mut total=0u64;
+        let mut rows=Vec::new();
+        for path in paths {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Tag export cancelled");}
+            let input=tag_root.join(safe_relative(&path)?);
+            reject_links(&input)?;
+            let size=fs::metadata(&input)?.len();
+            total=total.saturating_add(size);
+            if size>MAX_TAG_BYTES || total>MAX_TOTAL{return invalid("Working tag ZIP exceeds the native exchange budget");}
+            rows.push((path,input,size));
+        }
+        let work=dir.join(format!(".model-copy-{job}"));
+        let held=crate::storage::Store::for_output(&work)?.reserve(&work,Some(tag_root),
+            crate::storage::estimate_copy(rows.len(),total).saturating_add(MAX_TAG_BYTES),
+            crate::storage::Category::Staging,"Invader working tag model resolution")?;
+        fs::create_dir(&work)?;
+        held.mark_owned()?;
+        let result=(||->Result<PathBuf>{
+            let stage=work.join("tags");
+            let mut hashes=std::collections::BTreeMap::new();
+            let root_key=query.replace('\\',"/");
+            for (path,input,size) in rows {
+                let output=stage.join(safe_relative(&path)?);
+                let hash=crate::native_staging::copy_file(&input,&output,size,
+                    if path==root_key{expected}else{None},cancel)?;
+                hashes.insert(path,hash);
+            }
+            let objects=hashes.keys().filter(|path|matches!(path.rsplit('.').next(),
+                Some("device_machine"|"device_control"|"scenery"|"vehicle"|"biped"|"equipment"|"weapon")))
+                .cloned().collect();
+            if crate::forge_build::bind_object_copies(objects,&bindings,&hashes,&work,&editor,&runner)?==0 {
+                return invalid("No supported object refers to the missing model. Check the working tags.");
+            }
+            for (path,hash) in &hashes {
+                let original=tag_root.join(safe_relative(path)?);
+                reject_links(&original)?;
+                if maps::hash_file(&original)?!=*hash{return invalid("Working files changed during export. Refresh and retry.");}
+            }
+            if maps::hash_file(&editor)?!=pin || maps::hash_file(&reader)?!=pins.1 {
+                return invalid("Invader changed during model resolution. Retry with the reviewed installation.");
+            }
+            let hash=maps::hash_file(&stage.join(safe_relative(&root_key)?))?;
+            archive_tree(root,project,&stage,tag,Some(&hash),None,tools,job,cancel,event,false)
+        })();
+        held.finish_disposable()?;
+        return result;
+    }
     let snapshot=||->Result<Vec<ExtractedFile>>{
         if let Some(r)=extracted {
             let (files,total)=r.inventory(tag_root)?;
@@ -968,6 +1039,31 @@ mod tests {
         assert!(entries.iter().any(|item|item.name==relative));
         assert!(archive_working(output.path(),&placed,&staged_tags,&relative,&"0".repeat(64),
             &tools,&new_id(),&cancel,|_|{}).is_err());
+        // Reproduce the kit's generic model link only in the disposable build.
+        // The CE export must refuse it. MCC may repair the ZIP copy alone.
+        let edit=build::tool_path(&tools,"invader-edit").unwrap();
+        let edit_id=new_id();
+        let runner=Runner{id:&edit_id,project:&placed.id,cancel:&cancel,event:&|_|{}};
+        let staged=staged_tags.to_string_lossy().into_owned();
+        let tag=relative.replace('/',"\\");
+        let model=runner.run(&edit,&["-t".into(),staged.clone(),"-G".into(),"model".into(),tag.clone()],
+            output.path(),"fixture",1).unwrap();
+        let generic=format!("{}.model",model.trim().strip_suffix(".gbxmodel").unwrap());
+        runner.run(&edit,&["-t".into(),staged,"-S".into(),"model".into(),generic,tag],
+            output.path(),"fixture",2).unwrap();
+        let object=staged_tags.join(safe_relative(&relative).unwrap());
+        let before=maps::hash_file(&object).unwrap();
+        assert_ne!(before,files[&relative]);
+        assert!(archive_working(output.path(),&placed,&staged_tags,&relative,&before,
+            &tools,&new_id(),&cancel,|_|{}).is_err());
+        let mut kit=placed.clone();
+        kit.source.as_mut().unwrap().cache_version=13;
+        let repair_id=new_id();
+        let repaired=archive_working(output.path(),&kit,&staged_tags,&relative,&before,
+            &tools,&repair_id,&cancel,|_|{}).unwrap();
+        assert_eq!(crate::archive::inventory(&repaired).unwrap().entries.len(),binding.file_count);
+        assert_eq!(maps::hash_file(&object).unwrap(),before);
+        assert!(!output.path().join("tag-exchanges").join(format!(".model-copy-{repair_id}")).exists());
         let disposable=output.path().join("asset-imports").join(&target.id).join(&binding.id)
             .join("tags").join(safe_relative(&relative).unwrap());
         assert_eq!(maps::hash_file(&disposable).unwrap(),files[&relative]);
