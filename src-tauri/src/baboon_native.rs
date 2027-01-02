@@ -166,16 +166,16 @@ pub(super) async fn edition_loose_dependencies(
 
 #[tauri::command]
 pub(super) async fn edition_export_source_bitmap(
-    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,name:String,sha:String,dds:bool,
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,name:String,sha:String,dds:bool,archive:bool,
 )->Reply<Option<String>> {
     let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
         .filter(|s|s.token==session&&s.owner==window.label()).cloned()
         .ok_or("Reopen the bitmap in the selected editing kit.")?;
-    let ext=if dds{"dds"}else{"tif"};
+    let ext=if archive{"zip"}else if dds{"dds"}else{"tif"};
     let stem=Path::new(&name).file_name().and_then(|s|s.to_str()).ok_or("Choose a bitmap.")?;
     core::safe_relative(&name).map_err(error)?;
     let Some(output)=rfd::AsyncFileDialog::new().set_title("Save artwork to a new file")
-        .add_filter(if dds{"DDS texture"}else{"TIFF image"},&[ext])
+        .add_filter(if archive{"Image archive"}else if dds{"DDS texture"}else{"TIFF image"},&[ext])
         .set_file_name(format!("{stem}.{ext}")).save_file().await else{return Ok(None)};
     tauri::async_runtime::spawn_blocking(move||{
         let _guard=native_operations_native::source_guard()?;
@@ -196,14 +196,28 @@ pub(super) async fn edition_export_source_bitmap(
         verify()?;
         let stage=tempfile::Builder::new().prefix(".spark-").suffix(&format!(".{ext}"))
             .tempfile_in(dest.parent().ok_or("Choose an existing folder.")?).map_err(error)?.into_temp_path();
-        let args=reader.bitmap_arguments(&stage).map_err(error)?;
+        let scratch=if archive{
+            Some(tempfile::Builder::new().prefix("spark-images-")
+                .tempdir_in(dest.parent().ok_or("Choose an existing folder.")?).map_err(error)?)
+        }else{None};
+        let target=match &scratch{Some(dir)=>dir.path(),None=>stage.as_ref()};
+        let args=reader.bitmap_arguments(target,archive.then_some(dds)).map_err(error)?;
         let(ok,_,stderr)=native_operations_native::run(&picked.exe,&args)?;
         if !ok{
-            if stderr.contains("single-image tags"){return Err("This bitmap contains multiple images. Choose a single image tag or a tag with an original color plate.".into());}
+            if stderr.contains("single-image tags"){return Err("This bitmap contains multiple images. Select All images (ZIP) and export again.".into());}
             return Err(format!("Could not extract .{ext} artwork. {}",stderr.chars().take(500).collect::<String>()));
         }
         core::reject_links(&stage).map_err(error)?;
-        baboon::check_bitmap_export(&stage,dds).map_err(error)?;
+        if let Some(dir)=scratch{
+            {
+                let mut file=std::fs::OpenOptions::new().write(true).truncate(true).open(&stage).map_err(error)?;
+                baboon::write_bitmap_archive(&mut file,dir.path(),reader.input(),dds).map_err(error)?;
+                file.sync_all().map_err(error)?;
+            }
+            dir.close().map_err(error)?;
+        }else{
+            baboon::check_bitmap_export(&stage,dds).map_err(error)?;
+        }
         verify()?;
         core::reject_links(&dest).map_err(error)?;
         stage.persist_noclobber(&dest).map_err(|e|error(e.error))?;

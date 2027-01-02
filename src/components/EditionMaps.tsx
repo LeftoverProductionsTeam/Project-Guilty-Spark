@@ -721,12 +721,13 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const [review,display]=useState<TagReview>();
   const [offset,move]=useState(0);
   const [artwork,savedArtwork]=useState('');
+  const [archiveImages,setArchiveImages]=useState(false);
   async function exportBitmap(dds:boolean){
     if(!active||active.group!=='bitm'||!session||disabled)return;
     setBusy(true);report('');savedArtwork('');
     try{
       const path=await call<string|null>('edition_export_source_bitmap',{
-        session,name:active.name,sha:active.sha,dds,
+        session,name:active.name,sha:active.sha,dds,archive:archiveImages,
       });
       if(path)savedArtwork(path);
     }catch(problem){report(String(problem));}
@@ -786,9 +787,11 @@ function LooseKitBrowser({pending}:{pending:boolean}){
       <p>{active.name} · {active.group}</p>
       {active.group==='bitm'&&<fieldset>
         <legend>Extract artwork</legend>
-        <button type="button" disabled={disabled} onClick={()=>void exportBitmap(false)}>Save TIFF</button>
-        <button type="button" disabled={disabled} onClick={()=>void exportBitmap(true)}>Save DDS</button>
-        <small>Exports the original color plate when available, otherwise one embedded image. Use TIFF for the editing kit.</small>
+        <label><input type="checkbox" checked={archiveImages} disabled={disabled}
+          onChange={e=>setArchiveImages(e.currentTarget.checked)}/> All images (ZIP)</label>
+        <button type="button" disabled={disabled} onClick={()=>void exportBitmap(false)}>{archiveImages?'Save TIFF archive':'Save TIFF'}</button>
+        <button type="button" disabled={disabled} onClick={()=>void exportBitmap(true)}>{archiveImages?'Save DDS archive':'Save DDS'}</button>
+        <small>An original color plate takes priority over separate images. Use TIFF for the editing kit.</small>
         {artwork&&<p role="status" style={{overflowWrap:'anywhere'}}>Saved {artwork}</p>}
       </fieldset>}
       {saved&&<p role="status">Saved a new source tag · {saved}</p>}

@@ -434,6 +434,44 @@ pub fn check_bitmap_export(path:&Path,dds:bool)->Result<()>{
     Ok(())
 }
 
+// The shell emits either one color plate/image or a zero-based sequence.
+pub fn write_bitmap_archive(output:&mut fs::File,folder:&Path,input:&Path,dds:bool)->Result<()>{
+    let images=bitmap_images(folder,input,dds)?;
+    let members=images.iter().map(|path|{
+        let entry=path.file_name().and_then(|v|v.to_str())
+            .ok_or_else(||SparkError::Invalid("Invalid image filename.".into()))?;
+        Ok((entry,path.as_path(),maps::hash_file(path)?))
+    }).collect::<Result<Vec<_>>>()?;
+    crate::archive::write_source_members(output,members.iter().map(|(name,path,hash)|(*name,*path,hash.as_str())),||false)
+}
+
+fn bitmap_images(folder:&Path,input:&Path,dds:bool)->Result<Vec<PathBuf>>{
+    let stem=input.file_stem().and_then(|s|s.to_str())
+        .ok_or_else(||SparkError::Invalid("Missing bitmap name.".into()))?;
+    safe_relative(stem)?;
+    let ext=if dds{"dds"}else{"tif"};
+    let single=folder.join(format!("{stem}.{ext}"));
+    let sequence=folder.join(stem);
+    reject_links(folder)?;
+    if fs::read_dir(folder)?.collect::<std::io::Result<Vec<_>>>()?.len()!=1 {
+        return invalid("Expected a single color plate or image sequence. Check the tag for embedded artwork.");
+    }
+    let images=if single.try_exists()?{
+        vec![single]
+    }else{
+        reject_links(&sequence)?;
+        let count=fs::read_dir(&sequence)?.collect::<std::io::Result<Vec<_>>>()?.len();
+        if count<2{return invalid("Incomplete bitmap sequence. No archive was saved.");}
+        (0..count).map(|i|sequence.join(format!("{i}.{ext}"))).collect()
+    };
+    for path in &images {
+        reject_links(path)?;
+        if !path.is_file(){return invalid("Missing image in the bitmap sequence. No archive was saved.");}
+        check_bitmap_export(path,dds)?;
+    }
+    Ok(images)
+}
+
 fn bitmap_header(header:[u8;8],size:u64,dds:bool)->bool{
     let word=[header[4],header[5],header[6],header[7]];
     let value=u32::from_le_bytes(word);
@@ -447,7 +485,17 @@ fn bitmap_header(header:[u8;8],size:u64,dds:bool)->bool{
 }
 
 impl SourceReader {
-    pub fn bitmap_arguments(&self,stage:&Path)->Result<Vec<String>>{
+    pub fn bitmap_arguments(&self,stage:&Path,sequence:Option<bool>)->Result<Vec<String>>{
+        if let Some(dds)=sequence {
+            if self.input().extension().and_then(|v|v.to_str())!=Some("bitmap")
+                || !stage.is_dir() || stage.extension().is_some() || fs::read_dir(stage)?.next().is_some(){
+                return invalid("Choose a bitmap and an empty extraction location.");
+            }
+            let output=stage.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode image path.".into()))?;
+            return Ok(vec!["--game".into(),self.groups.game.clone(),"extract-bitmap".into(),
+                self.arguments[3].clone(),"--output".into(),output.into(),"--format".into(),
+                (if dds{"dds"}else{"tif"}).into()]);
+        }
         if self.input().extension().and_then(|v|v.to_str())!=Some("bitmap")
             || !matches!(stage.extension().and_then(|v|v.to_str()),Some("dds"|"tif")){
             return invalid("Select a source bitmap and a TIFF or DDS output.");
@@ -601,6 +649,38 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bitmap_sequence_requires_contiguous_images_and_accepts_single_plates(){
+        let temp=tempfile::tempdir().unwrap();
+        let folder=temp.path();
+        let input=Path::new("metal.blue.bitmap");
+        let images=||bitmap_images(folder,input,false);
+        assert!(images().is_err());
+        let tif=[73u8,73,42,0,8,0,0,0,0,0,0,0,0,0];
+        let single=folder.join("metal.blue.tif");
+        fs::write(&single,tif).unwrap();
+        assert_eq!(images().unwrap(),vec![single.clone()]);
+        let seq=folder.join("metal.blue");
+        fs::create_dir(&seq).unwrap();
+        assert!(images().is_err());
+        fs::remove_file(single).unwrap();
+        for i in [2,0]{fs::write(seq.join(format!("{i}.tif")),tif).unwrap();}
+        assert!(images().is_err());
+        fs::write(seq.join("1.tif"),tif).unwrap();
+        assert_eq!(images().unwrap()[2],seq.join("2.tif"));
+        let mut file=tempfile::tempfile().unwrap();
+        write_bitmap_archive(&mut file,folder,input,false).unwrap();
+        let mut archive=zip::ZipArchive::new(file).unwrap();
+        assert_eq!(archive.len(),3);
+        for i in 0..3{
+            let mut bytes=Vec::new();
+            std::io::Read::read_to_end(&mut archive.by_name(&format!("{i}.tif")).unwrap(),&mut bytes).unwrap();
+            assert_eq!(bytes,tif);
+        }
+        fs::write(seq.join("1.tif"),[]).unwrap();
+        assert!(images().is_err());
+    }
 
     #[test]
     fn bitmap_export_checks_the_selected_format_and_directory_offset(){
