@@ -138,7 +138,7 @@ async fn choose_source_kit(owner:String,game:String,session:Option<String>,from_
 #[tauri::command]
 pub(super) async fn edition_loose_dependencies(
     app:tauri::AppHandle,window:tauri::WebviewWindow,game:String,group:String,name:String,
-    session:Option<String>,field:Option<String>,scope:Option<String>,
+    session:Option<String>,field:Option<String>,scope:Option<String>,expected:Option<String>,trace:Option<bool>,
 )->Reply<Option<serde_json::Value>> {
     let selection=SELECTION.get_or_init(||Mutex::new(None));
     let owner=window.label().to_owned();
@@ -147,7 +147,7 @@ pub(super) async fn edition_loose_dependencies(
             .set_title("Open a loose source file inside the editing kit tags folder").pick_file().await else {return Ok(None);};
         Some(tag.path().to_owned())
     }else{None};
-    let Some(mut picked)=choose_source_kit(owner,game.clone(),session,file.is_some()).await? else{return Ok(None)};
+    let Some(mut picked)=choose_source_kit(owner,game.clone(),session.clone(),file.is_some()).await? else{return Ok(None)};
     tauri::async_runtime::spawn_blocking(move||{
         let _guard=native_operations_native::source_guard()?;
         native_operations_native::require_idle(&app.state::<AppState>())?;
@@ -159,13 +159,20 @@ pub(super) async fn edition_loose_dependencies(
         }else{
             (baboon::SourceReader::prepare(&picked.exe,&picked.root,&game,&group,&name).map_err(error)?,group,name)
         };
-        let sha=if field.is_some(){Some(core::maps::hash_file(reader.input()).map_err(error)?)}else{None};
+        let sha=if field.is_some()||expected.is_some(){Some(core::maps::hash_file(reader.input()).map_err(error)?)}else{None};
+        if expected.is_some()&&expected!=sha{return Err("The selected tag changed. Reopen it before tracing dependencies.".into());}
         let args=match field.as_deref(){
             Some(path)=>reader.inspect_arguments(path).map_err(error)?,
             None=>reader.arguments.clone()
         };
         let (ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
-        if !ok {return Err(format!("Blam Tag Shell could not read the selected source. {}",stderr.chars().take(500).collect::<String>()));}
+        if !ok {
+            let failure=format!("Blam Tag Shell could not read the selected source. {}",stderr.chars().take(500).collect::<String>());
+            if trace==Some(true)&&field.is_none()&&session.is_some(){
+                return Ok(Some(serde_json::json!({"session":picked.token,"failure":failure})));
+            }
+            return Err(failure);
+        }
         let result=if field.is_some() {
             let fields:Vec<serde_json::Value>=serde_json::from_str(&stdout).map_err(error)?;
             serde_json::json!({"session":picked.token,"fields":fields,"group":group,"name":name,"sha":sha})
@@ -178,7 +185,16 @@ pub(super) async fn edition_loose_dependencies(
             };
             serde_json::json!({"session":picked.token,"links":links,"slots":slots,"slotError":warning})
         };
-        *lock(selection)?=Some(picked);
+        if let Some(hash)=sha{
+            if core::maps::hash_file(reader.input()).map_err(error)?!=hash{
+                return Err("The tag changed while it was being read. Reopen it and try again.".into());
+            }
+        }
+        let mut current=lock(selection)?;
+        if session.as_ref().is_some_and(|token|current.as_ref().map(|s|&s.token)!=Some(token)){
+            return Err("The editing kit selection changed. Reopen the source in this window.".into());
+        }
+        *current=Some(picked);
         Ok(Some(result))
     }).await.map_err(error)?
 }

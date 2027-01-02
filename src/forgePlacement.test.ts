@@ -4,6 +4,27 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('traces kit links once per source while keeping each repair location and stopping between files',async()=>{
+    const {traceKitLinks}=await import('./components/EditionMaps');
+    const root={group:'scnr',name:'levels/test'};
+    const linked=(path:string,group='mode')=>({field:'model',reference:path,class:group,path,status:'matched' as const});
+    const seen:string[]=[];
+    const load=async({name}:{name:string})=>{
+      seen.push(name);
+      if(name===root.name)return [linked('units/marine'),linked('UNITS\\MARINE'),linked('units/marine','coll')];
+      return [linked('LEVELS\\test','scnr'),{...linked('old.texture'),status:'missing' as const}];
+    };
+    const report=await traceKitLinks(root,load,()=>false,()=>{});
+    expect(report.done).toBe(3);
+    expect(report.edges).toBe(7);
+    expect(report.problems.map(p=>p.owner.group)).toEqual(['mode','coll']);
+    expect(report.problems[0].owner.parent).toBe(root);
+    seen.length=0;
+    const stopped=await traceKitLinks(root,load,()=>seen.length>0,()=>{});
+    expect(stopped.stopped).toBe(true);
+    expect(seen).toEqual([root.name]);
+    await expect(traceKitLinks(root,async()=>{throw Error('stale source');},()=>false,()=>{})).rejects.toThrow('stale source');
+  });
   it('recalculates block size from the active undo and redo range',async()=>{
     const {blockSize}=await import('./components/EditionMaps');
     const changes:Parameters<typeof blockSize>[1]=[

@@ -761,7 +761,7 @@ function SourceFields({view,busy,read,back,edit}:{view:LooseView;busy:boolean;re
 }
 
 type SourceIdentity={group:string;name:string};
-type LooseRead={session:string;slots?:SourceLink[];slotError?:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
+type LooseRead={session:string;failure?:string;slots?:SourceLink[];slotError?:string;sha?:string;links?:SourceLink[];fields?:LooseField[];group?:string;name?:string};
 type TagReview={baseline:string|null;rows:({path:string}&(
   {kind:'enum'|'real'|'flag';detail:string}|{kind:'changed';a:string;b:string}|
   {kind:'only_in_a';a:string}|{kind:'only_in_b';b:string}
@@ -848,6 +848,93 @@ function GraphAnimations({session,name,sha,disabled,setBusy,report}:{
   </fieldset>;
 }
 
+class UnreadableKitTag extends Error {}
+type SourceNode=SourceIdentity&{parent?:SourceNode};
+type LinkProblem={owner:SourceNode;field:string;reference:string;reason:string};
+export async function traceKitLinks(root:SourceIdentity,load:(node:SourceIdentity)=>Promise<SourceLink[]>,
+  cancelled:()=>boolean,progress:(done:number,total:number)=>void){
+  const key=(tag:SourceIdentity)=>JSON.stringify([tag.group,tag.name.replaceAll('/','\\').toLowerCase()]);
+  const queue:SourceNode[]=[root];
+  const seen=new Set([key(root)]);
+  const problems:LinkProblem[]=[];
+  let done=0,edges=0;
+  while(done<queue.length&&!cancelled()){
+    const owner=queue[done];
+    let rows:SourceLink[];
+    try{rows=await load(owner);}
+    catch(problem){
+      if(!done||cancelled()||!(problem instanceof UnreadableKitTag))throw problem;
+      problems.push({owner:owner.parent??owner,field:'Could not inspect',reference:owner.name,reason:String(problem)});
+      done++;progress(done,queue.length);continue;
+    }
+    if(cancelled())break;
+    for(const link of rows){
+      edges++;
+      if(link.status!=='matched'){
+        problems.push({owner,field:link.field,reference:link.reference,reason:sourceResults[link.status]});
+        continue;
+      }
+      const next={group:link.class,name:link.path,parent:owner};
+      const id=key(next);
+      if(!seen.has(id)){seen.add(id);queue.push(next);}
+    }
+    done++;progress(done,queue.length);
+  }
+  return {done,edges,problems,stopped:cancelled()};
+}
+
+function SourceTrace({root,game,session,disabled,setBusy,open}:{
+  root:SourceIdentity&{sha:string};game:string;session:string;disabled:boolean;setBusy:(value:boolean)=>void;open:(tag:SourceIdentity)=>void;
+}){
+  const [result,show]=useState<Awaited<ReturnType<typeof traceKitLinks>>>();
+  const [status,describe]=useState('');
+  const [running,run]=useState(false);
+  const [page,turn]=useState(0);
+  const stop=useRef(false);
+  useEffect(()=>()=>{stop.current=true;},[]);
+  async function start(){
+    if(disabled||running)return;
+    stop.current=false;run(true);setBusy(true);show(undefined);turn(0);describe('Reading linked tags…');
+    try{
+      const report=await traceKitLinks(root,async node=>{
+        const result=await call<LooseRead|null>('edition_loose_dependencies',{
+          game,session,trace:true,group:node.group,name:node.name,expected:node===root?root.sha:undefined
+        });
+        if(result?.failure)throw new UnreadableKitTag(result.failure);
+        if(!result?.links||result.session!==session)throw Error('Reopen the selected editing kit.');
+        return result.links;
+      },()=>stop.current,(done,total)=>describe(done+' of '+total+' discovered tags processed'));
+      show(report);
+      describe((report.stopped?'Stopped · ':'')+report.done+' tags processed · '+report.edges+' links · '+report.problems.length+' issues');
+    }catch(problem){describe(String(problem));}
+    finally{run(false);setBusy(false);}
+  }
+  return <fieldset>
+    <legend>Linked source files</legend>
+    {running?<button type="button" onClick={()=>{stop.current=true;describe('Stopping after this tag…');}}>Stop</button>:
+      <button type="button" disabled={disabled} onClick={()=>void start()}>Trace all dependencies</button>}
+    <small role="status">{status}</small>
+    {!!result?.problems.length&&<>
+      <p>Open the tag that contains a broken link, then choose Read tag dependencies to repair it.</p>
+      {result.problems.length>40&&<>
+        <button type="button" disabled={!page} onClick={()=>turn(page-40)}>Previous issues</button>
+        <button type="button" disabled={page+40>=result.problems.length} onClick={()=>turn(page+40)}>Next issues</button>
+      </>}
+      <div key={page} style={{maxHeight:'26dvh',overflow:'auto',overflowWrap:'anywhere'}}>
+        {result.problems.slice(page,page+40).map(({owner,field,reference,reason},i)=>{
+          const trail:SourceNode[]=[];
+          for(let node:SourceNode|undefined=owner;node;node=node.parent)trail.push(node);
+          return <div key={i}>
+            {trail.reverse().map((node,j)=><button type="button" key={j} disabled={disabled}
+              onClick={()=>open(node)}>{node.name} · {node.group}</button>)}
+            <p>{field} · {reference} · {reason}</p>
+          </div>;
+        })}
+      </div>
+    </>}
+  </fieldset>;
+}
+
 function LooseKitBrowser({pending}:{pending:boolean}){
   const [game,choose]=useState('Halo 3');
   const [session,connect]=useState<string>();
@@ -928,7 +1015,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     setBusy(true);report('');
     try{
       const result=await call<LooseRead|null>('edition_loose_dependencies',{
-        game,session,group:tag?.group??'',name:tag?.name??'',field,scope:field===undefined?active?.path:undefined,
+        game,session,group:tag?.group??'',name:tag?.name??'',field,scope:field===undefined?active?.path:undefined,expected:field===undefined?active?.sha:undefined,
       });
       if(!result)return;
       connect(result.session);savedArtwork('');
@@ -984,6 +1071,8 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
+      {session&&<SourceTrace key={JSON.stringify([session,active.group,active.name,active.sha])} root={active}
+        game={game} session={session} disabled={disabled} setBusy={setBusy} open={tag=>void read(tag,'')}/>}
       {session&&Object.prototype.hasOwnProperty.call(geometrySources,active.group)&&<GeometrySources
         key={JSON.stringify([session,active.group,active.name,active.sha])} session={session} group={active.group}
         name={active.name} sha={active.sha} disabled={disabled} setBusy={setBusy} report={report}/>}
