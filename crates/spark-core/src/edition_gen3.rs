@@ -1102,6 +1102,7 @@ fn read_layout(source: Source) -> Result<(Layout, Vec<u32>)> {
                 reference:Some(class), minimum_rounds:None, byte_count:false,
             });
         }
+        result.native_slots=ids.iter().map(|id| (id & 0xffff) as u16).collect();
         result.definitions.insert(0, fields);
     }
     Ok((result, ids))

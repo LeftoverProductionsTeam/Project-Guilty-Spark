@@ -4,6 +4,15 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('resolves palette choices by physical tag slot, class and path together',async()=>{
+    const {paletteTarget}=await import('./components/EditionMaps');
+    const map={native_slots:[21,0,400],tags:['scnr · Scenario','weap · shared','vehi · shared','weap · shared']};
+    expect(paletteTarget(map,[400,'weap','shared'],'weap')).toBe(3);
+    expect(paletteTarget(map,[0,'vehi','shared'],'vehi')).toBe(2);
+    expect(paletteTarget(map,[0,'vehi','shared'],'weap')).toBeNull();
+    expect(paletteTarget(map,[21,'weap','changed'],'weap')).toBeNull();
+    expect(paletteTarget(map,[1,'weap','shared'],'weap')).toBeNull();
+  });
   it('groups multiplayer markers without changing the native placement type',async()=>{
     const {markerGroup}=await import('./components/EditionMaps');
     expect(markerGroup('objects\\multi\\spawning\\respawn_point · 2')).toBe('Player spawns');

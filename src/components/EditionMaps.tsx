@@ -29,6 +29,7 @@ type Layout = {
   objects: Item[];
   palettes: Record<string, [number, string][]>;
   tags: string[];
+  native_slots?:number[];
   definitions: Record<number, { label: string; value: number; limit: number; minimum_rounds?: number; reference: string | null }[]>;
   external: number[];
   rigid_models?: number[];
@@ -470,6 +471,13 @@ type ReferenceField={name:string;offset:number;stride:number;children:ReferenceF
 type ReferenceHit={path:[number,number][];datum:number;target:number|null};
 type TagRow=Catalog['tags'][number];
 
+// Directory rows carry physical tag indices. Names can repeat and editor
+// choices omit shared tags, so neither the row number nor path identifies one.
+export function paletteTarget(map:Pick<Layout,'tags'|'native_slots'>,row:TagRow,kind:string|null){
+  const i=map.native_slots?.indexOf(row[0])??-1;
+  return i>=0&&kind===row[1]&&map.tags[i+1]===row[1]+' · '+row[2]?i+1:null;
+}
+
 // Assembly plugins are data only. Never mount the XML or execute plugin content.
 export function assemblyReferenceLayout(xml:string,halo2=false){
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Use a plain Assembly plugin without external definitions.');
@@ -595,12 +603,23 @@ function Halo2References({map,index,follow}:{map:Layout;index:number;follow:(ind
     select={row=>{if(row)follow(row[0]);else setOpen(false);}}/>;
 }
 
-function CatalogView({ catalog, source, pending, edit }: { catalog: Catalog; source: Source; pending: boolean; edit: () => void }) {
+function CatalogView({ catalog, source, pending, edit, session, plugins }: {
+  catalog: Catalog; source: Source; pending: boolean; edit: () => void;
+  session?:{start?:TagRow;replacement?:(row:TagRow)=>void;map:Layout};
+  plugins:Map<string,File>;
+}) {
   const [query, search] = useState('');
   const [group, filter] = useState('');
   const [page, turn] = useState(0);
-  const [selected,select]=useState<TagRow|null>(null);
-  const plugins=useMemo(()=>new Map<string,File>(),[catalog]);
+  const [trail,setTrail]=useState<TagRow[]>(()=>session?.start?[session.start]:[]);
+  const selected=trail.at(-1);
+  function select(row:TagRow|null){
+    setTrail(current=>{
+      if(!row)return [];
+      const previous=current.findIndex(t=>t[0]===row[0]);
+      return previous<0?[...current,row]:current.slice(0,previous+1);
+    });
+  }
   const classes = useMemo(() => Array.from(new Set(catalog.tags.map(t => t[1]))).sort(), [catalog]);
   const matches = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -610,9 +629,14 @@ function CatalogView({ catalog, source, pending, edit }: { catalog: Catalog; sou
   return <section aria-label="MCC tag directory">
     <header className="edition-catalog-heading">
       <p><strong>{catalog.scenario}</strong> · MCC {catalog.build} · Read-only tags</p>
-      <button className="primary" disabled={pending} onClick={edit}><Move size={15} /> Edit placements</button>
+      <button className="primary" disabled={pending} onClick={edit}><Move size={15} /> {session?'Back to editing':'Edit placements'}</button>
     </header>
-    <small>Move or rotate existing scenery and crates in a new map copy. Game loading is unverified.</small>
+    {session&&<small>Browsing the saved map. Your pending edits and Undo history are preserved.</small>}
+    {trail.length>1&&<button type="button" onClick={()=>setTrail(t=>t.slice(0,-1))}>
+      Back to {trail[trail.length-2][2]||trail[trail.length-2][1]}</button>}
+    {selected&&session?.replacement&&session.start&&selected[0]!==session.start[0]&&
+      paletteTarget(session.map,selected,session.start[1])!==null&&
+      <button type="button" disabled={pending} onClick={()=>session.replacement?.(selected)}>Use this tag in the selected palette slot</button>}
     <header>
       <input type="search" aria-label="Search map tags" placeholder="Search tag paths or classes" value={query}
         onChange={e => { search(e.target.value); turn(0); }} />
@@ -876,6 +900,8 @@ export default function EditionMaps() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [map, setMap] = useState<Layout>();
   const [directory, setDirectory] = useState<Directory>();
+  const [inspectSlot,setInspectSlot]=useState<TagRow>();
+  const assemblyPlugins=useRef(new Map<string,File>());
   const gen3 = !!map && gen3Games.has(map.game);
   const halo2=map?.game.startsWith('Halo 2 ·');
   const slayer=(map?.game==='Halo 2 · MCC' && /^scenarios\\multi\\([a-z0-9_]+)\\\1$/i.test(map.scenario)) ||
@@ -1039,7 +1065,47 @@ export default function EditionMaps() {
     setNotice('');
     setArmed(false);
   }
+  function returnToEditor(){
+    setDirectory(undefined);
+    setInspectSlot(undefined);
+  }
+  async function browseSavedMap(choice?:number){
+    if(!map||pending)return;
+    setPending(true);
+    setError('');
+    try {
+      const result=await call<OpenResult|null>('edition_map_open',{source:map.source});
+      if(!result||!('catalog' in result)||result.catalog.game+' · MCC'!==map.game||
+        result.catalog.scenario!==map.scenario||result.source.path!==map.source.path)
+        throw Error('The saved map has changed. Your edits remain open.');
+      let start:TagRow|undefined;
+      if(choice!==undefined){
+        const slot=map.native_slots?.[choice-1];
+        start=result.catalog.tags.find(row=>row[0]===slot);
+        if(!start||start[1]+' · '+start[2]!==map.tags[choice])
+          throw Error('This tag no longer matches the saved map. Your edits remain open.');
+      }
+      setInspectSlot(start);
+      setDirectory(result);
+    } catch(e){setError(String(e));}
+    finally{setPending(false);}
+  }
+  function usePaletteTag(row:TagRow){
+    if(!map||!values||!fields||!inspectSlot||pending)return;
+    const choice=paletteTarget(map,row,fields[activePalette]?.reference??null);
+    if(choice===null){
+      setError('Choose a local tag of the same type that is available in the palette.');
+      return;
+    }
+    const next=values.slice();
+    next[activePalette]=choice;
+    if(next[activePalette]!==values[activePalette])apply(next);
+    setError('');
+    returnToEditor();
+  }
   function replace(next?: Layout) {
+    if(!next||!directory||directory.source.path!==next.source.path)assemblyPlugins.current.clear();
+    setInspectSlot(undefined);
     setDirectory(undefined);
     setMap(next);
     setProfileChoice('');
@@ -1061,9 +1127,7 @@ export default function EditionMaps() {
     setInput('');
   }
   async function open(source?: Source, editPlacements = false) {
-    const prompt = gen3 && source === map?.source
-      ? 'Discard your unsaved map changes and browse tags?'
-      : 'Discard your unsaved edits and open another map?';
+    const prompt = 'Discard your unsaved edits and open another map?';
     if (pending || (edits.size && !window.confirm(prompt)))
       return;
     setPending(true);
@@ -1229,12 +1293,14 @@ export default function EditionMaps() {
           ref={dialog}
           aria-label="Other game maps"
           onCancel={(e) => {
+            if(directory&&map){e.preventDefault();if(!pending)returnToEditor();return;}
             if (pending || (edits.size && !window.confirm('Close without saving these map changes?')))
               e.preventDefault();
             else replace();
           }}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if(directory)return;
             if ((e.ctrlKey || e.metaKey) && e.target instanceof Element && !e.target.closest('input')) {
               if (e.key.toLowerCase() === 'z') {
                 e.preventDefault();
@@ -1272,7 +1338,7 @@ export default function EditionMaps() {
                 Back to disc maps
               </button>
             )}
-            {map && (
+            {map && !directory && (
               <>
                 <button disabled={!step || pending} onClick={() => undo(-1)}>
                   <Undo2 size={14} />
@@ -1338,7 +1404,9 @@ export default function EditionMaps() {
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           {directory && <CatalogView key={directory.source.path} source={directory.source} catalog={directory.catalog}
-            pending={pending} edit={() => void open(directory.source, true)} />}
+            pending={pending} plugins={assemblyPlugins.current}
+            session={map?{map,start:inspectSlot,replacement:inspectSlot?usePaletteTag:undefined}:undefined}
+            edit={map?returnToEditor:() => void open(directory.source, true)} />}
           {!map && !disc && !directory && (
             <section>
               <h2>Open an existing map</h2>
@@ -1379,7 +1447,7 @@ export default function EditionMaps() {
                 ))}
             </section>
           )}
-          {map && (
+          {map && !directory && (
             <>
               <p title={map.source.path}>{map.scenario}</p>
               <div className="edition-columns">
@@ -1397,7 +1465,7 @@ export default function EditionMaps() {
                           selectTag(profileIndex>=0?profileIndex:paletteIndex);
                         }}>{tags ? 'Back to placements' : paletteIndex<0?'Player starting weapons':profileIndex<0?'Scenario palette':'Scenario palette & starting weapons'}</button>
                           : <strong>Placements {map.objects.length}</strong>}
-                        <button disabled={pending} onClick={() => void open(map.source)}>Browse tags</button>
+                        <button disabled={pending} onClick={() => void browseSavedMap()}>Browse tags</button>
                       </>
                     ) : ['Placements', 'Tags'].map((title, i) => (
                       <button
@@ -1579,7 +1647,7 @@ export default function EditionMaps() {
                                     <option key={i} value={i}>{name.slice(7)}{external.has(i)?' (shared)':''}</option>:null)}
                                 </select>
                               </label>
-                              {!gen3&&<button type="button" disabled={pending} onClick={()=>followTag(values[activePalette])}>Inspect selected tag</button>}
+                              <button type="button" disabled={pending} onClick={()=>gen3?void browseSavedMap(values[activePalette]):followTag(values[activePalette])}>Inspect selected tag</button>
                               <button type="button" disabled={pending||values[activePalette]===fields[activePalette].value}
                                 onClick={()=>apply(values.map((v,i)=>i===activePalette?fields[i].value:v))}>Restore slot</button>
                             </fieldset>}

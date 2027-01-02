@@ -210,6 +210,9 @@ fn installed_guardian_loadout() {
     assert_eq!(word(&bytes, 52), 0xebbf0a49);
     assert_eq!(word(&bytes, 60), u32::from_be_bytes(*b"weap"));
     assert_eq!(word(&bytes, 72), 0xeea30d2d);
+    assert_eq!(layout.native_slots, reopened.native_slots);
+    assert_eq!(reopened.native_slots[pose[0] as usize-1],0x0a49);
+    assert_eq!(reopened.native_slots[pose[3] as usize-1],0x0d2d);
     assert_eq!(word(&bytes, 76), 8 + (40<<16));
     assert_eq!(word(&bytes, 80), 513);
     let restored = save(reopened.source, &reopened.sha, &[Change{tag:true,index:0,pose:original}],
