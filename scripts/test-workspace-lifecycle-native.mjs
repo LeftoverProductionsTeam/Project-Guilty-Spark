@@ -2552,7 +2552,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   // ChupathingyCE 245c9bff3c, port/linux/game/titles/h2_state_trace.c.
   const walk=h3&&!guardian&&view?.side==='left'&&process.env.SPARK_QA_CRATE_WALK==='1';
   if(edit.startWeapons){
-    if(!h3)game.HALO_TEST_INPUT='menu:'+Array(10).fill('wait,wait,y,wait,wait').join(',');
+    // Keep switching through the sc100 opening sequence into player control.
+    if(!h3)game.HALO_TEST_INPUT='menu:'+Array(24).fill('wait,wait,y,wait,wait').join(',');
     game.HALO_STATE_TRACE=path.join(logs,'player.csv');
     game.HALO_STATE_TRACE_EVERY='1';
   }
@@ -2741,7 +2742,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const secondary=!h3 && switches[0][1]==='h3_assault_rifle';
     assertion(switches[0].slice(1),'Active starting weapon, loaded and reserve').toEqual(
       secondary?['h3_assault_rifle','7','24']:[h3?'h3_magnum':'h3_automag','5','16']);
-    if(secondary)console.log('Campaign group sc100 verified secondary only. Primary use remains open.');
+    if(!h3){
+      for(const [weapon,loaded,reserve] of [['h3_automag','5','16'],['h3_assault_rifle','7','24']]){
+        assertion(trace.some(line=>{
+          const f=line.split(',');
+          return f[12]==='0'&&f[13]===weapon&&f[14]===loaded&&f[15]===reserve;
+        }), 'Live sc100 player equipped '+weapon+' with authored ammunition').toBe(true);
+      }
+    }
     const starts=[...new Set(log.split(/\r?\n/).filter(line=>line.includes("the mission's starting profile:")))];
     console.log('Campaign group starting weapons',starts.join(' / '));
     assertion(starts.some(line=>line.includes('in hand')&&line.endsWith(h3?'magnum':'automag'))).toBe(true);
