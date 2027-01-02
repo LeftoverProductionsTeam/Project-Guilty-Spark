@@ -105,7 +105,7 @@ fn validate_extra(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 /// Validate EOCD and all central/local record bounds before ZipArchive allocates entries.
-fn preflight(file: &mut File) -> Result<Vec<CheckedEntry>> {
+fn preflight(file: &mut File, tag_manifest: Option<&BTreeSet<String>>) -> Result<Vec<CheckedEntry>> {
     let size = file.metadata()?.len();
     if !(22..=MAX_ZIP).contains(&size) {
         return invalid("ZIP must be between 22 bytes and 1 GiB");
@@ -136,7 +136,14 @@ fn preflight(file: &mut File) -> Result<Vec<CheckedEntry>> {
     if count == 65535 || central_size == u32::MAX as u64 || central_at == u32::MAX as u64 {
         return invalid("ZIP64 archives are unsupported");
     }
-    if count > MAX_ENTRIES || central_size > MAX_CENTRAL {
+    if central_size > MAX_CENTRAL {
+        return invalid("ZIP exceeds 8 MiB of central-directory metadata");
+    }
+    if let Some(expected) = tag_manifest {
+        if count != expected.len() || count == 0 || count > crate::tag_exchange::MAX_MCC_SCENARIO_FILES {
+            return invalid("Tag ZIP entry count differs from the bounded scenario dependency list");
+        }
+    } else if count > MAX_ENTRIES {
         return invalid("ZIP exceeds 4096 entries or 8 MiB of central-directory metadata");
     }
     if central_at.checked_add(central_size) != Some(eocd) {
@@ -277,13 +284,26 @@ fn classify(name: &str, directory: bool) -> (&'static str, bool) {
     }
 }
 pub(crate) fn open_checked(path: &Path) -> Result<(ZipArchive<File>, ArchiveInventory)> {
+    open_with_manifest(path, None)
+}
+
+/// Only used for readback of an Invader export. The caller supplies the
+/// dependency set independently of the ZIP and checks every decompressed hash.
+pub(crate) fn open_tag_export(path: &Path, expected: &BTreeSet<String>) -> Result<(ZipArchive<File>, ArchiveInventory)> {
+    if !expected.iter().any(|name|name.ends_with(".scenario")) {
+        return invalid("Extended tag ZIP readback requires a scenario dependency list");
+    }
+    open_with_manifest(path, Some(expected))
+}
+
+fn open_with_manifest(path: &Path, tag_manifest: Option<&BTreeSet<String>>) -> Result<(ZipArchive<File>, ArchiveInventory)> {
     crate::reject_links(path)?;
     if !fs::metadata(path)?.is_file() {
         return invalid("ZIP source must be a regular file");
     }
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
-    let checked = preflight(&mut file)?;
+    let checked = preflight(&mut file, tag_manifest)?;
     let archive = ZipArchive::new(file).map_err(zip_error)?;
     if archive.len() != checked.len() {
         return invalid("ZIP library entry count disagrees with bounded preflight");
@@ -317,6 +337,9 @@ pub(crate) fn open_checked(path: &Path) -> Result<(ZipArchive<File>, ArchiveInve
             return invalid("ZIP member path exceeds 32 components");
         }
         let key = name.to_lowercase();
+        if tag_manifest.is_some_and(|expected| directory || !expected.contains(&name.to_ascii_lowercase())) {
+            return invalid("Tag ZIP contains an unexpected dependency");
+        }
         if names.insert(key.clone(), directory).is_some() {
             return invalid("ZIP duplicate or case-colliding member name");
         }

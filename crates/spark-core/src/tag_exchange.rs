@@ -5,7 +5,7 @@ use serde::{Deserialize,Serialize};
 use std::{fs,path::{Path,PathBuf},sync::{Arc,atomic::AtomicBool}};
 
 pub(crate) const MAX_FILES: usize = 4096;
-const MAX_MCC_SCENARIO_FILES: usize = 16_384;
+pub(crate) const MAX_MCC_SCENARIO_FILES: usize = 16_384;
 const MAX_ASSET_RECEIPT_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_MCC_SCENARIO_RECEIPT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_TAG_BYTES: u64 = 64*1024*1024;
@@ -440,7 +440,10 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
         Ok(files)
     };
     let inputs=snapshot()?;
-    let mut wanted=checked_asset_closure(query,&listing,&inputs,extracted.map_or(MAX_MCC_SCENARIO_FILES,|r|extraction_file_limit(r.source_version,query)))?;
+    let version=extracted.map(|r|r.source_version)
+        .or_else(||project.source.as_ref().map(|s|s.cache_version)).unwrap_or_default();
+    let limit=extraction_file_limit(version,query);
+    let mut wanted=checked_asset_closure(query,&listing,&inputs,limit)?;
     let files:std::collections::BTreeMap<_,_>=inputs.iter().map(|f|(f.path.as_str(),f)).collect();
     let key=crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(query,&inputs))?));
     let name=extracted.map(|r|r.job_id.clone()).unwrap_or_else(||format!("working-{}",&key[..24]));
@@ -462,7 +465,11 @@ fn archive_tree(root:&Path, project:&Project, tag_root:&Path, tag:&str, expected
     };
     reject_links(path)?;
     if fs::metadata(path)?.len()>budget{return invalid("Tag ZIP exceeds the verified export size");}
-    let (mut zip,index)=crate::archive::open_checked(path)?;
+    let (mut zip,index)=if limit==MAX_MCC_SCENARIO_FILES {
+        crate::archive::open_tag_export(path,&wanted)?
+    }else{
+        crate::archive::open_checked(path)?
+    };
     if index.entries.len()!=wanted.len(){return invalid("Tag ZIP does not contain exactly the selected dependencies");}
     let mut buffer=[0u8;32768];
     for (i,item) in index.entries.iter().enumerate(){
@@ -992,6 +999,24 @@ mod tests {
 
     use super::*;
     #[test]
+    fn mcc_export_readback_requires_exact_graph_above_normal_zip_limit() {
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("scenario.zip");
+        let mut expected=std::collections::BTreeSet::from(["world.scenario".to_owned()]);
+        expected.extend((0..MAX_FILES).map(|i|format!("textures/{i}.bitmap")));
+        let mut zip=zip::ZipWriter::new(fs::File::create_new(&path).unwrap());
+        let options=zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for name in &expected {zip.start_file(name.as_str(),options).unwrap();}
+        drop(zip.finish().unwrap());
+        assert!(crate::archive::open_checked(&path).is_err());
+        assert_eq!(crate::archive::open_tag_export(&path,&expected).unwrap().1.entries.len(),expected.len());
+        expected.remove("textures/0.bitmap");
+        assert!(crate::archive::open_tag_export(&path,&expected).is_err());
+        expected.insert("textures/unrelated.bitmap".into());
+        assert!(crate::archive::open_tag_export(&path,&expected).is_err());
+    }
+
+    #[test]
     #[ignore = "requires guarded preparation of the owner-installed H1A kit and MCC Blood Gulch"]
     fn installed_h1a_working_exchange() {
         use sha2::{Digest,Sha256};
@@ -1025,7 +1050,7 @@ mod tests {
             .expect("the real kit fixture must exercise at least one unresolved model link");
         let before=maps::hash_file(&tags.join(tag)).unwrap();
         let file=archive_working(output.path(),&project,&tags,tag,&before,&tools,&job,&cancel,|_|{}).unwrap();
-        let (mut zip,index)=crate::archive::open_checked(&file).unwrap();
+        let (mut zip,index)=crate::archive::open_tag_export(&file,&expected).unwrap();
         let mut remaining=expected;
         let mut changed=Vec::new();
         for (i,item) in index.entries.iter().enumerate(){
