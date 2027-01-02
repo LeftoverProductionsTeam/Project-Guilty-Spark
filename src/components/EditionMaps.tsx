@@ -714,9 +714,9 @@ export default function EditionMaps() {
   const renderModel=map&&owner!==null?linkedTag(map,owner,'Render model'):null;
   const fields = map?.definitions[tagIndex];
   const [profileChoice, setProfileChoice] = useState('');
-  const profiles = useMemo(()=>gen3 && fields
+  const loadoutNames = useMemo(()=>gen3 && fields
     ? [...new Set(fields.map(f=>f.label.slice(0,f.label.lastIndexOf(' · '))))] : [],[gen3,fields]);
-  const shownProfile = profiles.includes(profileChoice) ? profileChoice : profiles[0];
+  const shownProfile = loadoutNames.includes(profileChoice) ? profileChoice : loadoutNames[0];
   const profileIndex = useMemo(()=>map && (map.game==='Halo 2 · MCC'||gen3Games.has(map.game))
     ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&!!map.definitions[i]): -1,[map]);
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
@@ -1289,10 +1289,10 @@ export default function EditionMaps() {
                           <small>Set firing speed under Barrel 1. A single shot can use burst recovery when its initial rate is zero. Ready time is separate.</small>}
                         {fields && values ? (
                           <>
-                            {profiles.length ? <>
+                            {loadoutNames.length ? <>
                               <label>Starting profile
                                 <select value={shownProfile} disabled={pending} onChange={e=>setProfileChoice(e.target.value)}>
-                                  {profiles.map(name=><option key={name}>{name}</option>)}
+                                  {loadoutNames.map(name=><option key={name}>{name}</option>)}
                                 </select>
                               </label>
                               <small>Total rounds include loaded rounds. Use −1 for the weapon default.</small>
