@@ -507,6 +507,10 @@ fn pipe<R: Read + Send + 'static>(mut reader: R) -> std::thread::JoinHandle<(Str
     })
 }
 pub(super) fn run(executable: &Path, args: &[String]) -> Reply<(bool, String, String)> {
+    run_checked(executable,args,||Ok(()))
+}
+pub(super) fn run_checked(executable:&Path,args:&[String],check:impl Fn()->Reply<()>)->Reply<(bool,String,String)>{
+    check()?;
     let mut command = Command::new(executable);
     command
         .args(args)
@@ -523,11 +527,19 @@ pub(super) fn run(executable: &Path, args: &[String]) -> Reply<(bool, String, St
     let stdout = pipe(child.stdout.take().ok_or("Missing tool stdout")?);
     let stderr = pipe(child.stderr.take().ok_or("Missing tool stderr")?);
     let began = Instant::now();
+    let mut next=Duration::from_millis(200);
+    let mut failure=None;
     let status = loop {
-        if let Some(status) = child.try_wait().map_err(error)? {
-            break Some(status);
+        match child.try_wait(){
+            Ok(Some(status))=>break Some(status),
+            Err(e)=>failure=Some(error(e)),
+            Ok(None)=>{}
         }
-        if began.elapsed() > Duration::from_secs(30) {
+        if failure.is_none()&&began.elapsed()>=next{
+            failure=check().err();
+            next=began.elapsed()+Duration::from_millis(200);
+        }
+        if failure.is_some()||began.elapsed() > Duration::from_secs(30) {
             let _ = child.kill();
             let _ = child.wait();
             break None;
@@ -536,6 +548,8 @@ pub(super) fn run(executable: &Path, args: &[String]) -> Reply<(bool, String, St
     };
     let (stdout, out_cut) = stdout.join().map_err(|_| "Tool stdout reader failed")?;
     let (stderr, err_cut) = stderr.join().map_err(|_| "Tool stderr reader failed")?;
+    if let Some(reason)=failure{return Err(reason);}
+    check()?;
     if status.is_none() || out_cut || err_cut {
         return Err("Native operation timed out or exceeded its output bound. Its candidate is retained; no working source was selected.".into());
     }

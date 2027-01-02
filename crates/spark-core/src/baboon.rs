@@ -685,7 +685,82 @@ fn reference_slots(schema:&serde_json::Value,scope:&str,fields:&[serde_json::Val
     rows
 }
 
+#[derive(Serialize,Debug)]
+pub struct ImportSources{
+    files:BTreeMap<String,u64>,
+    omitted:usize,
+    pub bytes:u64,
+}
+
+impl ImportSources{
+    pub fn parse(text:&str)->Result<Self>{
+        let mut files=BTreeMap::new();
+        let mut seen=std::collections::BTreeSet::new();
+        let mut bytes=0u64;
+        let mut omitted=0;
+        if text.trim()=="import-info `files` block is empty"{return invalid("This tag has no embedded source files.");}
+        let mut lines=text.lines();
+        let summary=lines.next_back().unwrap_or_default();
+        if !lines.next().is_some_and(|s|s.starts_with("tag built ")){return invalid("Unrecognized source manifest.");}
+        for (i,line) in lines.enumerate(){
+            let Some((name,record))=line.strip_prefix(&format!("  [{i:>3}] ")).and_then(|s|s.rsplit_once(" (")) else{
+                return invalid("Unexpected embedded file order or name.");
+            };
+            let Some((sizes,checksum))=record.strip_suffix(')').and_then(|s|s.split_once(" bytes, checksum=")) else{
+                return invalid("Missing embedded file size.");
+            };
+            let Some((packed,size))=sizes.split_once('/').and_then(|(a,b)|Some((a.parse::<u64>().ok()?,b.parse::<u64>().ok()?))) else{
+                return invalid("Invalid embedded file size.");
+            };
+            if checksum.len()!=8||u32::from_str_radix(checksum,16).is_err(){return invalid("Invalid embedded checksum.");}
+            let name=name.replace('\\',"/");
+            let name=if name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)&&name.get(1..3)==Some(":/"){
+                &name[3..]
+            }else{&name};
+            safe_relative(name)?;
+            if name.split('/').any(|p|p.trim()!=p)||!seen.insert(name.to_lowercase()){
+                return invalid("Duplicate or ambiguous source filename. Nothing was extracted.");
+            }
+            if packed==0{omitted+=1;continue;}
+            bytes=bytes.checked_add(size).ok_or_else(||SparkError::Invalid("Source sizes overflowed.".into()))?;
+            files.insert(name.to_owned(),size);
+        }
+        if !summary.starts_with(&format!("{} files: 0 written ",seen.len())){return invalid("Incomplete source manifest.");}
+        if files.is_empty(){return invalid("This tag records source names but stores no file data.");}
+        Ok(Self{files,bytes,omitted})
+    }
+
+    pub fn budget(&self)->u64{crate::storage::estimate_copy(self.files.len(),self.bytes)}
+
+    pub fn write_zip(&self,root:&Path,report:&str,output:&mut fs::File)->Result<()>{
+        let expected=format!("{} files: {} written (0 not matching their recorded size or checksum), 0 failed, 0 refused, {} stored no bytes;",
+            self.files.len()+self.omitted,self.files.len(),self.omitted);
+        if !report.lines().last().is_some_and(|s|s.starts_with(&expected))||crate::storage::estimate_tree(root)?!=self.budget(){
+            return invalid("The recovered files did not match their recorded sizes or checksums. No archive was saved.");
+        }
+        let mut inputs=Vec::new();
+        for(name,size)in &self.files{
+            let path=root.join(safe_relative(name)?);
+            reject_links(&path)?;
+            if !path.is_file()||fs::metadata(&path)?.len()!=*size{return invalid(format!("Missing or incomplete source: {name}"));}
+            let hash=maps::hash_file(&path)?;
+            inputs.push((name.as_str(),path,hash));
+        }
+        crate::archive::write_source_members(output,inputs.iter().map(|(name,path,hash)|(*name,path.as_path(),hash.as_str())),||false)
+    }
+}
+
 impl SourceReader {
+    pub fn import_info_arguments(&self,folder:Option<&Path>)->Result<Vec<String>>{
+        let mut args=vec!["--game".to_owned(),self.groups.game.clone(),"extract-import-info".into(),self.arguments[3].clone()];
+        if let Some(dir)=folder{
+            reject_links(dir)?;
+            if fs::read_dir(dir)?.next().is_some(){return invalid("Recovery requires an empty temporary folder.");}
+            args.extend(["--output".into(),dir.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode path.".into()))?.into()]);
+        }else{args.push("--list".into());}
+        Ok(args)
+    }
+
     pub fn empty_references(&self,exe:&Path,scope:&str,fields:&[serde_json::Value],links:&[SourceLink])->Result<Vec<SourceLink>>{
         let ext=self.input().extension().and_then(|s|s.to_str()).ok_or_else(||SparkError::Invalid("Missing source class.".into()))?;
         let file=exe.with_file_name("definitions").join(&self.groups.game).join(format!("{ext}.json"));
@@ -1146,6 +1221,30 @@ mod tests {
             assert!(reader.inspect_arguments(invalid).is_err());
         }
         assert_eq!(reader.arguments[2],"deps");
+    }
+
+    #[test]
+    fn original_sources_reject_escapes_collisions_and_incomplete_results(){
+        let text=r"tag built test
+  [  0] C:\art\marine.JMS (10/4 bytes, checksum=01234567)
+  [  1] C:\art\missing.psd (0/512 bytes, checksum=00000000)
+2 files: 0 written (0 not matching their recorded size or checksum), 0 failed, 0 refused, 0 stored no bytes; 10 bytes compressed → 0 bytes decompressed";
+        let sources=ImportSources::parse(text).unwrap();
+        assert_eq!(sources.files["art/marine.JMS"],4);
+        assert_eq!(sources.omitted,1);
+        for bad in ["../escape","MARINE.jms","file:stream","NUL"]{
+            assert!(ImportSources::parse(&text.replace("missing.psd",bad)).is_err());
+        }
+        let folder=tempfile::tempdir().unwrap();
+        fs::create_dir(folder.path().join("art")).unwrap();
+        fs::write(folder.path().join("art/marine.JMS"),b"test").unwrap();
+        let mut file=tempfile::tempfile().unwrap();
+        let report="2 files: 1 written (0 not matching their recorded size or checksum), 0 failed, 0 refused, 1 stored no bytes; 10 bytes compressed → 4 bytes decompressed";
+        assert!(sources.write_zip(folder.path(),&report.replace("(0 not","(1 not"),&mut file).is_err());
+        sources.write_zip(folder.path(),report,&mut file).unwrap();
+        let mut archive=zip::ZipArchive::new(file).unwrap();
+        assert_eq!(archive.len(),1);
+        assert_eq!(archive.by_name("art/marine.JMS").unwrap().size(),4);
     }
 
     #[test]

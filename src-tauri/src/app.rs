@@ -5121,6 +5121,7 @@ pub fn run() {
             baboon_native::edition_loose_dependencies,
             baboon_native::edition_source_schemas,
             baboon_native::edition_import_jms,
+            baboon_native::edition_embedded_sources,
             baboon_native::edition_source_geometry,
             baboon_native::edition_source_animations,
             baboon_native::edition_export_source_bitmap,

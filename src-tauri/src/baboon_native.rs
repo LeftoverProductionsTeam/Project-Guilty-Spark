@@ -298,6 +298,69 @@ pub(super) async fn edition_import_jms(
 }
 
 #[tauri::command]
+pub(super) async fn edition_embedded_sources(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,sha:String,save:bool
+)->Reply<Option<serde_json::Value>>{
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the tag in the selected editing kit.")?;
+    core::safe_relative(&name).map_err(error)?;
+    let output=if save{
+        let stem=Path::new(&name).file_name().and_then(|s|s.to_str()).ok_or("Select a source tag.")?;
+        let Some(file)=rfd::AsyncFileDialog::new().set_title("Save embedded originals")
+            .add_filter("Source archive",&["zip"]).set_file_name(format!("{stem}-sources.zip"))
+            .save_file().await else{return Ok(None)};
+        Some(file.path().to_owned())
+    }else{None};
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        let state=app.state::<AppState>();
+        native_operations_native::require_idle(&state)?;
+        let reader=baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,&group,&name).map_err(error)?;
+        let verify=||->Reply<()>{
+            if core::maps::hash_file(reader.input()).map_err(error)?!=sha{return Err("The source changed. Reopen it before recovery.".into());}
+            Ok(())
+        };
+        verify()?;
+        let(ok,text,err)=native_operations_native::run(&picked.exe,&reader.import_info_arguments(None).map_err(error)?)?;
+        if !ok{return Err(format!("Cannot list original files. {}",err.chars().take(400).collect::<String>()));}
+        let sources=baboon::ImportSources::parse(&text).map_err(error)?;
+        verify()?;
+        let Some(mut dest)=output else{return Ok(Some(serde_json::json!({"sources":sources})))};
+        if dest.extension().is_none(){dest.set_extension("zip");}
+        core::reject_links(&dest).map_err(error)?;
+        if !dest.extension().and_then(|s|s.to_str()).is_some_and(|v|v.eq_ignore_ascii_case("zip"))||dest.try_exists().map_err(error)?{
+            return Err("Choose a new ZIP filename. Existing files are never replaced.".into());
+        }
+        let parent=dest.parent().ok_or("Choose an existing folder.")?;
+        let limits=core::storage::Store::for_output(&state.root.join("jobs").join("storage-inspection")).map_err(error)?.limits().map_err(error)?;
+        let budget=sources.budget();
+        let needed=budget.saturating_mul(2);
+        if needed>limits.per_operation_bytes||core::storage::free_bytes(parent).unwrap_or(0)<needed.saturating_add(limits.minimum_free_bytes){
+            return Err(format!("Recovery needs room for the originals and ZIP ({needed} bytes). Check storage limits and destination space."));
+        }
+        let scratch=tempfile::Builder::new().prefix("spark-originals-").tempdir_in(parent).map_err(error)?;
+        let args=reader.import_info_arguments(Some(scratch.path())).map_err(error)?;
+        let(ok,report,err)=native_operations_native::run_checked(&picked.exe,&args,||{
+            if core::storage::estimate_tree(scratch.path()).map_err(error)?>budget
+                ||core::storage::free_bytes(parent).unwrap_or(0)<budget.saturating_add(limits.minimum_free_bytes){
+                return Err("Recovery exceeded its storage allowance. No archive was saved.".into());
+            }
+            Ok(())
+        })?;
+        if !ok{return Err(format!("Recovery failed. {}",err.chars().take(400).collect::<String>()));}
+        let mut stage=tempfile::Builder::new().prefix(".spark-").tempfile_in(parent).map_err(error)?;
+        sources.write_zip(scratch.path(),&report,stage.as_file_mut()).map_err(error)?;
+        stage.as_file().sync_all().map_err(error)?;
+        scratch.close().map_err(error)?;
+        verify()?;
+        core::reject_links(&dest).map_err(error)?;
+        stage.persist_noclobber(&dest).map_err(|e|error(e.error))?;
+        Ok(Some(serde_json::json!({"sources":sources,"path":dest})))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_source_geometry(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,sha:String,
 )->Reply<Option<serde_json::Value>>{

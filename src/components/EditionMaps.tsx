@@ -883,6 +883,43 @@ export async function traceKitLinks(root:SourceIdentity,load:(node:SourceIdentit
   return {done,edges,problems,stopped:cancelled()};
 }
 
+type EmbeddedFiles={sources:{files:Record<string,number>;omitted:number;bytes:number};path?:string};
+function EmbeddedSources({session,root,disabled,setBusy}:{session:string;root:SourceIdentity&{sha:string};disabled:boolean;setBusy:(busy:boolean)=>void}){
+  const [result,show]=useState<EmbeddedFiles>();
+  const [error,report]=useState('');
+  const [page,turn]=useState(0);
+  const files=Object.entries(result?.sources.files??{});
+  async function recover(save:boolean){
+    if(disabled)return;
+    setBusy(true);report('');
+    try{
+      const data=await call<EmbeddedFiles|null>('edition_embedded_sources',{
+        session,group:root.group,name:root.name,sha:root.sha,save
+      });
+      if(data){show(data);turn(0);}
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
+  return <details>
+    <summary>Recover original source files</summary>
+    <small>Check what the editing kit stored inside this tag. Original paths are preserved inside the ZIP without drive letters.</small>
+    {!result?<button type="button" disabled={disabled} onClick={()=>void recover(false)}>Find embedded files</button>:<>
+      <p>{files.length} files · {result.sources.bytes.toLocaleString()} bytes</p>
+      {!!result.sources.omitted&&<p>{result.sources.omitted} additional entries contain names only and will be skipped.</p>}
+      {files.length>40&&<>
+        <button type="button" disabled={!page} onClick={()=>turn(page-40)}>Previous files</button>
+        <button type="button" disabled={page+40>=files.length} onClick={()=>turn(page+40)}>Next files</button>
+      </>}
+      <div key={page} style={{overflow:'auto',maxHeight:'22dvh',overflowWrap:'anywhere'}}>
+        {files.slice(page,page+40).map(([name,size])=><div key={name}>{name} · {size.toLocaleString()} bytes</div>)}
+      </div>
+      <button type="button" disabled={disabled} onClick={()=>void recover(true)}>Save originals (ZIP)</button>
+      {result.path&&<p role="status">Saved to {result.path}</p>}
+    </>}
+    {error&&<p role="alert">{error}</p>}
+  </details>;
+}
+
 function SourceTrace({root,game,session,disabled,setBusy,open}:{
   root:SourceIdentity&{sha:string};game:string;session:string;disabled:boolean;setBusy:(value:boolean)=>void;open:(tag:SourceIdentity)=>void;
 }){
@@ -1071,6 +1108,8 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
+      {session&&<EmbeddedSources key={JSON.stringify([session,active.group,active.name,active.sha])}
+        root={active} session={session} disabled={disabled} setBusy={setBusy}/>}
       {session&&<SourceTrace key={JSON.stringify([session,active.group,active.name,active.sha])} root={active}
         game={game} session={session} disabled={disabled} setBusy={setBusy} open={tag=>void read(tag,'')}/>}
       {session&&Object.prototype.hasOwnProperty.call(geometrySources,active.group)&&<GeometrySources
