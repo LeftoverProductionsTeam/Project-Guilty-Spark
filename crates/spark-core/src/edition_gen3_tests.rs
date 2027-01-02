@@ -2,6 +2,61 @@ use super::*;
 use sha2::{Digest, Sha256};
 
 #[test]
+fn reference_blocks_reject_wrong_salts_and_invalid_offsets() {
+    let mut entries=[0u8;16];
+    entries[4..8].copy_from_slice(&1u32.to_le_bytes());
+    entries[8..12].copy_from_slice(&0x12340000u32.to_le_bytes());
+    let tags=vec![(0,"test".into(),"root".into()),(1,"bitm".into(),"image".into())];
+    let view=Placements{game:"Halo 3",index:&[],entries:&entries,tags:&tags,
+        section_base:0,file_start:0,protected:vec![]};
+    let mut query=ReferenceQuery{game:"Halo 3".into(),build:String::new(),index:0,
+        class:"test".into(),name:"root".into(),size:12,
+        fields:vec![ReferenceField{offset:0,stride:4,children:vec![
+            ReferenceField{offset:0,stride:0,children:vec![]}
+        ]}]};
+    let mut read=|address:u64,len:usize|->Result<Vec<u8>>{
+        let values=match (address,len){
+            (4,12)=>[3u32,4,0],
+            (16,12)=>[0x12340001,0x11110001,u32::MAX],
+            _=>panic!("unexpected block"),
+        };
+        Ok(values.into_iter().flat_map(u32::to_le_bytes).collect())
+    };
+    let hits=view.references(&query,&mut read).unwrap();
+    assert_eq!(hits.len(),2);
+    assert_eq!(hits[0].target,Some(1));
+    assert_eq!(hits[1].target,None);
+    assert_eq!(hits[1].path,vec![(0,0),(0,1)]);
+    query.fields[0].children[0].offset=1;
+    assert!(view.references(&query,&mut |_,_|panic!("out of bounds read")).is_err());
+}
+
+#[test]
+#[ignore = "Requires owned MCC Halo 3 and ODST campaign maps"]
+fn installed_assembly_scenario_references() {
+    let root=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    for (map,size,count,first) in [
+        ("halo3/maps/010_jungle.map",0x780,13,2574071582u32),
+        ("halo3odst/maps/sc100.map",0x7fc,4,2987085673u32)
+    ] {
+        let path=root.join(map);
+        let catalog=inspect(&path).unwrap().unwrap();
+        let tag=catalog.tags.iter().find(|t|t.0==8 && t.1=="scnr").unwrap();
+        let query=ReferenceQuery{game:catalog.game.into(),build:catalog.build.clone(),index:tag.0,
+            class:tag.1.clone(),name:tag.2.clone(),size,
+            fields:vec![ReferenceField{offset:24,stride:108,children:vec![
+                ReferenceField{offset:12,stride:0,children:vec![]}
+            ]}]};
+        let hits=references(&path,&query).unwrap();
+        assert_eq!(hits.len(),count);
+        assert_eq!(hits[0].datum,first);
+        for hit in hits {
+            assert!(catalog.tags.iter().any(|t|Some(t.0)==hit.target && t.1=="sbsp"));
+        }
+    }
+}
+
+#[test]
 #[ignore = "Requires owned MCC Guardian"]
 fn guardian_material_tiling() {
     let map=std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap()).join("halo3/maps/guardian.map");

@@ -2,6 +2,10 @@
 
 Task: Independent authoring.
 Status: active
+
+Current milestone — universal editing, Halo 3 and ODST MCC tag references. Source at the commit introducing this checkpoint. Assembly plugin XML remains external. Pinned scnr layouts each contain 93 tag reference definitions. Independent directory reads found scenario 8 → first BSP 14110 (010_jungle) and 20329 (sc100), both salts matched. Pending after streaming — run reference_blocks_reject_wrong_salts_and_invalid_offsets and installed_assembly_scenario_references, then verify plugin selection and navigation in the desktop editor. No editing or gameplay acceptance claimed.
+
+Invader acceptance queued at 6fbb2195d92c4e6c3d0997f30f0f16df9eaf6f5d — grouped guarded installed_ce_weapon_exchange and installed_h1a_working_exchange with the cyclic and large ZIP checks, frontend import/placement and viewport suite, then converted CE arena build and gameplay. No promotion before acceptance.
 6825740c/6a4c5891 MCC copy/paired edits. C-001 CE Play x2 passed 1f1069bb (CONTAMINATION.md). Frame delta passed. Latest 56d5a81b.
 CE ZIP 75e75567/109d1513/f1126690: 120 tests.
 DDS af0499f0, OBJ f4020271/89956f4b: 123 tests. Import/Forge core passed, desktop pending.

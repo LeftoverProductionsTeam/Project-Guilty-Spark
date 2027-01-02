@@ -1652,13 +1652,20 @@ async fn edition_installed_maps(state:State<'_,AppState>) -> Reply<Vec<(&'static
     tauri::async_runtime::spawn_blocking(move || core::edition_maps::installed_maps(&root).map_err(error)).await.map_err(error)?
 }
 #[tauri::command]
-async fn edition_map_open(source: Option<core::edition_maps::Source>, edit_placements:Option<bool>, material:Option<(usize,String)>, texture_datum:Option<u32>) -> Reply<Option<serde_json::Value>> {
+async fn edition_map_open(source: Option<core::edition_maps::Source>, edit_placements:Option<bool>, material:Option<(usize,String)>, texture_datum:Option<u32>, references:Option<core::edition_gen3::ReferenceQuery>) -> Reply<Option<serde_json::Value>> {
     let source = if let Some(source) = source {source} else {
         let Some(file)=rfd::AsyncFileDialog::new().set_title("Open Halo or Stubbs map")
             .add_filter("Game map or Xbox disc image", &["map","iso","xiso"]).pick_file().await else {return Ok(None)};
         core::edition_maps::Source{path:file.path().to_owned(),member:None}
     };
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(query)=references {
+            if source.member.is_some() || edit_placements==Some(true) || material.is_some() || texture_datum.is_some(){
+                return Err("Choose one local MCC level for reference inspection.".into());
+            }
+            let hits=core::edition_gen3::references(&source.path,&query).map_err(error)?;
+            return Ok(Some(serde_json::json!(hits)));
+        }
         if let Some((index,name))=material {
             if source.member.is_some() || edit_placements==Some(true) {return Err("Choose a local Halo 3 map.".into());}
             if let Some(datum)=texture_datum {

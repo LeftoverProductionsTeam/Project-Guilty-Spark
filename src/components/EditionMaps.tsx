@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
@@ -466,10 +466,123 @@ function MaterialTextures({source,index,name}:{source:Source;index:number;name:s
   </div>;
 }
 
+type ReferenceField={name:string;offset:number;stride:number;children:ReferenceField[]};
+type ReferenceHit={path:[number,number][];datum:number;target:number|null};
+type TagRow=Catalog['tags'][number];
+
+// Assembly plugins are data only. Never mount the XML or execute plugin content.
+export function assemblyReferenceLayout(xml:string){
+  if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Use a plain Assembly plugin without external definitions.');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const root=doc.documentElement;
+  if(root.localName!=='plugin'||doc.querySelector('parsererror'))throw Error('Choose a valid Assembly XML plugin.');
+  function number(node:Element,key:string){
+    const raw=node.getAttribute(key)?.trim()??'';
+    if(!/^(?:0x[\da-f]+|\d+)$/i.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Invalid plugin '+key);
+    return Number(raw);
+  }
+  function read(parent:Element,depth:number):ReferenceField[]{
+    if(depth>24)throw Error('Plugin blocks are nested too deeply.');
+    const fields:ReferenceField[]=[];
+    for(const node of Array.from(parent.children)){
+      const kind=node.localName.toLowerCase();
+      if(kind!=='tagblock'&&kind!=='tagref')continue;
+      const name=node.getAttribute('name')||kind;
+      const offset=number(node,'offset');
+      if(kind==='tagblock'){
+        const children=read(node,depth+1);
+        if(children.length)fields.push({name,offset,stride:number(node,'elementSize'),children});
+      }else{
+        const group=node.getAttribute('withGroup')?.toLowerCase()??'true';
+        if(!['true','false','0','1'].includes(group))throw Error('Unknown tag reference layout.');
+        fields.push({name,offset:offset+(['false','0'].includes(group)?0:12),stride:0,children:[]});
+      }
+    }
+    return fields;
+  }
+  const fields=read(root,0);
+  if(!fields.length)throw Error('This plugin defines no direct tag references.');
+  return {size:number(root,'baseSize'),fields};
+}
+
+function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<string,File>;catalog:Catalog;source:Source;selected:TagRow;select:(row:TagRow|null)=>void}){
+  const [hits,setHits]=useState<ReferenceHit[]>([]);
+  const [layout,setLayout]=useState<ReferenceField[]>([]);
+  const [status,describe]=useState('');
+  const [offset,page]=useState(0);
+  const request=useRef(0);
+  const directory=useMemo(()=>new Map(catalog.tags.map(row=>[row[0],row] as const)),[catalog]);
+  const [index,code,name]=selected;
+  const folder=catalog.game==='Halo 3'?'Halo3MCC':'ODSTMCC';
+  function loadFiles(files:File[]){
+    const batch=new Map<string,File>();
+    for(const file of files){
+      const key=file.name.toLowerCase();
+      if(batch.has(key)){describe('Select plugins from one game folder at a time.');return;}
+      batch.set(key,file);
+    }
+    const match=batch.get(code.toLowerCase()+'.xml');
+    if(!match){describe('Include '+code+'.xml from '+folder+'.');return;}
+    for(const [key,file] of batch)plugins.set(key,file);
+    void inspect(match);
+  }
+  useEffect(()=>{
+    const file=plugins.get(code.toLowerCase()+'.xml');
+    if(file)void inspect(file);
+    return ()=>{request.current++;};
+  },[index,plugins,code]);
+  async function inspect(file:File){
+    const id=++request.current;
+    setHits([]);page(0);describe('Reading tag references…');
+    try{
+      if(file.name.toLowerCase()!==code.toLowerCase()+'.xml'||file.size>8*1024*1024)
+        throw Error('Choose '+code+'.xml from '+folder+' (up to 8 MiB).');
+      const schema=assemblyReferenceLayout(await file.text());
+      if(id!==request.current)return;
+      const rows=await call<ReferenceHit[]>('edition_map_open',{source,references:{
+        game:catalog.game,build:catalog.build,index,class:code,name,...schema
+      }});
+      if(id!==request.current)return;
+      setLayout(schema.fields);setHits(rows);
+      describe(rows.length+' direct references · '+rows.filter(row=>row.target===null).length+' unresolved');
+    }catch(error){if(id===request.current)describe(String(error));}
+  }
+  function label(hit:ReferenceHit){
+    let fields=layout;
+    return hit.path.map(([i,row],level)=>{
+      const field=fields[i];
+      fields=field.children;
+      return (level?'['+(row+1)+'] ':'')+field.name;
+    }).join(' › ');
+  }
+  return <section aria-label="Tag references">
+    <strong>{name||'Tag '+index} · {code}</strong>
+    <button onClick={()=>select(null)}>Close references</button>
+    <label>Read references with Assembly · Choose {folder}/{code}.xml
+       or select several XML files from that folder
+      <input type="file" multiple accept=".xml" onChange={e=>{
+        const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)loadFiles(files);
+      }}/></label>
+    <span role="status">{status}</span>
+    {hits.length>40&&<><button disabled={!offset} onClick={()=>page(offset-40)}>Previous references</button>
+      <button disabled={offset+40>=hits.length} onClick={()=>page(offset+40)}>Next references</button></>}
+    <div style={{maxHeight:'27dvh',overflow:'auto'}}>
+      {hits.slice(offset,offset+40).map((hit,i)=>{
+        const target=hit.target===null?undefined:directory.get(hit.target);
+        return <div key={offset+i}>{label(hit)} · {target?
+          <button onClick={()=>select(target)}>{target[2]||'Tag '+target[0]} · {target[1]}</button>:
+          'Unresolved 0x'+hit.datum.toString(16)}</div>;
+      })}
+    </div>
+  </section>;
+}
+
 function CatalogView({ catalog, source, pending, edit }: { catalog: Catalog; source: Source; pending: boolean; edit: () => void }) {
   const [query, search] = useState('');
   const [group, filter] = useState('');
   const [page, turn] = useState(0);
+  const [selected,select]=useState<TagRow|null>(null);
+  const plugins=useMemo(()=>new Map<string,File>(),[catalog]);
   const classes = useMemo(() => Array.from(new Set(catalog.tags.map(t => t[1]))).sort(), [catalog]);
   const matches = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -494,11 +607,14 @@ function CatalogView({ catalog, source, pending, edit }: { catalog: Catalog; sou
       <span>{page+1} / {Math.max(1, Math.ceil(matches.length / 80))}</span>
       <button disabled={(page+1)*80 >= matches.length} onClick={() => turn(page + 1)}>Next</button>
     </header>
-    <div key={JSON.stringify([page, query, group])} style={{ overflow:'auto', maxHeight:'62dvh', userSelect:'text' }}>
+    {selected&&<TagReferences key={selected[0]} plugins={plugins} catalog={catalog} source={source} selected={selected} select={select}/>}
+    <div key={JSON.stringify([page, query, group])} style={{ overflow:'auto', maxHeight:selected?'32dvh':'62dvh', userSelect:'text' }}>
       {!matches.length ? <p>No matching tags. Try another name or class.</p> :
         <table style={{width:'100%',textAlign:'left'}}><thead><tr><th>Index</th><th>Class</th><th>Tag path</th></tr></thead>
           <tbody>{matches.slice(page*80, page*80+80).map(([i, code, path]) =>
             <tr key={i}><td>{i}</td><td><code>{code}</code></td><td style={{overflowWrap:'anywhere'}}>{path || 'Unnamed'}
+              {(catalog.game==='Halo 3'||catalog.game==='Halo 3: ODST')&&
+                <button disabled={pending} onClick={()=>select([i,code,path])}>References</button>}
               {catalog.game==='Halo 3' && code==='rmsh' && <MaterialTextures source={source} index={i} name={path}/>}
             </td></tr>)}</tbody>
         </table>}

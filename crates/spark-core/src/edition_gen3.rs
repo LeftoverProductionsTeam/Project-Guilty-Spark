@@ -130,6 +130,8 @@ impl StartProfile {
 #[derive(Serialize)]
 pub struct Catalog {
     #[serde(skip)]
+    references: Vec<ReferenceHit>,
+    #[serde(skip)]
     profile: StartProfile,
     #[serde(skip)]
     sha: String,
@@ -173,6 +175,10 @@ fn name(bytes: &[u8]) -> Result<String> {
 }
 
 fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>) -> Result<Option<(Catalog, Vec<Placement>)>> {
+    parse_with_refs(path,editing,material,None)
+}
+
+fn parse_with_refs(path:&Path,editing:bool,material:Option<(usize,&str,Option<u32>)>,query:Option<&ReferenceQuery>)->Result<Option<(Catalog,Vec<Placement>)>> {
     if !path
         .extension()
         .is_some_and(|v| v.eq_ignore_ascii_case("map"))
@@ -275,7 +281,8 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
     let mut profile = StartProfile::default();
     let mut palettes=std::collections::BTreeMap::new();
     let mut slots=Vec::new();
-    let (sha, objects) = if editing || material.is_some() {
+    let mut references=Vec::new();
+    let (sha, objects) = if editing || material.is_some() || query.is_some() {
         let protected = [
             (pointer(&h, 744), 80),
             (pointer(&index, 8), groups * 16),
@@ -293,7 +300,11 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
             file_start: start,
             protected,
         };
-        if let Some((index,name,transfer))=material {
+        if let Some(request)=query {
+            if request.build!=build {return invalid("The map build changed. Reopen the map.");}
+            references=view.references(request,&mut section)?;
+            (String::new(),Vec::new())
+        } else if let Some((index,name,transfer))=material {
             slots=view.material_slots(index,name,&mut section)?;
             let mut seen=std::collections::HashSet::new();
             let mut budget=16usize<<20;
@@ -365,6 +376,7 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
     }
     Ok(Some((
         Catalog {
+            references,
             profile,
             palettes,
             slots,
@@ -376,6 +388,103 @@ fn parse(path: &Path, editing: bool, material: Option<(usize,&str,Option<u32>)>)
         },
         objects,
     )))
+}
+
+// Reference layouts supplied by the creator's Assembly XML. Traversal uses
+// the same packed addresses and salted tag directory as the placement editor.
+#[derive(serde::Deserialize)]
+pub struct ReferenceQuery {
+    game: String,
+    build: String,
+    index: usize,
+    class: String,
+    name: String,
+    size: usize,
+    fields: Vec<ReferenceField>,
+}
+
+#[derive(serde::Deserialize)]
+struct ReferenceField {
+    offset: usize,
+    // A block has a stride and children. A reference is a datum at offset.
+    stride: usize,
+    children: Vec<ReferenceField>,
+}
+
+#[derive(Clone,Debug,Serialize)]
+pub struct ReferenceHit {
+    pub path: Vec<(usize,usize)>,
+    pub datum: u32,
+    pub target: Option<usize>,
+}
+
+pub fn references(path:&Path, query:&ReferenceQuery)->Result<Vec<ReferenceHit>> {
+    Ok(parse_with_refs(path,false,None,Some(query))?.ok_or_else(bad)?.0.references)
+}
+
+impl Placements<'_> {
+    fn references(&self, query:&ReferenceQuery, section:&mut impl FnMut(u64,usize)->Result<Vec<u8>>)->Result<Vec<ReferenceHit>> {
+        let slot=self.tags.binary_search_by_key(&query.index,|t|t.0).map_err(|_|bad())?;
+        let (_,class,name)=&self.tags[slot];
+        if class!=&query.class || name!=&query.name || self.game!=query.game
+            || !matches!(self.game,"Halo 3"|"Halo 3: ODST") {
+            return invalid("The selected tag or game changed. Reopen the map.");
+        }
+        if class=="scnr" && query.size!=if self.game=="Halo 3"{0x780}else{0x7fc} {
+            return invalid("Choose the scenario plugin for this MCC game.");
+        }
+        fn validate(fields:&[ReferenceField],size:usize,depth:usize,left:&mut usize)->Result<()> {
+            if depth>24 || fields.is_empty() || size==0 || size>16<<20 {
+                return invalid("Invalid Assembly block size or nesting.");
+            }
+            for f in fields {
+                *left=left.checked_sub(1).ok_or_else(bad)?;
+                let width=if f.stride==0 {4}else{12};
+                if f.offset.checked_add(width).is_none_or(|end|end>size) || (f.stride==0)!=f.children.is_empty() {
+                    return invalid("A reference lies outside its Assembly block. Check the plugin version.");
+                }
+                if f.stride!=0 {validate(&f.children,f.stride,depth+1,left)?;}
+            }
+            Ok(())
+        }
+        validate(&query.fields,query.size,0,&mut 65536)?;
+        let base=self.expanded(word(self.entries,query.index*8+4))?;
+        let mut hits=Vec::new();
+        let mut budget=64usize<<20;
+        let mut visits=0usize;
+        let mut stack=vec![(base,query.size,1usize,query.fields.as_slice(),Vec::new())];
+        while let Some((address,stride,count,fields,trail))=stack.pop(){
+            let bytes=stride.checked_mul(count).ok_or_else(bad)?;
+            budget=budget.checked_sub(bytes).ok_or_else(||SparkError::Invalid("Reference blocks exceed the map reader budget.".into()))?;
+            let end=address.checked_add(bytes as u64).ok_or_else(bad)?;
+            if self.protected.iter().any(|r|address<r.end && end>r.start){return Err(bad());}
+            let data=section(address,bytes)?;
+            for (row,record) in data.chunks_exact(stride).enumerate(){
+                for (i,f) in fields.iter().enumerate(){
+                    visits+=1;
+                    if visits>1_000_000 {return invalid("Too many reference fields for one tag.");}
+                    let value=word(record,f.offset);
+                    if f.stride!=0 {
+                        if value==0 {continue;}
+                        let next=self.expanded(word(record,f.offset+4))?;
+                        if stack.len()>=16384 {return invalid("Too many nested tag blocks.");}
+                        let mut path=trail.clone();
+                        path.push((i,row));
+                        stack.push((next,f.stride,value as usize,f.children.as_slice(),path));
+                    } else if value!=u32::MAX {
+                        if hits.len()>=65536 {return invalid("Too many references for one tag.");}
+                        let index=(value&65535) as usize;
+                        let target=self.tags.binary_search_by_key(&index,|t|t.0).ok()
+                            .filter(|_|word(self.entries,index*8)>>16==value>>16).map(|_|index);
+                        let mut path=trail.clone();
+                        path.push((i,row));
+                        hits.push(ReferenceHit{path,datum:value,target});
+                    }
+                }
+            }
+        }
+        Ok(hits)
+    }
 }
 
 // Reclaimer 36224d7a, Halo3 and HaloReach Config/ScenarioTag.config.cs,
