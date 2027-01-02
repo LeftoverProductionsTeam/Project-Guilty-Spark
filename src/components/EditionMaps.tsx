@@ -1250,7 +1250,7 @@ export default function EditionMaps() {
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
                         {profileIndex>=0&&tagIndex===profileIndex&&
-                          <small>The first profile sets your starting weapons. Missions can apply other profiles later. Total rounds include loaded rounds.</small>}
+                          <small>The first profile sets your starting gear. Missions can apply other profiles later. Total rounds include loaded rounds. The game may cap grenade counts.</small>}
                         {profileIndex>=0&&map.tags[tagIndex]?.startsWith('weap · ')&&<>
                           <button type="button" disabled={pending} onClick={()=>followTag(profileIndex)}>Player starting weapons</button>
                           <small>The campaign sets starting ammunition separately from magazine size.</small>
@@ -1277,13 +1277,17 @@ export default function EditionMaps() {
                           <>
                             <p>Changes apply to every use of this tag in the saved copy.</p>
                             {fields.map((field, j) => {
+                              const vitality=profileIndex===tagIndex&&/ · (Health|Shield) damage$/.test(field.label);
+                              const label=vitality?field.label.replace(/ damage$/, ' (%)'):field.label;
+                              const display=Number((vitality?(1-values[j])*100:values[j]).toPrecision(7));
+                              const maximum=vitality?100:field.limit;
                               const update = (n: number) => {
                                 setError('');
                                 apply(values.map((v, k) => (j === k ? Math.fround(n) : v)));
                               };
                               return (
                                 <label key={map.sha + '-' + tagIndex + '-' + j + '-' + step}>
-                                  {field.label}
+                                  {label}
                                   {field.reference && tagClass==='itmc' && <small>Ark can use the collection name instead of this weapon. To change one spawn, choose Placements → Pickup.</small>}
                                   {field.reference ? (
                                     <select
@@ -1305,22 +1309,22 @@ export default function EditionMaps() {
                                       type="number"
                                       disabled={pending}
                                       min={field.minimum_rounds??0}
-                                      max={field.limit}
+                                      max={maximum}
                                       step={field.minimum_rounds!==undefined?1:'any'}
-                                      defaultValue={Number(values[j].toPrecision(7))}
+                                      defaultValue={display}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter') e.currentTarget.blur();
                                       }}
                                       onBlur={(e) => {
                                         const n = e.target.valueAsNumber;
                                         if (!e.target.validity.valid || !Number.isFinite(n)) {
-                                          e.target.value = String(values[j]);
+                                          e.target.value = String(display);
                                           setError(
-                                            field.label + (field.minimum_rounds!==undefined?' must be a whole number between ':' must be between ') + e.target.min + ' and ' + field.limit + '.',
+                                            label + (field.minimum_rounds!==undefined?' must be a whole number between ':' must be between ') + e.target.min + ' and ' + maximum + '.',
                                           );
                                           return;
                                         }
-                                        if (n !== Number(values[j].toPrecision(7))) update(n);
+                                        if (n !== display) update(vitality?1-n/100:n);
                                       }}
                                     />
                                   )}

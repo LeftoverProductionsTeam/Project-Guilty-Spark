@@ -114,6 +114,8 @@ pub struct Property {
     #[serde(skip_serializing_if = "Option::is_none")]
     minimum_rounds: Option<u16>,
     #[serde(skip)]
+    byte_count: bool,
+    #[serde(skip)]
     offset: usize,
 }
 #[derive(Debug)]
@@ -213,7 +215,7 @@ fn properties(
                             value,
                             limit,
                             reference: None,
-                            minimum_rounds: None,
+                            byte_count: false, minimum_rounds: None,
                             offset: p + at,
                         });
                     }
@@ -341,7 +343,7 @@ fn properties(
                                         value: slot as f32,
                                         limit: 65535.,
                                         reference: Some(target.class.clone()),
-                                        minimum_rounds: None,
+                                        byte_count: false, minimum_rounds: None,
                                         offset,
                                     });
                                 }
@@ -370,7 +372,7 @@ fn properties(
                                 fields.push(Property {
                                     label: format!("Magazine {} · {label}", i + 1),
                                     value: n as f32, limit: 32767., reference: None,
-                                    minimum_rounds: Some(if off == 10 { 1 } else { 0 }), offset: base + off,
+                                    byte_count: false, minimum_rounds: Some(if off == 10 { 1 } else { 0 }), offset: base + off,
                                 });
                             }
                         }
@@ -931,14 +933,32 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                     let title = format!("Profile {} · {name} · {slot}", i + 1);
                     profiles.push(Property {
                         label: format!("{title} weapon"), value: *index as f32, limit: 65535.,
-                        reference: Some("weap".into()), minimum_rounds: None, offset: field + 4,
+                        reference: Some("weap".into()), byte_count: false, minimum_rounds: None, offset: field + 4,
                     });
                     for (delta, suffix, rounds) in [(8, "loaded", loaded), (10, "total", total)] {
                         profiles.push(Property {
                             label: format!("{title} {suffix}"), value: rounds as f32, limit: 32767.,
-                            reference: None, minimum_rounds: Some(0), offset: field + delta,
+                            reference: None, byte_count: false, minimum_rounds: Some(0), offset: field + delta,
                         });
                     }
+                }
+                for (off, label) in [(0x20, "Health damage"), (0x24, "Shield damage")] {
+                    if let Ok(value) = r.f32(row + off) {
+                        if (0.0..=1.0).contains(&value) {
+                            profiles.push(Property {
+                                label: format!("Profile {} · {name} · {label}", i + 1),
+                                value, limit: 1., reference: None, byte_count: false,
+                                minimum_rounds: None, offset: row + off,
+                            });
+                        }
+                    }
+                }
+                for (off, label) in [(0x40, "Frag grenades"), (0x41, "Plasma grenades")] {
+                    profiles.push(Property {
+                        label: format!("Profile {} · {name} · {label}", i + 1),
+                        value: bytes[row + off] as f32, limit: u8::MAX as f32,
+                        reference: None, byte_count: true, minimum_rounds: Some(0), offset: row + off,
+                    });
                 }
             }
         }
@@ -1359,8 +1379,9 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 return Err(bad());
             }
             if doc.records[change.index].class == "scnr" {
-                for slot in change.pose.chunks_exact(3) {
-                    if slot[1] > slot[2] {
+                for (i, field) in fields.iter().enumerate() {
+                    // Each weapon reference is followed by its loaded and total counts.
+                    if field.reference.is_some() && change.pose[i + 1] > change.pose[i + 2] {
                         return invalid("Total ammunition must include the rounds loaded at the start.");
                     }
                 }
@@ -1377,11 +1398,16 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 }
                 if let Some(minimum) = field.minimum_rounds {
                     if v.fract() != 0. || v < minimum as f32 {
-                        return invalid(format!("{} requires a whole number from {minimum} to 32767.", field.label));
+                        return invalid(format!("{} requires a whole number from {minimum} to {}.", field.label, field.limit));
                     }
                     let at = field.offset;
-                    decoded[at..at + 2].copy_from_slice(&(v as i16).to_le_bytes());
-                    edits.extend(at..at + 2);
+                    if field.byte_count {
+                        decoded[at] = v as u8;
+                        edits.push(at);
+                    } else {
+                        decoded[at..at + 2].copy_from_slice(&(v as i16).to_le_bytes());
+                        edits.extend(at..at + 2);
+                    }
                     continue;
                 }
                 let data = if let Some(class) = &field.reference {

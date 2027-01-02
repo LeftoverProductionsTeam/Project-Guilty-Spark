@@ -2567,22 +2567,29 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   if(fireCase){
     const shots=[],switches=[];
+    let spawn;
     let last;
     for(const line of (await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)){
       if(!/^\d+,0,/.test(line))continue;
       const fields=line.split(',');
       const tick=Number(fields[0]),weapon=fields[13],mag=Number(fields[14]);
+      if(!last)spawn=[10,11,16,17].map(i=>Number(fields[i]));
       if(!last||last.weapon!==weapon)switches.push([tick,weapon,mag,Number(fields[15])]);
       if(weapon==='smg'&&last?.weapon===weapon&&tick===last.tick+1&&mag===last.mag-1)shots.push(tick);
       last={tick,weapon,mag};
     }
-    console.log('Outskirts trigger',JSON.stringify({revision,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
+    console.log('Outskirts trigger',JSON.stringify({revision,spawn,switches:switches.slice(0,18),shots:shots.slice(0,36)}));
     assertion(log).toMatch(/h2 weapon fields: smg heat: .*4\.5 rounds a second,/);
     if(process.env.SPARK_QA_H2_MAGAZINE==='1'){
       assertion(switches.find(s=>s[1]==='smg')?.[2],'SMG starts with edited magazine').toBe(40);
     }
     const replacement=process.env.SPARK_QA_H2_PROFILE==='1';
     if(replacement){
+      if(process.env.SPARK_QA_H2_START==='1'){
+        assertion(spawn.slice(2),'Frag and plasma grenades').toEqual([1,2]);
+        assertion(spawn[0],'Initial health').toBeCloseTo(0.75,2);
+        assertion(spawn[1],'Initial shield').toBeCloseTo(0.5,2);
+      }
       assertion(switches[0].slice(1),'Primary weapon, loaded and reserve').toEqual(['sniper_rifle',3,8]);
       assertion(switches.find(s=>s[1]==='smg')?.slice(2),'Secondary loaded and reserve').toEqual([40,83]);
     }
@@ -7888,6 +7895,15 @@ try{
           await button('Undo').click();await expect(picker).toHaveValue(String(primary.value));
           await button('Redo').click();await expect(picker).toHaveValue(String(rifle));
           primary.value=rifle;
+          if(process.env.SPARK_QA_H2_START==='1'){
+            for(const [suffix,count] of [['Health damage',75],['Shield damage',50],['Frag grenades',1],['Plasma grenades',2]]){
+              const field=first(suffix);
+              const input=dialog.getByRole('spinbutton',{name:field.label.replace(/ damage$/, ' (%)'),exact:true});
+              await input.fill(String(count));await input.press('Enter');
+              await expect(input).toHaveValue(String(count));
+              field.value=suffix.endsWith(' damage')?1-count/100:count;
+            }
+          }
           for(const [suffix,count] of [['Primary loaded',3],['Primary total',11],['Secondary total',123]]){
             const field=first(suffix);
             const input=dialog.getByRole('spinbutton',{name:field.label,exact:true});
