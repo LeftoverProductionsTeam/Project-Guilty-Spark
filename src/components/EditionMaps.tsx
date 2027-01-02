@@ -579,13 +579,15 @@ export function resizeGroup(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<
     const after=current(index).slice();
     if(objects[index].ai||after.length<8)throw Error('Select only objects with a Size control.');
     for(let axis=0;axis<3;axis++){
-      const origin=pivot[axis];
-      const value=Math.fround(origin+(after[axis]-origin)*factor);
+      // Save replies serialize f32s as short decimals. Recover the native
+      // endpoints before interpolation, especially at a half-way tie.
+      const origin=Math.fround(pivot[axis]);
+      const value=Math.fround(origin+(Math.fround(after[axis])-origin)*factor);
       if(!Number.isFinite(value)||Math.abs(value)>32768)
         throw Error('An object would leave the map. Choose a closer pivot or a smaller multiplier.');
       after[axis]=value;
     }
-    const size=Math.fround((after[7]||1)*factor);
+    const size=Math.fround(Math.fround(after[7]||1)*factor);
     if(!Number.isFinite(size)||size<2**-126)throw Error('This would create an invalid object size. Try a multiplier closer to 1.');
     if(ark&&(size<=Math.fround(0.01)||size>=100))
       throw Error('Ark needs every resulting size above 0.01 and below 100. Adjust the multiplier or resize individual objects.');

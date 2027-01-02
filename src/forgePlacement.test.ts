@@ -4,6 +4,13 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('gets the same Sierra 117 midpoint from a save reply and a fresh map read',async()=>{
+    const {resizeGroup}=await import('./components/EditionMaps');
+    const rows=[174.62085,174.72316].map(y=>({pose:[0,y,0,0,0,0,0,0]}));
+    const midpoint=(input:typeof rows)=>resizeGroup(input,new Map(),[0,1],0.5,true)[1].after[1];
+    expect(midpoint(rows)).toBe(174.6719970703125);
+    expect(midpoint(rows)).toBe(midpoint(rows.map(({pose})=>({pose:pose.map(Math.fround)}))));
+  });
   it('scales around the edited pivot without changing rotations, assets or timers',async()=>{
     const {resizeGroup}=await import('./components/EditionMaps');
     const rows=[{pose:[5,6,-2,1,2,3,7,0,90]},{pose:[0,0,0,0,0,0,4,1]}];

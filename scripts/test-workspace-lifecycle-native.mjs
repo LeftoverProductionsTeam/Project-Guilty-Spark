@@ -152,7 +152,8 @@ const h2Button=h2SavePlay||(profileCheck&&process.env.SPARK_QA_ARK_BUTTON==='1')
 const driveButton=destination==='mcc-h2-drive'&&process.env.SPARK_QA_ARK_BUTTON==='1';
 const lockoutButton=driveButton||(destination==='mcc-h2-pickups'&&process.env.SPARK_QA_ARK_BUTTON==='1');
 const guardianButton=destination==='mcc-h3-timer'&&process.env.SPARK_QA_ARK_BUTTON==='1';
-if(privateCandidate&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
+const campaignGroup=['mcc-h3-play','mcc-odst-play'].includes(destination)&&process.env.SPARK_QA_PROP_SIZE==='group'&&process.env.SPARK_QA_PROP_VIEW==='left';
+if(privateCandidate&&!campaignGroup&&!lockoutButton&&!guardianButton&&!profileCheck&&!arkButtons&&destination!=='mcc-placements'&&!tagCopy&&!patrol&&destination!=='ce-interface'&&destination!=='ce-surface-view'&&destination!=='ce-surface-groups'&&destination!=='mcc-spawn-copy'&&
     !(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'))
   throw Error('Private candidate acceptance requires MCC placements, the MCC spawn copy, CE ground patrol, CE surface view, CE split surface or Zanzibar sign fixture.');
 if (source==='--installed'||privateCandidate) {
@@ -750,7 +751,10 @@ if (source==='--installed'||privateCandidate) {
           p.sha!=='0ff4419d15f01a7c2c3f61592cfbc80e076ce13bb8a5ce47fd67b158c168cc45'||
           !(p.play?.frames>0&&p.play.captures>=2&&p.play.elapsed>=210&&p.play.elapsed<240)||
           await digest(path.join(installed,'forerunner.exe'))!==runtimeSha)throw Error('Missing edited Guardian local Slayer acceptance');
-    }else if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
+    }else if(campaign){
+      const play=await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
+      if(campaignGroup)result.placements[0].play=play;
+    }
     if(tagCopy&&(!result.ceLocal.tagCopy?.compiledModel||result.ceLocal.tagCopy.cache!==result.ceLocal.gameSha256||
         result.ceLocal.tagCopy.path!=='spark/qa/pistol_copy'||result.errors?.length))
       throw Error('Missing native CE weapon model copy or loaded cache match');
@@ -775,7 +779,8 @@ if (source==='--installed'||privateCandidate) {
     }
     const promoteLockout=lockoutButton&&process.env.SPARK_PROMOTE_LOCKOUT==='1';
     const promoteGuardian=guardianButton&&process.env.SPARK_PROMOTE_GUARDIAN==='1';
-    if(privateCandidate&&(promoteLockout||promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
+    const promoteGroup=campaignGroup&&process.env.SPARK_PROMOTE_GROUP==='1';
+    if(privateCandidate&&(promoteGroup||promoteLockout||promoteGuardian||promoteProfiles||(ceInterface&&process.env.SPARK_PROMOTE_THEME==='1')||(tagCopy&&process.env.SPARK_PROMOTE_CE_TAG_COPY==='1')||
         (destination==='ce-scenery'&&process.env.SPARK_PROMOTE_LAYERED_SCENERY==='1'))){
       const proof=result.ceLocal;
       if(ceInterface&&process.env.SPARK_CHECK_GEN3_SWAPS==='1'&&
@@ -785,7 +790,13 @@ if (source==='--installed'||privateCandidate) {
         throw Error('Missing linked Inspector playback');
       if(ceInterface&&(!result.ceInterface?.recipient||!result.ceInterface?.themeTransfer||!result.complete||result.errors?.length))
         throw Error('Missing native theme transfer and playback acceptance');
-      if(!promoteLockout&&!promoteGuardian&&!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
+      if(promoteGroup){
+        const p=result.placements?.[0];
+        if(!result.complete||result.errors?.length||!p?.group||p.sha===p.group.baseline||
+            p.group.baseline!==campaignView(campaign.game,'left').sha||!p.play?.frames||!(p.play.captures>=2))
+          throw Error('Missing grouped campaign resize or rendered revision');
+      }
+      if(!promoteGroup&&!promoteLockout&&!promoteGuardian&&!promoteProfiles&&!ceInterface&&!tagCopy&&(!splitGuardian||!proof?.signFrames||proof.layeredExport?.detail!==guardianDetail||
         proof.layeredExport.repeat!==6||!proof.stopped||!result.complete||result.errors?.length))
         throw Error('Missing layered scenery export or gameplay acceptance');
       const git=async(...args)=>(await promisify(execFile)('git',args,{windowsHide:true})).stdout.trim();
@@ -2526,7 +2537,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     }
   }
   if(guardian)return checkGuardianReturn(log,revision);
-  await checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
+  return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
 }
 function checkGuardianReturn(log,revision){
     // ChupathingyCE 245c9bff3c h3_gameplay_powerup_spawn_due retries once per second.
