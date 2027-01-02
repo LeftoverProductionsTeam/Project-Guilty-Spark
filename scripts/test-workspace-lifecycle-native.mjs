@@ -7860,8 +7860,26 @@ try{
         await expect(input).toHaveValue(String(value));
         maximum.value=value;
       }
+      const profileEdit=shooting&&process.env.SPARK_QA_H2_MAGAZINE==='1';
+      if(profileEdit){
+        await button('Player starting weapons').click();
+        const profile=after.definitions[after.tags.findIndex(t=>t.startsWith('scnr · '))];
+        const loaded=profile.find(f=>/^Profile 1 · .* · Secondary loaded$/.test(f.label));
+        const slot=profile.find(f=>/^Profile 1 · .* · Secondary weapon$/.test(f.label));
+        expect(slot.value).toBe(index);
+        const rounds=dialog.getByRole('spinbutton',{name:loaded.label,exact:true});
+        await expect(rounds).toHaveValue('60');
+        await rounds.fill('40');await rounds.press('Enter');
+        await button('Undo').click();await expect(rounds).toHaveValue('60');
+        await button('Redo').click();await expect(rounds).toHaveValue('40');
+        loaded.value=40;
+        await dialog.locator('.edition-list').getByTitle(weapon,{exact:true}).count().then(async n=>{
+          if(!n)await dialog.getByLabel('Search this map').fill(weapon.slice(7));
+        });
+        await dialog.locator('.edition-list').getByTitle(weapon,{exact:true}).click();
+      }
       const savePlay=process.env.SPARK_QA_SAVE_H2==='1';
-      await button(savePlay?'Save a copy & play':'Save a copy · 1').click();
+      await button(savePlay?'Save a copy & play':profileEdit?'Save a copy · 2':'Save a copy · 1').click();
       const message=dialog.getByRole('status').filter({hasText:savePlay?/^Closed 03a_oldmombasa preview\..*Saved and reopened /:/^Saved and reopened /});
       const failure=dialog.getByRole('alert');
       await expect(message.or(failure)).toBeVisible({timeout:savePlay?160000:90000});

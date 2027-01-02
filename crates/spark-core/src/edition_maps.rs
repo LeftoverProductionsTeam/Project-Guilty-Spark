@@ -912,10 +912,45 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             });
         }
     }
+    // Ark 245c9bff3c h2_level.c: campaign profile totals include the loaded
+    // rounds. Keep script-visible names and the original profile order intact.
+    let mut profiles = Vec::new();
+    let scenario_slot = records.iter().position(|rec| rec.class == "scnr" && rec.start == base
+        && rec.end == end && rec.address as usize == addr);
+    if mcc && scenario_slot.is_some() && scenario.to_ascii_lowercase().starts_with("scenarios\\solo\\") {
+        if let Ok(range) = block(base + 0xf8, 0x44, 32) {
+            for (i, row) in range.step_by(0x44).enumerate() {
+                let name = r.string(row, 32).unwrap_or_default();
+                for (slot, offset) in [("Primary", 0x28), ("Secondary", 0x34)] {
+                    let field = row + offset;
+                    let Some(Some(index)) = ids.get(&r.u32(field + 4)?) else { continue };
+                    if records[*index].class != "weap" || r.fourcc(field)? != "weap" { continue; }
+                    let loaded = r.u16(field + 8)?;
+                    let total = r.u16(field + 10)?;
+                    if loaded > total || total > 32767 { continue; }
+                    let title = format!("Profile {} · {name} · {slot}", i + 1);
+                    profiles.push(Property {
+                        label: format!("{title} weapon"), value: *index as f32, limit: 65535.,
+                        reference: Some("weap".into()), minimum_rounds: None, offset: field + 4,
+                    });
+                    for (delta, suffix, rounds) in [(8, "loaded", loaded), (10, "total", total)] {
+                        profiles.push(Property {
+                            label: format!("{title} {suffix}"), value: rounds as f32, limit: 32767.,
+                            reference: None, minimum_rounds: Some(0), offset: field + delta,
+                        });
+                    }
+                }
+            }
+        }
+    }
     for rec in &mut records {
         if rec.start < end && rec.end > base {
             rec.start = 0;
         }
+    }
+    let mut definitions = properties(bytes, &records, stubbs);
+    if let Some(slot) = scenario_slot.filter(|_| !profiles.is_empty()) {
+        definitions.insert(slot, profiles);
     }
     Ok(Layout {
         rigid_models: if mcc {
@@ -925,7 +960,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         } else { vec![] },
         scenery_tags,
         links: if mcc { scenery_links(bytes, &records, &ids) } else { Default::default() },
-        definitions: properties(bytes, &records, stubbs),
+        definitions,
         records,
         external,
         palettes,
@@ -1322,6 +1357,13 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             let fields = doc.definitions.get(&change.index).ok_or_else(bad)?;
             if fields.len() != change.pose.len() {
                 return Err(bad());
+            }
+            if doc.records[change.index].class == "scnr" {
+                for slot in change.pose.chunks_exact(3) {
+                    if slot[1] > slot[2] {
+                        return invalid("Total ammunition must include the rounds loaded at the start.");
+                    }
+                }
             }
             for (field, &v) in fields.iter().zip(&change.pose) {
                 if v == field.value {

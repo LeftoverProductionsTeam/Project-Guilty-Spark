@@ -713,6 +713,8 @@ export default function EditionMaps() {
   const owner=map&&scenery!==undefined?linkedTag(map,scenery,'Model'):null;
   const renderModel=map&&owner!==null?linkedTag(map,owner,'Render model'):null;
   const fields = map?.definitions[tagIndex];
+  const profileIndex = useMemo(()=>map?.game==='Halo 2 · MCC'
+    ?map.tags.findIndex((name,i)=>name.startsWith('scnr · ')&&!!map.definitions[i]): -1,[map]);
   const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
   const [category, setCategory] = useState('');
   const [zoom, setZoom] = useState(1);
@@ -1227,6 +1229,7 @@ export default function EditionMaps() {
                     {tagIndex < 0 ? (
                       <>
                         <h3>Choose a tag to inspect</h3>
+                        {profileIndex>=0&&<button type="button" onClick={()=>followTag(profileIndex)}>Player starting weapons</button>}
                         <p>
                           Filter by Editable tags to change a definition used throughout this map. Choose
                           Placements to change one object.
@@ -1246,6 +1249,12 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
+                        {profileIndex>=0&&tagIndex===profileIndex&&
+                          <small>The first profile sets your starting weapons. Missions can apply other profiles later. Total rounds include loaded rounds.</small>}
+                        {profileIndex>=0&&map.tags[tagIndex]?.startsWith('weap · ')&&<>
+                          <button type="button" disabled={pending} onClick={()=>followTag(profileIndex)}>Player starting weapons</button>
+                          <small>The campaign sets starting ammunition separately from magazine size.</small>
+                        </>}
                         {map.game==='Halo 2 · MCC'&&map.tags[tagIndex]?.startsWith('bitm · ')&&!external.has(tagIndex)&&
                           <EditionImage key={map.sha+':'+tagIndex} map={map} index={tagIndex}/>}
                         {rigidModels.has(tagIndex)&&<>
