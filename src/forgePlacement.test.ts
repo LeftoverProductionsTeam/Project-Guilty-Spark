@@ -25,6 +25,18 @@ describe('Existing map placements',()=>{
     expect(copyLoadout(rows,values,a,c)).toBeUndefined();
     expect(values).toEqual([9,2,1,6,3]);
   });
+  it('copies selected profile settings atomically without replacing unrelated slots',async()=>{
+    const {loadoutRows,applyProfileFields}=await import('./components/EditionMaps');
+    const names=['Profile 1 · intro','Profile 2 · base','Profile 3 · checkpoint'];
+    const fields=['Primary weapon','Primary loaded','Primary total'];
+    const rows=loadoutRows(names.flatMap(n=>[...fields,'Health damage'].map(k=>({label:n+' · '+k}))));
+    const values=[0,-1,-1,.1,5,7,24,.2,6,3,5,.3];
+    expect(applyProfileFields(rows,values,names[0],names.slice(1),fields)).toEqual(
+      [0,-1,-1,.1,0,-1,-1,.2,0,-1,-1,.3]);
+    rows.get(names[2])!.delete('Primary total');
+    expect(applyProfileFields(rows,values,names[0],names.slice(1),fields)).toBeUndefined();
+    expect(values[4]).toBe(5);
+  });
   it('gets the same Sierra 117 midpoint from a save reply and a fresh map read',async()=>{
     const {resizeGroup}=await import('./components/EditionMaps');
     const rows=[174.62085,174.72316].map(y=>({pose:[0,y,0,0,0,0,0,0]}));

@@ -593,15 +593,73 @@ function matchingLoadouts(rows:ReturnType<typeof loadoutRows>,from:string,to:str
   return a&&b&&a.size===b.size&&[...a.keys()].every(key=>b.has(key));
 }
 export function copyLoadout(rows:ReturnType<typeof loadoutRows>, values:number[], from:string, to:string) {
-  const source=rows.get(from), target=rows.get(to);
-  if(!source||!target||source.size!==target.size||from===to)return;
+  if(!matchingLoadouts(rows,from,to))return;
+  return applyProfileFields(rows,values,from,[to],[...rows.get(from)!.keys()]);
+}
+
+const profileParts={
+  'Primary weapon and ammo':['Primary weapon','Primary loaded','Primary total'],
+  'Secondary weapon and ammo':['Secondary weapon','Secondary loaded','Secondary total'],
+  'Health and shields':['Health damage','Shield damage'],
+  'Grenades':['Frag grenades','Plasma grenades','Spike grenades','Firebomb grenades'],
+};
+type ProfileRows=ReturnType<typeof loadoutRows>;
+export function applyProfileFields(rows:ProfileRows, values:number[], from:string, targets:string[], fields:string[]){
+  const source=rows.get(from);
+  if(!source||!targets.length||!fields.length)return;
   const next=values.slice();
-  for(const [field,index] of target){
-    const origin=source.get(field);
-    if(origin===undefined)return;
-    next[index]=values[origin];
+  for(const name of targets){
+    const target=rows.get(name);
+    if(!target||name===from)return;
+    for(const field of fields){
+      const i=source.get(field),j=target.get(field);
+      if(i===undefined||j===undefined||!Number.isFinite(values[i])||j>=values.length)return;
+      next[j]=values[i];
+    }
   }
   return next;
+}
+function ProfileBatch({rows,values,from,apply,pending}:{
+  rows:ProfileRows;values:number[];from:string;apply:(next:number[])=>void;pending:boolean;
+}){
+  const [parts,setParts]=useState<string[]>([]);
+  const [targets,setTargets]=useState<string[]>([]);
+  const source=rows.get(from)!;
+  const groups=Object.entries(profileParts).map(([name,keys])=>({
+    name,keys:name==='Grenades'?keys.filter(k=>source.has(k)):keys,
+  })).filter(g=>g.keys.length&&g.keys.every(k=>source.has(k)));
+  const fields=groups.filter(g=>parts.includes(g.name)).flatMap(g=>g.keys);
+  const others=[...rows.keys()].filter(name=>name!==from);
+  const eligible=others.filter(name=>fields.length&&fields.every(k=>rows.get(name)!.has(k)));
+  const next=applyProfileFields(rows,values,from,targets,fields);
+  const toggle=(list:string[],name:string)=>list.includes(name)?list.filter(x=>x!==name):[...list,name];
+  if(!groups.length)return null;
+  return <details>
+    <summary>Apply settings to other profiles</summary>
+    <fieldset disabled={pending} style={{minWidth:0,display:'grid',gap:4}}>
+      <legend>What to copy</legend>
+      {groups.map(({name})=><label key={name}>
+        <input type="checkbox" checked={parts.includes(name)} onChange={()=>{
+          setParts(toggle(parts,name));setTargets([]);
+        }}/>{name}
+      </label>)}
+      {fields.length>0&&<>
+        <button type="button" disabled={!eligible.length} onClick={()=>setTargets(targets.length===eligible.length?[]:eligible)}>
+          {targets.length&&targets.length===eligible.length?'Clear selection':'Select all matching profiles'}
+        </button>
+        <div style={{display:'grid',maxHeight:'12rem',overflowY:'auto'}}>
+          {others.map(name=><label key={name}>
+            <input type="checkbox" aria-label={'Apply to '+name} checked={targets.includes(name)}
+              disabled={!eligible.includes(name)} onChange={()=>setTargets(toggle(targets,name))}/>
+            {name}{!eligible.includes(name)&&' (missing fields)'}
+          </label>)}
+        </div>
+        <button type="button" disabled={!next?.some((v,i)=>v!==values[i])} onClick={()=>{if(next)apply(next)}}>
+          Apply to {targets.length} {targets.length===1?'profile':'profiles'}
+        </button>
+      </>}
+    </fieldset>
+  </details>;
 }
 
 export function resizeGroup(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[],factor:number,ark:boolean):Edit[]{
@@ -1373,6 +1431,8 @@ export default function EditionMaps() {
                                     <option key={name} disabled={!matchingLoadouts(loadouts,name,shownProfile)}>{name}</option>)}
                                 </select>
                               </label>}
+                              {loadoutNames.length>1&&<ProfileBatch key={map.sha+':'+tagIndex+':'+shownProfile}
+                                rows={loadouts} values={values} from={shownProfile} pending={!!pending} apply={apply}/>}
                               {gen3&&<small>Total rounds include loaded rounds. Use −1 for the weapon default.</small>}
                             </> : <p>Changes apply to every use of this tag in the saved copy.</p>}
                             {fields.map((field, j) => {

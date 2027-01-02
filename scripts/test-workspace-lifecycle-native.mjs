@@ -2342,10 +2342,17 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
         const [at,a,b]=h3?[354193564,0xf2991123,0xe5e0046a]:[188829200,0xe7c2064c,0xe6a1052b];
         const original=await fs.open(source,'r');
         try{
-          const rows=Buffer.alloc(176);
+          const rows=Buffer.alloc(edit.batchProfiles?352:176);
           assertion((await original.read(rows,0,rows.length,at-52)).bytesRead).toBe(rows.length);
           assertion(rows.readUInt32LE(52)).toBe(a);
           assertion(rows.readUInt32LE(72)).toBe(b);
+          if(edit.batchProfiles){
+            for(const base of [176,264]){
+              for(const [offset,value] of [[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
+                weapons.set(at-52+base+offset,[rows.readUInt32LE(base+offset),value]);
+              }
+            }
+          }
           for(const base of [0,88]){
             const secondary=edit.primaryOnly?[[60,0xffffffff],[72,0xffffffff],[76,0]]:[[72,a],[76,7+31*65536]];
             for(const [offset,value] of [[52,edit.riflePrimary?a:b],...secondary,[56,5+21*65536],[32,0x3e800000],[36,0x3f000000],[80,0x01010201]]){
@@ -8212,6 +8219,22 @@ try{
           await expect(number('Primary loaded')).not.toHaveValue('5');
           await button('Redo').click();
           await expect(number('Primary loaded')).toHaveValue('5');
+          if(process.env.SPARK_QA_BATCH_PROFILES==='1'){
+            await dialog.getByText('Apply settings to other profiles',{exact:true}).click();
+            for(const name of ['Health and shields','Grenades'])await dialog.getByRole('checkbox',{name,exact:true}).check();
+            for(const n of [3,4])await dialog.getByRole('checkbox',{name:new RegExp('^Apply to Profile '+n+' ')}).check();
+            await button('Apply to 2 profiles').click();
+            await profiles.selectOption({index:2});
+            await expect(number('Health (%)')).toHaveValue('75');
+            await button('Undo').click();
+            await expect(number('Health (%)')).not.toHaveValue('75');
+            await button('Redo').click();
+            await expect(number('Health (%)')).toHaveValue('75');
+            await profiles.selectOption({index:3});
+            await expect(number('Plasma grenades')).toHaveValue('2');
+            await expect(number('Shield (%)')).toHaveValue('50');
+            evidence.batchProfiles=true;
+          }
           evidence.startWeapons=[Number(primary),Number(secondary)];
           evidence.riflePrimary=riflePrimary;
           evidence.primaryOnly=primaryOnly;
