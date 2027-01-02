@@ -720,6 +720,18 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const [origin,remember]=useState<[string,string]>();
   const [review,display]=useState<TagReview>();
   const [offset,move]=useState(0);
+  const [artwork,savedArtwork]=useState('');
+  async function exportBitmap(dds:boolean){
+    if(!active||active.group!=='bitm'||!session||disabled)return;
+    setBusy(true);report('');savedArtwork('');
+    try{
+      const path=await call<string|null>('edition_export_source_bitmap',{
+        session,name:active.name,sha:active.sha,dds,
+      });
+      if(path)savedArtwork(path);
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
   async function inspectTag(compare:boolean,original?:[string,string]){
     if(!active||disabled||!session)return;
     setBusy(true);report('');display(undefined);move(0);
@@ -738,7 +750,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const active=views.at(-1);
   const disabled=busy||pending;
   function reset(){
-    display(undefined);remember(undefined);connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
+    savedArtwork('');display(undefined);remember(undefined);connect(undefined);setSaved('');show([]);setLinks(undefined);report('');
   }
   async function read(tag:SourceIdentity|undefined,field?:string){
     if(disabled)return;
@@ -748,7 +760,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
         game,session,group:tag?.group??'',name:tag?.name??'',field,
       });
       if(!result)return;
-      connect(result.session);
+      connect(result.session);savedArtwork('');
       if(!tag){setSaved('');remember(undefined);}
       display(undefined);
       if(result.fields&&result.group&&result.name&&result.sha&&field!==undefined){
@@ -772,6 +784,13 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
+      {active.group==='bitm'&&<fieldset>
+        <legend>Extract artwork</legend>
+        <button type="button" disabled={disabled} onClick={()=>void exportBitmap(false)}>Save TIFF</button>
+        <button type="button" disabled={disabled} onClick={()=>void exportBitmap(true)}>Save DDS</button>
+        <small>Exports the original color plate when available, otherwise one embedded image. Use TIFF for the editing kit.</small>
+        {artwork&&<p role="status" style={{overflowWrap:'anywhere'}}>Saved {artwork}</p>}
+      </fieldset>}
       {saved&&<p role="status">Saved a new source tag · {saved}</p>}
       {block&&session&&<EditSourceBlock block={block} close={()=>editBlock(undefined)} save={async changes=>{
         const copy=await call<string|null>('edition_save_block',{
@@ -784,7 +803,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
         return true;
       }}/>}
       <SourceFields key={JSON.stringify([active.group,active.name,active.path])} view={active} busy={disabled} edit={editBlock}
-        read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));display(undefined);setLinks(undefined);report('');}:undefined}/>
+        read={path=>void read(active,path)} back={views.length>1?()=>{show(v=>v.slice(0,-1));savedArtwork('');display(undefined);setLinks(undefined);report('');}:undefined}/>
       <button type="button" disabled={disabled} onClick={()=>void read(active)}>Read tag dependencies</button>
       <button type="button" disabled={disabled} onClick={()=>void inspectTag(false)}>Check tag</button>
       {saved===active.name&&origin&&<button type="button" disabled={disabled} onClick={()=>void inspectTag(true,origin)}>Compare with original</button>}

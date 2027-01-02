@@ -421,7 +421,42 @@ pub fn review_rows(json:&str,comparison:bool)->Result<Vec<ReviewRow>> {
     Ok(rows)
 }
 
+pub fn check_bitmap_export(path:&Path,dds:bool)->Result<()>{
+    use std::io::Read;
+    let mut file=fs::File::open(path)?;
+    let size=file.metadata()?.len();
+    if size==0{return invalid("No embedded artwork was found. Choose a source bitmap with pixel data.");}
+    let mut header=[0u8;8];
+    file.read_exact(&mut header)?;
+    if !bitmap_header(header,size,dds){
+        return invalid("The exported image has an incomplete or unexpected header. No file was saved.");
+    }
+    Ok(())
+}
+
+fn bitmap_header(header:[u8;8],size:u64,dds:bool)->bool{
+    let word=[header[4],header[5],header[6],header[7]];
+    let value=u32::from_le_bytes(word);
+    if dds{return &header[..4]==b"DDS " && value==124 && size>128;}
+    let offset=match &header[..4]{
+        b"II*\x00"=>value,
+        b"MM\x00*"=>u32::from_be_bytes(word),
+        _=>return false,
+    };
+    offset>=8 && u64::from(offset)+6<=size
+}
+
 impl SourceReader {
+    pub fn bitmap_arguments(&self,stage:&Path)->Result<Vec<String>>{
+        if self.input().extension().and_then(|v|v.to_str())!=Some("bitmap")
+            || !matches!(stage.extension().and_then(|v|v.to_str()),Some("dds"|"tif")){
+            return invalid("Select a source bitmap and a TIFF or DDS output.");
+        }
+        let output=stage.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode image path.".into()))?;
+        Ok(vec!["--game".into(),self.groups.game.clone(),"extract-bitmap".into(),
+            self.arguments[3].clone(),"--output".into(),output.into()])
+    }
+
     pub fn review_arguments(&self,original:Option<&Self>)->Result<Vec<String>> {
         let mut args=vec!["--game".to_owned(),self.groups.game.clone()];
         if let Some(before)=original {
@@ -566,6 +601,19 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bitmap_export_checks_the_selected_format_and_directory_offset(){
+        let tif=[73,73,42,0,8,0,0,0];
+        let dds=[68,68,83,32,124,0,0,0];
+        assert!(bitmap_header(tif,256,false));
+        assert!(bitmap_header([77,77,0,42,0,0,0,8],256,false));
+        assert!(!bitmap_header(tif,8,false));
+        assert!(!bitmap_header(tif,256,true));
+        assert!(bitmap_header(dds,256,true));
+        assert!(!bitmap_header(dds,128,true));
+        assert!(!bitmap_header(dds,256,false));
+    }
 
     #[test]
     fn shell_review_rejects_unexpected_or_incomplete_results(){
