@@ -437,9 +437,13 @@ pub fn check_bitmap_export(path:&Path,dds:bool)->Result<()>{
 // The shell emits either one color plate/image or a zero-based sequence.
 pub fn write_bitmap_archive(output:&mut fs::File,folder:&Path,input:&Path,dds:bool)->Result<()>{
     let images=bitmap_images(folder,input,dds)?;
+    write_artwork(output,&images)
+}
+
+fn write_artwork(output:&mut fs::File,images:&[PathBuf])->Result<()> {
     let members=images.iter().map(|path|{
         let entry=path.file_name().and_then(|v|v.to_str())
-            .ok_or_else(||SparkError::Invalid("Invalid image filename.".into()))?;
+            .ok_or_else(||SparkError::Invalid("Invalid archive filename.".into()))?;
         Ok((entry,path.as_path(),maps::hash_file(path)?))
     }).collect::<Result<Vec<_>>>()?;
     crate::archive::write_source_members(output,members.iter().map(|(name,path,hash)|(*name,*path,hash.as_str())),||false)
@@ -484,7 +488,84 @@ fn bitmap_header(header:[u8;8],size:u64,dds:bool)->bool{
     offset>=8 && u64::from(offset)+6<=size
 }
 
+#[derive(Serialize,Deserialize,Debug)]
+pub struct AnimationCatalog{
+    count:usize,
+    unresolved:usize,
+    parent:Option<String>,
+    animations:Vec<AnimationClip>,
+}
+
+#[derive(Serialize,Deserialize,Debug)]
+struct AnimationClip{
+    index:usize,
+    name:Option<String>,
+    r#type:Option<String>,
+    frame_count:i16,
+    node_count:u8,
+    blob_size:usize,
+}
+
+impl AnimationCatalog{
+    pub fn parse(json:&str)->Result<Self>{
+        let data:Self=serde_json::from_str(json)?;
+        if data.count!=data.animations.len()||data.unresolved>data.count
+            ||data.animations.iter().enumerate().any(|(i,a)|i!=a.index){
+            return invalid("The animation list is inconsistent. Reopen the source graph.");
+        }
+        Ok(data)
+    }
+
+    pub fn export_count(&self,index:Option<usize>)->Result<usize>{
+        let count=self.animations.iter().filter(|a|a.blob_size>0&&index.map_or(true,|i|i==a.index)).count();
+        if count==0{return invalid("No stored frames for this selection. Check parent graphs and missing resources.");}
+        Ok(count)
+    }
+}
+
+pub fn write_animations(output:&mut fs::File,folder:&Path,input:&Path,expected:usize)->Result<()>{
+    let stem=input.file_stem().and_then(|s|s.to_str()).ok_or_else(||SparkError::Invalid("Missing graph name.".into()))?;
+    safe_relative(stem)?;
+    let dir=folder.join(stem).join("animations");
+    reject_links(&dir)?;
+    let mut paths=Vec::new();
+    for item in fs::read_dir(dir)?{
+        let item=item?;
+        let path=item.path();
+        reject_links(&path)?;
+        let ext=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_uppercase();
+        if !matches!(ext.as_str(),"JMA"|"JMM"|"JMT"|"JMZ"|"JMO"|"JMR"|"JMW"|"JMOX"|"JMRX")
+            ||!item.file_type()?.is_file()||item.metadata()?.len()==0{
+            return invalid("Unexpected or empty animation output. No archive was saved.");
+        }
+        safe_relative(path.file_name().and_then(|s|s.to_str()).unwrap_or(""))?;
+        paths.push(path);
+    }
+    if expected==0||paths.len()!=expected{return invalid("The extracted clip count changed. Try exporting a single animation.");}
+    paths.sort();
+    write_artwork(output,&paths)
+}
+
 impl SourceReader {
+    pub fn animation_arguments(&self,export:Option<(&Path,Option<usize>)>)->Result<Vec<String>>{
+        if self.input().extension().and_then(|v|v.to_str())!=Some("model_animation_graph"){
+            return invalid("Choose a model animation graph.");
+        }
+        let mut args=vec!["--game".into(),self.groups.game.clone()];
+        if let Some((folder,index))=export{
+            reject_links(folder)?;
+            if folder.extension().is_some()||fs::read_dir(folder)?.next().is_some(){
+                return invalid("Animation extraction needs an empty temporary folder.");
+            }
+            args.extend(["extract-animation".into(),self.arguments[3].clone()]);
+            if let Some(i)=index{args.push(i.to_string());}
+            args.extend(["--format".into(),"jma".into(),"--output".into(),
+                folder.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode path.".into()))?.into()]);
+        }else{
+            args.extend(["list-animations".into(),self.arguments[3].clone(),"--json".into()]);
+        }
+        Ok(args)
+    }
     pub fn bitmap_arguments(&self,stage:&Path,sequence:Option<bool>)->Result<Vec<String>>{
         if let Some(dds)=sequence {
             if self.input().extension().and_then(|v|v.to_str())!=Some("bitmap")
@@ -649,6 +730,29 @@ impl SourceReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn animation_selection_preserves_shell_indices_and_skips_missing_frames(){
+        let raw=r#"{"count":2,"parent":"actors/base","unresolved":1,"animations":[
+            {"index":0,"name":"blend","frame_count":0,"node_count":2,"blob_size":0},
+            {"index":1,"name":"idle","type":"base","frame_count":15,"node_count":2,"blob_size":124}
+        ]}"#;
+        let data=AnimationCatalog::parse(raw).unwrap();
+        assert_eq!(data.export_count(None).unwrap(),1);
+        assert_eq!(data.export_count(Some(1)).unwrap(),1);
+        assert!(data.export_count(Some(0)).is_err());
+        assert!(data.export_count(Some(2)).is_err());
+        assert!(AnimationCatalog::parse(&raw.replace("\"index\":1","\"index\":0")).is_err());
+        let temp=tempfile::tempdir().unwrap();
+        let dir=temp.path().join("actor").join("animations");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("idle.JMOX"),b"fixture").unwrap();
+        let input=Path::new("actor.model_animation_graph");
+        let mut file=tempfile::tempfile().unwrap();
+        assert!(write_animations(&mut file,temp.path(),input,2).is_err());
+        write_animations(&mut file,temp.path(),input,1).unwrap();
+        assert!(zip::ZipArchive::new(file).unwrap().by_name("idle.JMOX").is_ok());
+    }
 
     #[test]
     fn bitmap_sequence_requires_contiguous_images_and_accepts_single_plates(){

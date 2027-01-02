@@ -711,6 +711,55 @@ type TagReview={baseline:string|null;rows:({path:string}&(
   {kind:'enum'|'real'|'flag';detail:string}|{kind:'changed';a:string;b:string}|
   {kind:'only_in_a';a:string}|{kind:'only_in_b';b:string}
 ))[]};
+type GraphCatalog={
+  parent:string|null;unresolved:number;
+  animations:{index:number;name:string|null;type:string|null;frame_count:number|null;node_count:number|null;blob_size:number}[];
+};
+function GraphAnimations({session,name,sha,disabled,setBusy,report}:{
+  session:string;name:string;sha:string;disabled:boolean;setBusy:(busy:boolean)=>void;report:(message:string)=>void;
+}){
+  const [catalog,show]=useState<GraphCatalog>();
+  const [search,filter]=useState('');
+  const [selected,choose]=useState<number>();
+  const [receipt,saved]=useState('');
+  const available=catalog?.animations.filter(a=>a.blob_size>0).length??0;
+  const matches=catalog?.animations.filter(a=>(a.name??String(a.index)).toLowerCase().includes(search.trim().toLowerCase()))??[];
+  const clip=matches.find(a=>a.index===selected)??matches[0];
+  async function run(save:boolean,index?:number){
+    if(disabled)return;
+    setBusy(true);report('');saved('');
+    try{
+      const result=await call<{catalog:GraphCatalog}|{path:string;count:number}|null>(
+        'edition_source_animations',{session,name,sha,export:save,index});
+      if(result&&'catalog' in result)show(result.catalog);
+      else if(result)saved(result.count+' clips saved to '+result.path);
+    }catch(problem){report(String(problem));}
+    finally{setBusy(false);}
+  }
+  return <fieldset disabled={disabled}>
+    <legend>Animations</legend>
+    {!catalog?<button type="button" onClick={()=>void run(false)}>Browse animations</button>:<>
+      <p>{available} of {catalog.animations.length} local clips have stored data.</p>
+      {catalog.parent&&<p>Inherited clips are in {catalog.parent}. Open the parent from Read tag dependencies.</p>}
+      {catalog.unresolved>0&&<p>{catalog.unresolved} unresolved resources. Check that the graph has its animation data.</p>}
+      {catalog.animations.length>0&&<>
+        <input aria-label="Find animation" placeholder="Find animation" value={search} onChange={e=>filter(e.target.value)}/>
+        {clip?<>
+          <select aria-label="Animation clip" value={clip.index} onChange={e=>choose(Number(e.target.value))}>
+            {matches.map(a=><option key={a.index} value={a.index}>{a.index} · {a.name||'Unnamed'}</option>)}
+          </select>
+          <p>{clip.type} · {clip.frame_count??'Unknown'} frames · {clip.node_count??'Unknown'} bones
+            {!clip.blob_size&&' · No stored frames'}</p>
+          <button type="button" disabled={!clip.blob_size} onClick={()=>void run(true,clip.index)}>Save selected clip (ZIP)</button>
+        </>:<p>No matching clips.</p>}
+        <button type="button" disabled={!available} onClick={()=>void run(true)}>Save all stored clips (ZIP)</button>
+        <small>Exports JMA animation files using the graph skeleton. Missing rest poses fall back to neutral transforms. Check the pose before importing.</small>
+      </>}
+      {receipt&&<p role="status" style={{overflowWrap:'anywhere'}}>{receipt}</p>}
+    </>}
+  </fieldset>;
+}
+
 function LooseKitBrowser({pending}:{pending:boolean}){
   const [game,choose]=useState('Halo 3');
   const [session,connect]=useState<string>();
@@ -785,6 +834,8 @@ function LooseKitBrowser({pending}:{pending:boolean}){
     {error&&<p role="alert">{error}</p>}
     {active&&<>
       <p>{active.name} · {active.group}</p>
+      {active.group==='jmad'&&session&&<GraphAnimations key={JSON.stringify([session,active.name,active.sha])}
+        session={session} name={active.name} sha={active.sha} disabled={disabled} setBusy={setBusy} report={report}/>}
       {active.group==='bitm'&&<fieldset>
         <legend>Extract artwork</legend>
         <label><input type="checkbox" checked={archiveImages} disabled={disabled}

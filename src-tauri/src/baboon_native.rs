@@ -165,6 +165,64 @@ pub(super) async fn edition_loose_dependencies(
 }
 
 #[tauri::command]
+pub(super) async fn edition_source_animations(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,name:String,sha:String,
+    export:bool,index:Option<usize>,
+)->Reply<Option<serde_json::Value>>{
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the animation graph in the selected editing kit.")?;
+    core::safe_relative(&name).map_err(error)?;
+    let output=if export{
+        let stem=Path::new(&name).file_name().and_then(|s|s.to_str()).ok_or("Choose a graph.")?;
+        let suffix=index.map(|i|format!("-{i}")).unwrap_or_default();
+        let Some(file)=rfd::AsyncFileDialog::new().set_title("Save animations to a new archive")
+            .add_filter("Animation archive",&["zip"]).set_file_name(format!("{stem}{suffix}.zip"))
+            .save_file().await else{return Ok(None)};
+        Some(file.path().to_owned())
+    }else{None};
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let reader=baboon::SourceReader::prepare(&picked.exe,&picked.root,&picked.game,"jmad",&name).map_err(error)?;
+        let verify=||->Reply<()>{
+            if core::maps::hash_file(reader.input()).map_err(error)?!=sha{
+                return Err("The graph changed. Reopen it before reading animations.".into());
+            }
+            Ok(())
+        };
+        let run=|args:Vec<String>|->Reply<String>{
+            verify()?;
+            let(ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
+            if !ok{return Err(format!("Could not read animation data. {}",stderr.chars().take(500).collect::<String>()));}
+            verify()?;
+            Ok(stdout)
+        };
+        let listing=run(reader.animation_arguments(None).map_err(error)?)?;
+        let catalog=baboon::AnimationCatalog::parse(&listing).map_err(error)?;
+        let Some(mut dest)=output else{return Ok(Some(serde_json::json!({"catalog":catalog})))};
+        let count=catalog.export_count(index).map_err(error)?;
+        if dest.extension().is_none(){dest.set_extension("zip");}
+        core::reject_links(&dest).map_err(error)?;
+        if !dest.extension().and_then(|v|v.to_str()).is_some_and(|v|v.eq_ignore_ascii_case("zip"))
+            ||dest.try_exists().map_err(error)?{
+            return Err("Choose a new ZIP filename. Existing files are never replaced.".into());
+        }
+        let parent=dest.parent().ok_or("Choose an existing folder.")?;
+        let scratch=tempfile::Builder::new().prefix("spark-clips-").tempdir_in(parent).map_err(error)?;
+        run(reader.animation_arguments(Some((scratch.path(),index))).map_err(error)?)?;
+        let mut stage=tempfile::Builder::new().prefix(".spark-").tempfile_in(parent).map_err(error)?;
+        baboon::write_animations(stage.as_file_mut(),scratch.path(),reader.input(),count).map_err(error)?;
+        stage.as_file().sync_all().map_err(error)?;
+        scratch.close().map_err(error)?;
+        verify()?;
+        core::reject_links(&dest).map_err(error)?;
+        stage.persist_noclobber(&dest).map_err(|e|error(e.error))?;
+        Ok(Some(serde_json::json!({"path":dest,"count":count})))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_export_source_bitmap(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,name:String,sha:String,dds:bool,archive:bool,
 )->Reply<Option<String>> {
