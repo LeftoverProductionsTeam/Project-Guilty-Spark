@@ -2488,6 +2488,13 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       HALO_NETWORK_TEST_ITEMS:'1',HALO_EXIT_AFTER:'62',HALO_NET_HOST_PUBLIC:'false'});
   }
   if(view)game.HALO_EXIT_AFTER='58';
+  // ChupathingyCE 245c9bff3c, port/linux/game/titles/h2_state_trace.c.
+  const walk=h3&&!guardian&&view?.side==='left'&&process.env.SPARK_QA_CRATE_WALK==='1';
+  if(walk){
+    game.HALO_STATE_TRACE=path.join(logs,'player.csv');
+    game.HALO_STATE_TRACE_EVERY='3';
+    game.HALO_TEST_INPUT='menu:'+Array(30).fill('hold:W').join(',');
+  }
   if(h2&&restored){
     // ChupathingyCE/chupathingyce 245c9bff3c h2_menu.c and h2_progress.c:
     // Select Level is absent on a new profile. Seed prerequisite progress
@@ -2535,6 +2542,15 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       assertion(await hash(file)).toBe(sha);
       assertion(await hash(target)).toBe(sha);
     }
+  }
+  if(walk){
+    const rows=(await fs.readFile(game.HALO_STATE_TRACE,'utf8')).split(/\r?\n/)
+      .filter(line=>/^\d+,0,/.test(line)).map(line=>line.split(',').slice(0,13).map(Number));
+    const positions=rows.map(([tick,,x,y,z])=>[tick,x,y,z].map(n=>+n.toFixed(4)));
+    console.log('Sierra walk',JSON.stringify({revision,count:rows.length,positions:positions.filter((_,i)=>i%10===0).slice(0,34),last:positions.at(-1)}));
+    assertion(rows.length).toBeGreaterThan(30);
+    assertion(rows.every(row=>row.length===13&&row.slice(2,5).every(Number.isFinite))).toBe(true);
+    assertion(rows.some(row=>Math.hypot(row[2]-rows[0][2],row[3]-rows[0][3])>0.3),'Player moved').toBe(true);
   }
   if(guardian)return checkGuardianReturn(log,revision);
   return checkArkCampaignLog({log,h2,h3,set,mission,logs,level,dependencies,title,revision,pin});
