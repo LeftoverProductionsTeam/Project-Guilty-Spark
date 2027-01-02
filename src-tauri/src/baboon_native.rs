@@ -464,14 +464,39 @@ pub(super) async fn edition_source_review(
 }
 
 #[tauri::command]
+pub(super) async fn edition_pick_reference(
+    app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,field:String,group:String,
+)->Reply<Option<baboon::SourceReplacement>>{
+    let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
+        .filter(|s|s.token==session&&s.owner==window.label()).cloned()
+        .ok_or("Reopen the source tag in the selected kit.")?;
+    let Some(file)=rfd::AsyncFileDialog::new().set_title(format!("Choose a replacement for {field}"))
+        .set_directory(&picked.root).pick_file().await else{return Ok(None)};
+    let input=file.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let(reader,root,class,path)=baboon::SourceReader::from_file(&picked.exe,&picked.game,&input).map_err(error)?;
+        if root!=picked.root||class.trim_end()!=group{
+            return Err("Choose a tag of the same type inside the current editing kit.".into());
+        }
+        let sha=core::maps::hash_file(reader.input()).map_err(error)?;
+        Ok(Some(baboon::SourceReplacement{field,class:group,path,sha}))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_save_block(
     app:tauri::AppHandle,window:tauri::WebviewWindow,session:String,group:String,name:String,
-    sha:String,field:String,count:usize,changes:Vec<baboon::BlockEdit>,
+    sha:String,field:Option<String>,count:Option<usize>,changes:Option<Vec<baboon::BlockEdit>>,
+    replacements:Option<Vec<baboon::SourceReplacement>>,
 )->Reply<Option<String>> {
     let picked=lock(SELECTION.get_or_init(||Mutex::new(None)))?.as_ref()
         .filter(|s|s.token==session&&s.owner==window.label()).cloned()
         .ok_or("Reopen the tag in the selected editing kit.")?;
-    if changes.is_empty(){return Err("Choose a block change first.".into());}
+    let changes=changes.unwrap_or_default();
+    let replacements=replacements.unwrap_or_default();
+    if changes.is_empty()==replacements.is_empty(){return Err("Save either block changes or reference changes at a time.".into());}
     let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new source tag in this kit's tags folder")
         .set_directory(&picked.root).save_file().await else{return Ok(None);};
     let output=file.path().to_owned();
@@ -502,6 +527,31 @@ pub(super) async fn edition_save_block(
         if core::maps::hash_file(&stage).map_err(error)?!=sha {
             return Err("The source changed. Reopen it before editing.".into());
         }
+        if !replacements.is_empty(){
+            let links=||->Reply<Vec<baboon::SourceLink>>{
+                let mut args=reader.arguments.clone();
+                args[3]=stage.to_str().ok_or("Choose a Unicode filename.")?.to_owned();
+                let(ok,json,err)=native_operations_native::run(&picked.exe,&args)?;
+                if !ok{return Err(format!("Cannot verify the saved links. {}",err.chars().take(500).collect::<String>()));}
+                reader.resolve(&json).map_err(error)
+            };
+            let before=links()?;
+            let mut pins=Vec::new();
+            for edit in &replacements{
+                let(args,path)=reader.reference_arguments(&stage,&before,edit).map_err(error)?;
+                let(ok,_,err)=native_operations_native::run(&picked.exe,&args)?;
+                if !ok{return Err(format!("Could not change {}. {}",edit.field,err.chars().take(500).collect::<String>()));}
+                pins.push((path,&edit.sha));
+            }
+            reader.verify_staged_group(&stage,&group).map_err(error)?;
+            baboon::verify_references(&before,&links()?,&replacements).map_err(error)?;
+            for (path,expected) in pins{
+                core::reject_links(&path).map_err(error)?;
+                if &core::maps::hash_file(&path).map_err(error)?!=expected{return Err("A replacement changed while saving. Choose it again.".into());}
+            }
+        }else{
+        let field=field.ok_or("Select a block.")?;
+        let count=count.ok_or("Reopen the source block.")?;
         let run=|expected,edit:Option<&baboon::BlockEdit>| -> Reply<()> {
             let args=reader.block_arguments(&stage,&field,expected,edit).map_err(error)?;
             let (ok,stdout,stderr)=native_operations_native::run(&picked.exe,&args)?;
@@ -523,6 +573,7 @@ pub(super) async fn edition_save_block(
         }
         reader.verify_staged_group(&stage,&group).map_err(error)?;
         run(expected,None)?;
+        }
         if core::maps::hash_file(input).map_err(error)?!=sha || core::maps::hash_file(&stage).map_err(error)?==sha {
             return Err("The source changed or the edits made no change. No copy was published.".into());
         }

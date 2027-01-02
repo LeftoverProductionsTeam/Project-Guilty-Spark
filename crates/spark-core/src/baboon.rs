@@ -368,6 +368,34 @@ pub struct SourceLink {
     pub status:&'static str,
 }
 
+#[derive(Deserialize,Serialize,Debug)]
+pub struct SourceReplacement{
+    pub field:String,
+    pub class:String,
+    pub path:String,
+    pub sha:String,
+}
+
+pub fn verify_references(before:&[SourceLink],after:&[SourceLink],edits:&[SourceReplacement])->Result<()>{
+    if edits.is_empty()||before.len()!=after.len(){return invalid("The number of references changed unexpectedly.");}
+    let mut changes=BTreeMap::new();
+    for edit in edits{
+        if changes.insert(&edit.field,edit).is_some(){return invalid("Choose one replacement per field.");}
+    }
+    for (a,b) in before.iter().zip(after){
+        if a.field!=b.field||a.class!=b.class{return invalid("The reference order or type changed unexpectedly.");}
+        if let Some(edit)=changes.remove(&a.field){
+            if a.class!=edit.class||b.status!="matched"||!b.path.replace('/',"\\").eq_ignore_ascii_case(&edit.path.replace('/',"\\")){
+                return invalid(format!("The saved reference at {} does not match the selected tag.",a.field));
+            }
+        }else if a.reference!=b.reference{
+            return invalid(format!("An unrelated reference changed at {}.",a.field));
+        }
+    }
+    if !changes.is_empty(){return invalid("A selected reference no longer exists.");}
+    Ok(())
+}
+
 fn header_group(header:&[u8;64],halo2:bool)->Result<String> {
     let start=if halo2 {36}else{48};
     let mut bytes=[0u8;4];
@@ -707,6 +735,23 @@ impl SourceReader {
         Ok(())
     }
 
+    pub fn reference_arguments(&self,stage:&Path,links:&[SourceLink],edit:&SourceReplacement)->Result<(Vec<String>,PathBuf)>{
+        let mut found=links.iter().filter(|link|link.field==edit.field);
+        let Some(link)=found.next() else{return invalid("Reopen the source to refresh its links.")};
+        if found.next().is_some()||link.class!=edit.class||edit.field.is_empty()
+            ||stage==self.input()||!stage.is_absolute()||stage.extension()!=self.input().extension(){
+            return invalid("Choose a unique reference and a replacement of the same type.");
+        }
+        self.inspect_arguments(&edit.field)?;
+        let target=check_source(&self.root,&self.groups,0,&edit.class,&edit.path);
+        if target.status!="matched"{return invalid(format!("Restore the selected tag for {}.",edit.field));}
+        let path=self.root.join(safe_relative(&target.relative)?);
+        if maps::hash_file(&path)?!=edit.sha{return invalid("The selected replacement changed. Choose it again.");}
+        let copy=stage.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode output path.".into()))?;
+        Ok((vec!["--game".into(),self.groups.game.clone(),"set".into(),copy.into(),
+            edit.field.clone(),target.relative],path))
+    }
+
     pub fn block_arguments(&self,stage:&Path,field:&str,count:usize,edit:Option<&BlockEdit>)->Result<Vec<String>>{
         if stage==self.input() || !stage.is_absolute() || stage.extension()!=self.input().extension() || field.is_empty(){
             return invalid("Choose a separate working copy of the same tag type.");
@@ -1036,6 +1081,24 @@ mod tests {
         assert!(write_geometry(&mut file,folder.path(),"scnr",count).is_err());
         write_geometry(&mut file,folder.path(),"hlmt",count).unwrap();
         assert_eq!(zip::ZipArchive::new(file).unwrap().len(),3);
+    }
+
+    #[test]
+    fn reference_readback_requires_exact_field_class_and_unchanged_siblings(){
+        let link=|field:&str,path:&str|SourceLink{field:field.into(),class:"mode".into(),
+            path:path.into(),reference:format!("mode:{path}"),status:"matched"};
+        let before=[link("render model","old"),link("variants[0]/model","shared")];
+        let mut after=[link("render model",r"models\new"),link("variants[0]/model","shared")];
+        let mut edits=[SourceReplacement{field:"render model".into(),class:"mode".into(),path:"models/new".into(),sha:String::new()}];
+        verify_references(&before,&after,&edits).unwrap();
+        after[1]=link("variants[0]/model","wrong");
+        assert!(verify_references(&before,&after,&edits).is_err());
+        after[1]=link("variants[0]/model","shared");
+        after[0].status="missing";
+        assert!(verify_references(&before,&after,&edits).is_err());
+        after[0].status="matched";
+        edits[0].class="coll".into();
+        assert!(verify_references(&before,&after,&edits).is_err());
     }
 
     #[test]

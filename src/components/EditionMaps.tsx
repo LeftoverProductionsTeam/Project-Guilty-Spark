@@ -608,6 +608,61 @@ export function blockSize(count:number,changes:BlockEdit[]){
   return count;
 }
 
+type ReferenceChange={field:string;class:string;path:string;sha:string};
+function EditSourceReferences({session,links,save,close}:{session:string;links:SourceLink[];save:(edits:ReferenceChange[])=>Promise<boolean>;close:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [history,record]=useState<ReferenceChange[]>([]);
+  const [step,go]=useState(0);
+  const [query,search]=useState('');
+  const [page,turn]=useState(0);
+  const [busy,wait]=useState(false);
+  const [error,report]=useState('');
+  const edits=new Map(history.slice(0,step).map(change=>[change.field,change] as const));
+  const matches=links.filter(link=>[link.field,link.reference,edits.get(link.field)?.path].join(' ').toLowerCase().includes(query.toLowerCase()));
+  useEffect(()=>{dialog.current?.showModal();},[]);
+  function dismiss(){if(!busy&&(!step||window.confirm('Discard these replacement choices?')))close();}
+  async function apply(link?:SourceLink){
+    wait(true);report('');
+    try{
+      if(!link){if(await save([...edits.values()]))close();return;}
+      const change=await call<ReferenceChange|null>('edition_pick_reference',{session,field:link.field,group:link.class});
+      if(!change)return;
+      record([...history.slice(0,step),change]);go(step+1);
+    }catch(problem){report(String(problem));}
+    finally{wait(false);}
+  }
+  return <dialog ref={dialog} className="edition-map" style={{width:'min(48rem,90vw)'}}
+    aria-label="Replace linked tags" onCancel={e=>{e.preventDefault();e.stopPropagation();dismiss();}}
+    onKeyDown={e=>{
+      e.stopPropagation();
+      if(busy||!(e.ctrlKey||e.metaKey)||e.target instanceof HTMLInputElement)return;
+      const key=e.key.toLowerCase();
+      if(key==='z'||key==='y'){e.preventDefault();go(Math.max(0,Math.min(history.length,step+(key==='y'||e.shiftKey?1:-1))));}
+    }}>
+    <strong>Replace linked tags</strong>
+    <p>Choose matching tags from this kit. Save a new copy to keep the original and its links intact.</p>
+    <input type="search" placeholder="Find a field or tag" aria-label="Find a linked tag" value={query} onChange={e=>{search(e.target.value);turn(0);}}/>
+    {matches.length>40&&<>
+      <button type="button" disabled={!page} onClick={()=>turn(page-40)}>Previous</button>
+      <button type="button" disabled={page+40>=matches.length} onClick={()=>turn(page+40)}>Next</button>
+    </>}
+    <div key={page+query} style={{overflow:'auto',maxHeight:'42dvh',overflowWrap:'anywhere'}}>
+      {!matches.length&&<p>No matching links.</p>}
+      {matches.slice(page,page+40).map((link,i)=><div key={i}>
+        <strong>{link.field}</strong> · {link.reference}
+        {link.status!=='matched'&&<span> · {sourceResults[link.status]}</span>}
+        {edits.has(link.field)&&<p>→ {edits.get(link.field)?.path}</p>}
+        {link.class&&<button type="button" disabled={busy} onClick={()=>void apply(link)}>Choose replacement</button>}
+      </div>)}
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    <button type="button" disabled={busy||!step} onClick={()=>go(step-1)}>Undo</button>
+    <button type="button" disabled={busy||step===history.length} onClick={()=>go(step+1)}>Redo</button>
+    <button type="button" disabled={busy||!step} onClick={()=>void apply()}>Save new copy · {edits.size} links</button>
+    <button type="button" disabled={busy} onClick={dismiss}>Cancel</button>
+  </dialog>;
+}
+
 function EditSourceBlock({block,save,close}:{block:BlockSelection;save:(changes:BlockEdit[])=>Promise<boolean>;close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   const [action,choose]=useState<BlockAction>('add');
@@ -800,6 +855,7 @@ function LooseKitBrowser({pending}:{pending:boolean}){
   const [block,editBlock]=useState<BlockSelection>();
   const [saved,setSaved]=useState('');
   const [origin,remember]=useState<[string,string]>();
+  const [editingLinks,editLinks]=useState(false);
   const [review,display]=useState<TagReview>();
   const [offset,move]=useState(0);
   const [artwork,savedArtwork]=useState('');
@@ -941,6 +997,14 @@ function LooseKitBrowser({pending}:{pending:boolean}){
         </div>
       </section>}
       {links&&<>
+        {session&&editingLinks&&<EditSourceReferences session={session} links={links} close={()=>editLinks(false)} save={async replacements=>{
+          const copy=await call<string|null>('edition_save_block',{session,group:active.group,name:active.name,sha:active.sha,replacements});
+          if(!copy)return false;
+          remember([active.name,active.sha]);setSaved(copy);editLinks(false);
+          await read({group:active.group,name:copy},'');
+          return true;
+        }}/>}
+        {session&&links.some(link=>link.class)&&<button type="button" disabled={disabled} onClick={()=>editLinks(true)}>Replace linked tags</button>}
         <span>{links.length} links · {links.filter(l=>l.status!=='matched').length} need review</span>
         {links.length>40&&<>
           <button type="button" disabled={page===0} onClick={()=>turn(page-40)}>Previous links</button>
