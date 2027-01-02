@@ -5118,6 +5118,7 @@ pub fn run() {
             runtime_workbench::build_working_tags,
             runtime_workbench::working_script_sources,
             runtime_workbench::working_script_source,
+            baboon_native::edition_loose_dependencies,
             baboon_native::edition_check_sources,
             baboon_native::baboon_report,
             baboon_native::baboon_register,

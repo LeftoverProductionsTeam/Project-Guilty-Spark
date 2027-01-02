@@ -103,6 +103,27 @@ fn save(state: &AppState, session: &Session) -> Reply<()> {
     .map_err(error)
 }
 #[tauri::command]
+pub(super) async fn edition_loose_dependencies(
+    app:tauri::AppHandle,game:String,group:String,name:String,
+)->Reply<Option<Vec<baboon::SourceLink>>> {
+    let Some(tool)=rfd::AsyncFileDialog::new()
+        .set_title("Choose Blam Tag Shell dc74b7d (read-only dependencies)")
+        .add_filter("Blam Tag Shell",&["exe"]).pick_file().await else {return Ok(None);};
+    let Some(folder)=rfd::AsyncFileDialog::new()
+        .set_title("Choose the matching MCC editing kit tags folder").pick_folder().await else {return Ok(None);};
+    let root=folder.path().to_owned();
+    let exe=tool.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move||{
+        let _guard=native_operations_native::source_guard()?;
+        native_operations_native::require_idle(&app.state::<AppState>())?;
+        let reader=baboon::SourceReader::prepare(&exe,&root,&game,&group,&name).map_err(error)?;
+        let (ok,stdout,stderr)=native_operations_native::run(&exe,&reader.arguments)?;
+        if !ok {return Err(format!("Blam Tag Shell could not read the selected source. {}",stderr.chars().take(500).collect::<String>()));}
+        reader.resolve(&stdout).map(Some).map_err(error)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn edition_check_sources(
     app:tauri::AppHandle,game:String,rows:Vec<(usize,String,String)>
 )->Reply<Option<Vec<baboon::SourceMatch>>> {

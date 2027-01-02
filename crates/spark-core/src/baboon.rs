@@ -322,14 +322,19 @@ fn check_source(root:&Path,groups:&GroupIndex,index:usize,class:&str,path:&str)-
     row
 }
 
-pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,String,String)>)->Result<Vec<SourceMatch>> {
-    if !matches!(installation.game.as_str(),"halo2_mcc"|"halo3_mcc"|"halo3odst_mcc") {
-        return invalid("Choose an MCC Halo 2, Halo 3 or ODST editing kit.");
-    }
+fn source_root(root:&Path)->Result<()> {
     reject_links(root)?;
     if !root.is_dir() || !root.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.eq_ignore_ascii_case("tags")) {
         return invalid("Choose the editing kit's tags folder.");
     }
+    Ok(())
+}
+
+pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,String,String)>)->Result<Vec<SourceMatch>> {
+    if !matches!(installation.game.as_str(),"halo2_mcc"|"halo3_mcc"|"halo3odst_mcc") {
+        return invalid("Choose an MCC Halo 2, Halo 3 or ODST editing kit.");
+    }
+    source_root(root)?;
     let key=format!("definitions/{}/_meta.json",installation.game);
     let meta=installation.directory.join(safe_relative(&key)?);
     reject_links(&meta)?;
@@ -343,9 +348,115 @@ pub fn check_sources(installation:&Installation,root:&Path,rows:Vec<(usize,Strin
     Ok(rows.into_iter().map(|(index,class,path)|check_source(root,&groups,index,&class,&path)).collect())
 }
 
+// External blam-tag-shell Windows build dc74b7d4c39a427f5616104dada4b81a55af8edb.
+// Only the read-only deps verb is admitted. Never forward caller arguments.
+pub const SHELL_SHA:&str="31eaa7cf54f638096e3dc8a7b7b8405e26e6173b636fa35786a9630194029b07";
+pub struct SourceReader {
+    groups:GroupIndex,
+    root:PathBuf,
+    pub arguments:Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ShellLink {field_path:String,reference:String}
+#[derive(Serialize)]
+pub struct SourceLink {
+    pub field:String,
+    pub reference:String,
+    pub class:String,
+    pub path:String,
+    pub status:&'static str,
+}
+
+impl SourceReader {
+    pub fn prepare(exe:&Path,root:&Path,game:&str,class:&str,path:&str)->Result<Self> {
+        let (kit,digest)=match game {
+            "Halo 2 · MCC"=>("halo2_mcc","0e5cab973ca6a175ec56aae57e2ab55acff797aeac6dead8ff523e2461a88801"),
+            "Halo 3"=>("halo3_mcc","e66772cdda570b6a7c57da8ff023846371e921bc5f09424ff64072ce9c657597"),
+            "Halo 3: ODST"=>("halo3odst_mcc","caade75941cce18b56b5d67d6b6151a15bf0dca64c63ea2b5537bd5238f9aa0f"),
+            _=>return invalid("Select a Halo 2, Halo 3 or ODST MCC tag."),
+        };
+        source_root(root)?;
+        reject_links(exe)?;
+        if exe.file_name().and_then(|n|n.to_str())!=Some("blam-tag-shell.exe")
+            || fs::metadata(exe)?.len()!=8843264 || maps::hash_file(exe)?!=SHELL_SHA {
+            return invalid("Choose blam-tag-shell.exe from the reviewed Windows build dc74b7d. No program was started.");
+        }
+        let meta=exe.parent().ok_or_else(||SparkError::Invalid("Missing tool folder".into()))?
+            .join("definitions").join(kit).join("_meta.json");
+        reject_links(&meta)?;
+        let mut bytes=Vec::new();
+        std::io::Read::read_to_end(&mut std::io::Read::take(fs::File::open(meta)?,(8<<20)+1),&mut bytes)?;
+        if crate::hex_bytes(Sha256::digest(&bytes))!=digest {
+            return invalid("Restore the matching definitions folder beside Blam Tag Shell.");
+        }
+        let groups:GroupIndex=serde_json::from_slice(&bytes)?;
+        if groups.game!=kit {return invalid("Wrong shell definitions for this game.");}
+        let tag=check_source(root,&groups,0,class,path);
+        if tag.status!="matched" {
+            return invalid(format!("Cannot inspect {} ({}) in this kit. Check the source tag and game.",tag.relative,tag.status));
+        }
+        let input=root.join(safe_relative(&tag.relative)?);
+        let name=input.to_str().ok_or_else(||SparkError::Invalid("Choose a Unicode source path.".into()))?;
+        Ok(Self{groups,root:root.to_owned(),arguments:vec![
+            "--game".into(),kit.into(),"deps".into(),name.into(),"--json".into()
+        ]})
+    }
+
+    pub fn resolve(&self,json:&str)->Result<Vec<SourceLink>> {
+        let links:Vec<ShellLink>=serde_json::from_str(json)?;
+        let mut checked=BTreeMap::new();
+        let mut result=Vec::new();
+        for link in links {
+            let reference=link.reference;
+            let target=if let Some((code,path))=reference.split_once(':') {
+                self.groups.tag_index.get_key_value(code).map(|(key,_)|(key,path))
+            } else {
+                reference.rsplit_once('.').and_then(|(path,ext)|{
+                    let mut matches=self.groups.tag_index.iter().filter(|(_,name)|name.as_str()==ext);
+                    let (code,_)=matches.next()?;
+                    matches.next().is_none().then_some((code,path))
+                })
+            };
+            let (class,path,status)=if let Some((class,path))=target {
+                let status=*checked.entry(reference.clone()).or_insert_with(||
+                    check_source(&self.root,&self.groups,0,class,path).status);
+                (class.trim_end().to_owned(),path.to_owned(),status)
+            }else{(String::new(),String::new(),"unknown")};
+            result.push(SourceLink{field:link.field_path,reference,class,path,status});
+        }
+        Ok(result)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_references_preserve_fields_and_reject_escape_paths() {
+        let root=tempfile::tempdir().unwrap();
+        let reader=SourceReader{root:root.path().to_owned(),arguments:vec![],groups:GroupIndex{
+            game:"halo3_mcc".into(),tag_index:BTreeMap::from([("hlmt".into(),"model".into())]),
+        }};
+        let mut header=[0u8;64];
+        header[48..52].copy_from_slice(b"hlmt");
+        header[60..64].copy_from_slice(b"BLAM");
+        fs::write(root.path().join("rifle.model"),header).unwrap();
+        let rows=reader.resolve(r#"[
+          {"field_path":"model","reference":"rifle.model"},
+          {"field_path":"alternate","reference":"hlmt:rifle"},
+          {"field_path":"missing","reference":"missing.model"},
+          {"field_path":"outside","reference":"../rifle.model"},
+          {"field_path":"other","reference":"unmapped.test"}
+        ]"#).unwrap();
+        assert_eq!(rows.iter().map(|r|r.status).collect::<Vec<_>>(),
+            ["matched","matched","missing","unsafe","unknown"]);
+        assert_eq!(rows[1].field,"alternate");
+        assert_eq!(rows[0].class,"hlmt");
+        assert_eq!(rows[0].path,"rifle");
+        assert!(reader.resolve(r#"[{"reference":"bad"}]"#).is_err());
+    }
 
     #[test]
     fn source_groups_and_versions_are_not_interchangeable() {

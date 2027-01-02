@@ -564,12 +564,36 @@ const sourceResults={
   unsafe:'Unsafe path skipped',unreadable:'Cannot read tag header',mismatch:'Wrong tag class or file format',
 };
 type SourceMatch={index:number;relative:string;status:keyof typeof sourceResults};
+type SourceLink={field:string;reference:string;class:string;path:string;status:keyof typeof sourceResults};
+export function looseTargets(tags:TagRow[],links:SourceLink[]){
+  const key=(group:string,path:string)=>group+'\0'+path.replaceAll('/','\\').toLowerCase();
+  const byName=new Map<string,TagRow|null>();
+  for(const row of tags){
+    const k=key(row[1],row[2]);
+    byName.set(k,byName.has(k)?null:row);
+  }
+  return links.map(link=>({link,target:byName.get(key(link.class,link.path))}));
+}
+
 function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<string,File>;catalog:Catalog;source:Source;selected:TagRow;select:(row:TagRow|null)=>void}){
   const [hits,setHits]=useState<ReferenceHit[]>([]);
   const [layouts,setLayouts]=useState(new Map<string,ReferenceSchema>());
   const [busy,setBusy]=useState(false);
   const [issuesOnly,filterIssues]=useState(false);
   const [sources,setSources]=useState(new Map<number,SourceMatch>());
+  const [loose,setLoose]=useState<SourceLink[]>();
+  const [sourcePage,setSourcePage]=useState(0);
+  const sourceRows=useMemo(()=>loose&&looseTargets(catalog.tags,loose),[catalog,loose]);
+  async function inspectSource(){
+    const id=++request.current;
+    setBusy(true);
+    try{
+      const links=await call<SourceLink[]|null>('edition_loose_dependencies',{game:catalog.game,group:code,name});
+      if(id!==request.current||!links)return;
+      setLoose(links);setSourcePage(0);
+    }catch(error){if(id===request.current){setLoose(undefined);describe(String(error));}}
+    finally{if(id===request.current)setBusy(false);}
+  }
   const visible=useMemo(()=>issuesOnly?hits.filter(h=>h.issue||h.target===null||
     (sources.has(h.target)&&sources.get(h.target)?.status!=='matched')):hits,[hits,issuesOnly,sources]);
   const [status,describe]=useState('');
@@ -670,7 +694,24 @@ function TagReferences({catalog,source,selected,select,plugins}:{plugins:Map<str
     {catalog.game!=='Halo 2 · Xbox'&&<button type="button" disabled={busy} onClick={()=>void checkSources()}
       title="Use verified Baboon definitions to check the selected tag and listed dependencies in an editing kit's tags folder.">
       Check editing kit sources</button>}
+    {catalog.game!=='Halo 2 · Xbox'&&<button type="button" disabled={busy||!name} onClick={()=>void inspectSource()}
+      title="Choose Blam Tag Shell dc74b7d and your editing kit tags folder. Read direct dependencies from the source file.">
+      Read loose tag dependencies</button>}
     <button onClick={()=>select(null)}>Close references</button>
+    {sourceRows&&<fieldset>
+      <legend>Loose tag · {sourceRows.length} references · {sourceRows.filter(r=>r.link.status!=='matched').length} need review</legend>
+      {sourceRows.length>40&&<>
+        <button type="button" disabled={!sourcePage} onClick={()=>setSourcePage(sourcePage-40)}>Previous</button>
+        <button type="button" disabled={sourcePage+40>=sourceRows.length} onClick={()=>setSourcePage(sourcePage+40)}>Next</button>
+      </>}
+      <div style={{maxHeight:'27dvh',overflow:'auto'}}>
+        {sourceRows.slice(sourcePage,sourcePage+40).map(({link,target},i)=><div key={sourcePage+i}>
+          {link.field} · {target?<button type="button" onClick={()=>select(target)}>{link.reference}</button>:link.reference}
+          {' · '}{sourceResults[link.status]}
+          {!target&&link.class&&(target===null?' · Multiple map matches':' · No matching map tag')}
+        </div>)}
+      </div>
+    </fieldset>}
     <label>Assembly Plugins folder · {folder} first, then {fallback}
       <input type="file" multiple disabled={busy} ref={node=>{node?.setAttribute('webkitdirectory','');}} onChange={e=>{
         const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)loadFiles(files,true);

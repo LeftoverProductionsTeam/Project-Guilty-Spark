@@ -4,6 +4,14 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('links loose dependencies only to an unambiguous native tag of the same class',async()=>{
+    const {looseTargets}=await import('./components/EditionMaps');
+    const link={field:'model',reference:'objects/rifle.model',class:'hlmt',path:'objects/rifle',status:'matched' as const};
+    const tags:[number,string,string][]=[[30,'hlmt','Objects\\Rifle'],[31,'mode','objects\\rifle']];
+    expect(looseTargets(tags,[link])[0].target?.[0]).toBe(30);
+    expect(looseTargets(tags,[{...link,class:'weap'}])[0].target).toBeUndefined();
+    expect(looseTargets([...tags,[42,'hlmt','objects/rifle']],[link])[0].target).toBeNull();
+  });
   it('resolves Assembly overrides before shared definitions and ignores other builds',async()=>{
     const {assemblyFiles,assemblyFilename}=await import('./components/EditionMaps');
     const file=(folder:string,name:string)=>({name,webkitRelativePath:'Plugins/'+folder+'/'+name});
