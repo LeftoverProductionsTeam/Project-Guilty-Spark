@@ -1062,7 +1062,7 @@ export default function EditionMaps() {
   }
   async function open(source?: Source, editPlacements = false) {
     const prompt = gen3 && source === map?.source
-      ? 'Discard your unsaved placement changes and browse tags?'
+      ? 'Discard your unsaved map changes and browse tags?'
       : 'Discard your unsaved edits and open another map?';
     if (pending || (edits.size && !window.confirm(prompt)))
       return;
@@ -1387,15 +1387,15 @@ export default function EditionMaps() {
                   <header>
                     {gen3 ? (
                       <>
-                        {profileIndex>=0 ? <button type="button" disabled={pending} onClick={() => {
+                        {profileIndex>=0 || paletteIndex>=0 ? <button type="button" disabled={pending} onClick={() => {
                           setTags(!tags);
                           setGroup([]);
                           setArmed(false);
                           setPage(0);
                           setQuery('');
                           setTagClass('');
-                          selectTag(profileIndex);
-                        }}>{tags ? 'Back to placements' : 'Player starting weapons'}</button>
+                          selectTag(profileIndex>=0?profileIndex:paletteIndex);
+                        }}>{tags ? 'Back to placements' : paletteIndex<0?'Player starting weapons':profileIndex<0?'Scenario palette':'Scenario palette & starting weapons'}</button>
                           : <strong>Placements {map.objects.length}</strong>}
                         <button disabled={pending} onClick={() => void open(map.source)}>Browse tags</button>
                       </>
@@ -1578,7 +1578,7 @@ export default function EditionMaps() {
                                     <option key={i} value={i}>{name.slice(7)}{external.has(i)?' (shared)':''}</option>:null)}
                                 </select>
                               </label>
-                              <button type="button" disabled={pending} onClick={()=>followTag(values[activePalette])}>Inspect selected tag</button>
+                              {!gen3&&<button type="button" disabled={pending} onClick={()=>followTag(values[activePalette])}>Inspect selected tag</button>}
                               <button type="button" disabled={pending||values[activePalette]===fields[activePalette].value}
                                 onClick={()=>apply(values.map((v,i)=>i===activePalette?fields[i].value:v))}>Restore slot</button>
                             </fieldset>}

@@ -83,6 +83,8 @@ impl PlacementField {
 #[derive(Default)]
 struct StartProfile {
     weapons: Vec<(u32, String)>,
+    targets: Vec<(u32, String, String)>,
+    slots: Vec<(String, u16, usize, u32, String)>,
     fields: Vec<Property>,
 }
 
@@ -297,6 +299,7 @@ fn parse_with_refs(path:&Path,editing:bool,material:Option<(usize,&str,Option<u3
             entries: &entries,
             tags: &tags,
             section_base: pointer(&h, 736),
+            section_length: length,
             file_start: start,
             protected,
         };
@@ -511,11 +514,18 @@ struct Placements<'a> {
     entries: &'a [u8],
     tags: &'a [(usize, String, String)],
     section_base: u64,
+    section_length: u64,
     file_start: u64,
     protected: Vec<std::ops::Range<u64>>,
 }
 
 impl Placements<'_> {
+    fn local_target(&self, slot: usize) -> bool {
+        self.expanded(word(self.entries,slot*8+4)).ok()
+            .and_then(|p| p.checked_sub(self.section_base))
+            .is_some_and(|offset| offset < self.section_length)
+    }
+
     fn expanded(&self, packed: u32) -> Result<u64> {
         if packed == 0 || packed > i32::MAX as u32 {
             return Err(bad());
@@ -603,7 +613,7 @@ impl Placements<'_> {
                 self.claim(address, count * 0x58)?;
                 let rows = section(address, count * 0x58)?;
                 for (slot, class, path) in self.tags {
-                    if class == "weap" && word(self.entries, slot * 8 + 4) != 0 {
+                    if class == "weap" && self.local_target(*slot) {
                         let id = (word(self.entries, slot * 8) & 0xffff0000) | *slot as u32;
                         profile.weapons.push((id, path.clone()));
                     }
@@ -611,6 +621,18 @@ impl Placements<'_> {
                 let base = (self.file_start + (address - self.section_base)) as usize;
                 for (index, row) in rows.chunks_exact(0x58).enumerate() {
                     profile.decode(index, row, base + index * 0x58);
+                }
+            }
+        }
+        // XboxChaos/Assembly fd14ef3c46135e9422966c6a64cd926fb0bd23fb
+        // Halo3MCC and ODSTMCC scnr palettes. Keep profile weapon indices stable.
+        if extra.is_some() {
+            for (slot, class, path) in self.tags {
+                if !matches!(class.as_str(), "scen"|"bloc"|"vehi"|"eqip"|"weap")
+                    || !self.local_target(*slot) { continue; }
+                let id = (word(self.entries, slot * 8) & 0xffff0000) | *slot as u32;
+                if class != "weap" || profile.weapons.is_empty() {
+                    profile.targets.push((id,class.clone(),path.clone()));
                 }
             }
         }
@@ -650,6 +672,11 @@ impl Placements<'_> {
                 if datum!=u32::MAX && word(entry,0).to_be_bytes()==class.as_bytes() {
                     if let Ok(name)=self.tag(datum,class) {
                         choices.push((slot as u16,name.to_owned()));
+                        if extra.is_some() && self.local_target(datum as usize & 0xffff) {
+                            let p=self.expanded(word(&scenario,offset+16))?;
+                            let at=(self.file_start+(p-self.section_base)) as usize+slot*16+12;
+                            profile.slots.push((kind.to_owned(),slot as u16,at,datum,class.to_owned()));
+                        }
                     }
                 }
             }
@@ -1002,13 +1029,26 @@ fn read_layout(source: Source) -> Result<(Layout, Vec<u32>)> {
         result.multiplayer=Some(MULTIPLAYER);
     }
     let mut ids = Vec::new();
-    if !catalog.profile.fields.is_empty() {
-        result.tags.push("scnr · Player starting weapons".into());
+    if !catalog.profile.fields.is_empty() || !catalog.profile.slots.is_empty() {
+        result.tags.push("scnr · Scenario".into());
         for (id, path) in catalog.profile.weapons {
             result.tags.push(format!("weap · {path}"));
             ids.push(id);
         }
-        result.definitions.insert(0, catalog.profile.fields);
+        for (id,class,path) in catalog.profile.targets {
+            result.tags.push(format!("{class} · {path}"));
+            ids.push(id);
+        }
+        let indices: std::collections::BTreeMap<_,_>=ids.iter().enumerate().map(|(i,id)|(*id,i+1)).collect();
+        let mut fields=catalog.profile.fields;
+        for (kind,slot,offset,id,class) in catalog.profile.slots {
+            fields.push(Property {
+                label:format!("Palette · {kind} · {}", u32::from(slot)+1),
+                offset, value:*indices.get(&id).ok_or_else(bad)? as f32, limit:ids.len() as f32,
+                reference:Some(class), minimum_rounds:None, byte_count:false,
+            });
+        }
+        result.definitions.insert(0, fields);
     }
     Ok((result, ids))
 }
@@ -1037,7 +1077,8 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     {
         return invalid("Free space for a separate map copy or choose another drive.");
     }
-    let (layout, weapons) = read_layout(source)?;
+    let (layout, target_ids) = read_layout(source)?;
+    let mut expected_palettes=layout.palettes.clone();
     if layout.sha != sha {
         return invalid("The level changed. Reopen it before saving.");
     }
@@ -1048,7 +1089,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut masked = std::collections::BTreeMap::new();
     for change in changes {
         if !seen.insert((change.tag, change.index)) {
-            return invalid("Choose each placement or starting profile only once.");
+            return invalid("Choose each placement or scenario only once.");
         }
         if change.tag {
             let profile = layout.definitions.get(&change.index).ok_or_else(bad)?;
@@ -1074,14 +1115,26 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 } else if field.minimum_rounds.is_some() {
                     if at%2 != 0 || swaps.insert(at, (value as i16).to_le_bytes()).is_some() { return Err(bad()); }
                 } else {
-                    let bytes = if field.reference.is_some() {
-                        if value.fract() != 0.0 || value > weapons.len() as f32 { return Err(bad()); }
+                    let bytes = if let Some(class)=field.reference.as_deref() {
+                        if value.fract()!=0.0 || value>target_ids.len() as f32 { return Err(bad()); }
+                        let index=value as usize;
+                        if index==0 && field.label.starts_with("Palette · ") { return Err(bad()); }
+                        let path=layout.tags[index].strip_prefix(&format!("{class} · "));
+                        if let Some(label)=field.label.strip_prefix("Palette · ") {
+                            let (kind,number)=label.rsplit_once(" · ").ok_or_else(bad)?;
+                            let slot=number.parse::<u16>().ok().and_then(|n|n.checked_sub(1)).ok_or_else(bad)?;
+                            let row=expected_palettes.get_mut(kind).and_then(|rows|rows.iter_mut().find(|r|r.0==slot)).ok_or_else(bad)?;
+                            row.1=path.ok_or_else(bad)?.to_owned();
+                            if at%4!=0 || fields.insert(at,target_ids[index-1].to_le_bytes()).is_some(){ return Err(bad()); }
+                            continue;
+                        }
+                        if index!=0 && path.is_none(){ return Err(bad()); }
                         // The class and salted ID form one reference. Zero is the
                         // editor's empty slot, never a native scenario reference.
                         let (class, id) = if value == 0.0 {
                             (u32::MAX, u32::MAX)
                         } else {
-                            (u32::from_be_bytes(*b"weap"), weapons[value as usize - 1])
+                            (u32::from_be_bytes(*b"weap"), target_ids[index - 1])
                         };
                         if fields.insert(at.checked_sub(12).ok_or_else(bad)?, class.to_le_bytes()).is_some() {
                             return Err(bad());
@@ -1220,8 +1273,8 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         || result.game != layout.game
         || result.scenario != layout.scenario
         || result.objects.len() != layout.objects.len()
-        || result.palettes!=layout.palettes
-        || saved_ids != weapons || result.tags != layout.tags
+        || result.palettes!=expected_palettes
+        || saved_ids != target_ids || result.tags != layout.tags
         || layout.definitions.iter().any(|(key, original)| {
             let Some(fields) = result.definitions.get(key) else { return true; };
             let changed = changes.iter().find(|c| c.tag && c.index == *key);

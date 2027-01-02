@@ -8,7 +8,7 @@ fn reference_blocks_reject_wrong_salts_and_invalid_offsets() {
     entries[8..12].copy_from_slice(&0x12340000u32.to_le_bytes());
     let tags=vec![(0,"test".into(),"root".into()),(1,"bitm".into(),"image".into())];
     let view=Placements{game:"Halo 3",index:&[],entries:&entries,tags:&tags,
-        section_base:0,file_start:0,protected:vec![]};
+        section_base:0,section_length:0,file_start:0,protected:vec![]};
     let mut query=ReferenceQuery{game:"Halo 3".into(),build:String::new(),index:0,
         class:"test".into(),name:"root".into(),size:12,
         fields:vec![ReferenceField{offset:0,stride:4,children:vec![
@@ -297,7 +297,15 @@ fn installed_campaign_starting_weapons() {
         values[1] = -1.;
         values[2] = 48.;
         values[6] = 0.25;
-        *values.last_mut().unwrap() = 2.;
+        values[original.iter().rposition(|p|p.label.starts_with("Profile ")).unwrap()] = 2.;
+        let slot=original.iter().position(|p|p.label.starts_with("Palette · Scenery · ")).unwrap();
+        let mut wrong:Vec<_>=original.iter().map(|p|p.value).collect();
+        wrong[slot]=layout.tags.iter().position(|s|s.starts_with("weap · ")).unwrap() as f32;
+        assert!(save(source.clone(), &layout.sha, &[Change{index:0,pose:wrong,tag:true}], &dest).is_err());
+        assert!(!dest.exists());
+        let replacement=layout.tags.iter().enumerate().find(|(i,s)|
+            s.starts_with("scen · ") && *i!=original[slot].value as usize).unwrap().0;
+        values[slot]=replacement as f32;
         let mut pose = layout.objects[0].pose.clone();
         pose[0] += 0.25;
         let edits = [
@@ -308,6 +316,13 @@ fn installed_campaign_starting_weapons() {
         let saved = save(source.clone(), &layout.sha, &edits, &dest).unwrap();
         let reopened = edit_layout(saved.source).unwrap();
         assert_eq!(reopened.objects[0].pose, edits[1].pose);
+        let at=original[slot].offset as u64;
+        let mut native=File::open(&dest).unwrap();
+        let mut input=File::open(&source.path).unwrap();
+        let before=read(&mut input,source.path.metadata().unwrap().len(),at-12,16).unwrap();
+        let after=read(&mut native,dest.metadata().unwrap().len(),at-12,16).unwrap();
+        assert_eq!(before[..12],after[..12]);
+        assert_ne!(before[12..],after[12..]);
         assert_eq!(reopened.definitions[&0].iter().map(|f| f.value).collect::<Vec<_>>(), edits[0].pose);
         assert_eq!(crate::maps::hash_file(&source.path).unwrap(), layout.sha);
         eprintln!("{map} primary {}", reopened.tags[edits[0].pose[0] as usize]);
