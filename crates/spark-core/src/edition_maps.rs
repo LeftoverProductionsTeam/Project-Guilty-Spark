@@ -27,6 +27,8 @@ pub struct Source {
 }
 #[derive(Serialize, Debug)]
 pub struct Layout {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multiplayer: Option<&'static [crate::edition_gen3::PlacementField]>,
     pub source: Source,
     pub game: String,
     pub scenario: String,
@@ -75,7 +77,7 @@ struct AiChoice {
 // Their offsets are only constructed by the pinned, game-specific reader.
 impl Layout {
     pub(crate) fn fixed(source: Source, game:String, scenario:String, sha:String, objects:Vec<Placement>) -> Self {
-        Self { source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
+        Self { multiplayer:None, source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
             rigid_models:vec![], scenery_tags:Default::default(), links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
     }
 }
@@ -973,6 +975,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         definitions.insert(slot, profiles);
     }
     Ok(Layout {
+        multiplayer: None,
         rigid_models: if mcc {
             records.iter().enumerate().filter_map(|(i, model)| {
                 (model.class == "mode" && rigid_metadata(bytes, model).is_ok()).then_some(i)

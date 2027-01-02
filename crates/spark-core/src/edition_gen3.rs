@@ -12,6 +12,74 @@ use std::{
     path::Path,
 };
 
+// Multiplayer placement layout researched from XboxChaos/Assembly scnr Halo3MCC
+// fd14ef3c46135e9422966c6a64cd926fb0bd23fb. Offsets are relative to the last
+// 52 bytes. Preserve parent links, marker IDs, unknown bytes and unknown flags.
+#[derive(Debug, Serialize)]
+pub struct PlacementField {
+    title: &'static str,
+    #[serde(skip)]
+    offset: usize,
+    #[serde(skip)]
+    width: usize,
+    min: i32,
+    max: i32,
+    decimal: bool,
+    options: &'static [&'static str],
+    bits: &'static [&'static str],
+}
+const fn number(title: &'static str, offset: usize, width: usize, min: i32, max: i32) -> PlacementField {
+    PlacementField { title,offset,width,min,max,decimal:false,options:&[],bits:&[] }
+}
+const fn choices(title: &'static str, offset: usize, width: usize, options: &'static [&'static str]) -> PlacementField {
+    PlacementField { options, ..number(title,offset,width,0,options.len() as i32-1) }
+}
+const fn flags(title: &'static str, offset: usize, width: usize, bits: &'static [&'static str]) -> PlacementField {
+    PlacementField { bits, ..number(title,offset,width,0,(1<<bits.len())-1) }
+}
+const fn dimension(title: &'static str, offset: usize) -> PlacementField {
+    PlacementField { decimal:true, ..number(title,offset,4,0,32768) }
+}
+static MULTIPLAYER: &[PlacementField] = &[
+    choices("Team",6,2,&["Red","Blue","Green","Orange","Purple","Yellow","Brown","Pink","Neutral"]),
+    choices("Placement",0,4,&["Either layout","Symmetric","Asymmetric"]),
+    flags("Game modes",4,2,&["Capture the Flag","Slayer","Oddball","King of the Hill","Juggernaut","Territories","Assault","VIP","Infection","Target Training"]),
+    number("Spawn order",8,1,-1,127),
+    number("Minimum count",9,1,-1,127),
+    number("Maximum count",10,1,-1,127),
+    flags("Spawn rules",11,1,&["Unique spawn","Hidden at start"]),
+    number("Abandonment time (seconds)",14,2,-1,32767),
+    choices("Replacement",16,1,&["Game default","Never replace","Only replace"]),
+    number("Teleporter channel",18,1,-1,127),
+    choices("Boundary",17,1,&["None","Sphere","Cylinder","Box"]),
+    dimension("Width or radius",32),
+    dimension("Box length",36),
+    dimension("Height above",40),
+    dimension("Height below",44),
+];
+
+impl PlacementField {
+    fn read(&self, data: &[u8]) -> f32 {
+        let at=self.offset;
+        if self.decimal { return f32::from_bits(word(data,at)); }
+        let value = match self.width {
+            1 if self.min<0 => data[at] as i8 as i32,
+            1 => data[at] as i32,
+            2 => i16::from_le_bytes([data[at],data[at+1]]) as i32,
+            _ => word(data,at) as i32,
+        };
+        if self.bits.is_empty() {value as f32} else {(value & self.max) as f32}
+    }
+
+    fn encode(&self, value: f32) -> Result<u32> {
+        if !value.is_finite() || value<self.min as f32 || value>self.max as f32 ||
+            (!self.decimal && value.fract()!=0.) {
+            return invalid(format!("Check {}. Use a value between {} and {}.", self.title,self.min,self.max));
+        }
+        Ok(if self.decimal {value.to_bits()} else {value as i32 as u32})
+    }
+}
+
 #[derive(Default)]
 struct StartProfile {
     weapons: Vec<(u32, String)>,
@@ -494,8 +562,14 @@ impl Placements<'_> {
                 }
                 pose.push(scale);
                 // Signed seconds at +12 in the trailing 52-byte multiplayer block.
-                if matches!(kind, "Weapons" | "Equipment") {
+                let multiplayer = self.game == "Halo 3" && mode == 1;
+                if multiplayer || matches!(kind, "Weapons" | "Equipment") {
                     pose.push(word(row, stride - 40) as i16 as f32);
+                }
+                if multiplayer {
+                    let data = &row[stride-52..];
+                    let values: Vec<_> = MULTIPLAYER.iter().map(|f| f.read(data)).collect();
+                    if values.iter().all(|v|v.is_finite()) { pose.extend(values); }
                 }
                 objects.push(Placement::fixed(
                     kind,
@@ -800,6 +874,9 @@ fn read_layout(source: Source) -> Result<(Layout, Vec<u32>)> {
         layout,
     );
     result.palettes=catalog.palettes;
+    if result.objects.iter().any(|o|o.pose.len()==9+MULTIPLAYER.len()){
+        result.multiplayer=Some(MULTIPLAYER);
+    }
     let mut ids = Vec::new();
     if !catalog.profile.fields.is_empty() {
         result.tags.push("scnr · Player starting weapons".into());
@@ -844,6 +921,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut fields = std::collections::BTreeMap::new();
     let mut swaps = std::collections::BTreeMap::new();
     let mut singles = std::collections::BTreeMap::new();
+    let mut masked = std::collections::BTreeMap::new();
     for change in changes {
         if !seen.insert((change.tag, change.index)) {
             return invalid("Choose each placement or starting profile only once.");
@@ -909,15 +987,43 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
                 }
             }
         }
+        if change.pose.len()>9 && change.pose.len()!=obj.pose.len() {
+            return invalid("Reopen this map before changing multiplayer settings.");
+        }
+        let stride = match obj.kind.as_str() {
+            "Weapons" | "Vehicles" => 168,
+            "Equipment" => 140,
+            "Scenery" => 180,
+            "Crates" => 176,
+            _ => 0,
+        };
+        if change.pose.len()>9 {
+            let base=obj.axis_offset(0)+stride-60;
+            for (j, field) in MULTIPLAYER.iter().enumerate() {
+                let value=change.pose[9+j];
+                if value==obj.pose[9+j] {continue;}
+                let at=base+field.offset;
+                let raw=field.encode(value)?;
+                if !field.bits.is_empty() {
+                    for i in 0..field.width {
+                        let mask=(field.max as u32>>(8*i)) as u8;
+                        if masked.insert(at+i,(mask,(raw>>(8*i)) as u8)).is_some(){return Err(bad());}
+                    }
+                } else {
+                    let conflict=match field.width {
+                        1=>singles.insert(at,raw as u8).is_some(),
+                        2=>swaps.insert(at,(raw as u16).to_le_bytes()).is_some(),
+                        _=>fields.insert(at,raw.to_le_bytes()).is_some(),
+                    };
+                    if conflict {return Err(bad());}
+                }
+            }
+        }
         if let Some(&seconds) = change.pose.get(8).filter(|&&v| v != obj.pose[8]) {
             if !(0.0..=3600.0).contains(&seconds) || seconds.fract() != 0.0 {
                 return invalid("Use whole seconds from 0 to 3600 for the multiplayer respawn time.");
             }
-            let stride = match obj.kind.as_str() {
-                "Weapons" => 168,
-                "Equipment" => 140,
-                _ => return Err(bad()),
-            };
+            if stride==0 {return Err(bad());}
             let at = obj.axis_offset(0) + stride - 48;
             if at % 4 != 0 || at as u64 + 2 > size || swaps.insert(at, (seconds as i16).to_le_bytes()).is_some() {
                 return Err(bad());
@@ -943,7 +1049,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             }
         }
     }
-    if fields.is_empty() && swaps.is_empty() && singles.is_empty() {
+    if fields.is_empty() && swaps.is_empty() && singles.is_empty() && masked.is_empty() {
         return invalid("Change a placement or starting weapon before saving a copy.");
     }
     let mut file = File::open(&layout.source.path)?;
@@ -968,6 +1074,10 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         }
         for (&at, &value) in singles.range(start..start+n) {
             block[at-start] = value;
+        }
+        for (&at,&(mask,bits)) in masked.range(start..start+n) {
+            let byte=&mut block[at-start];
+            *byte=(*byte & !mask) | (bits & mask);
         }
         after.update(&*block);
         output.write_all(block)?;

@@ -87,7 +87,9 @@ fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
             }
             if let Some(&seconds) = change.pose.get(8) {
                 let at = placement.axis_offset(0) + match placement.kind.as_str() {
-                    "Weapons" => 120,
+                    "Vehicles" | "Weapons" => 120,
+                    "Scenery" => 132,
+                    "Crates" => 128,
                     "Equipment" => 92,
                     _ => panic!("Unexpected timer"),
                 };
@@ -149,6 +151,46 @@ fn installed_guardian_loadout() {
 
 #[test]
 #[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT and Guardian"]
+fn installed_guardian_rules() {
+    let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    let source = Source { path: root.join("halo3/maps/guardian.map"), member: None };
+    let layout = edit_layout(source.clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("guardian.map");
+    let mut changed=Vec::new();
+    for (kind,stride) in [("Scenery",180),("Crates",176),("Vehicles",168),("Equipment",140),("Weapons",168)] {
+        let Some((index,obj))=layout.objects.iter().enumerate().find(|(_,o)|o.kind==kind) else {
+            assert_eq!(kind,"Vehicles"); continue;
+        };
+        let mut pose=obj.pose.clone();
+        assert_eq!(pose.len(),24);
+        pose[8..].copy_from_slice(&[9.,1.,2.,5.,-1.,1.,4.,3.,30.,1.,7.,2.,6.5,3.,4.,2.]);
+        changed.push((Change{index,tag:false,pose},obj.axis_offset(0)+stride-60));
+    }
+    let (edits, offsets):(Vec<_>,Vec<_>)=changed.into_iter().unzip();
+    let saved=save(source.clone(),&layout.sha,&edits,&dest).unwrap();
+    let mut file=File::open(&dest).unwrap();
+    let mut original=File::open(&source.path).unwrap();
+    let size=file.metadata().unwrap().len();
+    for (edit,at) in edits.iter().zip(offsets) {
+        assert_eq!(saved.objects[edit.index].pose, edit.pose);
+        let mut expected=read(&mut original,size,at as u64,52).unwrap();
+        expected[..4].copy_from_slice(&2i32.to_le_bytes());
+        expected[4]=5;
+        expected[5] &= 0xfc;
+        expected[6..11].copy_from_slice(&[1,0,255,1,4]);
+        expected[11] |= 3;
+        expected[12..19].copy_from_slice(&[9,0,30,0,1,2,7]);
+        for (i,n) in [6.5f32,3.,4.,2.].iter().enumerate(){
+            expected[32+i*4..36+i*4].copy_from_slice(&n.to_le_bytes());
+        }
+        assert_eq!(read(&mut file,size,at as u64,52).unwrap(),expected);
+    }
+    assert_eq!(crate::maps::hash_file(&source.path).unwrap(), layout.sha);
+}
+
+#[test]
+#[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT and Guardian"]
 fn installed_guardian_timers() {
     let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
     let source = Source { path: root.join("halo3/maps/guardian.map"), member: None };
@@ -158,7 +200,7 @@ fn installed_guardian_timers() {
     let mut edits = vec![];
     for (name, original, seconds) in [(r"\powerups\",180.,7.),(r"\shotgun\",180.,19.),(r"\assault_rifle\",15.,0.)] {
         let (index, obj) = layout.objects.iter().enumerate()
-            .find(|(_, o)| o.pose.len() == 9 && o.label.contains(name) && o.pose[8] == original)
+            .find(|(_, o)| o.pose.len() >= 9 && o.label.contains(name) && o.pose[8] == original)
             .unwrap_or_else(|| panic!("Missing {name} timer"));
         let mut pose = obj.pose.clone();
         pose[8] = seconds;
@@ -293,7 +335,7 @@ fn installed_mcc_placement_copies() {
                 assert_ne!(game, "Halo: Reach");
                 assert!(matches!(object.kind.as_str(), "Weapons" | "Equipment" | "Vehicles"));
             }
-            assert_eq!(object.pose.len(), if matches!(object.kind.as_str(), "Equipment" | "Weapons") { 9 } else { 8 });
+            assert_eq!(object.pose.len(), if layout.multiplayer.is_some(){9+MULTIPLAYER.len()} else if matches!(object.kind.as_str(), "Equipment" | "Weapons") { 9 } else { 8 });
             assert!(layout.palettes[&object.kind].iter().any(|(id,name)|
                 *id as f32==object.pose[6]&&object.label.starts_with(name)));
         }

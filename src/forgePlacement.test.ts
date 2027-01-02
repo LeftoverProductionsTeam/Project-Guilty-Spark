@@ -4,6 +4,15 @@ import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('Existing map placements',()=>{
+  it('groups multiplayer markers without changing the native placement type',async()=>{
+    const {markerGroup}=await import('./components/EditionMaps');
+    expect(markerGroup('objects\\multi\\spawning\\respawn_point · 2')).toBe('Player spawns');
+    expect(markerGroup('objects/multi/slayer/slayer_initial_spawn_point')).toBe('Player spawns');
+    expect(markerGroup('objects/multi/ctf/ctf_respawn_zone')).toBe('Respawn zones');
+    expect(markerGroup('objects/multi/teleporter/sender')).toBe('Teleporters');
+    expect(markerGroup('objects/multi/koth/koth_hill')).toBe('Multiplayer objectives');
+    expect(markerGroup('objects/vehicles/warthog')).toBe('');
+  });
   it('copies edited loadout fields by role and rejects incompatible slots',async()=>{
     const {loadoutRows,copyLoadout}=await import('./components/EditionMaps');
     const [a,b,c]=['Profile 1 · intro','Profile 2 · respawn','Profile 3 · no gun'];

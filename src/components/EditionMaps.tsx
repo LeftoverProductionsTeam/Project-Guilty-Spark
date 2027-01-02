@@ -17,7 +17,11 @@ type Item = {
   label: string; kind: string; pose: number[];
   ai?: { squad?: number; frame: number; owners: number; axes: number; choices: { label: string; palette: string; default: number | null }[] };
 };
+type PlacementField = {
+  title:string; min:number; max:number; decimal:boolean; options:string[]; bits:string[];
+};
 type Layout = {
+  multiplayer?:PlacementField[];
   source: Source;
   game: string;
   scenario: string;
@@ -645,6 +649,14 @@ const tagKinds: Record<string, string> = {
   'sky ': 'Skies',
   'fog ': 'Fog',
 };
+export function markerGroup(label:string) {
+  const path=label.toLowerCase().replaceAll('/','\\');
+  if(!path.includes('\\multi\\'))return '';
+  if(/\\spawning\\respawn_point|_initial_spawn_point/.test(path))return 'Player spawns';
+  if(path.includes('teleporter'))return 'Teleporters';
+  if(path.includes('respawn_zone'))return 'Respawn zones';
+  return 'Multiplayer objectives';
+}
 const axes = ['X', 'Y', 'Z', 'Yaw', 'Pitch', 'Roll'];
 
 export default function EditionMaps() {
@@ -766,6 +778,7 @@ export default function EditionMaps() {
       }) ?? [],
     [map, edits],
   );
+  const markerGroups=useMemo(()=>map?.multiplayer?labels.map(markerGroup):[],[map,labels]);
   const matches = useMemo(() => {
     const names = tags ? map?.tags : labels;
     return (
@@ -776,11 +789,11 @@ export default function EditionMaps() {
             (tags
               ? !tagClass ||
                 (tagClass === 'rigid-models' ? rigidModels.has(o.i) : tagClass === 'editable' ? !!map?.definitions[o.i] : o.label.slice(0, 4) === tagClass)
-              : !category || map?.objects[o.i].kind === category) &&
+              : !category || map?.objects[o.i].kind === category || markerGroups[o.i]===category) &&
             o.label.toLowerCase().includes(query.toLowerCase()),
         ) ?? []
     );
-  }, [map, query, tags, category, labels, tagClass, rigidModels]);
+  }, [map, query, tags, category, labels, tagClass, rigidModels,markerGroups]);
   const visible = useMemo(() => (tags ? null : new Set(matches.map((o) => o.i))), [tags, matches]);
   const overview = useMemo(() => {
     let minX = Infinity,
@@ -1213,12 +1226,12 @@ export default function EditionMaps() {
                         setCategory(kind);
                         setQuery('');
                         setPage(0);
-                        const first = map.objects.findIndex((o) => o.kind === kind);
+                        const first = map.objects.findIndex((o,i) => o.kind === kind || markerGroups[i]===kind);
                         if (first >= 0&&!group.length) choose(first);
                       }}
                     >
                       <option value="">All placements</option>
-                      {categories.map((c) => (
+                      {[...categories,...new Set(markerGroups.filter(Boolean))].map((c) => (
                         <option key={c}>{c}</option>
                       ))}
                     </select>
@@ -1543,7 +1556,41 @@ export default function EditionMaps() {
                                 }catch(e){setNotice('');setError(String(e));}
                               }}>Copy loadout to {group.length-1} other {group.length===2?'start':'starts'}</button>}
                           {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
-                          {gen3 && pose.length === 9 && item && (
+                          {map.multiplayer && pose.length===9+map.multiplayer.length && (
+                            <details>
+                              <summary>{markerGroups[index]||'Multiplayer'} · team and rules</summary>
+                              <small>These settings affect this placement. Game rules and Ark support vary by mode.</small>
+                              {map.multiplayer.map((field,j)=>{
+                                const value=pose[9+j];
+                                const set=(n:number)=>apply(pose.map((v,k)=>k===9+j?Math.fround(n):v));
+                                if(field.bits.length)return <details key={field.title}>
+                                  <summary>{field.title}</summary>
+                                  {field.bits.map((name,bit)=><label key={name}>
+                                    <input type="checkbox" disabled={pending} checked={!!(value & (1<<bit))}
+                                      onChange={()=>set(value^(1<<bit))}/>{name}
+                                  </label>)}
+                                </details>;
+                                return <label key={index+'-'+step+'-'+field.title}>{field.title}
+                                  {field.options.length ? <select disabled={pending} aria-label={field.title}
+                                    value={value} onChange={e=>set(Number(e.target.value))}>
+                                    {field.options[value]===undefined&&<option value={value} disabled>Original ({value})</option>}
+                                    {field.options.map((name,i)=><option key={name} value={i}>{name}</option>)}
+                                  </select>:<input type="number" disabled={pending} min={field.min} max={field.max}
+                                    step={field.decimal?'any':1} defaultValue={value}
+                                    onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+                                    onBlur={e=>{
+                                      const input=e.currentTarget,n=input.valueAsNumber;
+                                      if(n===value)return;
+                                      if(!input.validity.valid||!Number.isFinite(n)){
+                                        input.value=String(value);
+                                        setError(field.title+' must be '+(field.decimal?'a number':'a whole number')+' between '+field.min+' and '+field.max+'.');
+                                      }else set(n);
+                                    }}/>}
+                                </label>;
+                              })}
+                            </details>
+                          )}
+                          {gen3 && pose.length >= 9 && item && (
                             <label key={map.sha + '-' + index + '-' + step + '-respawn'}>
                               Multiplayer respawn (seconds)
                               <input type="number" min={0} max={3600} step={1} disabled={pending}
@@ -1558,7 +1605,7 @@ export default function EditionMaps() {
                                     return;
                                   }
                                   setError('');
-                                  if(seconds!==Math.max(0,pose[8]))apply([...pose.slice(0,8),seconds]);
+                                  if(seconds!==Math.max(0,pose[8]))apply([...pose.slice(0,8),seconds,...pose.slice(9)]);
                                 }}/>
                               <small>0 uses the game default. Ark applies this timer to power-ups only.</small>
                             </label>
